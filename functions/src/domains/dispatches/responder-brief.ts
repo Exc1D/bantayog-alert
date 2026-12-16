@@ -34,46 +34,57 @@ export function buildResponderBrief(privateData: unknown, opsData: unknown): Res
     brief.reporterContactPhone = phone as string
   }
 
-  const triage = asRecord(asRecord(opsData)?.triage)
-  if (
-    triage &&
-    typeof triage.peopleTrapped === 'boolean' &&
-    typeof triage.peopleInjured === 'boolean'
-  ) {
-    const urgencyReason =
-      typeof triage.urgencyReason === 'string'
-        ? triage.urgencyReason.trim().slice(0, MAX_URGENCY_REASON)
-        : ''
-    // Each detail is validated on its own: one malformed field must never
-    // cost the responder the "trapped" flag.
-    const detail = reportTriageSchema.shape
-    const peopleNeedingHelp = detail.peopleNeedingHelp.safeParse(triage.peopleNeedingHelp).data
-    const peoplePosition = detail.peoplePosition.safeParse(triage.peoplePosition).data
-    const reporterOnScene = detail.reporterOnScene.safeParse(triage.reporterOnScene).data
-    const vulnerableGroups = readVulnerableGroups(triage.vulnerableGroups)
-
-    // Only people at risk raise the responder's alert. Position and "reporter
-    // on scene" ride along but alone would make every dispatch cry wolf.
-    const peopleAtRisk =
-      triage.peopleTrapped ||
-      triage.peopleInjured ||
-      urgencyReason !== '' ||
-      peopleNeedingHelp !== undefined ||
-      vulnerableGroups.length > 0
-    if (peopleAtRisk) {
-      brief.lifeSafety = {
-        trapped: triage.peopleTrapped,
-        injured: triage.peopleInjured,
-        ...(urgencyReason ? { urgencyReason } : {}),
-        ...(peopleNeedingHelp !== undefined ? { peopleNeedingHelp } : {}),
-        ...(vulnerableGroups.length > 0 ? { vulnerableGroups } : {}),
-        ...(peoplePosition !== undefined ? { peoplePosition } : {}),
-        ...(reporterOnScene !== undefined ? { reporterOnScene } : {}),
-      }
-    }
-  }
+  const lifeSafety = readLifeSafety(asRecord(asRecord(opsData)?.triage))
+  if (lifeSafety) brief.lifeSafety = lifeSafety
 
   return brief
+}
+
+function readLifeSafety(
+  triage: Record<string, unknown> | undefined,
+): DispatchLifeSafety | undefined {
+  if (
+    !triage ||
+    typeof triage.peopleTrapped !== 'boolean' ||
+    typeof triage.peopleInjured !== 'boolean'
+  ) {
+    return undefined
+  }
+  const details = readRescueDetails(triage)
+
+  // Only people at risk raise the responder's alert. Position and "reporter
+  // on scene" ride along but alone would make every dispatch cry wolf.
+  const peopleAtRisk =
+    triage.peopleTrapped ||
+    triage.peopleInjured ||
+    AT_RISK_DETAILS.some((key) => details[key] !== undefined)
+  if (!peopleAtRisk) return undefined
+
+  return { trapped: triage.peopleTrapped, injured: triage.peopleInjured, ...details }
+}
+
+type RescueDetails = Omit<DispatchLifeSafety, 'trapped' | 'injured'>
+const AT_RISK_DETAILS = ['urgencyReason', 'peopleNeedingHelp', 'vulnerableGroups'] as const
+
+// Each detail is validated on its own: one malformed field must never cost
+// the responder the "trapped" flag. Missing or empty details are left out.
+function readRescueDetails(triage: Record<string, unknown>): RescueDetails {
+  const urgencyReason =
+    typeof triage.urgencyReason === 'string'
+      ? triage.urgencyReason.trim().slice(0, MAX_URGENCY_REASON)
+      : ''
+  const detail = reportTriageSchema.shape
+  const peopleNeedingHelp = detail.peopleNeedingHelp.safeParse(triage.peopleNeedingHelp).data
+  const peoplePosition = detail.peoplePosition.safeParse(triage.peoplePosition).data
+  const reporterOnScene = detail.reporterOnScene.safeParse(triage.reporterOnScene).data
+  const vulnerableGroups = readVulnerableGroups(triage.vulnerableGroups)
+  return {
+    ...(urgencyReason ? { urgencyReason } : {}),
+    ...(peopleNeedingHelp !== undefined ? { peopleNeedingHelp } : {}),
+    ...(vulnerableGroups.length > 0 ? { vulnerableGroups } : {}),
+    ...(peoplePosition !== undefined ? { peoplePosition } : {}),
+    ...(reporterOnScene !== undefined ? { reporterOnScene } : {}),
+  }
 }
 
 function readVulnerableGroups(value: unknown): VulnerableGroup[] {
