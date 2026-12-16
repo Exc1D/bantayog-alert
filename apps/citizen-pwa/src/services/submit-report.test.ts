@@ -332,6 +332,19 @@ describe('submitReport', () => {
 })
 
 describe('createDraft', () => {
+  it('queues the draft for delivery from the start, so an offline report outlives a day', async () => {
+    const { draft } = await createDraft({
+      reportType: 'flood',
+      barangay: 'Bagasbas',
+      description: 'water rising',
+      severity: 'high',
+      location: { lat: 14.12, lng: 122.95 },
+      clientDraftRef: 'client-ref-ttl',
+    })
+    // 'local_only' drafts expire after 24h; a typhoon outage can outlast that.
+    expect(draft.syncState).toBe('syncing')
+  })
+
   it('normalizes public_disturbance to security before persisting the draft', async () => {
     const { draft } = await createDraft({
       reportType: 'public_disturbance' as never,

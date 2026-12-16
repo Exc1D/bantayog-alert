@@ -1,6 +1,12 @@
 import { describe, it, expect, vi } from 'vitest'
 import type { Draft } from './draft-store'
-import { classifySubmitError, createOutbox, MAX_REJECTIONS, type OutboxDeps } from './outbox'
+import {
+  classifySubmitError,
+  createOutbox,
+  MAX_REJECTIONS,
+  TransientSendError,
+  type OutboxDeps,
+} from './outbox'
 
 function makeDraft(overrides: Partial<Draft> = {}): Draft {
   const now = Date.now()
@@ -185,6 +191,52 @@ describe('outbox.sendDraft', () => {
       phone: '+639171234567',
       smsConsent: true,
     })
+  })
+})
+
+describe('outbox.sendDraft: failures that must not lose or strand a report', () => {
+  it('treats a temporary photo-upload failure as transient, without burning a retry', async () => {
+    const photo = new Blob(['x'], { type: 'image/jpeg' })
+    const { store, deps, outbox } = makeHarness([makeDraft()], { 'draft-1': photo })
+    vi.mocked(deps.uploadPhoto).mockRejectedValueOnce(new TransientSendError('photo upload: 503'))
+
+    const outcome = await outbox.sendDraft('draft-1')
+
+    expect(outcome.kind).toBe('transient')
+    expect(store.get('draft-1')?.retryCount).toBe(0)
+  })
+
+  it('returns a retryable outcome when the draft store cannot be read', async () => {
+    const { deps, outbox } = makeHarness([makeDraft()])
+    deps.store.load = vi.fn(() => Promise.reject(new Error('IndexedDB unavailable')))
+
+    await expect(outbox.sendDraft('draft-1')).resolves.toEqual({ kind: 'transient' })
+  })
+
+  it('keeps a delivered draft when its tracking entry cannot be saved, so a later drain retries', async () => {
+    const { store, deps, outbox } = makeHarness([makeDraft()])
+    vi.mocked(deps.saveReport).mockRejectedValueOnce(new Error('QuotaExceededError'))
+
+    const outcome = await outbox.sendDraft('draft-1')
+
+    expect(outcome).toEqual({ kind: 'sent', publicRef: 'abc123de' })
+    expect(store.has('draft-1')).toBe(true)
+  })
+
+  it('sends each draft under a lock named for it, so two open tabs cannot send it twice', async () => {
+    const { deps } = makeHarness([makeDraft()])
+    const locked: string[] = []
+    const outbox = createOutbox({
+      ...deps,
+      withLock: (name, run) => {
+        locked.push(name)
+        return run()
+      },
+    })
+
+    await outbox.sendDraft('draft-1')
+
+    expect(locked).toEqual(['bantayog-outbox:draft-1'])
   })
 })
 
