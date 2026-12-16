@@ -1,4 +1,5 @@
 import type { Severity, ReportType, ReportStatus } from '@bantayog/shared-types'
+import type { LifeSafety } from '../utils/life-safety'
 export type { Severity, ReportType, ReportStatus }
 
 export type Role =
@@ -31,6 +32,8 @@ export interface Report {
   assignedAgency?: string
   responderCount?: number
   featuredMediaIds?: string[]
+  /** From report_ops.triage; absent when no one is reported at risk. */
+  lifeSafety?: LifeSafety
 }
 
 export interface ReportPrivate {

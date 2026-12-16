@@ -55,6 +55,9 @@ export interface CreateDraftInput {
   nearestLandmark?: string
   clientDraftRef: string
   municipalityId?: string
+  municipalityLabel?: string
+  /** Normalized +63 number. Sent so responders can call the reporter back. */
+  contact?: { phone: string; smsConsent: true }
   photo?: Blob
 }
 
@@ -141,15 +144,20 @@ export async function createDraft(
     clientDraftRef: input.clientDraftRef,
     publicRef,
     secretHash,
+    secret,
     correlationId,
     idempotencyKey,
-    syncState: 'local_only',
+    // A draft exists only once the citizen pressed Submit, so it is queued for
+    // delivery from the start and gets the longer delivery TTL.
+    syncState: 'syncing',
     retryCount: 0,
     clientCreatedAt: now,
     createdAt: now,
     updatedAt: now,
     ...(input.barangayId ? { barangayId: input.barangayId } : {}),
     ...(input.municipalityId ? { municipalityId: input.municipalityId } : {}),
+    ...(input.municipalityLabel ? { municipalityLabel: input.municipalityLabel } : {}),
+    ...(input.contact ? { contact: input.contact } : {}),
     ...(input.location ? { location: input.location } : {}),
     ...(input.nearestLandmark ? { nearestLandmark: input.nearestLandmark } : {}),
   }

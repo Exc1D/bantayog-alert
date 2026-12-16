@@ -1,5 +1,5 @@
 import { useRef, useEffect, useState } from 'react'
-import { X } from 'lucide-react'
+import { X, Phone } from 'lucide-react'
 import { SeverityBadge } from './SeverityBadge'
 import { ReportTypeIcon } from './ReportTypeIcon'
 import { useFocusTrap } from '../hooks/useFocusTrap'
@@ -19,6 +19,8 @@ interface Props {
   onReject: (id: string) => void | Promise<void>
   onDispatch: (id: string, agency: string, responder: string) => void
   onDeclareAlert?: (reportId: string) => void
+  /** Citizen callback number from report_private; undefined while unknown. */
+  reporterPhone?: string | null | undefined
 }
 
 const AGENCIES = ['BFP', 'PNP', 'MDRRMO', 'Coast Guard'] as const
@@ -31,6 +33,7 @@ export function TriagePanel({
   onReject,
   onDispatch,
   onDeclareAlert,
+  reporterPhone,
 }: Props) {
   const trapRef = useFocusTrap({ isActive: !!report, onEscape: onClose })
   const [showDispatchForm, setShowDispatchForm] = useState(false)
@@ -137,6 +140,22 @@ export function TriagePanel({
           </div>
 
           <p className="text-sm text-[var(--color-text-primary)]">{report.description}</p>
+
+          {reporterPhone !== undefined && (
+            <div className="text-sm">
+              {reporterPhone ? (
+                <a
+                  href={`tel:${reporterPhone}`}
+                  className="inline-flex items-center gap-2 font-mono text-[var(--color-info)] hover:underline"
+                >
+                  <Phone className="h-4 w-4" aria-hidden="true" />
+                  Call reporter {reporterPhone}
+                </a>
+              ) : (
+                <span className="text-[var(--color-text-muted)]">No callback number given</span>
+              )}
+            </div>
+          )}
 
           <div className="space-y-2">
             {(canAdvanceToReview || canVerify) && (

@@ -28,6 +28,15 @@ export interface Draft {
   publicRef: string
   /** SHA-256 hash of the one-time secret shown to the reporter */
   secretHash: string
+  /**
+   * The tracking secret itself. Device-local only (never sent; the server gets
+   * secretHash). Kept so a report sent later by the background outbox can
+   * still be saved to "My reports" with a working tracking code.
+   */
+  secret?: string
+  /** Set once the photo upload succeeds so retries reuse the same uploadId. */
+  uploadedMediaId?: string
+  municipalityLabel?: string
   /** UUID for end-to-end tracing */
   correlationId: string
   /** UUID for idempotency guard in backend processor */
@@ -105,8 +114,10 @@ export const draftStore = {
 
   async saveWithPhoto(draft: Draft, photoBlob: Blob): Promise<void> {
     const toSave: Draft = { ...draft, updatedAt: Date.now() }
-    await getDraftStorage().setItem(draft.id, toSave)
+    // Photo first: the outbox may drain the moment the draft exists, and must
+    // not send it without its evidence.
     await getPhotoStorage().setItem(draft.id, photoBlob)
+    await getDraftStorage().setItem(draft.id, toSave)
   },
 
   async load(

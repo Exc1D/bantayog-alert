@@ -35,6 +35,8 @@ export interface ReportOpsDoc {
   reportId: string
   acknowledgedAt?: string
   status?: string
+  /** Citizen triage answers; read through readLifeSafety(). */
+  triage?: unknown
 }
 
 export interface SituationUpdateDoc {

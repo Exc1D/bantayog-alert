@@ -15,6 +15,12 @@ export declare const dispatchStatusSchema: z.ZodEnum<{
     escalated: "escalated";
 }>;
 export type DispatchStatus = z.infer<typeof dispatchStatusSchema>;
+export declare const dispatchLifeSafetySchema: z.ZodObject<{
+    trapped: z.ZodBoolean;
+    injured: z.ZodBoolean;
+    urgencyReason: z.ZodOptional<z.ZodString>;
+}, z.core.$strip>;
+export type DispatchLifeSafety = z.infer<typeof dispatchLifeSafetySchema>;
 export declare const dispatchDocSchema: z.ZodObject<{
     reportId: z.ZodString;
     assignedTo: z.ZodObject<{
@@ -61,6 +67,12 @@ export declare const dispatchDocSchema: z.ZodObject<{
     idempotencyKey: z.ZodString;
     idempotencyPayloadHash: z.ZodString;
     schemaVersion: z.ZodNumber;
+    reporterContactPhone: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+    lifeSafety: z.ZodOptional<z.ZodObject<{
+        trapped: z.ZodBoolean;
+        injured: z.ZodBoolean;
+        urgencyReason: z.ZodOptional<z.ZodString>;
+    }, z.core.$strip>>;
 }, z.core.$strict>;
 declare const advanceDispatchTargetSchema: z.ZodEnum<{
     acknowledged: "acknowledged";

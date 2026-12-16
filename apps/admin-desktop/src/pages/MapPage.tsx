@@ -15,6 +15,7 @@ import { HelpModal } from '../components/HelpModal'
 import { ConfirmationModal } from '../components/ConfirmationModal'
 import { useCommandCenterStore } from '../stores/commandCenterStore'
 import { useFirestoreListeners } from '../hooks/useFirestoreListeners'
+import { useReporterContact } from '../hooks/useReporterContact'
 import { useWindowSyncContext } from '../providers/WindowSyncProvider'
 import { useUrlSync } from '../hooks/useUrlSync'
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts'
@@ -53,6 +54,9 @@ function actionErrorMessage(err: unknown, fallback: string): string {
   return fallback
 }
 
+// The command-center page wires ~30 hooks into one layout; splitting it is its
+// own refactor, not something to fold into a feature change.
+// fallow-ignore-next-line complexity
 export default function MapPage() {
   const {
     selectedReportId,
@@ -105,6 +109,7 @@ export default function MapPage() {
     : reports
 
   const selectedReport = reports.find((r) => r.id === selectedReportId) ?? null
+  const reporterPhone = useReporterContact(selectedReport?.id)
   const [actionError, setActionError] = useState<string | null>(null)
   const [successMessage, setSuccessMessage] = useState<string | null>(null)
   const [alertModalOpen, setAlertModalOpen] = useState(false)
@@ -363,6 +368,7 @@ export default function MapPage() {
         />
         <TriagePanel
           report={selectedReport}
+          reporterPhone={reporterPhone}
           responders={responderEntries(responders)}
           onClose={() => {
             selectReport(null)

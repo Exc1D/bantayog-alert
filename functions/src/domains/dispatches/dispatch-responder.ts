@@ -21,6 +21,7 @@ import {
 } from './dispatch-responder-validation.js'
 import type { Database } from 'firebase-admin/database'
 import { writeDispatchDocs } from './dispatch-responder-writes.js'
+import { readResponderBrief } from './responder-brief.js'
 
 const InputSchema = z
   .object({
@@ -164,6 +165,9 @@ export async function dispatchResponderCore(
           responderRef,
         })
 
+        // Last read of the transaction: every write below must come after it.
+        const brief = await readResponderBrief(tx, db, deps.reportId)
+
         const severity = isValidSeverity(report.severityDerived) ? report.severityDerived : 'medium'
         const deadlineMs = DEADLINE_BY_SEVERITY[severity]
 
@@ -186,6 +190,7 @@ export async function dispatchResponderCore(
           idempotencyPayloadHash,
           from,
           to: 'assigned',
+          brief,
         })
 
         logEvent({

@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type RulesTestEnvironment } from '@firebase/rules-unit-testing'
 import { guardInitTestEnvironment } from '../../../__tests__/helpers/emulator-guard.js'
 const itif = (condition: boolean) => (condition ? it : it.skip)
@@ -25,8 +25,17 @@ vi.mock('firebase-admin/storage', () => ({
 }))
 vi.mock('../../ops/audit-stream.js', () => ({ streamAuditEvent: vi.fn() }))
 
-let env: RulesTestEnvironment | undefined
-let available = false
+// Top-level await, not beforeAll: itif(available) is decided when tests are
+// collected, so setting `available` in beforeAll skipped this whole suite.
+const guarded = await guardInitTestEnvironment(
+  {
+    projectId: 'erasure-sweep-test',
+    firestore: { host: 'localhost', port: 8081 },
+  },
+  'erasure-sweep',
+)
+const env: RulesTestEnvironment | undefined = guarded.env
+const available = guarded.available
 
 async function seedApprovedRequest(
   db: any,
@@ -80,19 +89,6 @@ beforeEach(async () => {
   await env.clearFirestore()
 })
 
-beforeAll(async () => {
-  const guarded = await guardInitTestEnvironment(
-    {
-      projectId: 'erasure-sweep-test',
-      firestore: { host: 'localhost', port: 8081 },
-    },
-    'erasure-sweep',
-  )
-  env = guarded.env
-  available = guarded.available
-  if (!available) return
-})
-
 afterAll(async () => {
   await env?.cleanup()
 })
@@ -106,6 +102,19 @@ describe('erasureSweepCore', () => {
         const { getAuth } = await import('firebase-admin/auth')
         const { getStorage } = await import('firebase-admin/storage')
         await seedApprovedRequest(db, 'req-1', 'uid-citizen')
+        await db
+          .collection('dispatches')
+          .doc('report-1_r1')
+          .set({
+            reportId: 'report-1',
+            status: 'resolved',
+            reporterContactPhone: '+639171234567',
+            lifeSafety: {
+              trapped: true,
+              injured: false,
+              urgencyReason: 'Lola Ana, 80, cannot walk',
+            },
+          })
 
         // Seed two storage files for report-1
         mockGetFiles.mockResolvedValueOnce([
@@ -136,6 +145,12 @@ describe('erasureSweepCore', () => {
         expect(privateSnap.data().contactPhone).toBeNull()
         expect(privateSnap.data().exactLocation).toBeNull()
 
+        // The copy given to the responder is erased too
+        const dispatchSnap = await db.collection('dispatches').doc('report-1_r1').get()
+        expect(dispatchSnap.data().reporterContactPhone).toBeNull()
+        // The citizen's own words go; the yes/no flags stay for the incident record
+        expect(dispatchSnap.data().lifeSafety).toEqual({ trapped: true, injured: false })
+
         // report_contacts nulled
         const contactSnap = await db.collection('report_contacts').doc('report-1').get()
         expect(contactSnap.data().email).toBeNull()
@@ -155,6 +170,49 @@ describe('erasureSweepCore', () => {
         // Status completed
         const reqSnap = await db.collection('erasure_requests').doc('req-1').get()
         expect(reqSnap.data().status).toBe('completed')
+        // Saved before anonymizing, so a resumed run can still find them
+        expect(reqSnap.data().reportIds).toEqual(['report-1'])
+      })
+    },
+  )
+
+  itif(available)(
+    'finishes the cleanup when resuming a run that already anonymized the reports',
+    async () => {
+      await env!.withSecurityRulesDisabled(async (ctx) => {
+        const db = ctx.firestore() as any
+        const { getAuth } = await import('firebase-admin/auth')
+        const { getStorage } = await import('firebase-admin/storage')
+        await seedApprovedRequest(db, 'req-resume', 'uid-resume')
+        // State left by a run that timed out right after step 2: reports no
+        // longer carry the citizen's uid, so they cannot be found by it.
+        await db.collection('reports').doc('report-1').update({ submittedBy: 'citizen_deleted' })
+        await db
+          .collection('erasure_requests')
+          .doc('req-resume')
+          .update({
+            status: 'executing',
+            executionStartedAt: Date.now() - 24 * 60 * 60 * 1000,
+            checkpoint: 'reports_anonymized',
+            reportIds: ['report-1'],
+          })
+        await db.collection('dispatches').doc('report-1_r1').set({
+          reportId: 'report-1',
+          status: 'resolved',
+          reporterContactPhone: '+639171234567',
+        })
+
+        const result = await erasureSweepCore({ db, auth: getAuth(), storage: getStorage() })
+        expect(result.processed).toBe(1)
+
+        const privateSnap = await db.collection('report_private').doc('report-1').get()
+        expect(privateSnap.data().rawPhone).toBeNull()
+        expect(privateSnap.data().exactLocation).toBeNull()
+        const dispatchSnap = await db.collection('dispatches').doc('report-1_r1').get()
+        expect(dispatchSnap.data().reporterContactPhone).toBeNull()
+        const contactSnap = await db.collection('report_contacts').doc('report-1').get()
+        expect(contactSnap.data().phone).toBeNull()
+        expect(mockGetFiles).toHaveBeenCalledWith({ prefix: 'report_media/report-1/' })
       })
     },
   )

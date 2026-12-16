@@ -55,6 +55,26 @@ function renderTable(props: Partial<Parameters<typeof TriageQueueTable>[0]> = {}
 }
 
 describe('TriageQueueTable', () => {
+  it('flags people trapped or injured, with the citizen urgency reason, in the summary', () => {
+    const [first, second] = mockReports
+    if (!first || !second) throw new Error('fixture')
+    renderTable({
+      reports: [
+        {
+          ...first,
+          description: 'Water at roof level',
+          lifeSafety: { trapped: true, injured: true, urgencyReason: 'Lola cannot swim' },
+        },
+        second,
+      ],
+    })
+
+    expect(screen.getByText('TRAPPED')).toBeInTheDocument()
+    expect(screen.getByText('INJURED')).toBeInTheDocument()
+    expect(screen.getByText('Lola cannot swim')).toBeInTheDocument()
+    expect(screen.getAllByText('TRAPPED')).toHaveLength(1)
+  })
+
   it('renders empty state when no reports', () => {
     render(
       <TriageQueueTable

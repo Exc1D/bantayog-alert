@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import type { ReportType } from '@bantayog/shared-types'
+import { normalizeMsisdn } from '@bantayog/shared-validators'
 
 import { compressImage } from '../../lib/imageCompress.js'
 import type { Draft, LocationConfidence } from '../../services/draft-store.js'
-import { saveReport } from '../../services/localForageReports.js'
 import { deriveReportSeverity } from '../../services/report-severity.js'
 import { createDraft, type CreateDraftInput } from '../../services/submit-report.js'
 import { wizardSnapshot, type WizardSnapshot } from '../../services/wizard-snapshot.js'
@@ -179,28 +179,10 @@ export function useReportWizard({ onNavigateHome }: UseReportWizardOptions) {
     onNavigateHome()
   }
 
+  // The outbox saves the report to "My reports" (with its tracking secret) when
+  // the server confirms, whether that happens here or later in the background.
   const handleSubmissionSuccess = () => {
     void wizardSnapshot.clear()
-    if (draft?.location && secret) {
-      void saveReport({
-        publicRef: draft.publicRef,
-        secret,
-        reportType: draft.reportType,
-        severity: draft.severity,
-        lat: draft.location.lat,
-        lng: draft.location.lng,
-        submittedAt: Date.now(),
-        ...(formData.step2?.municipalityLabel
-          ? { municipalityLabel: formData.step2.municipalityLabel }
-          : {}),
-      })
-        .then(() => {
-          window.dispatchEvent(new Event('bantayog:report-saved'))
-        })
-        .catch((err: unknown) => {
-          console.error('[SubmissionPanel] failed to persist report locally', err)
-        })
-    }
   }
 
   return {
@@ -325,9 +307,22 @@ function buildCreateDraftInput(
     location: step2.location,
     clientDraftRef: crypto.randomUUID(),
     ...(step2.municipalityId ? { municipalityId: step2.municipalityId } : {}),
+    ...(step2.municipalityLabel ? { municipalityLabel: step2.municipalityLabel } : {}),
     ...(step2.barangayId ? { barangayId: step2.barangayId } : {}),
     ...(step2.nearestLandmark ? { nearestLandmark: step2.nearestLandmark } : {}),
+    ...buildContact(step2.reporterMsisdn),
     ...(photo ? { photo } : {}),
+  }
+}
+
+// The Step 3 consent covers sharing this number with responders, and the
+// success screen promises "We'll text you", hence smsConsent: true.
+// A number restored from an old snapshot may be unnormalized; drop it if invalid.
+function buildContact(reporterMsisdn: string): Pick<CreateDraftInput, 'contact'> {
+  try {
+    return { contact: { phone: normalizeMsisdn(reporterMsisdn), smsConsent: true } }
+  } catch {
+    return {}
   }
 }
 

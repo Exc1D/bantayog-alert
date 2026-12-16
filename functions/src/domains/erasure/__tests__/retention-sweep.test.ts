@@ -74,9 +74,16 @@ describe('retentionSweepCore', () => {
             exactLocation: { lat: 14.123456, lng: 122.987654 },
             reportId: 'r-old',
           })
+        await db.collection('dispatches').doc('r-old_r1').set({
+          reportId: 'r-old',
+          status: 'resolved',
+          reporterContactPhone: '+639171234567',
+        })
 
         const result = await retentionSweepCore({ db, storage: getStorage() })
         expect(result.anonymized).toBe(1)
+        const dispatchSnap = await db.collection('dispatches').doc('r-old_r1').get()
+        expect(dispatchSnap.data().reporterContactPhone).toBeNull()
 
         const privSnap = await db.collection('report_private').doc('r-old').get()
         expect(privSnap.data().citizenName).toBeNull()

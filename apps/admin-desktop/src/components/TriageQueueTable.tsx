@@ -1,10 +1,56 @@
-import { Check, X, Send, Archive, RotateCcw } from 'lucide-react'
+import { Check, X, Send, Archive, RotateCcw, LifeBuoy, HeartPulse } from 'lucide-react'
 import type { ComponentType } from 'react'
 import { SeverityBadge } from './SeverityBadge'
 import { ReportTypeIcon } from './ReportTypeIcon'
 import { EmptyTriageState } from './EmptyTriageState'
 import { formatRelativeTime } from '../utils/format-time'
 import type { Report } from '../types'
+
+// Double-encoded (icon + text + color) so it reads on a dim wall display
+// and for color-blind operators.
+function LifeSafetyFlag({
+  label,
+  token,
+  Icon,
+}: {
+  label: string
+  token: string
+  Icon: ComponentType<{ className?: string; 'aria-hidden'?: boolean }>
+}) {
+  return (
+    <span
+      className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-bold tracking-wide"
+      style={{
+        backgroundColor: `color-mix(in srgb, ${token} 18%, transparent)`,
+        color: token,
+        border: `1px solid color-mix(in srgb, ${token} 40%, transparent)`,
+      }}
+    >
+      <Icon className="h-3 w-3" aria-hidden={true} />
+      {label}
+    </span>
+  )
+}
+
+function LifeSafetySummary({ report }: { report: Report }) {
+  const lifeSafety = report.lifeSafety
+  if (!lifeSafety) return null
+  return (
+    <div className="mb-1 flex flex-wrap items-center gap-1.5">
+      {lifeSafety.trapped && (
+        <LifeSafetyFlag label="TRAPPED" token="var(--hsu-crit)" Icon={LifeBuoy} />
+      )}
+      {lifeSafety.injured && (
+        <LifeSafetyFlag label="INJURED" token="var(--hsu-warn)" Icon={HeartPulse} />
+      )}
+      {lifeSafety.urgencyReason && (
+        <span className="truncate text-xs italic text-[var(--color-text-secondary)]">
+          {lifeSafety.urgencyReason}
+        </span>
+      )}
+    </div>
+  )
+}
 
 interface Props {
   reports: Report[]
@@ -272,6 +318,7 @@ export function TriageQueueTable({
                   {formatRelativeTime(report.createdAt)}
                 </td>
                 <td className="max-w-[24rem] px-4 py-3 text-[var(--color-text-primary)]">
+                  <LifeSafetySummary report={report} />
                   <p className="truncate">
                     {typeof report.description === 'string' && report.description.trim()
                       ? report.description.trim()

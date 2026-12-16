@@ -1,0 +1,25 @@
+.banner {
+  border: 2px solid var(--color-danger);
+  background: color-mix(in srgb, var(--color-danger) 14%, transparent);
+  border-radius: 16px;
+  padding: var(--space-3) var(--space-4);
+  color: var(--text-primary);
+}
+
+.flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.reason {
+  margin: var(--space-2) 0 0 0;
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+}

@@ -54,6 +54,64 @@ afterAll(async () => {
 
 describe('dispatchResponderCore', () => {
   itif(available)(
+    'copies the reporter callback number and life-safety answers onto the dispatch',
+    async () => {
+      await testEnv!.withSecurityRulesDisabled(async (ctx) => {
+        const db = ctx.firestore() as any
+        const rtdb = testEnv!.unauthenticatedContext().database() as any
+
+        const { reportId } = await seedReportAtStatus(db, 'verified', { municipalityId: 'daet' })
+        await db
+          .collection('report_private')
+          .doc(reportId)
+          .update({ contactPhone: '+639171234567' })
+        await db
+          .collection('report_ops')
+          .doc(reportId)
+          .update({
+            triage: {
+              peopleTrapped: true,
+              peopleInjured: false,
+              locationConfidence: 'exact',
+              urgencyReason: 'Family on the roof',
+            },
+          })
+        await seedActiveAccount(testEnv!, {
+          uid: 'admin-1',
+          role: 'municipal_admin',
+          municipalityId: 'daet',
+        })
+        await seedResponderDoc(db, {
+          uid: 'r1',
+          municipalityId: 'daet',
+          agencyId: 'bfp-daet',
+          isActive: true,
+        })
+        await seedResponderShift(rtdb, 'daet', 'r1', true)
+
+        const result = await dispatchResponderCore(db, rtdb, {
+          reportId,
+          responderUid: 'r1',
+          idempotencyKey: crypto.randomUUID(),
+          actor: {
+            uid: 'admin-1',
+            claims: staffClaims({ role: 'municipal_admin', municipalityId: 'daet' }),
+          },
+          now: Timestamp.now(),
+        })
+
+        const dispatch = (await db.collection('dispatches').doc(result.dispatchId).get()).data()
+        expect(dispatch.reporterContactPhone).toBe('+639171234567')
+        expect(dispatch.lifeSafety).toEqual({
+          trapped: true,
+          injured: false,
+          urgencyReason: 'Family on the roof',
+        })
+      })
+    },
+  )
+
+  itif(available)(
     'creates dispatch, transitions report → assigned, writes both event streams',
     async () => {
       await testEnv!.withSecurityRulesDisabled(async (ctx) => {
