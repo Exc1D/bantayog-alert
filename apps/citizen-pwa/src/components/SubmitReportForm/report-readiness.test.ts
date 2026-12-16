@@ -17,9 +17,7 @@ describe('buildReportReadiness', () => {
     })
 
     expect(readiness.level).toBe('good')
-    expect(readiness.lines).toContain(
-      'Your incident type and location are included. Adding a short description may help responders verify faster.',
-    )
+    expect(readiness.lines).toContain('readiness.addDescription')
   })
 
   it('explains the consequence when location is missing', () => {
@@ -34,9 +32,7 @@ describe('buildReportReadiness', () => {
     })
 
     expect(readiness.level).toBe('needs-attention')
-    expect(readiness.lines).toContain(
-      'Without location, responders may not know where to verify the incident. Add location or describe the nearest landmark.',
-    )
+    expect(readiness.lines).toContain('readiness.noLocation')
   })
 
   it('flags a missing incident type even when location is present', () => {
@@ -52,8 +48,6 @@ describe('buildReportReadiness', () => {
     })
 
     expect(readiness.level).toBe('needs-attention')
-    expect(readiness.lines).toContain(
-      'Add an incident type so responders know what kind of help may be needed.',
-    )
+    expect(readiness.lines).toContain('readiness.addType')
   })
 })

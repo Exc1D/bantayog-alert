@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react'
 import { MapPin, Navigation } from 'lucide-react'
 import { WizardHeader } from './WizardHeader'
+import { useLanguage } from '../../hooks/useLanguage.js'
+import type { MessageKey } from '../../utils/translations.js'
 import { Button } from '../ui/Button'
 import { isQuotaExceededError, isSecurityError } from '../../utils/storage-errors'
 import { useGpsLocation } from '../../hooks/useGpsLocation'
@@ -37,6 +39,7 @@ export function Step2WhoWhere({
   isSubmitting = false,
   initialValues,
 }: Step2WhoWhereProps) {
+  const { language, t } = useLanguage()
   const {
     location,
     locationMethod,
@@ -62,10 +65,10 @@ export function Step2WhoWhere({
   const [locationConfidence, setLocationConfidence] = useState<LocationConfidence>(
     initialValues?.locationConfidence ?? 'manual',
   )
-  const [nameError, setNameError] = useState<string | null>(null)
-  const [phoneError, setPhoneError] = useState<string | null>(null)
+  const [nameError, setNameError] = useState<MessageKey | null>(null)
+  const [phoneError, setPhoneError] = useState<MessageKey | null>(null)
   const [hasMemory, setHasMemory] = useState(false)
-  const [municipalityError, setMunicipalityError] = useState<string | null>(null)
+  const [municipalityError, setMunicipalityError] = useState<MessageKey | null>(null)
 
   // Name, phone and confidence are restored by the useState initializers above.
   // locationMethod lives in useGpsLocation, which has no initial-value param.
@@ -112,20 +115,16 @@ export function Step2WhoWhere({
   /* eslint-enable react-hooks/set-state-in-effect */
 
   const locationConfidenceOptions = [
-    {
-      value: 'exact' as const,
-      label: 'Exact spot',
-      detail: 'GPS pin or address is where the incident happened.',
-    },
+    { value: 'exact' as const, label: t('confidence.exact'), detail: t('confidence.exactDetail') },
     {
       value: 'approximate' as const,
-      label: 'Approximate area',
-      detail: 'The incident is nearby, but the exact spot may need confirmation.',
+      label: t('confidence.approximate'),
+      detail: t('confidence.approximateDetail'),
     },
     {
       value: 'manual' as const,
-      label: 'Manual place only',
-      detail: 'Municipality, barangay, or landmark needs operator follow-up.',
+      label: t('confidence.manual'),
+      detail: t('confidence.manualDetail'),
     },
   ]
 
@@ -170,14 +169,14 @@ export function Step2WhoWhere({
     (locationMethod === 'manual' && !!selectedMunicipalityId)
 
   return (
-    <div className="min-h-[100dvh] bg-surface-100 flex flex-col">
-      <WizardHeader title="Location & Contact" step={2} onBack={onBack} />
+    <div lang={language} className="min-h-[100dvh] bg-surface-100 flex flex-col">
+      <WizardHeader titleKey="step2.title" step={2} onBack={onBack} />
 
       {/* Content */}
       <div className="flex-1 overflow-y-auto no-scrollbar px-5 py-4 space-y-6">
         {/* Location */}
         <div className="space-y-3">
-          <p className="text-sm font-semibold text-surface-700 block">Location</p>
+          <p className="text-sm font-semibold text-surface-700 block">{t('step2.location')}</p>
 
           {locationMethod === null && !gpsLoading ? (
             <div className="space-y-2">
@@ -192,7 +191,7 @@ export function Step2WhoWhere({
                 <div className="w-8 h-8 rounded-full bg-brand-100 flex items-center justify-center">
                   <Navigation size={16} className="text-brand-500" />
                 </div>
-                Use current location (GPS)
+                {t('step2.useGps')}
               </button>
               <button
                 type="button"
@@ -205,7 +204,7 @@ export function Step2WhoWhere({
                 <div className="w-8 h-8 rounded-full bg-surface-100 flex items-center justify-center">
                   <MapPin size={16} className="text-surface-600" />
                 </div>
-                Pick my municipality manually
+                {t('step2.pickManual')}
               </button>
             </div>
           ) : null}
@@ -213,13 +212,13 @@ export function Step2WhoWhere({
           {gpsLoading ? (
             <div className="flex flex-col items-center gap-3 py-8 bg-white rounded-xl border border-surface-200">
               <div className="w-6 h-6 border-2 border-surface-200 border-t-brand-500 rounded-full animate-spin" />
-              <p className="text-sm text-surface-600">Getting your location...</p>
+              <p className="text-sm text-surface-600">{t('step2.gettingLocation')}</p>
             </div>
           ) : null}
 
           {locationMethod === 'gps' && !gpsLoading && !location ? (
             <div className="space-y-2">
-              {locationError && <p className="text-xs text-danger-500">{locationError}</p>}
+              {locationError && <p className="text-xs text-danger-500">{t(locationError)}</p>}
               <button
                 type="button"
                 className="w-full flex items-center gap-3 px-4 py-3.5 bg-white border border-surface-200 rounded-xl cursor-pointer text-sm font-semibold text-surface-900 active:bg-surface-50 transition-colors text-left"
@@ -232,7 +231,7 @@ export function Step2WhoWhere({
                 <div className="w-8 h-8 rounded-full bg-surface-100 flex items-center justify-center">
                   <MapPin size={16} className="text-surface-600" />
                 </div>
-                Switch to manual location
+                {t('step2.switchManual')}
               </button>
             </div>
           ) : null}
@@ -247,7 +246,7 @@ export function Step2WhoWhere({
                   <p className="text-sm font-semibold text-surface-900">
                     {location.lat.toFixed(5)}, {location.lng.toFixed(5)}
                   </p>
-                  <p className="text-xs text-surface-400">GPS · accuracy varies</p>
+                  <p className="text-xs text-surface-400">{t('step2.gpsAccuracy')}</p>
                 </div>
                 <button
                   type="button"
@@ -256,10 +255,10 @@ export function Step2WhoWhere({
                   }}
                   className="min-h-11 px-2 text-xs font-semibold text-brand-500 bg-transparent border-none cursor-pointer"
                 >
-                  Change
+                  {t('common.change')}
                 </button>
               </div>
-              {locationError && <p className="text-xs text-danger-500">{locationError}</p>}
+              {locationError && <p className="text-xs text-danger-500">{t(locationError)}</p>}
               <div className="bg-surface-100 rounded-lg h-14 relative">
                 <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-2.5 h-2.5 bg-warning-500 border-2 border-white rounded-full" />
               </div>
@@ -274,7 +273,7 @@ export function Step2WhoWhere({
                   setMunicipalityError(null)
                   handleSelectMunicipality(muniId)
                 }}
-                error={municipalityError}
+                error={municipalityError ? t(municipalityError) : null}
               />
               <BarangaySelector
                 municipalityId={selectedMunicipalityId}
@@ -290,8 +289,8 @@ export function Step2WhoWhere({
                 htmlFor="report-landmark"
                 className="text-sm font-semibold text-surface-700 block mb-2"
               >
-                Nearest landmark
-                <span className="font-normal text-surface-400 ml-1">(optional)</span>
+                {t('area.landmark')}
+                <span className="font-normal text-surface-400 ml-1">{t('common.optional')}</span>
               </label>
               <input
                 id="report-landmark"
@@ -301,7 +300,7 @@ export function Step2WhoWhere({
                 onChange={(e) => {
                   setNearestLandmark(e.target.value)
                 }}
-                placeholder="e.g. Near the town plaza, across from Mang Juan Store"
+                placeholder={t('step2.landmarkPlaceholder')}
                 className="w-full min-h-[56px] rounded-xl border-2 border-surface-200 bg-white px-4 text-base text-surface-900 placeholder:text-surface-300 focus:border-brand-500 focus:outline-none transition-colors"
                 maxLength={200}
               />
@@ -310,9 +309,7 @@ export function Step2WhoWhere({
 
           {locationMethod !== null ? (
             <div className="rounded-xl border border-surface-200 bg-white p-4">
-              <p className="text-sm font-semibold text-surface-700 mb-3">
-                How confident are you about this location?
-              </p>
+              <p className="text-sm font-semibold text-surface-700 mb-3">{t('step2.confidence')}</p>
               <div className="grid gap-2">
                 {locationConfidenceOptions
                   .filter((o) => !(locationMethod === 'manual' && o.value === 'exact'))
@@ -347,13 +344,13 @@ export function Step2WhoWhere({
           <ContactFields
             reporterName={reporterName}
             onReporterNameChange={setReporterName}
-            nameError={nameError}
+            nameError={nameError ? t(nameError) : null}
             onNameErrorClear={() => {
               setNameError(null)
             }}
             reporterMsisdn={reporterMsisdn}
             onReporterMsisdnChange={setReporterMsisdn}
-            phoneError={phoneError}
+            phoneError={phoneError ? t(phoneError) : null}
             onPhoneErrorClear={() => {
               setPhoneError(null)
             }}
@@ -368,7 +365,7 @@ export function Step2WhoWhere({
       <div className="sticky bottom-0 z-float bg-surface-100/90 border-t border-surface-200 px-5 py-4">
         {locationMethod === null ? (
           <p role="status" className="text-center text-sm font-medium text-surface-700">
-            Pick a location method above (GPS or Manual) to continue.
+            {t('step2.pickMethodHint')}
           </p>
         ) : (
           <Button
@@ -377,7 +374,7 @@ export function Step2WhoWhere({
             onClick={handleNext}
             disabled={!canProceed || isSubmitting}
           >
-            {isSubmitting ? 'Please wait...' : 'Review Report'}
+            {isSubmitting ? t('common.pleaseWait') : t('step2.review')}
           </Button>
         )}
       </div>

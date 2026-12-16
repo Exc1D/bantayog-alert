@@ -17,6 +17,7 @@ import type { RescueDetails } from '../../services/rescue-details.js'
 import { WizardHeader } from './WizardHeader'
 import { RescueDetailsFields } from './RescueDetailsFields.js'
 import type { FastReportPreset } from './useReportWizard.js'
+import type { MessageKey } from '../../utils/translations.js'
 
 const MAX_PHOTO_BYTES = 20 * 1024 * 1024 // 20 MB
 const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
@@ -47,7 +48,7 @@ interface Step1EvidenceProps {
 const INCIDENT_TYPES = [
   {
     value: 'flood',
-    label: 'Flood',
+    labelKey: 'incident.flood',
     Icon: Waves,
     colorClass: 'text-info-500',
     selBorder: 'border-info-500',
@@ -56,7 +57,7 @@ const INCIDENT_TYPES = [
   },
   {
     value: 'fire',
-    label: 'Fire',
+    labelKey: 'incident.fire',
     Icon: Flame,
     colorClass: 'text-danger-500',
     selBorder: 'border-danger-500',
@@ -65,7 +66,7 @@ const INCIDENT_TYPES = [
   },
   {
     value: 'accident',
-    label: 'Accidents/Rescue',
+    labelKey: 'incident.accident',
     Icon: Car,
     colorClass: 'text-warning-500',
     selBorder: 'border-warning-500',
@@ -74,7 +75,7 @@ const INCIDENT_TYPES = [
   },
   {
     value: 'typhoon',
-    label: 'Typhoon',
+    labelKey: 'incident.typhoon',
     Icon: Wind,
     colorClass: 'text-warning-500',
     selBorder: 'border-warning-500',
@@ -83,7 +84,7 @@ const INCIDENT_TYPES = [
   },
   {
     value: 'landslide',
-    label: 'Landslide',
+    labelKey: 'incident.landslide',
     Icon: MountainSnow,
     colorClass: 'text-surface-600',
     selBorder: 'border-surface-600',
@@ -92,7 +93,7 @@ const INCIDENT_TYPES = [
   },
   {
     value: 'structural',
-    label: 'Damages',
+    labelKey: 'incident.structural',
     Icon: BrickWall,
     colorClass: 'text-danger-500',
     selBorder: 'border-danger-500',
@@ -101,7 +102,7 @@ const INCIDENT_TYPES = [
   },
   {
     value: 'public_disturbance',
-    label: 'Public Disturbance',
+    labelKey: 'incident.public_disturbance',
     Icon: Megaphone,
     colorClass: 'text-warning-500',
     selBorder: 'border-warning-500',
@@ -110,7 +111,7 @@ const INCIDENT_TYPES = [
   },
   {
     value: 'other',
-    label: 'Others',
+    labelKey: 'incident.other',
     Icon: HelpCircle,
     colorClass: 'text-surface-500',
     selBorder: 'border-surface-500',
@@ -131,6 +132,7 @@ export function Step1Evidence({
   initialRescue = {},
   onStartFastReport,
 }: Step1EvidenceProps) {
+  const { language, t } = useLanguage()
   // Default to empty so the user must actively pick a type. This is what
   // gates the "Skip photo for now" path — without it, Skip silently
   // submitted whatever the seeded default was.
@@ -144,10 +146,11 @@ export function Step1Evidence({
   const [showAllIncidentTypes, setShowAllIncidentTypes] = useState(() =>
     INCIDENT_TYPES.slice(COMMON_INCIDENT_COUNT).some(({ value }) => value === initialReportType),
   )
-  const [reportTypeError, setReportTypeError] = useState<string | null>(null)
-  const [descriptionError, setDescriptionError] = useState<string | null>(null)
+  // Errors are kept as message keys so a language switch re-renders them.
+  const [reportTypeError, setReportTypeError] = useState<MessageKey | null>(null)
+  const [descriptionError, setDescriptionError] = useState<MessageKey | null>(null)
   const [photoFile, setPhotoFile] = useState<File | null>(null)
-  const [photoError, setPhotoError] = useState<string | null>(null)
+  const [photoError, setPhotoError] = useState<{ key: MessageKey; sizeMb?: string } | null>(null)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const canRenderCanvasPreview = typeof createImageBitmap === 'function'
@@ -199,14 +202,14 @@ export function Step1Evidence({
       return
     }
     if (!ALLOWED_MIME_TYPES.has(file.type)) {
-      setPhotoError('Please choose a JPG, PNG, or WebP photo.')
+      setPhotoError({ key: 'step1.errorPhotoType' })
       setPhotoFile(null)
       if (fileInputRef.current) fileInputRef.current.value = ''
       return
     }
     if (file.size > MAX_PHOTO_BYTES) {
       const sizeMb = (file.size / (1024 * 1024)).toFixed(1)
-      setPhotoError(`Photo is ${sizeMb} MB. Maximum size is 20 MB.`)
+      setPhotoError({ key: 'step1.errorPhotoSize', sizeMb })
       setPhotoFile(null)
       if (fileInputRef.current) fileInputRef.current.value = ''
       return
@@ -219,11 +222,11 @@ export function Step1Evidence({
     const trimmedDescription = description.trim()
     const trimmedUrgencyReason = urgencyReason.trim()
     if (!reportType) {
-      setReportTypeError('Please select an incident type to continue.')
+      setReportTypeError('step1.errorType')
       return
     }
     if (!trimmedDescription) {
-      setDescriptionError('Please describe what happened to continue.')
+      setDescriptionError('step1.errorDescription')
       return
     }
     setReportTypeError(null)
@@ -242,8 +245,8 @@ export function Step1Evidence({
   }
 
   return (
-    <div className="min-h-[100dvh] bg-surface-100 flex flex-col">
-      <WizardHeader title="Report Incident" step={1} onBack={onBack} />
+    <div lang={language} className="min-h-[100dvh] bg-surface-100 flex flex-col">
+      <WizardHeader titleKey="step1.title" step={1} onBack={onBack} />
 
       {/* Content */}
       <div className="flex-1 overflow-y-auto no-scrollbar px-5 py-4 space-y-6">
@@ -252,13 +255,13 @@ export function Step1Evidence({
         {/* Incident type grid */}
         <div>
           <p className="text-sm font-semibold text-surface-700 mb-3 block">
-            What type of incident is this?
+            {t('step1.typeQuestion')}
           </p>
           <div className="grid grid-cols-2 gap-3">
             {(showAllIncidentTypes
               ? INCIDENT_TYPES
               : INCIDENT_TYPES.slice(0, COMMON_INCIDENT_COUNT)
-            ).map(({ value, label, Icon, colorClass, selBorder, selBg, selText }) => {
+            ).map(({ value, labelKey, Icon, colorClass, selBorder, selBg, selText }) => {
               const isSelected = reportType === value
               return (
                 <button
@@ -280,7 +283,7 @@ export function Step1Evidence({
                   <span
                     className={`text-sm ${isSelected ? 'font-semibold text-surface-900' : 'font-medium text-surface-600'}`}
                   >
-                    {label}
+                    {t(labelKey)}
                   </span>
                 </button>
               )
@@ -293,11 +296,11 @@ export function Step1Evidence({
             }}
             className="mt-2 flex min-h-11 w-full items-center justify-center rounded-lg bg-transparent text-sm font-semibold text-brand-600"
           >
-            {showAllIncidentTypes ? 'Show fewer incident types' : 'More incident types'}
+            {showAllIncidentTypes ? t('step1.fewerTypes') : t('step1.moreTypes')}
           </button>
           {reportTypeError && (
             <p role="alert" className="mt-2 text-xs text-danger-500 font-medium">
-              {reportTypeError}
+              {t(reportTypeError)}
             </p>
           )}
         </div>
@@ -307,7 +310,7 @@ export function Step1Evidence({
             htmlFor="report-description"
             className="text-sm font-semibold text-surface-700 mb-2 block"
           >
-            Short description
+            {t('step1.description')}
           </label>
           <textarea
             id="report-description"
@@ -318,7 +321,7 @@ export function Step1Evidence({
               setDescription(e.target.value)
               setDescriptionError(null)
             }}
-            placeholder="What happened? Where is the danger?"
+            placeholder={t('step1.descriptionPlaceholder')}
             className="min-h-28 w-full resize-none rounded-xl border-2 border-surface-200 bg-white px-4 py-3 text-base text-surface-900 placeholder:text-surface-300 focus:border-brand-500 focus:outline-none transition-colors"
             maxLength={500}
           />
@@ -328,85 +331,26 @@ export function Step1Evidence({
               role="alert"
               className="mt-2 text-xs text-danger-500 font-medium"
             >
-              {descriptionError}
+              {t(descriptionError)}
             </p>
           )}
         </div>
 
         <div className="space-y-3 rounded-xl border border-surface-200 bg-white p-4">
-          <div>
-            <p className="text-sm font-semibold text-surface-700 mb-2">Are there people injured?</p>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                aria-label="People injured yes"
-                aria-pressed={peopleInjured}
-                onClick={() => {
-                  setPeopleInjured(true)
-                }}
-                className={`min-h-11 rounded-xl border-2 text-sm font-semibold transition-all active:scale-[0.98] ${
-                  peopleInjured
-                    ? 'border-danger-500 bg-danger-500 text-white'
-                    : 'border-surface-200 bg-white text-surface-700'
-                }`}
-              >
-                Yes
-              </button>
-              <button
-                type="button"
-                aria-label="People injured no"
-                aria-pressed={!peopleInjured}
-                onClick={() => {
-                  setPeopleInjured(false)
-                }}
-                className={`min-h-11 rounded-xl border-2 text-sm font-semibold transition-all active:scale-[0.98] ${
-                  !peopleInjured
-                    ? 'border-brand-500 bg-brand-500 text-white'
-                    : 'border-surface-200 bg-white text-surface-700'
-                }`}
-              >
-                No
-              </button>
-            </div>
-          </div>
-
-          <div>
-            <p className="text-sm font-semibold text-surface-700 mb-2">
-              Are people trapped or unable to leave?
-            </p>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                aria-label="People trapped yes"
-                aria-pressed={peopleTrapped}
-                onClick={() => {
-                  setPeopleTrapped(true)
-                }}
-                className={`min-h-11 rounded-xl border-2 text-sm font-semibold transition-all active:scale-[0.98] ${
-                  peopleTrapped
-                    ? 'border-danger-500 bg-danger-500 text-white'
-                    : 'border-surface-200 bg-white text-surface-700'
-                }`}
-              >
-                Yes
-              </button>
-              <button
-                type="button"
-                aria-label="People trapped no"
-                aria-pressed={!peopleTrapped}
-                onClick={() => {
-                  setPeopleTrapped(false)
-                }}
-                className={`min-h-11 rounded-xl border-2 text-sm font-semibold transition-all active:scale-[0.98] ${
-                  !peopleTrapped
-                    ? 'border-brand-500 bg-brand-500 text-white'
-                    : 'border-surface-200 bg-white text-surface-700'
-                }`}
-              >
-                No
-              </button>
-            </div>
-          </div>
+          <YesNoQuestion
+            question={t('step1.injured')}
+            yesLabel={t('step1.injuredYes')}
+            noLabel={t('step1.injuredNo')}
+            value={peopleInjured}
+            onChange={setPeopleInjured}
+          />
+          <YesNoQuestion
+            question={t('step1.trapped')}
+            yesLabel={t('step1.trappedYes')}
+            noLabel={t('step1.trappedNo')}
+            value={peopleTrapped}
+            onChange={setPeopleTrapped}
+          />
 
           {someoneNeedsHelp && <RescueDetailsFields value={rescue} onChange={setRescue} />}
 
@@ -415,8 +359,8 @@ export function Step1Evidence({
               htmlFor="urgency-reason"
               className="text-sm font-semibold text-surface-700 mb-2 block"
             >
-              Why is this urgent?
-              <span className="font-normal text-surface-400 ml-1">(optional)</span>
+              {t('step1.urgency')}
+              <span className="font-normal text-surface-400 ml-1">{t('common.optional')}</span>
             </label>
             <textarea
               id="urgency-reason"
@@ -424,7 +368,7 @@ export function Step1Evidence({
               onChange={(e) => {
                 setUrgencyReason(e.target.value)
               }}
-              placeholder="Example: water is rising fast or someone cannot leave"
+              placeholder={t('step1.urgencyPlaceholder')}
               className="min-h-20 w-full resize-none rounded-xl border-2 border-surface-200 bg-surface-50 px-4 py-3 text-base text-surface-900 placeholder:text-surface-300 focus:border-brand-500 focus:bg-white focus:outline-none transition-colors"
               maxLength={500}
             />
@@ -437,14 +381,14 @@ export function Step1Evidence({
             htmlFor="photo-input"
             className="text-sm font-semibold text-surface-700 mb-2 block"
           >
-            Photo Evidence
-            <span className="font-normal text-surface-400 ml-1">(optional)</span>
+            {t('step1.photo')}
+            <span className="font-normal text-surface-400 ml-1">{t('common.optional')}</span>
           </label>
           <input
             type="file"
             accept="image/jpeg,image/png,image/webp"
             onChange={handlePhotoChange}
-            aria-label="Upload photo"
+            aria-label={t('step1.uploadPhoto')}
             className="hidden"
             id="photo-input"
             ref={fileInputRef}
@@ -456,21 +400,23 @@ export function Step1Evidence({
               className="w-full h-40 rounded-xl border-2 border-dashed border-surface-300 flex flex-col items-center justify-center gap-2 active:bg-surface-50 transition-colors bg-white"
             >
               <Camera size={32} className="text-surface-400" />
-              <span className="text-sm text-surface-400">Tap to add a photo</span>
-              <span className="text-xs text-surface-300">Larawan ng insidente</span>
+              <span className="text-sm text-surface-400">{t('step1.tapPhoto')}</span>
+              {language === 'en' && (
+                <span className="text-xs text-surface-300">Larawan ng insidente</span>
+              )}
             </button>
           ) : (
             <div className="relative w-full h-40 rounded-xl overflow-hidden border border-surface-200 bg-white">
               {canRenderCanvasPreview ? (
                 <canvas
                   ref={canvasRef}
-                  aria-label="Photo preview"
+                  aria-label={t('step1.photoPreview')}
                   className="w-full h-full object-cover"
                 />
               ) : (
                 <div className="w-full h-full flex flex-col items-center justify-center">
                   <p className="text-sm text-surface-600">{photoFile.name}</p>
-                  <p className="text-xs text-surface-400">Napili na ang larawan</p>
+                  <p className="text-xs text-surface-400">{t('step1.photoChosen')}</p>
                 </div>
               )}
               <button
@@ -483,7 +429,7 @@ export function Step1Evidence({
                   }
                 }}
                 className="absolute top-2 right-2 w-11 h-11 rounded-full bg-surface-900/60 flex items-center justify-center active:bg-surface-900/80 transition-colors"
-                aria-label="Remove photo"
+                aria-label={t('step1.removePhoto')}
               >
                 <X size={16} className="text-white" />
               </button>
@@ -491,7 +437,7 @@ export function Step1Evidence({
           )}
           {photoError && (
             <p role="alert" className="mt-2 text-xs text-danger-500 font-medium">
-              {photoError}
+              {t(photoError.key, photoError.sizeMb ? { size: photoError.sizeMb } : undefined)}
             </p>
           )}
           {!photoFile && (
@@ -500,7 +446,7 @@ export function Step1Evidence({
               onClick={handleNext}
               className="w-full text-center text-sm text-brand-500 font-medium mt-2 bg-transparent border-none cursor-pointer min-h-[44px] flex items-center justify-center"
             >
-              Skip photo for now
+              {t('step1.skipPhoto')}
             </button>
           )}
         </div>
@@ -514,7 +460,7 @@ export function Step1Evidence({
           onClick={handleNext}
           disabled={!reportType || !description.trim() || isSubmitting}
         >
-          {isSubmitting ? 'Please wait...' : 'Continue'}
+          {isSubmitting ? t('common.pleaseWait') : t('common.continue')}
         </Button>
       </div>
     </div>
@@ -556,5 +502,55 @@ function FastReportEntry({ onStart }: { onStart: (preset: FastReportPreset) => v
       </div>
       <p className="m-0 text-xs text-surface-700">{t('fast.entryHint')}</p>
     </section>
+  )
+}
+
+// "Yes" is red because a yes means someone needs rescue; the aria labels name
+// the question so a screen reader user hears which "Yes" they are on.
+function YesNoQuestion({
+  question,
+  yesLabel,
+  noLabel,
+  value,
+  onChange,
+}: {
+  question: string
+  yesLabel: string
+  noLabel: string
+  value: boolean
+  onChange: (value: boolean) => void
+}) {
+  const { t } = useLanguage()
+  const base =
+    'min-h-11 rounded-xl border-2 text-sm font-semibold transition-all active:scale-[0.98]'
+  const idle = 'border-surface-200 bg-white text-surface-700'
+  return (
+    <div>
+      <p className="text-sm font-semibold text-surface-700 mb-2">{question}</p>
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          aria-label={yesLabel}
+          aria-pressed={value}
+          onClick={() => {
+            onChange(true)
+          }}
+          className={`${base} ${value ? 'border-danger-500 bg-danger-500 text-white' : idle}`}
+        >
+          {t('common.yes')}
+        </button>
+        <button
+          type="button"
+          aria-label={noLabel}
+          aria-pressed={!value}
+          onClick={() => {
+            onChange(false)
+          }}
+          className={`${base} ${!value ? 'border-brand-500 bg-brand-500 text-white' : idle}`}
+        >
+          {t('common.no')}
+        </button>
+      </div>
+    </div>
   )
 }

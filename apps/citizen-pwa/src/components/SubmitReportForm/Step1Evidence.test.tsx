@@ -1,4 +1,5 @@
-import { describe, it, expect, vi } from 'vitest'
+import { afterEach, describe, it, expect, vi } from 'vitest'
+import { setLanguage } from '../../hooks/useLanguage.js'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { Step1Evidence } from './Step1Evidence.js'
 
@@ -205,5 +206,30 @@ describe('Step1Evidence — fast report entry', () => {
   it('hides the entry card when no fast report is wired', () => {
     renderStep1()
     expect(screen.queryByRole('region', { name: /trapped or hurt right now/i })).toBeNull()
+  })
+})
+
+describe('Step1Evidence in Filipino', () => {
+  afterEach(() => {
+    setLanguage('en')
+  })
+
+  it('asks every question in Filipino, errors included', () => {
+    setLanguage('fil')
+    renderStep1()
+
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Mag-ulat ng Insidente' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Hakbang 1 sa 3')).toBeInTheDocument()
+    expect(screen.getByText('Anong uri ng insidente ito?')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Baha' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Maikling paglalarawan')).toBeInTheDocument()
+    expect(screen.getByText('May nasaktan ba?')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Laktawan muna ang larawan' }))
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Pumili ng uri ng insidente para magpatuloy.',
+    )
   })
 })

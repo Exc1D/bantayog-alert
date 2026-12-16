@@ -1,3 +1,4 @@
+import type { MessageKey } from '../../utils/translations.js'
 import { CAMARINES_NORTE_MUNICIPALITIES, normalizeMsisdn } from '@bantayog/shared-validators'
 
 const DEFAULT_LOCATION = { lat: 0, lng: 0 }
@@ -33,10 +34,11 @@ export interface Step2WhoWhereNextData {
   nearestLandmark?: string
 }
 
+// Message keys, not text: the screen renders them in the chosen language.
 export interface Step2WhoWhereErrors {
-  municipality?: string
-  reporterName?: string
-  reporterMsisdn?: string
+  municipality?: MessageKey
+  reporterName?: MessageKey
+  reporterMsisdn?: MessageKey
 }
 
 export type Step2WhoWherePolicyResult =
@@ -45,20 +47,20 @@ export type Step2WhoWherePolicyResult =
 
 export function validateStep2WhoWhere(input: Step2WhoWhereInput): Step2WhoWherePolicyResult {
   if (input.locationMethod === 'manual' && !input.selectedMunicipalityId) {
-    return { status: 'error', errors: { municipality: 'Please select a municipality.' } }
+    return { status: 'error', errors: { municipality: 'step2.errorMunicipality' } }
   }
   if (!input.reporterName.trim()) {
-    return { status: 'error', errors: { reporterName: 'Please enter your name.' } }
+    return { status: 'error', errors: { reporterName: 'step2.errorName' } }
   }
   if (!input.reporterMsisdn.trim()) {
-    return { status: 'error', errors: { reporterMsisdn: 'Please enter your phone number.' } }
+    return { status: 'error', errors: { reporterMsisdn: 'step2.errorPhoneMissing' } }
   }
   // Responders call this number back, so catch typos while the citizen can fix them.
   const normalizedMsisdn = tryNormalizeMsisdn(input.reporterMsisdn)
   if (!normalizedMsisdn) {
     return {
       status: 'error',
-      errors: { reporterMsisdn: 'Enter a valid PH mobile number, e.g. 0917 123 4567.' },
+      errors: { reporterMsisdn: 'step2.errorPhoneInvalid' },
     }
   }
 

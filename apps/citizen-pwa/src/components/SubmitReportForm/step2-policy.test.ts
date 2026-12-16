@@ -69,7 +69,7 @@ describe('validateStep2WhoWhere', () => {
 
     expect(result).toEqual({
       status: 'error',
-      errors: { municipality: 'Please select a municipality.' },
+      errors: { municipality: 'step2.errorMunicipality' },
     })
   })
 
@@ -81,7 +81,7 @@ describe('validateStep2WhoWhere', () => {
 
     expect(result).toEqual({
       status: 'error',
-      errors: { reporterName: 'Please enter your name.' },
+      errors: { reporterName: 'step2.errorName' },
     })
   })
 
@@ -93,7 +93,7 @@ describe('validateStep2WhoWhere', () => {
 
     expect(result).toEqual({
       status: 'error',
-      errors: { reporterMsisdn: 'Please enter your phone number.' },
+      errors: { reporterMsisdn: 'step2.errorPhoneMissing' },
     })
   })
 
@@ -103,7 +103,7 @@ describe('validateStep2WhoWhere', () => {
     expect(result).toEqual({
       status: 'error',
       errors: {
-        reporterMsisdn: 'Enter a valid PH mobile number, e.g. 0917 123 4567.',
+        reporterMsisdn: 'step2.errorPhoneInvalid',
       },
     })
   })
