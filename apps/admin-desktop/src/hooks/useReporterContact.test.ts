@@ -32,9 +32,8 @@ describe('useReporterContact', () => {
     const { result } = renderHook(() => useReporterContact('r1'))
 
     await waitFor(() => {
-      expect(getDoc).toHaveBeenCalled()
+      expect(result.current).toBeNull()
     })
-    expect(result.current).toBeNull()
   })
 
   it('does not read anything without a selected report', () => {
@@ -45,12 +44,19 @@ describe('useReporterContact', () => {
 
   it('shows nothing (not "no number") when the read is denied', async () => {
     getDoc.mockRejectedValue(new Error('permission-denied'))
+    // The warning is logged once the denial is handled: only then does
+    // "still undefined" mean "handled as hidden", not "still loading".
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
 
     const { result } = renderHook(() => useReporterContact('r1'))
 
     await waitFor(() => {
-      expect(getDoc).toHaveBeenCalled()
+      expect(warn).toHaveBeenCalledWith(
+        '[useReporterContact] report_private read failed',
+        expect.any(Error),
+      )
     })
     expect(result.current).toBeUndefined()
+    warn.mockRestore()
   })
 })

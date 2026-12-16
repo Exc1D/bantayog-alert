@@ -22,6 +22,18 @@ const TWO_H_MS = 2 * 60 * 60 * 1000
 const PROXIMITY_METERS = 200
 const BATCH_CAP = 250
 
+// Filed for someone elsewhere and not yet confirmed by an admin: the pin is the
+// reporter's GPS, not where the people are, so proximity means nothing yet.
+function isPinAtReporter(data: FirebaseFirestore.DocumentData): boolean {
+  const triage: unknown = data.triage
+  return (
+    data.requiresLocationFollowUp === true &&
+    typeof triage === 'object' &&
+    triage !== null &&
+    (triage as { reporterOnScene?: unknown }).reporterOnScene === false
+  )
+}
+
 export async function duplicateClusterTriggerCore(
   db: FirebaseFirestore.Firestore,
   snap: QueryDocumentSnapshot,
@@ -36,6 +48,7 @@ export async function duplicateClusterTriggerCore(
   } = data
 
   if (typeof locationGeohash !== 'string' || locationGeohash.length < 6) return
+  if (isPinAtReporter(data)) return
   if (typeof municipalityId !== 'string' || municipalityId.length === 0) return
   if (typeof reportType !== 'string' || reportType.length === 0) return
 
@@ -65,6 +78,7 @@ export async function duplicateClusterTriggerCore(
 
   const nearby = candidates.docs.filter((d) => {
     if (d.id === snap.id) return false
+    if (isPinAtReporter(d.data())) return false
     const gh = d.data().locationGeohash
     if (typeof gh !== 'string' || gh.length < 6) return false
     if (!neighborPrefixes.has(gh.slice(0, 6))) return false
