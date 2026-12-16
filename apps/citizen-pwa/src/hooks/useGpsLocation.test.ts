@@ -69,7 +69,7 @@ describe('useGpsLocation', () => {
       await result.current.attemptGps()
     })
     expect(result.current.locationError).toBe(
-      'Location access denied. Choose municipality manually.',
+      'gps.denied',
     )
     expect(result.current.locationMethod).toBe('manual')
     expect(result.current.isLoading).toBe(false)
@@ -85,7 +85,7 @@ describe('useGpsLocation', () => {
     await act(async () => {
       await result.current.attemptGps()
     })
-    expect(result.current.locationError).toBe('Location timed out. Choose municipality manually.')
+    expect(result.current.locationError).toBe('gps.timeout')
     expect(result.current.locationMethod).toBe('manual')
     expect(result.current.isLoading).toBe(false)
   })
@@ -100,7 +100,7 @@ describe('useGpsLocation', () => {
     await act(async () => {
       await result.current.attemptGps()
     })
-    expect(result.current.locationError).toBe('Location unavailable. Choose municipality manually.')
+    expect(result.current.locationError).toBe('gps.unavailable')
     expect(result.current.locationMethod).toBe('manual')
     expect(result.current.isLoading).toBe(false)
   })
@@ -203,7 +203,7 @@ describe('useGpsLocation', () => {
     await act(async () => {
       await result.current.attemptGps()
     })
-    expect(result.current.locationError).toBe('GPS not supported on this device.')
+    expect(result.current.locationError).toBe('gps.unsupported')
     expect(result.current.locationMethod).toBe('manual')
     expect(result.current.isLoading).toBe(false)
   })
@@ -221,7 +221,7 @@ describe('useGpsLocation', () => {
     await act(async () => {
       await attemptPromise
     })
-    expect(result.current.locationError).toBe('Location timed out. Choose municipality manually.')
+    expect(result.current.locationError).toBe('gps.timeout')
     expect(result.current.locationMethod).toBe('manual')
     expect(result.current.isLoading).toBe(false)
     vi.useRealTimers()

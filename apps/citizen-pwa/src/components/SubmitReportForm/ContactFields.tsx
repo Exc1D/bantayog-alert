@@ -1,3 +1,4 @@
+import { useLanguage } from '../../hooks/useLanguage.js'
 interface ContactFieldsProps {
   reporterName: string
   onReporterNameChange: (name: string) => void
@@ -23,12 +24,13 @@ export function ContactFields({
   onPhoneErrorClear,
   hasMemory = false,
 }: ContactFieldsProps) {
+  const { language, t } = useLanguage()
+  // In English, each label keeps its Filipino gloss; in Filipino it is the label.
+  const isEnglish = language === 'en'
   return (
     <div className="space-y-5">
       {hasMemory && (
-        <p className="memory-hint text-xs text-success-500 font-semibold">
-          Pre-filled from your last report
-        </p>
+        <p className="memory-hint text-xs text-success-500 font-semibold">{t('contact.memory')}</p>
       )}
 
       {/* Name */}
@@ -37,7 +39,10 @@ export function ContactFields({
           htmlFor="reporter-name"
           className="text-sm font-semibold text-surface-700 block mb-2"
         >
-          Your name <span className="font-normal text-surface-400 text-xs ml-1">/ Pangalan</span>
+          {t('contact.name')}
+          {isEnglish && (
+            <span className="font-normal text-surface-400 text-xs ml-1">/ Pangalan</span>
+          )}
         </label>
         <input
           id="reporter-name"
@@ -70,8 +75,10 @@ export function ContactFields({
           htmlFor="reporter-msisdn"
           className="text-sm font-semibold text-surface-700 block mb-2"
         >
-          Phone number{' '}
-          <span className="font-normal text-surface-400 text-xs ml-1">/ Numero ng telepono</span>
+          {t('contact.phone')}
+          {isEnglish && (
+            <span className="font-normal text-surface-400 text-xs ml-1"> / Numero ng telepono</span>
+          )}
         </label>
         <input
           id="reporter-msisdn"
@@ -99,9 +106,14 @@ export function ContactFields({
           </p>
         )}
         <p id="reporter-msisdn-hint" className="text-xs text-surface-500 mt-1.5 leading-relaxed">
-          <span className="font-semibold text-surface-700">Gives you faster help.</span> Admins call
-          this number if they need more details.{' '}
-          <em className="text-surface-400">Mas mabilis kang matutulungan.</em>
+          <span className="font-semibold text-surface-700">{t('contact.phoneWhyLead')}</span>{' '}
+          {t('contact.phoneWhyBody')}
+          {isEnglish && (
+            <>
+              {' '}
+              <em className="text-surface-400">Mas mabilis kang matutulungan.</em>
+            </>
+          )}
         </p>
       </div>
     </div>

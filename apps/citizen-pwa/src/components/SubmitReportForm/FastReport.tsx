@@ -420,7 +420,7 @@ function SendBar({
         </span>
       </label>
       <Button variant="red" fullWidth onClick={onSend} disabled={!consent || isSubmitting}>
-        {isSubmitting ? t('fast.sending') : t('fast.send')}
+        {isSubmitting ? t('common.sending') : t('fast.send')}
       </Button>
     </div>
   )
@@ -472,7 +472,7 @@ function FastLocationPicker({
           onClick={pickManually}
           className="min-h-11 px-2 text-sm font-semibold text-brand-600"
         >
-          {t('fast.change')}
+          {t('common.change')}
         </button>
       </div>
     )
@@ -481,7 +481,9 @@ function FastLocationPicker({
   if (gps.locationMethod === 'manual') {
     return (
       <div className="rounded-xl border border-surface-200 bg-white p-4 space-y-3">
-        {gps.locationError && <p className="m-0 text-xs text-danger-500">{gps.locationError}</p>}
+        {gps.locationError && (
+          <p className="m-0 text-xs text-danger-500">{t(gps.locationError)}</p>
+        )}
         <MunicipalitySelector
           value={area.selectedMunicipalityId}
           onChange={area.handleSelectMunicipality}
@@ -493,7 +495,7 @@ function FastLocationPicker({
         />
         <div>
           <label htmlFor="fast-landmark" className="field-label">
-            {t('fast.landmark')}{' '}
+            {t('area.landmark')}{' '}
             <span className="field-label-optional">{t('common.optional')}</span>
           </label>
           <input

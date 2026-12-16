@@ -138,7 +138,7 @@ describe('FastReport', () => {
       gpsState({
         location: null,
         locationMethod: 'manual',
-        locationError: 'Location access denied. Choose municipality manually.',
+        locationError: 'gps.denied',
       }),
     )
     const { onSubmit, user } = renderFast()

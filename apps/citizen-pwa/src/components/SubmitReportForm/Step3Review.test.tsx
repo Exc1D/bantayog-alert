@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom/vitest'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { setLanguage } from '../../hooks/useLanguage.js'
 import { render, screen } from '@testing-library/react'
 
 import { Step3Review } from './Step3Review.js'
@@ -50,5 +51,22 @@ describe('Step3Review', () => {
 
     expect(screen.getByText('3 people, Older adult, On the roof')).toBeInTheDocument()
     expect(screen.getByText(/you are not with them/i)).toBeInTheDocument()
+  })
+})
+
+describe('Step3Review in Filipino', () => {
+  afterEach(() => {
+    setLanguage('en')
+  })
+
+  it('reviews the report and asks for confirmation in Filipino', () => {
+    setLanguage('fil')
+    render(<Step3Review onBack={vi.fn()} onSubmit={vi.fn()} reportData={reportData} />)
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Suriin ang Ulat' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Kahandaan ng ulat' })).toBeInTheDocument()
+    expect(screen.getByText('Buod ng Ulat')).toBeInTheDocument()
+    expect(screen.getByText('Baha')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Ipadala ang Ulat' })).toBeDisabled()
   })
 })

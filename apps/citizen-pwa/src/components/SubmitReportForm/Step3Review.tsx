@@ -16,11 +16,12 @@ import {
   User,
   Pencil,
 } from 'lucide-react'
-import { PEOPLE_POSITION_LABELS, VULNERABLE_GROUP_LABELS } from '@bantayog/shared-validators'
 import { Button } from '../ui/Button'
 import type { RescueDetails } from '../../services/rescue-details.js'
 import { buildReportReadiness } from './report-readiness.js'
 import { WizardHeader } from './WizardHeader'
+import { useLanguage } from '../../hooks/useLanguage.js'
+import type { MessageKey } from '../../utils/translations.js'
 
 interface Step3ReviewProps {
   onBack: () => void
@@ -50,17 +51,18 @@ type IncidentType = (typeof INCIDENT_TYPES)[number]
 type IconComponent = ComponentType<{ size?: number; className?: string }>
 
 const INCIDENT_TYPES = [
-  { value: 'flood', label: 'Flood', Icon: Waves },
-  { value: 'fire', label: 'Fire', Icon: Flame },
-  { value: 'accident', label: 'Accidents/Rescue', Icon: Car },
-  { value: 'typhoon', label: 'Typhoon', Icon: Wind },
-  { value: 'landslide', label: 'Landslide', Icon: MountainSnow },
-  { value: 'structural', label: 'Damages', Icon: BrickWall },
-  { value: 'public_disturbance', label: 'Public Disturbance', Icon: Megaphone },
-  { value: 'other', label: 'Others', Icon: HelpCircle },
+  { value: 'flood', labelKey: 'incident.flood', Icon: Waves },
+  { value: 'fire', labelKey: 'incident.fire', Icon: Flame },
+  { value: 'accident', labelKey: 'incident.accident', Icon: Car },
+  { value: 'typhoon', labelKey: 'incident.typhoon', Icon: Wind },
+  { value: 'landslide', labelKey: 'incident.landslide', Icon: MountainSnow },
+  { value: 'structural', labelKey: 'incident.structural', Icon: BrickWall },
+  { value: 'public_disturbance', labelKey: 'incident.public_disturbance', Icon: Megaphone },
+  { value: 'other', labelKey: 'incident.other', Icon: HelpCircle },
 ] as const
 
 function SubmissionContextBanner() {
+  const { t } = useLanguage()
   return (
     <div className="bg-brand-50 rounded-xl border border-brand-200 p-4 relative overflow-hidden">
       <div className="flex gap-3 items-start relative">
@@ -68,9 +70,8 @@ function SubmissionContextBanner() {
           <Heart size={16} className="text-white" />
         </div>
         <p className="text-sm text-surface-700 leading-relaxed">
-          <strong className="text-surface-900">Your report will be reviewed.</strong> Keep your
-          reference code after submitting. If there is immediate danger, call your local emergency
-          hotline too.
+          <strong className="text-surface-900">{t('step3.contextLead')}</strong>{' '}
+          {t('step3.contextBody')}
         </p>
       </div>
     </div>
@@ -78,20 +79,21 @@ function SubmissionContextBanner() {
 }
 
 function ReadinessCard({ readiness }: { readiness: ReturnType<typeof buildReportReadiness> }) {
+  const { t } = useLanguage()
   return (
     <section
-      aria-label="Report readiness"
+      aria-label={t('step3.readiness')}
       className={`rounded-xl border px-4 py-3 ${
         readiness.level === 'needs-attention'
           ? 'border-warning-200 bg-warning-50'
           : 'border-brand-200 bg-white'
       }`}
     >
-      <h2 className="text-sm font-semibold text-surface-900">Report readiness</h2>
+      <h2 className="text-sm font-semibold text-surface-900">{t('step3.readiness')}</h2>
       <div className="mt-2 space-y-2">
         {readiness.lines.map((line) => (
           <p key={line} className="text-sm leading-relaxed text-surface-700">
-            {line}
+            {t(line)}
           </p>
         ))}
       </div>
@@ -99,12 +101,10 @@ function ReadinessCard({ readiness }: { readiness: ReturnType<typeof buildReport
   )
 }
 
-function locationConfidenceLabel(confidence: ReportData['locationConfidence']): string {
-  return {
-    exact: 'Exact spot',
-    approximate: 'Approximate area',
-    manual: 'Manual place only',
-  }[confidence]
+const LOCATION_CONFIDENCE_KEYS: Record<ReportData['locationConfidence'], MessageKey> = {
+  exact: 'confidence.exact',
+  approximate: 'confidence.approximate',
+  manual: 'confidence.manual',
 }
 
 function manualLocationLabel(reportData: ReportData): string {
@@ -115,17 +115,18 @@ function manualLocationLabel(reportData: ReportData): string {
 }
 
 function SummaryHeader({ onBack }: { onBack: () => void }) {
+  const { t } = useLanguage()
   return (
     <div className="px-4 py-3 border-b border-surface-200 flex items-center justify-between">
-      <h2 className="text-sm font-semibold text-surface-700">Report Summary</h2>
+      <h2 className="text-sm font-semibold text-surface-700">{t('step3.summary')}</h2>
       <button
         type="button"
         onClick={onBack}
         className="flex items-center gap-1.5 text-xs font-medium text-brand-500 min-h-[44px] px-1"
-        aria-label="Edit report"
+        aria-label={t('step3.editAria')}
       >
         <Pencil size={12} />
-        Edit
+        {t('step3.edit')}
       </button>
     </div>
   )
@@ -140,14 +141,15 @@ function SummaryIncidentRow({
   incident: IncidentType | undefined
   Icon: IconComponent
 }) {
+  const { t } = useLanguage()
   return (
     <div className="px-4 py-4 flex items-center justify-between">
       <div className="flex items-center gap-3">
         <Icon size={20} className="text-surface-400" />
         <div>
-          <p className="text-xs text-surface-400">Incident Type</p>
+          <p className="text-xs text-surface-400">{t('step3.incidentType')}</p>
           <p className="text-sm font-semibold text-surface-900">
-            {incident?.label ?? reportData.reportType}
+            {incident ? t(incident.labelKey) : reportData.reportType}
           </p>
         </div>
       </div>
@@ -156,21 +158,22 @@ function SummaryIncidentRow({
 }
 
 function SummaryWhatHappenedRow({ reportData }: { reportData: ReportData }) {
+  const { t } = useLanguage()
   return (
     <div className="px-4 py-4">
-      <p className="text-xs text-surface-400">What happened</p>
+      <p className="text-xs text-surface-400">{t('step3.whatHappened')}</p>
       <p className="mt-1 text-sm font-semibold text-surface-900">{reportData.description}</p>
       <div className="mt-3 grid grid-cols-2 gap-2">
         <div className="rounded-lg bg-surface-50 px-3 py-2">
-          <p className="text-xs text-surface-400">People injured</p>
+          <p className="text-xs text-surface-400">{t('step3.peopleInjured')}</p>
           <p className="text-sm font-semibold text-surface-900">
-            {reportData.peopleInjured ? 'Yes' : 'No'}
+            {reportData.peopleInjured ? t('common.yes') : t('common.no')}
           </p>
         </div>
         <div className="rounded-lg bg-surface-50 px-3 py-2">
-          <p className="text-xs text-surface-400">People trapped</p>
+          <p className="text-xs text-surface-400">{t('step3.peopleTrapped')}</p>
           <p className="text-sm font-semibold text-surface-900">
-            {reportData.peopleTrapped ? 'Yes' : 'No'}
+            {reportData.peopleTrapped ? t('common.yes') : t('common.no')}
           </p>
         </div>
       </div>
@@ -183,12 +186,13 @@ function SummaryWhatHappenedRow({ reportData }: { reportData: ReportData }) {
 }
 
 function RescueSummary({ rescue }: { rescue: RescueDetails | undefined }) {
+  const { t } = useLanguage()
   if (!rescue) return null
   const count = rescue.peopleNeedingHelp
   const people = [
-    count === undefined ? '' : count === 1 ? '1 person' : `${String(count)} people`,
-    ...(rescue.vulnerableGroups ?? []).map((group) => VULNERABLE_GROUP_LABELS[group]),
-    rescue.peoplePosition ? PEOPLE_POSITION_LABELS[rescue.peoplePosition] : '',
+    count === undefined ? '' : count === 1 ? t('step3.onePerson') : t('step3.nPeople', { count }),
+    ...(rescue.vulnerableGroups ?? []).map((group) => t(`rescue.vulnerable.${group}`)),
+    rescue.peoplePosition ? t(`rescue.position.${rescue.peoplePosition}`) : '',
   ]
     .filter(Boolean)
     .join(', ')
@@ -196,21 +200,20 @@ function RescueSummary({ rescue }: { rescue: RescueDetails | undefined }) {
     <>
       {people && <p className="mt-2 text-sm font-semibold text-surface-900">{people}</p>}
       {rescue.reporterOnScene === false && (
-        <p className="mt-1 text-xs text-surface-500">
-          You are not with them: make sure the location is where they are.
-        </p>
+        <p className="mt-1 text-xs text-surface-500">{t('step3.notWithThem')}</p>
       )}
     </>
   )
 }
 
 function SummaryLocationRow({ reportData }: { reportData: ReportData }) {
+  const { t } = useLanguage()
   return (
     <div className="px-4 py-4 flex items-start justify-between">
       <div className="flex items-start gap-3">
         <MapPin size={20} className="text-surface-400 mt-0.5" />
         <div>
-          <p className="text-xs text-surface-400">Location</p>
+          <p className="text-xs text-surface-400">{t('step2.location')}</p>
           <p className="text-sm font-semibold text-surface-900">
             {reportData.locationMethod === 'manual'
               ? manualLocationLabel(reportData)
@@ -220,10 +223,14 @@ function SummaryLocationRow({ reportData }: { reportData: ReportData }) {
             <p className="text-xs text-surface-500 mt-0.5">{reportData.nearestLandmark}</p>
           )}
           <p className="text-xs text-surface-400 mt-0.5">
-            {reportData.locationMethod === 'gps' ? 'GPS coordinates' : 'Manual location'}
+            {reportData.locationMethod === 'gps'
+              ? t('step3.gpsCoordinates')
+              : t('step3.manualLocation')}
           </p>
           <p className="text-xs text-surface-500 mt-0.5">
-            Confidence: {locationConfidenceLabel(reportData.locationConfidence)}
+            {t('step3.confidence', {
+              level: t(LOCATION_CONFIDENCE_KEYS[reportData.locationConfidence]),
+            })}
           </p>
         </div>
       </div>
@@ -232,14 +239,15 @@ function SummaryLocationRow({ reportData }: { reportData: ReportData }) {
 }
 
 function SummaryPhotoRow({ reportData }: { reportData: ReportData }) {
+  const { t } = useLanguage()
   return (
     <div className="px-4 py-4 flex items-center justify-between">
       <div className="flex items-center gap-3">
         <Image size={20} className="text-surface-400" />
         <div>
-          <p className="text-xs text-surface-400">Photo</p>
+          <p className="text-xs text-surface-400">{t('step3.photo')}</p>
           <p className="text-sm font-semibold text-surface-900">
-            {reportData.photoAttached ? 'Attached' : 'Not attached'}
+            {reportData.photoAttached ? t('step3.attached') : t('step3.notAttached')}
           </p>
         </div>
       </div>
@@ -248,12 +256,13 @@ function SummaryPhotoRow({ reportData }: { reportData: ReportData }) {
 }
 
 function SummaryContactRow({ reportData }: { reportData: ReportData }) {
+  const { t } = useLanguage()
   return (
     <div className="px-4 py-4 flex items-center justify-between">
       <div className="flex items-center gap-3">
         <User size={20} className="text-surface-400" />
         <div>
-          <p className="text-xs text-surface-400">Contact</p>
+          <p className="text-xs text-surface-400">{t('step3.contact')}</p>
           <p className="text-sm font-semibold text-surface-900">{reportData.reporterName}</p>
           <p className="text-xs text-surface-500">{reportData.reporterMsisdn}</p>
         </div>
@@ -302,6 +311,9 @@ function SubmitActions({
   onConfirmChange: (checked: boolean) => void
   onSubmit: () => void
 }) {
+  const { language, t } = useLanguage()
+  // English keeps its Filipino gloss; in Filipino the text already is that.
+  const isEnglish = language === 'en'
   return (
     <div className="sticky bottom-0 z-float bg-surface-100/90 border-t border-surface-200 px-5 py-4 space-y-3">
       <label htmlFor="consent-checkbox-bottom" className="flex items-start gap-3 cursor-pointer">
@@ -318,9 +330,13 @@ function SubmitActions({
           />
         </div>
         <span className="text-sm text-surface-700 leading-relaxed">
-          I confirm this report is accurate to the best of my knowledge. I consent to sharing this
-          information with emergency responders.{' '}
-          <em className="text-surface-500">Kumpirmo ko na totoo ang ulat na ito.</em>
+          {t('step3.consent')}
+          {isEnglish && (
+            <>
+              {' '}
+              <em className="text-surface-500">Kumpirmo ko na totoo ang ulat na ito.</em>
+            </>
+          )}
         </span>
       </label>
 
@@ -329,15 +345,14 @@ function SubmitActions({
           <AlertCircle size={24} className="text-warning-600 shrink-0 mt-0.5" />
           <div className="space-y-2">
             <h2 className="text-base font-semibold text-surface-900 m-0">
-              Are you sure this is a real emergency?
+              {t('step3.realQuestion')}
             </h2>
-            <p className="text-sm text-surface-700 m-0">
-              False reports delay help for people who truly need it and may carry penalties under
-              Philippine law.
-            </p>
-            <p className="text-sm text-surface-600 italic m-0">
-              Ang maling ulat ay nakakaantala ng tulong sa mga tunay na nangangailangan.
-            </p>
+            <p className="text-sm text-surface-700 m-0">{t('step3.falseWarning')}</p>
+            {isEnglish && (
+              <p className="text-sm text-surface-600 italic m-0">
+                Ang maling ulat ay nakakaantala ng tulong sa mga tunay na nangangailangan.
+              </p>
+            )}
             <label className="flex items-start gap-2 cursor-pointer pt-1">
               <input
                 type="checkbox"
@@ -347,9 +362,7 @@ function SubmitActions({
                 }}
                 className="w-4 h-4 rounded border-2 border-warning-300 text-brand-500 focus:ring-brand-500 accent-brand-500 mt-0.5"
               />
-              <span className="text-sm text-surface-700">
-                Yes, this is a real emergency. I understand false reports delay help for others.
-              </span>
+              <span className="text-sm text-surface-700">{t('step3.realConfirm')}</span>
             </label>
           </div>
         </div>
@@ -364,10 +377,10 @@ function SubmitActions({
         {isSubmitting ? (
           <span className="flex items-center gap-2">
             <span className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-            Sending...
+            {t('common.sending')}
           </span>
         ) : (
-          'Submit Report'
+          t('step3.submit')
         )}
       </Button>
     </div>
@@ -380,11 +393,12 @@ export function Step3Review({
   reportData,
   isSubmitting = false,
 }: Step3ReviewProps) {
+  const { language } = useLanguage()
   const [consent, setConsent] = useState(false)
   const [hasConfirmed, setHasConfirmed] = useState(false)
   const hasSubmittedRef = useRef(false)
 
-  const incident = INCIDENT_TYPES.find((t) => t.value === reportData.reportType)
+  const incident = INCIDENT_TYPES.find((type) => type.value === reportData.reportType)
   const Icon = incident?.Icon ?? AlertTriangle
   const readiness = buildReportReadiness(reportData)
 
@@ -395,8 +409,8 @@ export function Step3Review({
   }
 
   return (
-    <div className="min-h-[100dvh] bg-surface-100 flex flex-col">
-      <WizardHeader title="Review Report" step={3} onBack={onBack} />
+    <div lang={language} className="min-h-[100dvh] bg-surface-100 flex flex-col">
+      <WizardHeader titleKey="step3.title" step={3} onBack={onBack} />
 
       <div className="flex-1 overflow-y-auto no-scrollbar px-5 py-4 space-y-6">
         <SubmissionContextBanner />

@@ -1,3 +1,4 @@
+import type { MessageKey } from '../../utils/translations.js'
 export type ReportReadinessLevel = 'good' | 'needs-attention'
 
 interface ReportReadinessInput {
@@ -15,7 +16,8 @@ interface ReportReadinessInput {
 
 interface ReportReadiness {
   level: ReportReadinessLevel
-  lines: string[]
+  /** Message keys, rendered in the chosen language. */
+  lines: MessageKey[]
 }
 
 function hasText(value: string | undefined): boolean {
@@ -37,28 +39,24 @@ export function buildReportReadiness(input: ReportReadinessInput): ReportReadine
     hasText(input.municipalityLabel) || hasText(input.barangayId) || hasText(input.nearestLandmark)
   const hasLocation =
     hasManualLocation || (input.locationMethod === 'gps' && hasUsableGpsLocation(input.location))
-  const lines: string[] = []
+  const lines: MessageKey[] = []
 
   if (!hasLocation) {
-    lines.push(
-      'Without location, responders may not know where to verify the incident. Add location or describe the nearest landmark.',
-    )
+    lines.push('readiness.noLocation')
   } else if (hasIncidentType && !hasDescription) {
-    lines.push(
-      'Your incident type and location are included. Adding a short description may help responders verify faster.',
-    )
+    lines.push('readiness.addDescription')
   } else if (hasIncidentType) {
-    lines.push('Your incident type, location, and description are included.')
+    lines.push('readiness.complete')
   } else {
-    lines.push('Add an incident type so responders know what kind of help may be needed.')
+    lines.push('readiness.addType')
   }
 
   if (!input.photoAttached) {
-    lines.push('Add a photo only if it is safe to do so.')
+    lines.push('readiness.photoSafe')
   }
 
   if (input.peopleInjured || input.peopleTrapped) {
-    lines.push('You marked that people may need urgent help. Responders will see that context.')
+    lines.push('readiness.urgent')
   }
 
   return {
