@@ -122,7 +122,6 @@ describe('LookupScreen', () => {
       expect(mockNavigate).toHaveBeenCalledWith('/map', {
         state: {
           selectedReportPublicRef: 'a1b2c3d4',
-          lookupSuccessMessage: 'Report found — tracking enabled',
         },
       })
     })
@@ -228,7 +227,6 @@ describe('LookupScreen', () => {
       expect(mockNavigate).toHaveBeenCalledWith('/map', {
         state: {
           selectedReportPublicRef: 'loc12345',
-          lookupSuccessMessage: 'Report found — tracking enabled',
         },
       })
     })

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
+import { setLanguage } from '../../hooks/useLanguage.js'
 
 // ── Hoisted mocks ─────────────────────────────────────────────────
 const { mockCancelReport, mockDeleteReport, mockToast, mockUseAlerts, mockMyReportsError } =
@@ -300,5 +301,19 @@ describe('Citizen Delete Report Flow', () => {
 
     expect(screen.queryByText(/is calm/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/active alerts/i)).not.toBeInTheDocument()
+  })
+
+  it('shows the tracking banner in the chosen language when opened from a link', () => {
+    setLanguage('fil')
+    try {
+      render(
+        <MemoryRouter initialEntries={['/map?reportId=FL-2024-001']}>
+          <MapTab />
+        </MemoryRouter>,
+      )
+      expect(screen.getByText('Nahanap ang ulat — masusubaybayan mo na ito')).toBeDefined()
+    } finally {
+      setLanguage('en')
+    }
   })
 })

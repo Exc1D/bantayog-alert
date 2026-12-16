@@ -41,7 +41,7 @@ describe('useLanguage', () => {
     expect(getLanguage()).toBe('fil')
   })
 
-  it('switches every reader at once, saves the choice and sets <html lang>', async () => {
+  it('switches every reader at once and saves the choice', async () => {
     preferLanguages(['en-US'])
     const { useLanguage } = await loadFresh()
     const first = renderHook(() => useLanguage())
@@ -55,7 +55,35 @@ describe('useLanguage', () => {
     expect(second.result.current.language).toBe('fil')
     expect(second.result.current.t('settings.title')).toBe('Mga Setting')
     expect(localStorage.getItem(STORAGE_KEY)).toBe('fil')
-    expect(document.documentElement.lang).toBe('fil')
+    // Most screens are still English: the page as a whole stays lang="en" and
+    // each translated screen marks its own language.
+    expect(document.documentElement.lang).toBe('en')
+  })
+
+  it('follows a choice made in another tab', async () => {
+    preferLanguages(['en-US'])
+    const { useLanguage } = await loadFresh()
+    const { result } = renderHook(() => useLanguage())
+
+    act(() => {
+      localStorage.setItem(STORAGE_KEY, 'fil')
+      window.dispatchEvent(new StorageEvent('storage', { key: STORAGE_KEY, newValue: 'fil' }))
+    })
+
+    expect(result.current.language).toBe('fil')
+  })
+
+  it('translates late replies into the language chosen since the request began', async () => {
+    preferLanguages(['en-US'])
+    const { useLanguage } = await loadFresh()
+    const { result } = renderHook(() => useLanguage())
+    const tFromBeforeTheSwitch = result.current.t
+
+    act(() => {
+      result.current.setLanguage('fil')
+    })
+
+    expect(tFromBeforeTheSwitch('settings.title')).toBe('Mga Setting')
   })
 
   it('still switches for this visit when the choice cannot be saved', async () => {

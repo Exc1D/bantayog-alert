@@ -14,13 +14,13 @@ interface Props {
 
 export function DeleteSheet({ open, publicRef, reportType, onConfirm, onCancel }: Props) {
   const sheetRef = useRef<HTMLDivElement>(null)
-  const { t } = useLanguage()
+  const { language, t } = useLanguage()
   useFocusTrap(sheetRef, open)
 
   if (!open || typeof document === 'undefined') return null
 
   return createPortal(
-    <div className="fixed inset-0" style={{ zIndex: 9999 }}>
+    <div lang={language} className="fixed inset-0" style={{ zIndex: 9999 }}>
       <div
         className="absolute inset-0 bg-surface-900/60"
         onClick={onCancel}

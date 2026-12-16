@@ -90,7 +90,7 @@ describe('SettingsPage', () => {
 
     expect(screen.getByRole('heading', { name: 'Mga Setting' })).toBeInTheDocument()
     expect(screen.getByText('Tunog ng alerto')).toBeInTheDocument()
-    expect(document.documentElement.lang).toBe('fil')
+    expect(screen.getByRole('main')).toHaveAttribute('lang', 'fil')
 
     fireEvent.click(screen.getByRole('radio', { name: 'English' }))
     expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument()

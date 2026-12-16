@@ -150,7 +150,7 @@ export function SettingsPage() {
   }, [navigate, t, toast, user])
 
   return (
-    <main id="main-content" className="min-h-[100dvh] bg-[#f0f4f4]">
+    <main id="main-content" lang={language} className="min-h-[100dvh] bg-[#f0f4f4]">
       {/* Back header */}
       <div className="flex items-center gap-3 px-4 py-4 border-b bg-white border-[#d5dedd]">
         <button

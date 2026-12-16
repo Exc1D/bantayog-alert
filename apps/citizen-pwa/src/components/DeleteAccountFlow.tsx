@@ -13,7 +13,7 @@ export function DeleteAccountFlow({ onGoodbye }: Props) {
   const [typed, setTyped] = useState('')
   const [error, setError] = useState<string | null>(null)
   const confirmInputRef = useRef<HTMLInputElement | null>(null)
-  const { t } = useLanguage()
+  const { language, t } = useLanguage()
 
   const handleConfirm = useCallback(() => {
     void (async () => {
@@ -58,6 +58,7 @@ export function DeleteAccountFlow({ onGoodbye }: Props) {
     return (
       <button
         type="button"
+        lang={language}
         onClick={(e) => {
           e.stopPropagation()
           setStep('warn')
@@ -73,6 +74,7 @@ export function DeleteAccountFlow({ onGoodbye }: Props) {
 
   return (
     <div
+      lang={language}
       className="fixed inset-0 z-modal flex items-end sm:items-center justify-center bg-surface-950/60"
       role="presentation"
       onClick={(e) => {

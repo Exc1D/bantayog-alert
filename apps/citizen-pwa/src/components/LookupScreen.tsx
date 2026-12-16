@@ -13,10 +13,6 @@ import {
   FIREBASE_ENV_ERROR_MESSAGE,
 } from '../services/firebase.js'
 
-// English fallback the map shows when it gets no message of its own; the
-// lookup itself passes the message in the chosen language.
-export const LOOKUP_SUCCESS_MESSAGE = 'Report found — tracking enabled'
-
 // A message key, or 'config' for a build without Firebase settings: that one is
 // a developer's error and stays in English.
 type LookupProblem = MessageKey | 'config'
@@ -95,24 +91,15 @@ async function performLookup(
   return data.publicRef
 }
 
-function navigateToTrackedReport(
-  navigate: ReturnType<typeof useNavigate>,
-  publicRef: string,
-  successMessage: string,
-): void {
-  void navigate('/map', {
-    state: {
-      selectedReportPublicRef: publicRef,
-      lookupSuccessMessage: successMessage,
-    },
-  })
+function navigateToTrackedReport(navigate: ReturnType<typeof useNavigate>, publicRef: string) {
+  void navigate('/map', { state: { selectedReportPublicRef: publicRef } })
 }
 
 export function LookupScreen() {
   const navigate = useNavigate()
   const { isOnline, navigatorOnline } = useOnlineStatus()
   const [secret, setSecret] = useState('')
-  const { t } = useLanguage()
+  const { language, t } = useLanguage()
   const [error, setError] = useState<LookupProblem | null>(null)
   const [loading, setLoading] = useState(false)
   const isMountedRef = useRef(true)
@@ -136,7 +123,7 @@ export function LookupScreen() {
     try {
       const publicRef = await performLookup(trimmedSecret, isOnline, navigatorOnline)
       if (!isMountedRef.current) return
-      navigateToTrackedReport(navigate, publicRef, t('lookup.found'))
+      navigateToTrackedReport(navigate, publicRef)
     } catch (e: unknown) {
       console.error('[LookupScreen] requestLookup failed:', e)
       if (isMountedRef.current) {
@@ -150,7 +137,7 @@ export function LookupScreen() {
   }
 
   return (
-    <div className="flex flex-col min-h-[100dvh] bg-surface-100">
+    <div lang={language} className="flex flex-col min-h-[100dvh] bg-surface-100">
       <div className="flex items-center gap-3 px-4 pt-12 pb-6 bg-brand-500 text-white">
         <button
           type="button"
