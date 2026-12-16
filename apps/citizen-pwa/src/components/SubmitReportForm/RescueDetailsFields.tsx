@@ -1,20 +1,20 @@
 import { Minus, Plus } from 'lucide-react'
 import {
   MAX_PEOPLE_NEEDING_HELP,
-  PEOPLE_POSITION_LABELS,
-  VULNERABLE_GROUP_LABELS,
   peoplePositionSchema,
   vulnerableGroupSchema,
   type PeoplePosition,
   type VulnerableGroup,
 } from '@bantayog/shared-validators'
 import type { RescueDetails } from '../../services/rescue-details.js'
+import { useLanguage } from '../../hooks/useLanguage.js'
+import type { MessageKey } from '../../utils/translations.js'
 
 interface Props {
   value: RescueDetails
   onChange: (value: RescueDetails) => void
   /** Shown when the reporter is not with the people: where to set their location. */
-  locationHint?: string
+  locationHintKey?: MessageKey
 }
 
 const chip = (selected: boolean) =>
@@ -43,8 +43,9 @@ function withField<K extends keyof RescueDetails>(
 export function RescueDetailsFields({
   value,
   onChange,
-  locationHint = 'On the next step, set the location where they are, not where you are.',
+  locationHintKey = 'rescue.locationHint',
 }: Props) {
+  const { t } = useLanguage()
   const count = value.peopleNeedingHelp
   const groups = value.vulnerableGroups ?? []
 
@@ -78,8 +79,8 @@ export function RescueDetailsFields({
   return (
     <fieldset className="space-y-3 rounded-xl border-2 border-danger-500/30 bg-danger-500/5 p-3">
       <legend className="px-1 text-sm font-bold text-surface-800">
-        Who needs help?
-        <span className="ml-1 font-normal text-surface-500">(optional, skip if unsure)</span>
+        {t('rescue.who')}
+        <span className="ml-1 font-normal text-surface-500">{t('common.optionalSkip')}</span>
       </legend>
 
       <div>
@@ -87,12 +88,12 @@ export function RescueDetailsFields({
           htmlFor="people-needing-help"
           className="mb-2 block text-sm font-semibold text-surface-700"
         >
-          How many people need help?
+          {t('rescue.count')}
         </label>
         <div className="flex items-center gap-2">
           <button
             type="button"
-            aria-label="Fewer people"
+            aria-label={t('rescue.fewer')}
             onClick={() => {
               setCount(count === undefined ? undefined : count - 1)
             }}
@@ -106,7 +107,7 @@ export function RescueDetailsFields({
             inputMode="numeric"
             min={1}
             max={MAX_PEOPLE_NEEDING_HELP}
-            placeholder="Not sure"
+            placeholder={t('rescue.notSure')}
             value={count ?? ''}
             onChange={(e) => {
               setCount(e.target.value === '' ? undefined : Number(e.target.value))
@@ -115,7 +116,7 @@ export function RescueDetailsFields({
           />
           <button
             type="button"
-            aria-label="More people"
+            aria-label={t('rescue.more')}
             onClick={() => {
               setCount((count ?? 0) + 1)
             }}
@@ -127,9 +128,7 @@ export function RescueDetailsFields({
       </div>
 
       <div>
-        <p className="mb-2 text-sm font-semibold text-surface-700">
-          Anyone who cannot easily get out?
-        </p>
+        <p className="mb-2 text-sm font-semibold text-surface-700">{t('rescue.vulnerable')}</p>
         <div className="flex flex-wrap gap-2">
           {vulnerableGroupSchema.options.map((group) => (
             <button
@@ -141,14 +140,14 @@ export function RescueDetailsFields({
               }}
               className={chip(groups.includes(group))}
             >
-              {VULNERABLE_GROUP_LABELS[group]}
+              {t(`rescue.vulnerable.${group}`)}
             </button>
           ))}
         </div>
       </div>
 
       <div>
-        <p className="mb-2 text-sm font-semibold text-surface-700">Where are they now?</p>
+        <p className="mb-2 text-sm font-semibold text-surface-700">{t('rescue.position')}</p>
         <div className="flex flex-wrap gap-2">
           {peoplePositionSchema.options.map((position) => (
             <button
@@ -160,14 +159,14 @@ export function RescueDetailsFields({
               }}
               className={chip(value.peoplePosition === position)}
             >
-              {PEOPLE_POSITION_LABELS[position]}
+              {t(`rescue.position.${position}`)}
             </button>
           ))}
         </div>
       </div>
 
       <div>
-        <p className="mb-2 text-sm font-semibold text-surface-700">Are you with them?</p>
+        <p className="mb-2 text-sm font-semibold text-surface-700">{t('rescue.withThem')}</p>
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
@@ -177,7 +176,7 @@ export function RescueDetailsFields({
             }}
             className={chip(value.reporterOnScene === true)}
           >
-            Yes, I am with them
+            {t('rescue.yesWithThem')}
           </button>
           <button
             type="button"
@@ -187,11 +186,11 @@ export function RescueDetailsFields({
             }}
             className={chip(value.reporterOnScene === false)}
           >
-            No, reporting for someone else
+            {t('rescue.notWithThem')}
           </button>
         </div>
         {value.reporterOnScene === false && (
-          <p className="mt-2 text-xs font-medium text-surface-600">{locationHint}</p>
+          <p className="mt-2 text-xs font-medium text-surface-600">{t(locationHintKey)}</p>
         )}
       </div>
     </fieldset>

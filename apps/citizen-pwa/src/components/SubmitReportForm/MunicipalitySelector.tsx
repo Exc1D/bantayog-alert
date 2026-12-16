@@ -1,3 +1,4 @@
+import { useLanguage } from '../../hooks/useLanguage.js'
 import { MUNI_LABELS_SORTED } from './location-constants.js'
 
 interface MunicipalitySelectorProps {
@@ -7,11 +8,12 @@ interface MunicipalitySelectorProps {
 }
 
 export function MunicipalitySelector({ value, onChange, error }: MunicipalitySelectorProps) {
+  const { t } = useLanguage()
   const municipalityErrorId = error ? 'report-municipality-error' : undefined
   return (
     <div className="field-group">
       <label htmlFor="report-municipality" className="field-label">
-        Municipality
+        {t('area.municipality')}
       </label>
       <select
         id="report-municipality"
@@ -24,7 +26,7 @@ export function MunicipalitySelector({ value, onChange, error }: MunicipalitySel
           onChange(e.target.value)
         }}
       >
-        <option value="">Select municipality...</option>
+        <option value="">{t('area.selectMunicipality')}</option>
         {MUNI_LABELS_SORTED.map((m) => (
           <option key={m.id} value={m.id}>
             {m.label}

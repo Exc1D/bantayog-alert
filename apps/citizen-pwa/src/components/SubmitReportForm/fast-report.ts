@@ -1,3 +1,4 @@
+import type { MessageKey } from '../../utils/translations.js'
 import { CAMARINES_NORTE_MUNICIPALITIES, normalizeMsisdn } from '@bantayog/shared-validators'
 import { pickRescueDetails, type RescueDetails } from '../../services/rescue-details.js'
 import type { Step1Data, Step2Data } from './useReportWizard.js'
@@ -19,7 +20,7 @@ export interface FastReportAnswers {
 
 export type FastReportResult =
   | { status: 'ok'; step1: Step1Data; step2: Step2Data }
-  | { status: 'error'; field: 'who' | 'location' | 'phone'; message: string }
+  | { status: 'error'; field: 'who' | 'location' | 'phone'; messageKey: MessageKey }
 
 /**
  * The fast path asks for no free text, so the queue still needs a readable
@@ -47,25 +48,17 @@ export function describeFastReport({
  */
 export function buildFastReport(answers: FastReportAnswers): FastReportResult {
   if (!answers.trapped && !answers.injured) {
-    return { status: 'error', field: 'who', message: 'Tap who needs help: trapped, hurt, or both.' }
+    return { status: 'error', field: 'who', messageKey: 'fast.errorWho' }
   }
 
   const step2Location = resolveLocation(answers.location, answers.rescue.reporterOnScene)
   if (!step2Location) {
-    return {
-      status: 'error',
-      field: 'location',
-      message: 'Share your location, or pick the municipality where they are.',
-    }
+    return { status: 'error', field: 'location', messageKey: 'fast.errorLocation' }
   }
 
   const phone = tryNormalizeMsisdn(answers.phone)
   if (!phone) {
-    return {
-      status: 'error',
-      field: 'phone',
-      message: 'Enter a PH mobile number rescuers can call, e.g. 0917 123 4567.',
-    }
+    return { status: 'error', field: 'phone', messageKey: 'fast.errorPhone' }
   }
 
   const rescue = pickRescueDetails(answers.rescue)
