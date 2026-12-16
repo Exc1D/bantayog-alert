@@ -13,6 +13,8 @@ import type { RescueDetails } from '../../services/rescue-details.js'
 interface Props {
   value: RescueDetails
   onChange: (value: RescueDetails) => void
+  /** Shown when the reporter is not with the people: where to set their location. */
+  locationHint?: string
 }
 
 const chip = (selected: boolean) =>
@@ -38,7 +40,11 @@ function withField<K extends keyof RescueDetails>(
  * are the details a rescue team plans around (boat or wading, how many, who
  * cannot walk out), the ones most often missing from rescue requests.
  */
-export function RescueDetailsFields({ value, onChange }: Props) {
+export function RescueDetailsFields({
+  value,
+  onChange,
+  locationHint = 'On the next step, set the location where they are, not where you are.',
+}: Props) {
   const count = value.peopleNeedingHelp
   const groups = value.vulnerableGroups ?? []
 
@@ -177,9 +183,7 @@ export function RescueDetailsFields({ value, onChange }: Props) {
           </button>
         </div>
         {value.reporterOnScene === false && (
-          <p className="mt-2 text-xs font-medium text-surface-600">
-            On the next step, set the location where they are, not where you are.
-          </p>
+          <p className="mt-2 text-xs font-medium text-surface-600">{locationHint}</p>
         )}
       </div>
     </fieldset>

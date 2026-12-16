@@ -15,6 +15,7 @@ import {
 import { Button } from '../ui/Button'
 import type { RescueDetails } from '../../services/rescue-details.js'
 import { RescueDetailsFields } from './RescueDetailsFields.js'
+import type { FastReportPreset } from './useReportWizard.js'
 
 const MAX_PHOTO_BYTES = 20 * 1024 * 1024 // 20 MB
 const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
@@ -38,6 +39,8 @@ interface Step1EvidenceProps {
   initialPeopleTrapped?: boolean
   initialUrgencyReason?: string
   initialRescue?: RescueDetails
+  /** When set, a "Someone trapped or hurt?" card leads to the one-screen fast report. */
+  onStartFastReport?: (preset: FastReportPreset) => void
 }
 
 const INCIDENT_TYPES = [
@@ -125,6 +128,7 @@ export function Step1Evidence({
   initialPeopleTrapped = false,
   initialUrgencyReason = '',
   initialRescue = {},
+  onStartFastReport,
 }: Step1EvidenceProps) {
   // Default to empty so the user must actively pick a type. This is what
   // gates the "Skip photo for now" path — without it, Skip silently
@@ -271,6 +275,8 @@ export function Step1Evidence({
 
       {/* Content */}
       <div className="flex-1 overflow-y-auto no-scrollbar px-5 py-4 space-y-6">
+        {onStartFastReport && <FastReportEntry onStart={onStartFastReport} />}
+
         {/* Incident type grid */}
         <div>
           <p className="text-sm font-semibold text-surface-700 mb-3 block">
@@ -538,5 +544,41 @@ export function Step1Evidence({
         </Button>
       </div>
     </div>
+  )
+}
+
+// First thing on the report screen: a person in danger should not have to
+// pick a hazard, write a description and attach a photo before help is asked.
+function FastReportEntry({ onStart }: { onStart: (preset: FastReportPreset) => void }) {
+  return (
+    <section
+      aria-labelledby="fast-report-entry-title"
+      className="rounded-xl border-2 border-danger-500 bg-danger-500/10 p-4 space-y-3"
+    >
+      <h2 id="fast-report-entry-title" className="m-0 text-base font-bold text-surface-900">
+        Someone trapped or hurt right now?
+      </h2>
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            onStart('trapped')
+          }}
+          className="min-h-12 rounded-xl bg-danger-500 px-3 text-sm font-bold text-white active:scale-[0.98]"
+        >
+          Someone is trapped
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            onStart('injured')
+          }}
+          className="min-h-12 rounded-xl bg-danger-500 px-3 text-sm font-bold text-white active:scale-[0.98]"
+        >
+          Someone is hurt
+        </button>
+      </div>
+      <p className="m-0 text-xs text-surface-700">One quick screen. Calling 911 is on it too.</p>
+    </section>
   )
 }

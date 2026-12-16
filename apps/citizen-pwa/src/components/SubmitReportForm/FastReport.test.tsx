@@ -1,0 +1,148 @@
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { UseGpsLocationResult } from '../../hooks/useGpsLocation.js'
+import { FastReport } from './FastReport.js'
+
+const gpsMock = vi.hoisted(() => vi.fn<() => UseGpsLocationResult>())
+vi.mock('../../hooks/useGpsLocation', () => ({ useGpsLocation: gpsMock }))
+
+function gpsState(overrides: Partial<UseGpsLocationResult> = {}): UseGpsLocationResult {
+  return {
+    location: { lat: 14.1122, lng: 122.9553 },
+    locationMethod: 'gps',
+    isLoading: false,
+    locationError: null,
+    attemptGps: vi.fn().mockResolvedValue(undefined),
+    resetGps: vi.fn(),
+    setLocationMethod: vi.fn(),
+    ...overrides,
+  }
+}
+
+function renderFast(props: Partial<Parameters<typeof FastReport>[0]> = {}) {
+  const onSubmit = vi.fn()
+  const onBack = vi.fn()
+  render(<FastReport preset="trapped" onSubmit={onSubmit} onBack={onBack} {...props} />)
+  return { onSubmit, onBack, user: userEvent.setup() }
+}
+
+describe('FastReport', () => {
+  beforeEach(() => {
+    sessionStorage.clear()
+    gpsMock.mockReturnValue(gpsState())
+  })
+
+  it('offers a call to 911 as an equal first action, not a footnote', () => {
+    renderFast()
+    const call = screen.getByRole('link', { name: /call 911/i })
+    expect(call).toHaveAttribute('href', 'tel:911')
+  })
+
+  it('starts with the answer tapped on the entry card', () => {
+    renderFast({ preset: 'injured' })
+    expect(screen.getByRole('button', { name: 'Someone is hurt' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    expect(screen.getByRole('button', { name: 'Someone is trapped' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    )
+  })
+
+  it('sends with only consent tapped when GPS and the remembered number are ready', async () => {
+    sessionStorage.setItem('bantayog.reporter.msisdn', '0917 123 4567')
+    const { onSubmit, user } = renderFast()
+
+    const send = screen.getByRole('button', { name: /send to mdrrmo/i })
+    expect(send).toBeDisabled()
+    await user.click(screen.getByRole('checkbox', { name: /consent to sharing/i }))
+    await user.click(send)
+
+    expect(onSubmit).toHaveBeenCalledTimes(1)
+    const [step1, step2] = onSubmit.mock.calls[0] as [unknown, unknown]
+    expect(step1).toMatchObject({
+      reportType: 'other',
+      peopleTrapped: true,
+      peopleInjured: false,
+      description: 'Fast report: someone is trapped.',
+    })
+    expect(step2).toMatchObject({
+      reporterMsisdn: '+639171234567',
+      locationMethod: 'gps',
+      locationConfidence: 'exact',
+    })
+  })
+
+  it('carries the headcount and notes into the report', async () => {
+    const { onSubmit, user } = renderFast()
+
+    await user.click(screen.getByRole('button', { name: 'More people' }))
+    await user.click(screen.getByRole('button', { name: 'More people' }))
+    await user.click(screen.getByRole('button', { name: 'Flood' }))
+    await user.type(screen.getByLabelText(/anything rescuers should know/i), 'two kids')
+    await user.type(screen.getByLabelText(/mobile number/i), '09171234567')
+    await user.click(screen.getByRole('checkbox', { name: /consent to sharing/i }))
+    await user.click(screen.getByRole('button', { name: /send to mdrrmo/i }))
+
+    const [step1] = onSubmit.mock.calls[0] as [Record<string, unknown>]
+    expect(step1).toMatchObject({
+      reportType: 'flood',
+      urgencyReason: 'two kids',
+      rescue: { peopleNeedingHelp: 2 },
+    })
+  })
+
+  it('explains what is missing instead of sending a report rescuers cannot act on', async () => {
+    const { onSubmit, user } = renderFast()
+
+    await user.click(screen.getByRole('checkbox', { name: /consent to sharing/i }))
+    await user.click(screen.getByRole('button', { name: /send to mdrrmo/i }))
+
+    expect(onSubmit).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert')).toHaveTextContent(/mobile number rescuers can call/i)
+    expect(screen.getByLabelText(/mobile number/i)).toHaveFocus()
+  })
+
+  it('lets the citizen pick a municipality when GPS is unavailable', async () => {
+    gpsMock.mockReturnValue(
+      gpsState({
+        location: null,
+        locationMethod: 'manual',
+        locationError: 'Location access denied. Choose municipality manually.',
+      }),
+    )
+    const { onSubmit, user } = renderFast()
+
+    await user.selectOptions(screen.getByLabelText('Municipality'), 'daet')
+    await user.type(screen.getByLabelText(/mobile number/i), '09171234567')
+    await user.click(screen.getByRole('checkbox', { name: /consent to sharing/i }))
+    await user.click(screen.getByRole('button', { name: /send to mdrrmo/i }))
+
+    const [, step2] = onSubmit.mock.calls[0] as [unknown, Record<string, unknown>]
+    expect(step2).toMatchObject({ municipalityId: 'daet', locationMethod: 'manual' })
+  })
+
+  it('sends once on a double tap, and again after a save error', async () => {
+    sessionStorage.setItem('bantayog.reporter.msisdn', '09171234567')
+    const onSubmit = vi.fn()
+    const user = userEvent.setup()
+    const view = render(<FastReport preset="trapped" onSubmit={onSubmit} onBack={vi.fn()} />)
+
+    await user.click(screen.getByRole('checkbox', { name: /consent to sharing/i }))
+    await user.dblClick(screen.getByRole('button', { name: /send to mdrrmo/i }))
+    expect(onSubmit).toHaveBeenCalledTimes(1)
+
+    view.rerender(
+      <FastReport preset="trapped" onSubmit={onSubmit} onBack={vi.fn()} error="Storage full" />,
+    )
+    await user.click(screen.getByRole('button', { name: /send to mdrrmo/i }))
+    expect(onSubmit).toHaveBeenCalledTimes(2)
+  })
+
+  it('shows a save error from the wizard', () => {
+    renderFast({ error: 'Storage full' })
+    expect(screen.getByRole('alert')).toHaveTextContent('Storage full')
+  })
+})

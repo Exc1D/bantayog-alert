@@ -94,6 +94,22 @@ function WizardHarness({ onNavigateHome = vi.fn() }: { onNavigateHome?: () => vo
       <p data-testid="step2-confidence">{renderText(wizard.formData.step2?.locationConfidence)}</p>
       <p data-testid="municipality">{renderText(wizard.formData.step2?.municipalityLabel)}</p>
       <p data-testid="draft-ref">{renderText(wizard.draft?.publicRef)}</p>
+      <p data-testid="fast-preset">{wizard.fastReportPreset ?? 'none'}</p>
+      <p data-testid="draft-error">{wizard.draftError ?? ''}</p>
+      <button
+        type="button"
+        onClick={() => {
+          wizard.startFastReport('trapped')
+        }}
+      >
+        start fast
+      </button>
+      <button type="button" onClick={wizard.handleFastBack}>
+        fast back
+      </button>
+      <button type="button" onClick={() => void wizard.handleFastSubmit(step1, step2)}>
+        fast submit
+      </button>
       <button
         type="button"
         onClick={() => {
@@ -367,5 +383,49 @@ describe('useReportWizard', () => {
     })
     expect(snapshotClearMock).toHaveBeenCalled()
     expect(screen.getByTestId('draft-ref')).toHaveTextContent('BA-123')
+  })
+
+  it('opens the fast report with the tapped answer and returns to step 1 on back', async () => {
+    const user = await renderLoadedWizard()
+
+    await user.click(screen.getByRole('button', { name: 'start fast' }))
+    expect(screen.getByTestId('fast-preset')).toHaveTextContent('trapped')
+
+    await user.click(screen.getByRole('button', { name: 'fast back' }))
+    expect(screen.getByTestId('fast-preset')).toHaveTextContent('none')
+    expect(screen.getByTestId('step')).toHaveTextContent('1')
+  })
+
+  it('sends a fast report through the same draft as a full report, skipping review', async () => {
+    const user = await renderLoadedWizard()
+
+    await user.click(screen.getByRole('button', { name: 'start fast' }))
+    await user.click(screen.getByRole('button', { name: 'fast submit' }))
+
+    await waitFor(() => {
+      expect(createDraftMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          reportType: 'flood',
+          severity: 'high',
+          contact: { phone: '+639171234567', smsConsent: true },
+          triage: expect.objectContaining({ peopleInjured: true, peopleNeedingHelp: 2 }),
+        }),
+      )
+    })
+    expect(screen.getByTestId('draft-ref')).toHaveTextContent('BA-123')
+    expect(snapshotClearMock).toHaveBeenCalled()
+  })
+
+  it('keeps the fast report open with an error when the draft cannot be saved', async () => {
+    createDraftMock.mockRejectedValueOnce(new Error('Storage full'))
+    const user = await renderLoadedWizard()
+
+    await user.click(screen.getByRole('button', { name: 'start fast' }))
+    await user.click(screen.getByRole('button', { name: 'fast submit' }))
+
+    await waitFor(() => {
+      expect(screen.getByTestId('draft-error')).toHaveTextContent('Storage full')
+    })
+    expect(screen.getByTestId('fast-preset')).toHaveTextContent('trapped')
   })
 })
