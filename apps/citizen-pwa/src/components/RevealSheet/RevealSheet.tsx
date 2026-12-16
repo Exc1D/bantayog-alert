@@ -248,6 +248,8 @@ export interface RevealSheetProps {
   municipalityId?: string
   onClose?: () => void
   onPrimaryAction?: () => void
+  /** Pre-filled SMS fallback text; defaults to just the reference code. */
+  smsBody?: string
 }
 
 // fallow-ignore-next-line complexity
@@ -258,6 +260,7 @@ export function RevealSheet({
   municipalityId,
   onClose,
   onPrimaryAction,
+  smsBody,
 }: RevealSheetProps) {
   const navigate = useNavigate()
   const reducedMotion = useReducedMotion()
@@ -311,8 +314,8 @@ export function RevealSheet({
     }
     const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent)
     const sep = isIOS ? '&' : '?'
-    window.location.href = `sms:${normalizedHotline}${sep}body=${encodeURIComponent(`BANTAYOG ${referenceCode}\n[Add incident details]`)}`
-  }, [contact.hotline, referenceCode])
+    window.location.href = `sms:${normalizedHotline}${sep}body=${encodeURIComponent(smsBody ?? `BANTAYOG ${referenceCode}\n[Add incident details]`)}`
+  }, [contact.hotline, referenceCode, smsBody])
 
   const handlePrimaryAction = useCallback(() => {
     if (onPrimaryAction) {

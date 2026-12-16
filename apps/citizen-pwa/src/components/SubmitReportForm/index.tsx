@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { Draft } from '../../services/draft-store.js'
 import { useSubmissionMachine } from '../../hooks/useSubmissionMachine.js'
+import { buildSmsReportBody } from '../../services/sms-report-body.js'
 import { Step1Evidence } from './Step1Evidence.js'
 import { Step2WhoWhere } from './Step2WhoWhere.js'
 import { Step3Review } from './Step3Review.js'
@@ -168,6 +169,7 @@ function SubmissionPanel({
         <RevealSheet
           state="queued"
           referenceCode={draft.publicRef}
+          smsBody={buildSmsReportBody(draft)}
           {...(draft.municipalityId ? { municipalityId: draft.municipalityId } : {})}
           onPrimaryAction={machine.retryNow}
           onClose={() => {
@@ -184,6 +186,7 @@ function SubmissionPanel({
         <RevealSheet
           state="failed_retryable"
           referenceCode={draft.publicRef}
+          smsBody={buildSmsReportBody(draft)}
           {...(draft.municipalityId ? { municipalityId: draft.municipalityId } : {})}
           onPrimaryAction={machine.retryNow}
           onClose={() => {
@@ -199,6 +202,7 @@ function SubmissionPanel({
       <RevealSheet
         state="failed_terminal"
         referenceCode={draft.publicRef}
+        smsBody={buildSmsReportBody(draft)}
         {...(draft.municipalityId ? { municipalityId: draft.municipalityId } : {})}
         onClose={() => {
           void nav('/')

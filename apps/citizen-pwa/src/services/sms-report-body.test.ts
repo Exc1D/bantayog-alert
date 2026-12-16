@@ -1,0 +1,62 @@
+import { describe, it, expect } from 'vitest'
+import type { Draft } from './draft-store'
+import { buildSmsReportBody } from './sms-report-body'
+
+function makeDraft(overrides: Partial<Draft> = {}): Draft {
+  return {
+    id: 'd1',
+    reportType: 'flood',
+    barangay: 'Bagasbas',
+    description: 'Water at roof level',
+    severity: 'high',
+    clientDraftRef: 'c1',
+    publicRef: 'abc123de',
+    secretHash: 'a'.repeat(64),
+    correlationId: 'x',
+    idempotencyKey: 'k',
+    syncState: 'syncing',
+    retryCount: 0,
+    clientCreatedAt: 0,
+    createdAt: 0,
+    updatedAt: 0,
+    ...overrides,
+  }
+}
+
+describe('buildSmsReportBody', () => {
+  it('carries everything a dispatcher needs when data is down', () => {
+    const body = buildSmsReportBody(
+      makeDraft({
+        triage: {
+          peopleTrapped: true,
+          peopleInjured: true,
+          locationConfidence: 'exact',
+          urgencyReason: 'Lola cannot swim',
+        },
+        nearestLandmark: 'Chapel',
+        location: { lat: 14.123456789, lng: 122.987654321 },
+        contact: { phone: '+639171234567', smsConsent: true },
+      }),
+    )
+
+    expect(body).toBe(
+      [
+        'BANTAYOG ABC123DE',
+        'FLOOD - PEOPLE TRAPPED, INJURED',
+        'Water at roof level',
+        'Why urgent: Lola cannot swim',
+        'Brgy Bagasbas, near Chapel',
+        'GPS 14.12346,122.98765',
+        'Callback +639171234567',
+      ].join('\n'),
+    )
+  })
+
+  it('omits what the citizen did not provide and caps a long description', () => {
+    const body = buildSmsReportBody(
+      makeDraft({ reportType: 'storm_surge', barangay: '', description: 'x'.repeat(500) }),
+    )
+
+    expect(body.split('\n')).toEqual(['BANTAYOG ABC123DE', 'STORM SURGE', `${'x'.repeat(277)}...`])
+  })
+})
