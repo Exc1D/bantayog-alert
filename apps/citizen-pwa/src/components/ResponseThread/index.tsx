@@ -10,6 +10,10 @@ import {
 } from '../../utils/status-registry.js'
 import { buildTrackingTimeline, type TrackingStageId } from '../../utils/tracking-timeline.js'
 
+// Safety advice stays until the danger is over or the reporter withdrew. A
+// merged or rejected report can still describe a live hazard, so keep it there.
+const ADVICE_ENDS = new Set(['resolved', 'closed', 'cancelled', 'cancelled_false_report'])
+
 const EVENT_DATE = new Intl.DateTimeFormat(undefined, {
   dateStyle: 'medium',
   timeStyle: 'short',
@@ -88,8 +92,7 @@ export function ResponseThread() {
   }
 
   const timeline = buildTrackingTimeline(report, history)
-  const isStillActive =
-    timeline.currentStage !== 'addressed' && timeline.currentStage !== 'not_accepted'
+  const isStillActive = !ADVICE_ENDS.has(report.status)
   const hazard = getHazardTypePresentation(report.reportType)
   const currentStage = getOperationalStagePresentation(timeline.currentStage)
 

@@ -84,7 +84,7 @@ describe('buildTrackingTimeline', () => {
     expect(withTransition.events).toHaveLength(2)
     expect(withTransition.events[1]).toMatchObject({
       at: baseReport.submittedAt + 60_000,
-      title: 'Help is on the way',
+      title: 'Responder on the way',
     })
   })
 
@@ -117,10 +117,36 @@ describe('buildTrackingTimeline', () => {
       { status: 'verified', at: t0 + 300 },
     ])
 
-    expect(timeline.events.map((event) => event.title)).toEqual([
-      'Report received',
-      'Verified by MDRRMO',
-      'Your report is under review again',
+    expect(timeline.events.map((event) => [event.title, event.at])).toEqual([
+      ['Report received', t0],
+      ['Verified by MDRRMO', t0 + 100],
+      ['Your report is under review again', t0 + 200],
     ])
+  })
+
+  it('dates the current status from the report when the history has not caught up', () => {
+    const t0 = baseReport.submittedAt
+    const timeline = buildTrackingTimeline(
+      { ...baseReport, status: 'en_route', lastStatusAt: t0 + 900 },
+      [
+        { status: 'awaiting_verify', at: t0 + 100 },
+        { status: 'assigned', at: t0 + 400 },
+      ],
+    )
+
+    expect(timeline.events.at(-1)).toMatchObject({ title: 'Responder on the way', at: t0 + 900 })
+  })
+
+  it('never shows a step the live status has not reached yet', () => {
+    const t0 = baseReport.submittedAt
+    const timeline = buildTrackingTimeline(
+      { ...baseReport, status: 'verified', lastStatusAt: t0 + 300 },
+      [
+        { status: 'verified', at: t0 + 300 },
+        { status: 'assigned', at: t0 + 500 },
+      ],
+    )
+
+    expect(timeline.events.map((event) => event.title)).not.toContain('Responder assigned')
   })
 })

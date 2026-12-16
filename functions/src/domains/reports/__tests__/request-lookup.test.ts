@@ -109,6 +109,8 @@ describe('requestLookupImpl — both-codes path', () => {
       municipalityLabel: 'Daet',
       history: [],
     })
+    // Status-only callers (the report list) do not pay for the history read.
+    expect(mockEventsGet).not.toHaveBeenCalled()
   })
 })
 
@@ -139,7 +141,7 @@ describe('requestLookupImpl — status history', () => {
 
     const result = await requestLookupImpl({
       db: db() as never,
-      data: { publicRef: 'a1b2c3d4', secret },
+      data: { publicRef: 'a1b2c3d4', secret, includeHistory: true },
     })
 
     expect(result.history).toEqual([
@@ -163,11 +165,72 @@ describe('requestLookupImpl — status history', () => {
 
     const result = await requestLookupImpl({
       db: db() as never,
-      data: { publicRef: 'a1b2c3d4', secret },
+      data: { publicRef: 'a1b2c3d4', secret, includeHistory: true },
     })
 
     expect(result.status).toBe('verified')
     expect(result.history).toEqual([])
+  })
+
+  function seedReport(status: string) {
+    mockGet
+      .mockResolvedValueOnce({
+        exists: true,
+        data: () => ({ reportId: 'r1', tokenHash, expiresAt: Date.now() + 1e6 }),
+      })
+      .mockResolvedValueOnce({
+        exists: true,
+        data: () => ({ status, municipalityLabel: 'Daet', updatedAt: 3000 }),
+      })
+  }
+  const event = (data: Record<string, unknown>) => ({ data: () => data })
+  const lookupWithHistory = () =>
+    requestLookupImpl({
+      db: db() as never,
+      data: { publicRef: 'a1b2c3d4', secret, includeHistory: true },
+    })
+
+  it("names a citizen's withdrawal by the report status it leaves, cancelled", async () => {
+    seedReport('cancelled')
+    mockEventsGet.mockResolvedValue({
+      docs: [event({ to: 'new', at: 1000 }), event({ to: 'citizen_cancelled', at: 3000 })],
+    })
+
+    const result = await lookupWithHistory()
+
+    expect(result.history).toEqual([
+      { status: 'new', at: 1000 },
+      { status: 'cancelled', at: 3000 },
+    ])
+  })
+
+  it('drops times no date can show, instead of breaking the tracking screen', async () => {
+    seedReport('verified')
+    mockEventsGet.mockResolvedValue({
+      docs: [event({ to: 'new', at: 1000 }), event({ to: 'verified', at: 9e15 })],
+    })
+
+    const result = await lookupWithHistory()
+
+    expect(result.history).toEqual([{ status: 'new', at: 1000 }])
+  })
+
+  it('answers without history when the history read is too slow', async () => {
+    vi.useFakeTimers()
+    try {
+      seedReport('verified')
+      mockEventsGet.mockReturnValue(new Promise(() => undefined))
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+
+      const pending = lookupWithHistory()
+      await vi.advanceTimersByTimeAsync(3000)
+      const result = await pending
+
+      expect(result.status).toBe('verified')
+      expect(result.history).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

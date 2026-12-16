@@ -250,15 +250,20 @@ function buildEvents(
     },
   ]
 
-  const dated = historyEvents(history)
-  if (dated.length > 0) return [...events, ...dated]
+  // The history read and the live status can disagree for a moment: never show
+  // a step the live status has not reached yet.
+  const lastStatusAt = report.lastStatusAt
+  const settled = lastStatusAt ? history.filter((entry) => entry.at <= lastStatusAt) : history
+  events.push(...historyEvents(settled))
 
-  // No history (offline, or an older server): only the latest change is dated.
-  if (report.lastStatusAt && report.lastStatusAt > report.submittedAt) {
+  // The history has not caught up, is offline, or comes from an older server:
+  // date the current status from the report itself.
+  const isCurrentDated = settled.some((entry) => entry.status === report.status)
+  if (!isCurrentDated && lastStatusAt && lastStatusAt > report.submittedAt) {
     events.push({
-      at: report.lastStatusAt,
+      at: lastStatusAt,
       detail: config.explanation,
-      title: config.headline,
+      title: HISTORY_TITLES[report.status] ?? config.headline,
     })
   }
 

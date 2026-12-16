@@ -40,7 +40,11 @@ describe('useReportHistory', () => {
         { status: 'assigned', at: 3000 },
       ])
     })
-    expect(mockRequestLookup).toHaveBeenCalledWith({ publicRef: 'ABC123DE', secret: 's3cret' })
+    expect(mockRequestLookup).toHaveBeenCalledWith({
+      publicRef: 'ABC123DE',
+      secret: 's3cret',
+      includeHistory: true,
+    })
   })
 
   it('asks again when the status changes, so a new step gets its time', async () => {

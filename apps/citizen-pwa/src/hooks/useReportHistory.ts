@@ -6,6 +6,12 @@ import type { StatusHistoryEntry } from '../utils/tracking-timeline.js'
 
 // Never ask the server about a report that has not reached it yet.
 const LOCAL_ONLY_STATUSES = new Set(['queued', 'draft_inbox'])
+// The largest time a JS Date can hold; anything beyond renders "Invalid Date".
+const MAX_DATE_MS = 8.64e15
+
+function isDisplayableTime(at: unknown): at is number {
+  return typeof at === 'number' && Number.isFinite(at) && Math.abs(at) <= MAX_DATE_MS
+}
 
 function readHistory(data: unknown): StatusHistoryEntry[] {
   const history: unknown =
@@ -16,7 +22,7 @@ function readHistory(data: unknown): StatusHistoryEntry[] {
       typeof entry === 'object' &&
       entry !== null &&
       typeof (entry as { status?: unknown }).status === 'string' &&
-      Number.isFinite((entry as { at?: unknown }).at),
+      isDisplayableTime((entry as { at?: unknown }).at),
   )
 }
 
@@ -37,8 +43,12 @@ export function useReportHistory(
     async function fetchHistory(ref: string): Promise<void> {
       const stored = (await loadReports()).find((report) => report.publicRef === ref)
       if (!stored) return
-      const lookup = httpsCallable<{ publicRef: string; secret: string }>(fns(), 'requestLookup')
-      const res = await lookup({ publicRef: ref, secret: stored.secret })
+      // History is opt-in on the server so plain status lookups stay one read.
+      const lookup = httpsCallable<{ publicRef: string; secret: string; includeHistory: boolean }>(
+        fns(),
+        'requestLookup',
+      )
+      const res = await lookup({ publicRef: ref, secret: stored.secret, includeHistory: true })
       if (!cancelled) setLoaded({ publicRef: ref, history: readHistory(res.data) })
     }
     fetchHistory(publicRef).catch((err: unknown) => {
