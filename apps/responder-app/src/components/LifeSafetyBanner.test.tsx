@@ -28,9 +28,9 @@ describe('LifeSafetyBanner', () => {
     render(
       <LifeSafetyBanner lifeSafety={{ trapped: true, injured: false, reporterOnScene: false }} />,
     )
-    expect(screen.getByRole('alert', { name: /life safety/i })).toHaveTextContent(
-      /reporter is not with them/i,
-    )
+    const banner = screen.getByRole('alert', { name: /life safety/i })
+    expect(banner).toHaveTextContent(/reporter is not with them/i)
+    expect(banner).toHaveTextContent(/map pin and the callback number are the reporter/i)
   })
 
   it('says "1 person" for a single person', () => {

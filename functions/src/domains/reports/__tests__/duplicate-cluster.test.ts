@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest'
+import { describe, it, expect, afterAll, beforeEach, vi } from 'vitest'
 import { type RulesTestEnvironment } from '@firebase/rules-unit-testing'
 import { guardInitTestEnvironment } from '../../../__tests__/helpers/emulator-guard.js'
 const itif = (condition: boolean) => (condition ? it : it.skip)
@@ -17,27 +17,23 @@ vi.mock('../../../admin-init.js', () => ({
 import { duplicateClusterTriggerCore } from '../duplicate-cluster-trigger.js'
 
 const ts = 1713350400000
-let testEnv: RulesTestEnvironment | undefined
-let available = false
-
-beforeAll(async () => {
-  const guarded = await guardInitTestEnvironment(
-    {
-      projectId: 'dup-cluster-test',
-      firestore: {
-        host: 'localhost',
-        port: 8081,
-        rules:
-          'rules_version = "2"; service cloud.firestore { match /{d=**} { allow read, write: if true; } }',
-      },
+// Top-level await, not beforeAll: itif(available) is decided when tests are
+// collected, so a beforeAll-set flag silently skipped every test here.
+const guarded = await guardInitTestEnvironment(
+  {
+    projectId: 'dup-cluster-test',
+    firestore: {
+      host: 'localhost',
+      port: 8081,
+      rules:
+        'rules_version = "2"; service cloud.firestore { match /{d=**} { allow read, write: if true; } }',
     },
-    'duplicate-cluster',
-  )
-  testEnv = guarded.env
-  available = guarded.available
-  if (!available) return
-  adminDb = testEnv!.unauthenticatedContext().firestore() as unknown as Firestore
-})
+  },
+  'duplicate-cluster',
+)
+const testEnv: RulesTestEnvironment | undefined = guarded.env
+const available = guarded.available
+if (testEnv) adminDb = testEnv.unauthenticatedContext().firestore() as unknown as Firestore
 
 beforeEach(async () => {
   if (!available || !testEnv) return
@@ -268,5 +264,56 @@ describe('duplicateClusterTrigger', () => {
     await duplicateClusterTriggerCore(adminDb, snap2)
     const secondRunSnap = await adminDb.collection('report_ops').doc('r-new').get()
     expect(secondRunSnap.data()?.duplicateClusterId).toBe(firstClusterId)
+  })
+
+  // A report filed for someone elsewhere carries the reporter's GPS, not the
+  // people's location, until an admin confirms it.
+  const offScene = {
+    requiresLocationFollowUp: true,
+    triage: {
+      peopleInjured: false,
+      peopleTrapped: true,
+      locationConfidence: 'exact',
+      reporterOnScene: false,
+    },
+  }
+  const baseOps = {
+    municipalityId: 'daet',
+    reportType: 'flood',
+    status: 'new',
+    severity: 'high',
+    createdAt: ts,
+    updatedAt: ts,
+    agencyIds: [],
+    activeResponderCount: 0,
+    requiresLocationFollowUp: false,
+    locationGeohash: DAET_GEOHASH,
+    visibility: { scope: 'municipality', sharedWith: [] },
+    schemaVersion: 1,
+  }
+
+  itif(available)(
+    "does not cluster a new off-scene report by the reporter's location",
+    async () => {
+      await seedReportOps('r-existing', { locationGeohash: NEARBY_GEOHASH, createdAt: ts - 60000 })
+      await seedReportOps('r-new', offScene)
+      await duplicateClusterTriggerCore(adminDb, makeSnap('r-new', { ...baseOps, ...offScene }))
+      const newSnap = await adminDb.collection('report_ops').doc('r-new').get()
+      const existingSnap = await adminDb.collection('report_ops').doc('r-existing').get()
+      expect(newSnap.data()?.duplicateClusterId).toBeUndefined()
+      expect(existingSnap.data()?.duplicateClusterId).toBeUndefined()
+    },
+  )
+
+  itif(available)('does not pull an unconfirmed off-scene report into a new cluster', async () => {
+    await seedReportOps('r-offscene', {
+      ...offScene,
+      locationGeohash: NEARBY_GEOHASH,
+      createdAt: ts - 60000,
+    })
+    await seedReportOps('r-new', {})
+    await duplicateClusterTriggerCore(adminDb, makeSnap('r-new', baseOps))
+    const offSceneSnap = await adminDb.collection('report_ops').doc('r-offscene').get()
+    expect(offSceneSnap.data()?.duplicateClusterId).toBeUndefined()
   })
 })

@@ -148,6 +148,27 @@ describe('submitCitizenReportCore', () => {
     },
   )
 
+  itif(available)('stores each vulnerable group once, even if sent twice', async () => {
+    await env!.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore() as unknown as Firestore
+      const input = baseInput()
+      const triage = {
+        peopleInjured: false,
+        peopleTrapped: true,
+        locationConfidence: 'exact' as const,
+        vulnerableGroups: ['child' as const, 'older_adult' as const, 'child' as const],
+      }
+
+      const result = await submitCitizenReportCore(db, {
+        ...input,
+        payload: { ...input.payload, triage },
+      })
+
+      const opsSnap = await getDoc(doc(ctx.firestore(), 'report_ops', result.reportId))
+      expect(opsSnap.data()?.triage.vulnerableGroups).toEqual(['child', 'older_adult'])
+    })
+  })
+
   itif(available)('replays an existing publicRef when the secret hash matches', async () => {
     await env!.withSecurityRulesDisabled(async (ctx) => {
       const db = ctx.firestore() as unknown as Firestore

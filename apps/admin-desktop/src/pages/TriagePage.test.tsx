@@ -126,6 +126,7 @@ const mockReportDocs = vi.hoisted(() => [
     status: 'reopened',
   },
 ])
+const mockReportOps = vi.hoisted(() => [] as { reportId: string; triage: unknown }[])
 const mockListenerState = vi.hoisted(() => ({
   loading: false,
   error: null as string | null,
@@ -188,7 +189,9 @@ vi.mock('../hooks/useFirestoreListeners', () => ({
       // Return a fresh copy so content mutations are visible to useMemo deps
       return [...mockReportDocs]
     },
-    reportOps: [],
+    get reportOps() {
+      return [...mockReportOps]
+    },
     alerts: [],
     responders: [],
     situationUpdates: [],
@@ -219,6 +222,7 @@ describe('TriagePage', () => {
     mockRetryState.attempts = 1
 
     // Reset mutable mock report docs between tests
+    mockReportOps.length = 0
     mockReportDocs[0]!.description = 'Water is rising near the creek'
     mockReportDocs[0]!.submittedAt = 1
     mockReportDocs[0]!.status = 'new'
@@ -289,6 +293,29 @@ describe('TriagePage', () => {
     expect(screen.getByText('Water is rising near the creek')).toBeInTheDocument()
     expect(screen.getByText('Smoke in a residential block')).toBeInTheDocument()
     expect(screen.getByText('Responder needed for an elderly resident')).toBeInTheDocument()
+  })
+
+  it('finds a report by its headcount or an off-scene reporter', () => {
+    mockReportOps.push({
+      reportId: 'r-new',
+      triage: {
+        peopleTrapped: true,
+        peopleInjured: false,
+        locationConfidence: 'exact',
+        peopleNeedingHelp: 7,
+        reporterOnScene: false,
+      },
+    })
+    renderPage()
+    const search = screen.getByLabelText('Search triage reports')
+
+    fireEvent.change(search, { target: { value: '7 people' } })
+    expect(screen.getByText('Water is rising near the creek')).toBeInTheDocument()
+    expect(screen.queryByText('Smoke in a residential block')).not.toBeInTheDocument()
+
+    fireEvent.change(search, { target: { value: 'not on scene' } })
+    expect(screen.getByText('Water is rising near the creek')).toBeInTheDocument()
+    expect(screen.queryByText('Smoke in a residential block')).not.toBeInTheDocument()
   })
 
   it('advances new reports and verifies awaiting reports through command callables', async () => {

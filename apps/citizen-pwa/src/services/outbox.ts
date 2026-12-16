@@ -36,12 +36,22 @@ export type SendOutcome =
 
 export type SubmitErrorClass = 'transient' | 'rejected' | 'fatal'
 
+/**
+ * Thrown by a dependency (e.g. the photo upload) for a failure that says
+ * nothing about the report itself: a 5xx, a rate limit, a stalled request.
+ * Classified transient so it never burns one of the MAX_REJECTIONS retries.
+ */
+export class TransientSendError extends Error {
+  override name = 'TransientSendError'
+}
+
 function errorCode(err: unknown): string | undefined {
   if (err !== null && typeof err === 'object' && 'code' in err) return String(err.code)
   return undefined
 }
 
 export function classifySubmitError(err: unknown): SubmitErrorClass {
+  if (err instanceof TransientSendError) return 'transient'
   const code = errorCode(err)
   const message = err instanceof Error ? err.message : ''
 
@@ -88,6 +98,12 @@ export interface OutboxDeps {
   saveReport(report: Omit<StoredReport, 'reportId'>): Promise<void>
   onSent?(publicRef: string): void
   timeoutMs?: number
+  /**
+   * Runs one draft's send exclusively across tabs (Web Locks in the app).
+   * Without it two open tabs can send the same draft: each uploads its own
+   * photo, the second payload no longer matches, and the server rejects it.
+   */
+  withLock?<T>(name: string, run: () => Promise<T>): Promise<T>
 }
 
 export function buildSubmitInput(draft: Draft): SubmitCitizenReportInput {
@@ -155,7 +171,14 @@ export function createOutbox(deps: OutboxDeps) {
   const sentThisSession = new Map<string, string>()
 
   async function attempt(draftId: string): Promise<SendOutcome> {
-    const loaded = await deps.store.load(draftId)
+    let loaded: LoadedDraft | null
+    try {
+      loaded = await deps.store.load(draftId)
+    } catch (err: unknown) {
+      // Storage hiccup, not a verdict on the report: keep it queued.
+      console.warn(`[outbox] could not read draft ${draftId}`, err)
+      return { kind: 'transient' }
+    }
     if (!loaded) return { kind: 'missing' }
     let draft = loaded.draft
     const photoBlob = 'photoBlob' in loaded ? loaded.photoBlob : undefined
@@ -190,8 +213,8 @@ export function createOutbox(deps: OutboxDeps) {
     sentThisSession.set(draft.id, draft.publicRef)
     // Tracking needs the secret; without it the citizen cannot follow up.
     if (draft.secret && draft.location) {
-      await deps
-        .saveReport({
+      try {
+        await deps.saveReport({
           publicRef: draft.publicRef,
           secret: draft.secret,
           reportType: draft.reportType,
@@ -201,9 +224,14 @@ export function createOutbox(deps: OutboxDeps) {
           submittedAt: Date.now(),
           ...(draft.municipalityLabel ? { municipalityLabel: draft.municipalityLabel } : {}),
         })
-        .catch((err: unknown) => {
-          console.error('[outbox] failed to save report locally', err)
-        })
+      } catch (err: unknown) {
+        // Keep the draft: a later drain resends it, the server replays the
+        // same result (idempotent key, identical payload), and the tracking
+        // entry gets another chance. Clearing it now would lose My Reports.
+        console.error('[outbox] failed to save report locally; keeping draft', err)
+        deps.onSent?.(draft.publicRef)
+        return
+      }
     }
     await deps.store.clear(draft.id).catch(logStoreError)
     deps.onSent?.(draft.publicRef)
@@ -215,7 +243,9 @@ export function createOutbox(deps: OutboxDeps) {
     const running = inFlight.get(draftId)
     if (running) return running
 
-    const promise = attempt(draftId).finally(() => {
+    const run = () => attempt(draftId)
+    const locked = deps.withLock ? deps.withLock(`bantayog-outbox:${draftId}`, run) : run()
+    const promise = locked.finally(() => {
       inFlight.delete(draftId)
     })
     inFlight.set(draftId, promise)

@@ -149,7 +149,9 @@ export async function createDraft(
     secret,
     correlationId,
     idempotencyKey,
-    syncState: 'local_only',
+    // A draft exists only once the citizen pressed Submit, so it is queued for
+    // delivery from the start and gets the longer delivery TTL.
+    syncState: 'syncing',
     retryCount: 0,
     clientCreatedAt: now,
     createdAt: now,

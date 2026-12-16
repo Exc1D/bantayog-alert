@@ -49,7 +49,12 @@ export async function materializeCitizenReportCore(
   const now = input.now ?? (() => Date.now())
   const createdAt = now()
   const exactLocation = input.payload.exactLocation
-  const triage = input.payload.triage
+  const sentTriage = input.payload.triage
+  // De-duplicate rather than reject: a report must never bounce over a
+  // repeated checkbox value.
+  const triage = sentTriage?.vulnerableGroups
+    ? { ...sentTriage, vulnerableGroups: [...new Set(sentTriage.vulnerableGroups)] }
+    : sentTriage
   const pendingMediaIds = input.payload.pendingMediaIds ?? []
   const pendingMediaDocs = new Map<
     string,

@@ -97,7 +97,7 @@ describe('TriageQueueTable', () => {
     expect(screen.getByText('4 PEOPLE')).toBeInTheDocument()
     expect(screen.getByText(/Older adult · Child or infant/)).toBeInTheDocument()
     expect(screen.getByText(/On the roof/)).toBeInTheDocument()
-    expect(screen.getByText(/reporter not on scene/i)).toBeInTheDocument()
+    expect(screen.getByText(/reporter not on scene: confirm location/i)).toBeInTheDocument()
   })
 
   it('renders empty state when no reports', () => {

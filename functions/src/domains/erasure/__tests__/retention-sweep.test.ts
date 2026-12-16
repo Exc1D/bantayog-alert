@@ -74,6 +74,22 @@ describe('retentionSweepCore', () => {
             exactLocation: { lat: 14.123456, lng: 122.987654 },
             reportId: 'r-old',
           })
+        await db
+          .collection('report_ops')
+          .doc('r-old')
+          .set({
+            reportId: 'r-old',
+            status: 'resolved',
+            triage: {
+              peopleTrapped: true,
+              peopleInjured: false,
+              locationConfidence: 'exact',
+              urgencyReason: 'Lola Ana, 80, cannot walk',
+              vulnerableGroups: ['older_adult', 'pregnant'],
+              peopleNeedingHelp: 3,
+              peoplePosition: 'roof',
+            },
+          })
         await db.collection('dispatches').doc('r-old_r1').set({
           reportId: 'r-old',
           status: 'resolved',
@@ -84,6 +100,15 @@ describe('retentionSweepCore', () => {
         expect(result.anonymized).toBe(1)
         const dispatchSnap = await db.collection('dispatches').doc('r-old_r1').get()
         expect(dispatchSnap.data().reporterContactPhone).toBeNull()
+        // Free text and health status go; what the incident record needs stays.
+        const opsSnap = await db.collection('report_ops').doc('r-old').get()
+        expect(opsSnap.data().triage).toEqual({
+          peopleTrapped: true,
+          peopleInjured: false,
+          locationConfidence: 'exact',
+          peopleNeedingHelp: 3,
+          peoplePosition: 'roof',
+        })
 
         const privSnap = await db.collection('report_private').doc('r-old').get()
         expect(privSnap.data().citizenName).toBeNull()
