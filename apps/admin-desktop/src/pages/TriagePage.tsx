@@ -21,6 +21,7 @@ import { usePendingIds } from '../hooks/usePendingIds'
 import { db } from '../app/firebase'
 import { callables } from '../services/callables'
 import { mapReportDocToReportLoose } from '../utils/map-report-doc'
+import { compareTriagePriority, readLifeSafety, type LifeSafety } from '../utils/life-safety'
 import { withRetry } from '../utils/withRetry'
 import { buildTriageExportCsv, downloadCsv } from '../utils/triage-export'
 import { actionErrorMessage, isRetryableActionError } from '../utils/errorClassification'
@@ -73,11 +74,6 @@ function isPermissionDeniedError(error: string | null): boolean {
   return ['unauthorized', 'permission-denied', 'permission_denied', 'denied'].includes(error ?? '')
 }
 
-function sortTriageReports(a: Report, b: Report): number {
-  const severityRank: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 }
-  return (severityRank[a.severity] ?? 4) - (severityRank[b.severity] ?? 4)
-}
-
 function reportMatchesSearch(report: Report, query: string): boolean {
   if (!query) return true
   const haystack = [
@@ -88,6 +84,9 @@ function reportMatchesSearch(report: Report, query: string): boolean {
     report.municipality,
     report.barangay,
     report.id,
+    report.lifeSafety?.trapped ? 'trapped' : '',
+    report.lifeSafety?.injured ? 'injured' : '',
+    report.lifeSafety?.urgencyReason ?? '',
   ]
     .join(' ')
     .toLowerCase()
@@ -104,6 +103,7 @@ export default function TriagePage() {
     loading,
     error,
     reports: reportDocs,
+    reportOps,
   } = useFirestoreListeners({
     windowType: 'dashboard',
     db,
@@ -125,16 +125,28 @@ export default function TriagePage() {
   const [pendingLifecycle, setPendingLifecycle] = useState<PendingLifecycle | null>(null)
   const [lifecycleBusy, setLifecycleBusy] = useState(false)
 
+  const lifeSafetyByReportId = useMemo(() => {
+    const byId = new Map<string, LifeSafety>()
+    for (const ops of reportOps) {
+      const lifeSafety = readLifeSafety(ops.triage)
+      if (lifeSafety) byId.set(ops.reportId, lifeSafety)
+    }
+    return byId
+  }, [reportOps])
   const reports = useMemo<Report[]>(
     () =>
       reportDocs
-        .map((report) => mapReportDocToReportLoose(report))
+        .map((doc) => {
+          const report = mapReportDocToReportLoose(doc)
+          const lifeSafety = lifeSafetyByReportId.get(report.id)
+          return lifeSafety ? { ...report, lifeSafety } : report
+        })
         .filter(
           (report) =>
             TRIAGE_STATUSES.has(report.status) ||
             (canManageLifecycle && LIFECYCLE_STATUSES.has(report.status)),
         ),
-    [reportDocs, canManageLifecycle],
+    [reportDocs, lifeSafetyByReportId, canManageLifecycle],
   )
   const typeOptions = useMemo(
     () => Array.from(new Set(reports.map((report) => report.type))).sort(),
@@ -163,7 +175,7 @@ export default function TriagePage() {
     })
   }, [reports, filters])
   const sortedReports = useMemo<Report[]>(
-    () => [...filteredReports].sort(sortTriageReports),
+    () => [...filteredReports].sort(compareTriagePriority),
     [filteredReports],
   )
   const clearSelection = () => {
