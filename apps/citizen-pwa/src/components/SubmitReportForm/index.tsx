@@ -87,6 +87,7 @@ function Step1Panel({ wizard }: { wizard: ReportWizard }) {
       initialPeopleInjured={step1.peopleInjured}
       initialPeopleTrapped={step1.peopleTrapped}
       initialUrgencyReason={step1.urgencyReason ?? ''}
+      {...(step1.rescue ? { initialRescue: step1.rescue } : {})}
     />
   )
 }

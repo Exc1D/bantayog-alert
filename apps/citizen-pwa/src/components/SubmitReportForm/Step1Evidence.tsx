@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import {
-  ArrowLeft,
   Camera,
   Car,
   Flame,
@@ -13,6 +12,9 @@ import {
   X,
 } from 'lucide-react'
 import { Button } from '../ui/Button'
+import type { RescueDetails } from '../../services/rescue-details.js'
+import { WizardHeader } from './WizardHeader'
+import { RescueDetailsFields } from './RescueDetailsFields.js'
 
 const MAX_PHOTO_BYTES = 20 * 1024 * 1024 // 20 MB
 const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
@@ -25,6 +27,7 @@ interface Step1EvidenceProps {
     peopleInjured: boolean
     peopleTrapped: boolean
     urgencyReason?: string
+    rescue?: RescueDetails
     photoFile: File | null
   }) => void
   onBack: () => void
@@ -34,6 +37,7 @@ interface Step1EvidenceProps {
   initialPeopleInjured?: boolean
   initialPeopleTrapped?: boolean
   initialUrgencyReason?: string
+  initialRescue?: RescueDetails
 }
 
 const INCIDENT_TYPES = [
@@ -120,6 +124,7 @@ export function Step1Evidence({
   initialPeopleInjured = false,
   initialPeopleTrapped = false,
   initialUrgencyReason = '',
+  initialRescue = {},
 }: Step1EvidenceProps) {
   // Default to empty so the user must actively pick a type. This is what
   // gates the "Skip photo for now" path — without it, Skip silently
@@ -129,6 +134,8 @@ export function Step1Evidence({
   const [peopleInjured, setPeopleInjured] = useState(initialPeopleInjured)
   const [peopleTrapped, setPeopleTrapped] = useState(initialPeopleTrapped)
   const [urgencyReason, setUrgencyReason] = useState(initialUrgencyReason)
+  const [rescue, setRescue] = useState<RescueDetails>(initialRescue)
+  const someoneNeedsHelp = peopleInjured || peopleTrapped
   const [showAllIncidentTypes, setShowAllIncidentTypes] = useState(() =>
     INCIDENT_TYPES.slice(COMMON_INCIDENT_COUNT).some(({ value }) => value === initialReportType),
   )
@@ -222,42 +229,16 @@ export function Step1Evidence({
       peopleInjured,
       peopleTrapped,
       ...(trimmedUrgencyReason ? { urgencyReason: trimmedUrgencyReason } : {}),
+      // Answers stay in state if the citizen flips back to "No", but are only
+      // sent while someone is actually trapped or injured.
+      ...(someoneNeedsHelp && Object.keys(rescue).length > 0 ? { rescue } : {}),
       photoFile,
     })
   }
 
   return (
     <div className="min-h-[100dvh] bg-surface-100 flex flex-col">
-      {/* Header */}
-      <div className="sticky top-0 z-nav bg-surface-100/90 border-b border-surface-200 px-4 py-3 flex items-center gap-3">
-        <button
-          type="button"
-          onClick={onBack}
-          aria-label="Go back"
-          className="w-11 h-11 flex items-center justify-center rounded-full active:bg-surface-200 transition-colors"
-        >
-          <ArrowLeft size={24} className="text-surface-700" />
-        </button>
-        <h1 className="text-lg font-semibold text-surface-900 flex-1">Report Incident</h1>
-        <span className="text-sm font-medium text-surface-400">Step 1 of 3</span>
-      </div>
-
-      {/* Step indicator */}
-      <div className="flex items-center gap-2 px-5 pt-4 pb-2">
-        {[1, 2, 3].map((n) => {
-          const isCompleted = 1 > n
-          const isCurrent = 1 === n
-          return (
-            <div key={n} className="flex-1 flex items-center gap-2">
-              <div
-                className={`h-2 flex-1 rounded-full transition-colors duration-300 ${
-                  isCompleted || isCurrent ? 'bg-brand-500' : 'bg-surface-200'
-                } ${isCurrent ? 'motion-safe:animate-pulse' : ''}`}
-              />
-            </div>
-          )
-        })}
-      </div>
+      <WizardHeader title="Report Incident" step={1} onBack={onBack} />
 
       {/* Content */}
       <div className="flex-1 overflow-y-auto no-scrollbar px-5 py-4 space-y-6">
@@ -417,6 +398,8 @@ export function Step1Evidence({
               </button>
             </div>
           </div>
+
+          {someoneNeedsHelp && <RescueDetailsFields value={rescue} onChange={setRescue} />}
 
           <div>
             <label

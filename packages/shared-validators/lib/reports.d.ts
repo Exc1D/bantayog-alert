@@ -16,6 +16,8 @@ export declare const peoplePositionSchema: z.ZodEnum<{
     ground_floor: "ground_floor";
 }>;
 export declare const MAX_PEOPLE_NEEDING_HELP = 500;
+export declare const VULNERABLE_GROUP_LABELS: Record<VulnerableGroup, string>;
+export declare const PEOPLE_POSITION_LABELS: Record<PeoplePosition, string>;
 export declare const reportTriageSchema: z.ZodObject<{
     peopleInjured: z.ZodBoolean;
     peopleTrapped: z.ZodBoolean;
@@ -348,4 +350,13 @@ export type InboxPayload = z.infer<typeof inboxPayloadSchema>;
 export type ReportTriage = z.infer<typeof reportTriageSchema>;
 export type VulnerableGroup = z.infer<typeof vulnerableGroupSchema>;
 export type PeoplePosition = z.infer<typeof peoplePositionSchema>;
+/** The optional "who needs help, and where" answers that follow "trapped / injured". */
+export type RescueDetails = Pick<ReportTriage, 'peopleNeedingHelp' | 'vulnerableGroups' | 'peoplePosition' | 'reporterOnScene'>;
+/**
+ * Keeps only well-formed rescue details, each checked on its own, so one bad
+ * value costs that detail and never the rest. The one reading of these answers
+ * for the citizen app (before anything is stored or sent) and for the server
+ * (when it copies them onto a dispatch), so the two never disagree.
+ */
+export declare function pickRescueDetails(source: unknown): RescueDetails;
 //# sourceMappingURL=reports.d.ts.map

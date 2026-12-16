@@ -29,6 +29,13 @@ export declare const dispatchLifeSafetySchema: z.ZodObject<{
     reporterOnScene: z.ZodOptional<z.ZodBoolean>;
 }, z.core.$strip>;
 export type DispatchLifeSafety = z.infer<typeof dispatchLifeSafetySchema>;
+/**
+ * The single rule for "does this report have people at risk, and what do we
+ * know about them". Used by the admin triage queue and by the responder brief
+ * so the two never disagree. Reads report_ops.triage tolerantly: each detail is
+ * validated on its own, so one malformed field never hides the "trapped" flag.
+ */
+export declare function lifeSafetyFromTriage(triageValue: unknown): DispatchLifeSafety | undefined;
 export declare const dispatchDocSchema: z.ZodObject<{
     reportId: z.ZodString;
     assignedTo: z.ZodObject<{

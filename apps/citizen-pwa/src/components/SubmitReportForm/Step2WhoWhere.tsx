@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
-import { MapPin, Navigation, ArrowLeft } from 'lucide-react'
+import { MapPin, Navigation } from 'lucide-react'
+import { WizardHeader } from './WizardHeader'
 import { Button } from '../ui/Button'
 import { isQuotaExceededError, isSecurityError } from '../../utils/storage-errors'
 import { useGpsLocation } from '../../hooks/useGpsLocation'
@@ -170,36 +171,7 @@ export function Step2WhoWhere({
 
   return (
     <div className="min-h-[100dvh] bg-surface-100 flex flex-col">
-      {/* Header */}
-      <div className="sticky top-0 z-nav bg-surface-100/90 border-b border-surface-200 px-4 py-3 flex items-center gap-3">
-        <button
-          type="button"
-          onClick={onBack}
-          aria-label="Go back"
-          className="w-11 h-11 flex items-center justify-center rounded-full active:bg-surface-200 transition-colors"
-        >
-          <ArrowLeft size={24} className="text-surface-700" />
-        </button>
-        <h1 className="text-lg font-semibold text-surface-900 flex-1">Location &amp; Contact</h1>
-        <span className="text-sm font-medium text-surface-400">Step 2 of 3</span>
-      </div>
-
-      {/* Step indicator */}
-      <div className="flex items-center gap-2 px-5 pt-4 pb-2">
-        {[1, 2, 3].map((n) => {
-          const isCompleted = 2 > n
-          const isCurrent = 2 === n
-          return (
-            <div key={n} className="flex-1 flex items-center gap-2">
-              <div
-                className={`h-2 flex-1 rounded-full transition-colors duration-300 ${
-                  isCompleted || isCurrent ? 'bg-brand-500' : 'bg-surface-200'
-                } ${isCurrent ? 'motion-safe:animate-pulse' : ''}`}
-              />
-            </div>
-          )
-        })}
-      </div>
+      <WizardHeader title="Location & Contact" step={2} onBack={onBack} />
 
       {/* Content */}
       <div className="flex-1 overflow-y-auto no-scrollbar px-5 py-4 space-y-6">

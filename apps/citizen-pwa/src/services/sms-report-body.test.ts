@@ -52,6 +52,45 @@ describe('buildSmsReportBody', () => {
     )
   })
 
+  it('adds headcount, vulnerable people, position and an off-scene reporter in plain ASCII', () => {
+    const body = buildSmsReportBody(
+      makeDraft({
+        triage: {
+          peopleTrapped: true,
+          peopleInjured: false,
+          locationConfidence: 'exact',
+          peopleNeedingHelp: 4,
+          vulnerableGroups: ['older_adult', 'child'],
+          peoplePosition: 'roof',
+          reporterOnScene: false,
+        },
+      }),
+    )
+
+    expect(body.split('\n')).toEqual([
+      'BANTAYOG ABC123DE',
+      'FLOOD - PEOPLE TRAPPED',
+      '4 people, older adult, child or infant, on the roof',
+      'Reporter is not with them',
+      'Water at roof level',
+      'Brgy Bagasbas',
+    ])
+    // eslint-disable-next-line no-control-regex
+    expect(body).toMatch(/^[\x00-\x7F]*$/)
+  })
+
+  it('skips rescue values it has no label for instead of failing', () => {
+    // A draft saved by another app version can hold values this one lacks.
+    const triage = JSON.parse(
+      '{"peopleTrapped":true,"peopleInjured":false,"locationConfidence":"exact",' +
+        '"peopleNeedingHelp":2,"vulnerableGroups":["child","bedridden"],"peoplePosition":"attic"}',
+    ) as NonNullable<Draft['triage']>
+
+    const body = buildSmsReportBody(makeDraft({ triage }))
+
+    expect(body.split('\n')).toContain('2 people, child or infant')
+  })
+
   it('omits what the citizen did not provide and caps a long description', () => {
     const body = buildSmsReportBody(
       makeDraft({ reportType: 'storm_surge', barangay: '', description: 'x'.repeat(500) }),

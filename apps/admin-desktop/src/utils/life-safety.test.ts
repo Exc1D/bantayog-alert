@@ -33,6 +33,25 @@ describe('readLifeSafety', () => {
     ).toEqual({ trapped: true, injured: false, urgencyReason: 'Family on the roof' })
   })
 
+  it('reads the rescue details a dispatcher plans around', () => {
+    expect(
+      readLifeSafety({
+        peopleTrapped: false,
+        peopleInjured: false,
+        locationConfidence: 'exact',
+        peopleNeedingHelp: 2,
+        vulnerableGroups: ['pwd'],
+        peoplePosition: 'upper_floor',
+      }),
+    ).toEqual({
+      trapped: false,
+      injured: false,
+      peopleNeedingHelp: 2,
+      vulnerableGroups: ['pwd'],
+      peoplePosition: 'upper_floor',
+    })
+  })
+
   it('returns undefined when nobody is at risk and no reason was given', () => {
     expect(readLifeSafety({ peopleTrapped: false, peopleInjured: false })).toBeUndefined()
   })

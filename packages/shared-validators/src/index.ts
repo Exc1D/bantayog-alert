@@ -26,6 +26,9 @@ export {
   vulnerableGroupSchema,
   peoplePositionSchema,
   MAX_PEOPLE_NEEDING_HELP,
+  VULNERABLE_GROUP_LABELS,
+  PEOPLE_POSITION_LABELS,
+  pickRescueDetails,
 } from './reports.js'
 export type {
   ReportDoc,
@@ -44,10 +47,12 @@ export type {
   ReportTriage,
   VulnerableGroup,
   PeoplePosition,
+  RescueDetails,
 } from './reports.js'
 export {
   dispatchDocSchema,
   dispatchLifeSafetySchema,
+  lifeSafetyFromTriage,
   dispatchStatusSchema,
   advanceDispatchRequestSchema,
 } from './dispatches.js'

@@ -2,6 +2,7 @@ import { normalizeMsisdn } from '@bantayog/shared-validators'
 import type { ReportType } from '@bantayog/shared-types'
 import type { Draft, DraftTriage } from './draft-store'
 import { draftStore } from './draft-store'
+import { pickRescueDetails } from './rescue-details'
 
 export interface SubmitReportInput {
   reportType: string
@@ -94,6 +95,7 @@ function normalizeTriage(triage: DraftTriage): DraftTriage {
     peopleTrapped: triage.peopleTrapped,
     locationConfidence: triage.locationConfidence,
     ...(urgencyReason ? { urgencyReason } : {}),
+    ...pickRescueDetails(triage),
   }
 }
 
