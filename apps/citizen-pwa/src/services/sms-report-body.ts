@@ -43,6 +43,12 @@ export function buildSmsReportBody(draft: Draft): string {
     .join('\n')
 }
 
+// A draft saved by another app version can hold a value this one has no
+// label for: skip it rather than lose the SMS fallback.
+function labelFor(labels: Readonly<Record<string, string>>, value: string | undefined): string {
+  return value !== undefined && Object.hasOwn(labels, value) ? (labels[value] ?? '') : ''
+}
+
 // "4 people, older adult, child or infant, on the roof". Commas, not "·":
 // the SMS must stay GSM-7.
 function describePeople(draft: Draft): string {
@@ -51,9 +57,10 @@ function describePeople(draft: Draft): string {
   const count = triage.peopleNeedingHelp
   return [
     count === undefined ? '' : count === 1 ? '1 person' : `${String(count)} people`,
-    ...(triage.vulnerableGroups ?? []).map((group) => VULNERABLE_GROUP_LABELS[group].toLowerCase()),
-    triage.peoplePosition ? PEOPLE_POSITION_LABELS[triage.peoplePosition].toLowerCase() : '',
+    ...(triage.vulnerableGroups ?? []).map((group) => labelFor(VULNERABLE_GROUP_LABELS, group)),
+    labelFor(PEOPLE_POSITION_LABELS, triage.peoplePosition),
   ]
+    .map((part) => part.toLowerCase())
     .filter(Boolean)
     .join(', ')
 }

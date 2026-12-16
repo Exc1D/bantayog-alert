@@ -61,6 +61,14 @@ export function RescueDetailsFields({ value, onChange }: Props) {
     )
   }
 
+  // Tapping the selected answer again takes it back to "not answered": an
+  // unsure reporter must not send a guess as fact to the dispatcher.
+  const toggleOnScene = (onScene: boolean) => {
+    onChange(
+      withField(value, 'reporterOnScene', value.reporterOnScene === onScene ? undefined : onScene),
+    )
+  }
+
   return (
     <fieldset className="space-y-3 rounded-xl border-2 border-danger-500/30 bg-danger-500/5 p-3">
       <legend className="px-1 text-sm font-bold text-surface-800">
@@ -159,7 +167,7 @@ export function RescueDetailsFields({ value, onChange }: Props) {
             type="button"
             aria-pressed={value.reporterOnScene === true}
             onClick={() => {
-              onChange(withField(value, 'reporterOnScene', true))
+              toggleOnScene(true)
             }}
             className={chip(value.reporterOnScene === true)}
           >
@@ -169,7 +177,7 @@ export function RescueDetailsFields({ value, onChange }: Props) {
             type="button"
             aria-pressed={value.reporterOnScene === false}
             onClick={() => {
-              onChange(withField(value, 'reporterOnScene', false))
+              toggleOnScene(false)
             }}
             className={chip(value.reporterOnScene === false)}
           >

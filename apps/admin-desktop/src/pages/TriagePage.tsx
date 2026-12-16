@@ -92,6 +92,11 @@ function reportMatchesSearch(report: Report, query: string): boolean {
     report.lifeSafety?.peoplePosition
       ? PEOPLE_POSITION_LABELS[report.lifeSafety.peoplePosition]
       : '',
+    // Same words the queue shows, so what the admin reads is what they can find.
+    report.lifeSafety?.peopleNeedingHelp !== undefined
+      ? `${String(report.lifeSafety.peopleNeedingHelp)} people`
+      : '',
+    report.lifeSafety?.reporterOnScene === false ? 'reporter not on scene' : '',
   ]
     .join(' ')
     .toLowerCase()
