@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { ArrowLeft, MapPin, Navigation, Phone } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { useGpsLocation } from '../../hooks/useGpsLocation'
@@ -61,18 +61,38 @@ function saveMsisdn(value: string) {
   }
 }
 
-/**
- * One screen for "someone is trapped or hurt right now". With location on and
- * a remembered number it is consent + send. Calling 911 stays an equal first
- * action: Bantayog is a report to MDRRMO staff, not a guaranteed rescue.
- */
-export function FastReport({
-  preset,
-  onBack,
-  onSubmit,
-  isSubmitting = false,
-  error = null,
-}: FastReportProps) {
+type Gps = ReturnType<typeof useGpsLocation>
+type Area = ReturnType<typeof useMunicipalityBarangays>
+
+function toFastLocation(gps: Gps, area: Area, landmark: string): FastLocation | null {
+  if (gps.locationMethod === 'gps' && gps.location) {
+    return { method: 'gps', location: gps.location }
+  }
+  if (gps.locationMethod !== 'manual') return null
+  return {
+    method: 'manual',
+    municipalityId: area.selectedMunicipalityId,
+    ...(area.selectedBarangayId ? { barangay: area.selectedBarangayId } : {}),
+    ...(landmark ? { landmark } : {}),
+  }
+}
+
+// The fields send() focuses when an answer is missing. Created by the screen
+// and passed in, so the form state below holds plain values only.
+interface FastReportRefs {
+  who: RefObject<HTMLButtonElement | null>
+  location: RefObject<HTMLDivElement | null>
+  phone: RefObject<HTMLInputElement | null>
+}
+
+// Everything the fast report remembers between taps, and the one way out:
+// send(), which validates, focuses the first missing answer, or submits once.
+function useFastReportForm(
+  preset: FastReportPreset,
+  onSubmit: FastReportProps['onSubmit'],
+  error: string | null,
+  refs: FastReportRefs,
+) {
   const [trapped, setTrapped] = useState(preset === 'trapped')
   const [injured, setInjured] = useState(preset === 'injured')
   const [rescue, setRescue] = useState<RescueDetails>({})
@@ -86,9 +106,6 @@ export function FastReport({
   const gps = useGpsLocation(getAutoLocationEnabled())
   const area = useMunicipalityBarangays()
 
-  const whoRef = useRef<HTMLButtonElement | null>(null)
-  const locationRef = useRef<HTMLDivElement | null>(null)
-  const phoneRef = useRef<HTMLInputElement | null>(null)
   // A double tap lands before the disabled button re-renders; two drafts would
   // be two reports in the queue. Re-armed only when saving fails.
   const sentRef = useRef(false)
@@ -99,30 +116,17 @@ export function FastReport({
 
   useEffect(() => {
     if (!fieldError) return
-    const target = { who: whoRef, location: locationRef, phone: phoneRef }[fieldError.field]
-    target.current?.focus()
-  }, [fieldError])
+    refs[fieldError.field].current?.focus()
+  }, [fieldError, refs])
 
-  const location: FastLocation | null =
-    gps.locationMethod === 'gps' && gps.location
-      ? { method: 'gps', location: gps.location }
-      : gps.locationMethod === 'manual'
-        ? {
-            method: 'manual',
-            municipalityId: area.selectedMunicipalityId,
-            ...(area.selectedBarangayId ? { barangay: area.selectedBarangayId } : {}),
-            ...(landmark ? { landmark } : {}),
-          }
-        : null
-
-  const handleSend = () => {
+  const send = () => {
     if (sentRef.current) return
     const result = buildFastReport({
       trapped,
       injured,
       rescue,
       notes,
-      location,
+      location: toFastLocation(gps, area, landmark),
       phone,
       ...(reportType ? { reportType } : {}),
     })
@@ -140,6 +144,59 @@ export function FastReport({
     if (fieldError?.field === field) setFieldError(null)
   }
 
+  return {
+    trapped,
+    toggleTrapped: () => {
+      setTrapped((v) => !v)
+      clearError('who')
+    },
+    injured,
+    toggleInjured: () => {
+      setInjured((v) => !v)
+      clearError('who')
+    },
+    rescue,
+    setRescue,
+    reportType,
+    toggleReportType: (value: string) => {
+      setReportType((current) => (current === value ? '' : value))
+    },
+    phone,
+    setPhone: (value: string) => {
+      setPhone(value)
+      clearError('phone')
+    },
+    notes,
+    setNotes,
+    consent,
+    setConsent,
+    landmark,
+    setLandmark,
+    fieldError,
+    gps,
+    area,
+    send,
+  }
+}
+
+/**
+ * One screen for "someone is trapped or hurt right now". With location on and
+ * a remembered number it is consent + send. Calling 911 stays an equal first
+ * action: Bantayog is a report to MDRRMO staff, not a guaranteed rescue.
+ */
+export function FastReport({
+  preset,
+  onBack,
+  onSubmit,
+  isSubmitting = false,
+  error = null,
+}: FastReportProps) {
+  const whoRef = useRef<HTMLButtonElement | null>(null)
+  const locationRef = useRef<HTMLDivElement | null>(null)
+  const phoneRef = useRef<HTMLInputElement | null>(null)
+  const refs = useMemo(() => ({ who: whoRef, location: locationRef, phone: phoneRef }), [])
+  const form = useFastReportForm(preset, onSubmit, error, refs)
+
   return (
     <div className="min-h-[100dvh] bg-surface-100 flex flex-col">
       <div className="sticky top-0 z-nav bg-surface-100/90 border-b border-surface-200 px-4 py-3 flex items-center gap-3">
@@ -155,85 +212,23 @@ export function FastReport({
       </div>
 
       <div className="flex-1 overflow-y-auto no-scrollbar px-5 py-4 space-y-6">
-        <section
-          aria-label="Call for help"
-          className="rounded-xl border-2 border-danger-500 bg-danger-500/10 p-4 space-y-3"
-        >
-          <p className="m-0 text-sm text-surface-800 leading-relaxed">
-            <strong>Life in danger right now? Call 911 too.</strong> This report goes to MDRRMO
-            staff. It is not a guaranteed rescue.
-          </p>
-          <a
-            href="tel:911"
-            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-danger-500 text-base font-bold text-white no-underline active:scale-[0.98]"
-          >
-            <Phone size={20} aria-hidden="true" />
-            Call 911
-          </a>
-        </section>
-
-        <fieldset className="space-y-2">
-          <legend className="text-sm font-semibold text-surface-700">
-            Trapped, hurt, or both?
-          </legend>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              ref={whoRef}
-              type="button"
-              aria-pressed={trapped}
-              className={toggle(trapped)}
-              onClick={() => {
-                setTrapped((v) => !v)
-                clearError('who')
-              }}
-            >
-              Someone is trapped
-            </button>
-            <button
-              type="button"
-              aria-pressed={injured}
-              className={toggle(injured)}
-              onClick={() => {
-                setInjured((v) => !v)
-                clearError('who')
-              }}
-            >
-              Someone is hurt
-            </button>
-          </div>
-        </fieldset>
-
+        <CallFor911 />
+        <WhoNeedsHelp form={form} firstButtonRef={whoRef} />
         <RescueDetailsFields
-          value={rescue}
-          onChange={setRescue}
+          value={form.rescue}
+          onChange={form.setRescue}
           locationHint="Below, set the location where they are, not where you are."
         />
-
-        <fieldset className="space-y-2">
-          <legend className="text-sm font-semibold text-surface-700">
-            What caused it?{' '}
-            <span className="font-normal text-surface-400">(optional, skip if unsure)</span>
-          </legend>
-          <div className="flex flex-wrap gap-2">
-            {HAZARDS.map(({ value, label }) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={reportType === value}
-                className={toggle(reportType === value)}
-                onClick={() => {
-                  setReportType((current) => (current === value ? '' : value))
-                }}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </fieldset>
+        <HazardPicker selected={form.reportType} onToggle={form.toggleReportType} />
 
         <div ref={locationRef} tabIndex={-1} className="space-y-3 outline-none">
           <p className="text-sm font-semibold text-surface-700 m-0">Where are they?</p>
-          <FastLocationPicker gps={gps} area={area} landmark={landmark} onLandmark={setLandmark} />
+          <FastLocationPicker
+            gps={form.gps}
+            area={form.area}
+            landmark={form.landmark}
+            onLandmark={form.setLandmark}
+          />
         </div>
 
         <div>
@@ -247,11 +242,10 @@ export function FastReport({
             type="tel"
             inputMode="tel"
             autoComplete="tel"
-            value={phone}
-            aria-invalid={fieldError?.field === 'phone'}
+            value={form.phone}
+            aria-invalid={form.fieldError?.field === 'phone'}
             onChange={(e) => {
-              setPhone(e.target.value)
-              clearError('phone')
+              form.setPhone(e.target.value)
             }}
             placeholder="0917 123 4567"
             className="w-full min-h-[56px] rounded-xl border-2 border-surface-200 bg-white px-4 text-base text-surface-900 placeholder:text-surface-300 focus:border-brand-500 focus:outline-none"
@@ -266,9 +260,9 @@ export function FastReport({
           </label>
           <textarea
             id="fast-notes"
-            value={notes}
+            value={form.notes}
             onChange={(e) => {
-              setNotes(e.target.value)
+              form.setNotes(e.target.value)
             }}
             placeholder="Example: water is rising, an old man cannot walk"
             className="min-h-20 w-full resize-none rounded-xl border-2 border-surface-200 bg-white px-4 py-3 text-base text-surface-900 placeholder:text-surface-300 focus:border-brand-500 focus:outline-none"
@@ -277,31 +271,141 @@ export function FastReport({
         </div>
       </div>
 
-      <div className="sticky bottom-0 z-float bg-surface-100 border-t border-surface-200 px-5 py-4 space-y-3">
-        {(fieldError ?? error) && (
-          <p role="alert" className="m-0 text-sm font-semibold text-danger-600">
-            {fieldError?.message ?? error}
-          </p>
-        )}
-        <label htmlFor="fast-consent" className="flex items-start gap-3 cursor-pointer">
-          <input
-            id="fast-consent"
-            type="checkbox"
-            checked={consent}
-            onChange={(e) => {
-              setConsent(e.currentTarget.checked)
-            }}
-            className="mt-0.5 w-5 h-5 shrink-0 accent-brand-500"
-          />
-          <span className="text-sm text-surface-700 leading-relaxed">
-            This is a real emergency. I consent to sharing this report and my number with MDRRMO and
-            responders. <em className="text-surface-500">Totoo ang ulat na ito.</em>
-          </span>
-        </label>
-        <Button variant="red" fullWidth onClick={handleSend} disabled={!consent || isSubmitting}>
-          {isSubmitting ? 'Sending...' : 'Send to MDRRMO'}
-        </Button>
+      <SendBar
+        message={form.fieldError?.message ?? error}
+        consent={form.consent}
+        onConsent={form.setConsent}
+        onSend={form.send}
+        isSubmitting={isSubmitting}
+      />
+    </div>
+  )
+}
+
+function CallFor911() {
+  return (
+    <section
+      aria-label="Call for help"
+      className="rounded-xl border-2 border-danger-500 bg-danger-500/10 p-4 space-y-3"
+    >
+      <p className="m-0 text-sm text-surface-800 leading-relaxed">
+        <strong>Life in danger right now? Call 911 too.</strong> This report goes to MDRRMO staff.
+        It is not a guaranteed rescue.
+      </p>
+      <a
+        href="tel:911"
+        className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-danger-500 text-base font-bold text-white no-underline active:scale-[0.98]"
+      >
+        <Phone size={20} aria-hidden="true" />
+        Call 911
+      </a>
+    </section>
+  )
+}
+
+function WhoNeedsHelp({
+  form,
+  firstButtonRef,
+}: {
+  form: ReturnType<typeof useFastReportForm>
+  firstButtonRef: RefObject<HTMLButtonElement | null>
+}) {
+  return (
+    <fieldset className="space-y-2">
+      <legend className="text-sm font-semibold text-surface-700">Trapped, hurt, or both?</legend>
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          ref={firstButtonRef}
+          type="button"
+          aria-pressed={form.trapped}
+          className={toggle(form.trapped)}
+          onClick={form.toggleTrapped}
+        >
+          Someone is trapped
+        </button>
+        <button
+          type="button"
+          aria-pressed={form.injured}
+          className={toggle(form.injured)}
+          onClick={form.toggleInjured}
+        >
+          Someone is hurt
+        </button>
       </div>
+    </fieldset>
+  )
+}
+
+function HazardPicker({
+  selected,
+  onToggle,
+}: {
+  selected: string
+  onToggle: (value: string) => void
+}) {
+  return (
+    <fieldset className="space-y-2">
+      <legend className="text-sm font-semibold text-surface-700">
+        What caused it?{' '}
+        <span className="font-normal text-surface-400">(optional, skip if unsure)</span>
+      </legend>
+      <div className="flex flex-wrap gap-2">
+        {HAZARDS.map(({ value, label }) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={selected === value}
+            className={toggle(selected === value)}
+            onClick={() => {
+              onToggle(value)
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  )
+}
+
+function SendBar({
+  message,
+  consent,
+  onConsent,
+  onSend,
+  isSubmitting,
+}: {
+  message: string | null
+  consent: boolean
+  onConsent: (value: boolean) => void
+  onSend: () => void
+  isSubmitting: boolean
+}) {
+  return (
+    <div className="sticky bottom-0 z-float bg-surface-100 border-t border-surface-200 px-5 py-4 space-y-3">
+      {message && (
+        <p role="alert" className="m-0 text-sm font-semibold text-danger-600">
+          {message}
+        </p>
+      )}
+      <label htmlFor="fast-consent" className="flex items-start gap-3 cursor-pointer">
+        <input
+          id="fast-consent"
+          type="checkbox"
+          checked={consent}
+          onChange={(e) => {
+            onConsent(e.currentTarget.checked)
+          }}
+          className="mt-0.5 w-5 h-5 shrink-0 accent-brand-500"
+        />
+        <span className="text-sm text-surface-700 leading-relaxed">
+          This is a real emergency. I consent to sharing this report and my number with MDRRMO and
+          responders. <em className="text-surface-500">Totoo ang ulat na ito.</em>
+        </span>
+      </label>
+      <Button variant="red" fullWidth onClick={onSend} disabled={!consent || isSubmitting}>
+        {isSubmitting ? 'Sending...' : 'Send to MDRRMO'}
+      </Button>
     </div>
   )
 }
@@ -312,8 +416,8 @@ function FastLocationPicker({
   landmark,
   onLandmark,
 }: {
-  gps: ReturnType<typeof useGpsLocation>
-  area: ReturnType<typeof useMunicipalityBarangays>
+  gps: Gps
+  area: Area
   landmark: string
   onLandmark: (value: string) => void
 }) {
