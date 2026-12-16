@@ -3,6 +3,7 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 const useMyActiveReportsMock = vi.hoisted(() => vi.fn())
+const splashShown = vi.hoisted(() => vi.fn())
 
 vi.mock('./components/MapTab/index.js', () => ({
   MapTab: () => <div>Map tab</div>,
@@ -40,6 +41,7 @@ vi.mock('./pages/SplashScreen.js', async () => {
   const { useEffect } = await import('react')
   return {
     SplashScreen: ({ onDone }: { onDone?: () => void }) => {
+      splashShown()
       useEffect(() => {
         onDone?.()
       }, [onDone])
@@ -119,6 +121,18 @@ afterEach(() => {
 })
 
 describe('App routes', () => {
+  it('opens a deep link straight away, without the splash', async () => {
+    await renderAppAt('/report')
+    expect(await screen.findByText('Report form')).toBeInTheDocument()
+    expect(splashShown).not.toHaveBeenCalled()
+  })
+
+  it('still shows the splash when the app opens at home', async () => {
+    await renderAppAt('/')
+    await screen.findByRole('navigation', { hidden: true })
+    expect(splashShown).toHaveBeenCalled()
+  })
+
   it('shows Home instead of Map at the index route', async () => {
     await renderAppAt('/')
     expect(screen.getByRole('navigation', { name: /main navigation/i })).toBeInTheDocument()
@@ -134,7 +148,7 @@ describe('App routes', () => {
 
   it('shows Map inside the shell at /map', async () => {
     await renderAppAt('/map')
-    expect(screen.getByText('Map tab')).toBeInTheDocument()
+    expect(await screen.findByText('Map tab')).toBeInTheDocument()
     expect(screen.getByRole('navigation', { name: /main navigation/i })).toBeInTheDocument()
   })
 

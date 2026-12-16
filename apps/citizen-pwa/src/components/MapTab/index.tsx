@@ -1,3 +1,4 @@
+import 'leaflet/dist/leaflet.css'
 import { useEffect, useRef } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Crosshair } from 'lucide-react'
@@ -11,7 +12,7 @@ import { WITHDRAWABLE_STATUSES } from '../ProfileTab.js'
 import { useMapTab } from './useMapTab.js'
 import { useAlerts } from '../../hooks/useAlerts.js'
 import type { PublicIncident, MyReport } from './types.js'
-import { LOOKUP_SUCCESS_MESSAGE } from '../LookupScreen.js'
+import { useLanguage } from '../../hooks/useLanguage.js'
 import { buildSituationalHeadline } from './situational-headline.js'
 import {
   getHazardTypePresentation,
@@ -22,7 +23,6 @@ import { buildTrackingTimeline } from '../../utils/tracking-timeline.js'
 
 interface LookupNavigationState {
   selectedReportPublicRef?: unknown
-  lookupSuccessMessage?: unknown
 }
 
 function buildIncidentPin(incident: PublicIncident): {
@@ -70,10 +70,10 @@ export function MapTab() {
   const lookupReportRef = lookupReportRefFromState ?? lookupReportRefFromUrl ?? null
   const municipalityFocus = searchParams.get('municipality')?.trim() ?? ''
 
-  const lookupMessage =
-    typeof lookupState?.lookupSuccessMessage === 'string'
-      ? lookupState.lookupSuccessMessage
-      : LOOKUP_SUCCESS_MESSAGE
+  // Translated here, not carried in route state: a link from a notification
+  // has no state, and the language can change after the lookup.
+  const { t } = useLanguage()
+  const lookupMessage = t('lookup.found')
 
   const {
     mapInstance,

@@ -84,7 +84,69 @@ describe('buildTrackingTimeline', () => {
     expect(withTransition.events).toHaveLength(2)
     expect(withTransition.events[1]).toMatchObject({
       at: baseReport.submittedAt + 60_000,
-      title: 'Help is on the way',
+      title: 'Responder on the way',
     })
+  })
+
+  it('dates each step from the status history: when it was seen, assigned, and help left', () => {
+    const t0 = baseReport.submittedAt
+    const timeline = buildTrackingTimeline({ ...baseReport, status: 'en_route' }, [
+      { status: 'new', at: t0 + 1_000 },
+      { status: 'awaiting_verify', at: t0 + 120_000 },
+      { status: 'verified', at: t0 + 300_000 },
+      { status: 'assigned', at: t0 + 360_000 },
+      { status: 'acknowledged', at: t0 + 400_000 },
+      { status: 'en_route', at: t0 + 600_000 },
+    ])
+
+    expect(timeline.events.map((event) => [event.title, event.at])).toEqual([
+      ['Report received', t0],
+      ['Seen by MDRRMO', t0 + 120_000],
+      ['Verified by MDRRMO', t0 + 300_000],
+      ['Responder assigned', t0 + 360_000],
+      ['Responder confirmed', t0 + 400_000],
+      ['Responder on the way', t0 + 600_000],
+    ])
+  })
+
+  it('shows a repeated status once, at the first time it was reached', () => {
+    const t0 = baseReport.submittedAt
+    const timeline = buildTrackingTimeline({ ...baseReport, status: 'verified' }, [
+      { status: 'verified', at: t0 + 100 },
+      { status: 'reopened', at: t0 + 200 },
+      { status: 'verified', at: t0 + 300 },
+    ])
+
+    expect(timeline.events.map((event) => [event.title, event.at])).toEqual([
+      ['Report received', t0],
+      ['Verified by MDRRMO', t0 + 100],
+      ['Your report is under review again', t0 + 200],
+    ])
+  })
+
+  it('dates the current status from the report when the history has not caught up', () => {
+    const t0 = baseReport.submittedAt
+    const timeline = buildTrackingTimeline(
+      { ...baseReport, status: 'en_route', lastStatusAt: t0 + 900 },
+      [
+        { status: 'awaiting_verify', at: t0 + 100 },
+        { status: 'assigned', at: t0 + 400 },
+      ],
+    )
+
+    expect(timeline.events.at(-1)).toMatchObject({ title: 'Responder on the way', at: t0 + 900 })
+  })
+
+  it('never shows a step the live status has not reached yet', () => {
+    const t0 = baseReport.submittedAt
+    const timeline = buildTrackingTimeline(
+      { ...baseReport, status: 'verified', lastStatusAt: t0 + 300 },
+      [
+        { status: 'verified', at: t0 + 300 },
+        { status: 'assigned', at: t0 + 500 },
+      ],
+    )
+
+    expect(timeline.events.map((event) => event.title)).not.toContain('Responder assigned')
   })
 })

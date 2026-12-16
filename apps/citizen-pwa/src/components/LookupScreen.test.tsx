@@ -58,6 +58,7 @@ mockHttpsCallable.mockImplementation(() => async (_data: unknown) => {
 })
 
 import { LookupScreen } from './LookupScreen'
+import { setLanguage } from '../hooks/useLanguage.js'
 
 function renderScreen() {
   return render(
@@ -121,7 +122,6 @@ describe('LookupScreen', () => {
       expect(mockNavigate).toHaveBeenCalledWith('/map', {
         state: {
           selectedReportPublicRef: 'a1b2c3d4',
-          lookupSuccessMessage: 'Report found — tracking enabled',
         },
       })
     })
@@ -227,11 +227,27 @@ describe('LookupScreen', () => {
       expect(mockNavigate).toHaveBeenCalledWith('/map', {
         state: {
           selectedReportPublicRef: 'loc12345',
-          lookupSuccessMessage: 'Report found — tracking enabled',
         },
       })
     })
     expect(mockHttpsCallable).not.toHaveBeenCalled()
     expect(input).toHaveValue('localsecret')
+  })
+
+  it('shows the screen and its errors in Filipino when Filipino is chosen', async () => {
+    setLanguage('fil')
+    try {
+      mockUseOnlineStatus.mockReturnValue({ isOnline: false, navigatorOnline: false })
+      const user = userEvent.setup()
+      renderScreen()
+      expect(screen.getByRole('heading', { name: 'Subaybayan ang Ulat' })).toBeInTheDocument()
+      await user.type(screen.getByPlaceholderText('Ang iyong secret code'), 'anycode')
+      await user.click(screen.getByRole('button', { name: 'Hanapin ang Aking Ulat' }))
+      await waitFor(() => {
+        expect(screen.getByRole('alert')).toHaveTextContent(/offline ka/i)
+      })
+    } finally {
+      setLanguage('en')
+    }
   })
 })
