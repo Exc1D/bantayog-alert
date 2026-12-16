@@ -207,7 +207,7 @@ function NotificationOffer({
       </div>
       <div className="mt-3 grid grid-cols-2 gap-2">
         <Button variant="primary" fullWidth onClick={handleClick} disabled={isRequesting}>
-          {isRequesting ? t('notify.asking') : hasError ? t('notify.tryAgain') : t('notify.accept')}
+          {isRequesting ? t('notify.asking') : hasError ? t('common.tryAgain') : t('notify.accept')}
         </Button>
         <Button variant="secondary" fullWidth onClick={onDismiss}>
           {t('notify.notNow')}

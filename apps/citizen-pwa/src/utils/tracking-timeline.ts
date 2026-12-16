@@ -1,4 +1,5 @@
 import type { MyReport } from '../components/MapTab/types.js'
+import type { MessageKey } from './translations.js'
 
 export const TRACKING_STAGE_IDS = [
   'saved',
@@ -14,7 +15,7 @@ export type TrackingStageState = 'reached' | 'current' | 'upcoming'
 export interface TrackingStage {
   id: TrackingStageId
   state: TrackingStageState
-  detail?: string
+  detail?: MessageKey
 }
 
 /** When a status was reached, as requestLookup returns it. */
@@ -23,15 +24,16 @@ export interface StatusHistoryEntry {
   at: number
 }
 
+// Every text here is a message key; the screen translates it.
 // What the citizen most wants to know is that a person saw the report and
 // when help moved: plain titles for each step, with its real time.
-const HISTORY_TITLES: Partial<Record<string, string>> = {
-  awaiting_verify: 'Seen by MDRRMO',
-  verified: 'Verified by MDRRMO',
-  assigned: 'Responder assigned',
-  acknowledged: 'Responder confirmed',
-  en_route: 'Responder on the way',
-  on_scene: 'Responder at the scene',
+const HISTORY_TITLES: Partial<Record<string, MessageKey>> = {
+  awaiting_verify: 'track.history.seen',
+  verified: 'track.history.verified',
+  assigned: 'track.fine.assigned',
+  acknowledged: 'track.history.confirmed',
+  en_route: 'track.history.onTheWay',
+  on_scene: 'track.history.atScene',
 }
 
 // "Report received" (the submit time) already covers these.
@@ -39,166 +41,165 @@ const RECEIPT_STATUSES = new Set(['draft_inbox', 'new'])
 
 export interface TrackingNarrativeEvent {
   at: number
-  detail: string
-  title: string
+  detail: MessageKey
+  title: MessageKey
 }
 
 export interface TrackingTimeline {
   currentStage: TrackingStageId
   events: TrackingNarrativeEvent[]
-  explanation: string
-  fineStatus: string
-  headline: string
-  nextStep: string
+  explanation: MessageKey
+  fineStatus: MessageKey
+  headline: MessageKey
+  nextStep: MessageKey
   stages: TrackingStage[]
 }
 
 interface StatusConfig {
   currentStage: TrackingStageId
-  explanation: string
-  fineStatus: string
-  headline: string
-  nextStep: string
+  explanation: MessageKey
+  fineStatus: MessageKey
+  headline: MessageKey
+  nextStep: MessageKey
   reachedStages: readonly TrackingStageId[]
 }
 
 const DEFAULT_CONFIG: StatusConfig = {
   currentStage: 'received',
-  explanation: 'The latest detailed status is unavailable. Your tracking code is still valid.',
-  fineStatus: 'Status unavailable',
-  headline: 'Your report was received',
-  nextStep: 'Keep this page available and check again for a confirmed update.',
+  explanation: 'track.explain.unavailable',
+  fineStatus: 'track.fine.unavailable',
+  headline: 'track.head.received',
+  nextStep: 'track.next.checkAgain',
   reachedStages: ['saved'],
 }
 
 const STATUS_CONFIG: Record<string, StatusConfig> = {
   queued: {
     currentStage: 'saved',
-    explanation: 'It will send automatically when you are back online.',
-    fineStatus: 'Saved offline',
-    headline: 'Saved on this phone',
-    nextStep: 'Keep this device available so the report can retry.',
+    explanation: 'track.explain.autoSend',
+    fineStatus: 'track.fine.savedOffline',
+    headline: 'track.head.savedPhone',
+    nextStep: 'track.next.keepDevice',
     reachedStages: [],
   },
   draft_inbox: {
     currentStage: 'saved',
-    explanation: 'It will send automatically when you are back online.',
-    fineStatus: 'Saved offline',
-    headline: 'Saved on this phone',
-    nextStep: 'Keep this device available so the report can retry.',
+    explanation: 'track.explain.autoSend',
+    fineStatus: 'track.fine.savedOffline',
+    headline: 'track.head.savedPhone',
+    nextStep: 'track.next.keepDevice',
     reachedStages: [],
   },
   new: {
     currentStage: 'received',
-    explanation: 'Your report reached the response system.',
-    fineStatus: 'Received',
-    headline: 'Your report was received',
-    nextStep: 'Watch this page for verification and responder updates.',
+    explanation: 'track.explain.reachedSystem',
+    fineStatus: 'track.fine.received',
+    headline: 'track.head.received',
+    nextStep: 'track.next.watchVerify',
     reachedStages: ['saved'],
   },
   awaiting_verify: {
     currentStage: 'being_reviewed',
-    explanation:
-      'An operator is checking the details. You do not need to submit again unless the situation changes.',
-    fineStatus: 'Awaiting verification',
-    headline: 'Your report was received',
-    nextStep: 'Watch this page for verification and responder updates.',
+    explanation: 'track.explain.operatorChecking',
+    fineStatus: 'track.fine.awaitingVerify',
+    headline: 'track.head.received',
+    nextStep: 'track.next.watchVerify',
     reachedStages: ['saved', 'received'],
   },
   verified: {
     currentStage: 'being_reviewed',
-    explanation: 'It is now being handled.',
-    fineStatus: 'Verified',
-    headline: 'Your report was verified',
-    nextStep: 'Watch this page for responder updates.',
+    explanation: 'track.explain.beingHandled',
+    fineStatus: 'track.fine.verified',
+    headline: 'track.head.verified',
+    nextStep: 'track.next.watchResponder',
     reachedStages: ['saved', 'received'],
   },
   reopened: {
     currentStage: 'being_reviewed',
-    explanation: 'Operators reopened the report to check new information.',
-    fineStatus: 'Review reopened',
-    headline: 'Your report is under review again',
-    nextStep: 'Watch this page for the next status update.',
+    explanation: 'track.explain.reopened',
+    fineStatus: 'track.fine.reopened',
+    headline: 'track.head.reviewAgain',
+    nextStep: 'track.next.watchNext',
     reachedStages: ['saved', 'received'],
   },
   assigned: {
     currentStage: 'response_coordinated',
-    explanation: 'Please stay safe and avoid the affected area.',
-    fineStatus: 'Responder assigned',
-    headline: 'A responder has been assigned',
-    nextStep: 'Call responders only if the danger changes or people need urgent help.',
+    explanation: 'track.explain.staySafe',
+    fineStatus: 'track.fine.assigned',
+    headline: 'track.head.assigned',
+    nextStep: 'track.next.callIfChanges',
     reachedStages: ['saved', 'received', 'being_reviewed'],
   },
   acknowledged: {
     currentStage: 'response_coordinated',
-    explanation: 'Please stay safe and avoid the affected area.',
-    fineStatus: 'Assignment acknowledged',
-    headline: 'A responder has been assigned',
-    nextStep: 'Call responders only if the danger changes or people need urgent help.',
+    explanation: 'track.explain.staySafe',
+    fineStatus: 'track.fine.acknowledged',
+    headline: 'track.head.assigned',
+    nextStep: 'track.next.callIfChanges',
     reachedStages: ['saved', 'received', 'being_reviewed'],
   },
   en_route: {
     currentStage: 'response_coordinated',
-    explanation: 'Please stay safe and avoid the affected area.',
-    fineStatus: 'Responder en route',
-    headline: 'Help is on the way',
-    nextStep: 'Keep this tracking code available for follow-up.',
+    explanation: 'track.explain.staySafe',
+    fineStatus: 'track.fine.enRoute',
+    headline: 'track.head.onTheWay',
+    nextStep: 'track.next.keepCode',
     reachedStages: ['saved', 'received', 'being_reviewed'],
   },
   on_scene: {
     currentStage: 'response_coordinated',
-    explanation: 'Emergency staff are checking the situation on scene.',
-    fineStatus: 'Responder on scene',
-    headline: 'Responders are at or near the area',
-    nextStep: 'Stay clear of the affected area unless responders ask for information.',
+    explanation: 'track.explain.onScene',
+    fineStatus: 'track.fine.onScene',
+    headline: 'track.head.onScene',
+    nextStep: 'track.next.stayClear',
     reachedStages: ['saved', 'received', 'being_reviewed'],
   },
   resolved: {
     currentStage: 'addressed',
-    explanation: 'The response loop for this report is complete.',
-    fineStatus: 'Resolved',
-    headline: 'This report was resolved',
-    nextStep: 'Your report helped complete the response loop.',
+    explanation: 'track.explain.complete',
+    fineStatus: 'track.fine.resolved',
+    headline: 'track.head.resolved',
+    nextStep: 'track.next.helped',
     reachedStages: ['saved', 'received', 'being_reviewed', 'response_coordinated'],
   },
   closed: {
     currentStage: 'addressed',
-    explanation: 'The response loop for this report is complete.',
-    fineStatus: 'Closed',
-    headline: 'This report was resolved',
-    nextStep: 'Your report helped complete the response loop.',
+    explanation: 'track.explain.complete',
+    fineStatus: 'track.fine.closed',
+    headline: 'track.head.resolved',
+    nextStep: 'track.next.helped',
     reachedStages: ['saved', 'received', 'being_reviewed', 'response_coordinated'],
   },
   rejected: {
     currentStage: 'not_accepted',
-    explanation: 'The review did not confirm enough details to keep it active.',
-    fineStatus: 'Not accepted',
-    headline: 'This report could not be verified',
-    nextStep: 'Submit a new report only if the situation changes or you have clearer details.',
+    explanation: 'track.explain.notConfirmed',
+    fineStatus: 'track.fine.notAccepted',
+    headline: 'track.head.notVerified',
+    nextStep: 'track.next.resubmitClearer',
     reachedStages: ['saved', 'received', 'being_reviewed'],
   },
   cancelled: {
     currentStage: 'addressed',
-    explanation: 'It is no longer active, and the audit record is kept.',
-    fineStatus: 'Withdrawn',
-    headline: 'Your report was withdrawn',
-    nextStep: 'Submit a new report only if there is a new or changing emergency.',
+    explanation: 'track.explain.withdrawn',
+    fineStatus: 'track.fine.withdrawn',
+    headline: 'track.head.withdrawn',
+    nextStep: 'track.next.resubmitNew',
     reachedStages: ['saved', 'received'],
   },
   cancelled_false_report: {
     currentStage: 'addressed',
-    explanation: 'It is no longer active, and the audit record is kept.',
-    fineStatus: 'Withdrawn',
-    headline: 'Your report was withdrawn',
-    nextStep: 'Submit a new report only if there is a new or changing emergency.',
+    explanation: 'track.explain.withdrawn',
+    fineStatus: 'track.fine.withdrawn',
+    headline: 'track.head.withdrawn',
+    nextStep: 'track.next.resubmitNew',
     reachedStages: ['saved', 'received'],
   },
   merged_as_duplicate: {
     currentStage: 'addressed',
-    explanation: 'Operators found another report for the same incident.',
-    fineStatus: 'Merged with another report',
-    headline: 'This report was merged with another report',
-    nextStep: 'The response continues through the main incident record.',
+    explanation: 'track.explain.merged',
+    fineStatus: 'track.fine.merged',
+    headline: 'track.head.merged',
+    nextStep: 'track.next.mainRecord',
     reachedStages: ['saved', 'received', 'being_reviewed'],
   },
 }
@@ -243,10 +244,8 @@ function buildEvents(
   const events: TrackingNarrativeEvent[] = [
     {
       at: report.submittedAt,
-      detail: isSaved
-        ? 'Stored safely on this device. Automatic retry is enabled.'
-        : 'The response system recorded this report.',
-      title: isSaved ? 'Saved on this phone' : 'Report received',
+      detail: isSaved ? 'track.event.storedSafely' : 'track.event.recorded',
+      title: isSaved ? 'track.head.savedPhone' : 'track.event.received',
     },
   ]
 
