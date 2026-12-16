@@ -28,11 +28,53 @@ export interface RequestLookupInput {
   auth?: { uid: string } | undefined
 }
 
+export interface StatusHistoryEntry {
+  status: string
+  at: number
+}
+
 export interface RequestLookupResult {
   publicRef: string
   status: string
   lastStatusAt: number
   municipalityLabel: string
+  /** When each status was reached, oldest first. Lets the citizen see "Seen at 14:02". */
+  history: StatusHistoryEntry[]
+}
+
+// A report has a handful of transitions; this only bounds a pathological one.
+const MAX_HISTORY_EVENTS = 50
+
+// Event times are millis from most writers and a server Timestamp from others.
+function toMillis(value: unknown): number | undefined {
+  if (typeof value === 'number' && Number.isFinite(value)) return value
+  if (value instanceof Timestamp) return value.toMillis()
+  return undefined
+}
+
+/**
+ * The citizen-safe view of report_events: status and time only. Actor IDs,
+ * reasons and notes are staff data and never leave the server. A failed read
+ * costs the timeline, never the lookup itself.
+ */
+async function readStatusHistory(db: Firestore, reportId: string): Promise<StatusHistoryEntry[]> {
+  try {
+    const events = await db
+      .collection('report_events')
+      .where('reportId', '==', reportId)
+      .limit(MAX_HISTORY_EVENTS)
+      .get()
+    const history: StatusHistoryEntry[] = []
+    for (const doc of events.docs) {
+      const data = doc.data()
+      const at = toMillis(data.at)
+      if (typeof data.to === 'string' && at !== undefined) history.push({ status: data.to, at })
+    }
+    return history.sort((a, b) => a.at - b.at)
+  } catch (err: unknown) {
+    console.warn('[requestLookup] status history unavailable', err)
+    return []
+  }
 }
 
 export async function requestLookupImpl(input: RequestLookupInput): Promise<RequestLookupResult> {
@@ -118,6 +160,7 @@ export async function requestLookupImpl(input: RequestLookupInput): Promise<Requ
     status: report.status ?? 'unknown',
     lastStatusAt: report.updatedAt ?? report.submittedAt ?? 0,
     municipalityLabel: report.municipalityLabel ?? 'Unknown',
+    history: await readStatusHistory(input.db, reportId),
   }
 }
 

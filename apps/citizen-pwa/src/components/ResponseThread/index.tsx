@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { ArrowLeft, ChevronDown } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useMyActiveReports } from '../../hooks/useMyActiveReports.js'
+import { useReportHistory } from '../../hooks/useReportHistory.js'
+import { LIFE_THREAT_LINE, WHILE_YOU_WAIT } from '../../content/while-you-wait.js'
 import {
   getHazardTypePresentation,
   getOperationalStagePresentation,
@@ -25,6 +27,7 @@ export function ResponseThread() {
   const { reports, loading, error, retry } = useMyActiveReports()
   const [expandedStage, setExpandedStage] = useState<TrackingStageId | null>(null)
   const report = reports.find((candidate) => candidate.id === id || candidate.publicRef === id)
+  const history = useReportHistory(report?.publicRef, report?.status)
 
   const goBack = () => {
     if (window.history.length > 1) {
@@ -84,7 +87,9 @@ export function ResponseThread() {
     )
   }
 
-  const timeline = buildTrackingTimeline(report)
+  const timeline = buildTrackingTimeline(report, history)
+  const isStillActive =
+    timeline.currentStage !== 'addressed' && timeline.currentStage !== 'not_accepted'
   const hazard = getHazardTypePresentation(report.reportType)
   const currentStage = getOperationalStagePresentation(timeline.currentStage)
 
@@ -130,6 +135,23 @@ export function ResponseThread() {
           <p className="mt-2 text-sm leading-relaxed text-surface-700">{timeline.explanation}</p>
           <p className="mt-3 text-sm font-semibold text-surface-800">{timeline.nextStep}</p>
         </section>
+
+        {isStillActive ? (
+          <section
+            aria-labelledby="while-you-wait-heading"
+            className="mt-6 rounded-2xl border-2 border-warning-400 bg-white p-5"
+          >
+            <h2 id="while-you-wait-heading" className="text-lg font-extrabold">
+              While you wait
+            </h2>
+            <p className="mt-2 text-sm font-bold text-danger-600">{LIFE_THREAT_LINE}</p>
+            <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-relaxed text-surface-800">
+              {WHILE_YOU_WAIT[report.reportType].map((tip) => (
+                <li key={tip}>{tip}</li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
 
         <section aria-labelledby="response-progress-heading" className="mt-8">
           <h2 id="response-progress-heading" className="text-lg font-extrabold">

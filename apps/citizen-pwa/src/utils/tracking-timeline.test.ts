@@ -87,4 +87,40 @@ describe('buildTrackingTimeline', () => {
       title: 'Help is on the way',
     })
   })
+
+  it('dates each step from the status history: when it was seen, assigned, and help left', () => {
+    const t0 = baseReport.submittedAt
+    const timeline = buildTrackingTimeline({ ...baseReport, status: 'en_route' }, [
+      { status: 'new', at: t0 + 1_000 },
+      { status: 'awaiting_verify', at: t0 + 120_000 },
+      { status: 'verified', at: t0 + 300_000 },
+      { status: 'assigned', at: t0 + 360_000 },
+      { status: 'acknowledged', at: t0 + 400_000 },
+      { status: 'en_route', at: t0 + 600_000 },
+    ])
+
+    expect(timeline.events.map((event) => [event.title, event.at])).toEqual([
+      ['Report received', t0],
+      ['Seen by MDRRMO', t0 + 120_000],
+      ['Verified by MDRRMO', t0 + 300_000],
+      ['Responder assigned', t0 + 360_000],
+      ['Responder confirmed', t0 + 400_000],
+      ['Responder on the way', t0 + 600_000],
+    ])
+  })
+
+  it('shows a repeated status once, at the first time it was reached', () => {
+    const t0 = baseReport.submittedAt
+    const timeline = buildTrackingTimeline({ ...baseReport, status: 'verified' }, [
+      { status: 'verified', at: t0 + 100 },
+      { status: 'reopened', at: t0 + 200 },
+      { status: 'verified', at: t0 + 300 },
+    ])
+
+    expect(timeline.events.map((event) => event.title)).toEqual([
+      'Report received',
+      'Verified by MDRRMO',
+      'Your report is under review again',
+    ])
+  })
 })
