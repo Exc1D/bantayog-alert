@@ -21,16 +21,58 @@
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="" />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap"
-      rel="stylesheet"
-    />
     <title>Bantayog Alert — Citizen</title>
+    <style>
+      /* First paint, from the HTML alone. React replaces #root's content. */
+      .boot {
+        min-height: 100dvh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        padding: 24px;
+        margin: 0;
+        text-align: center;
+        background: #f0f4f4;
+        color: #25292a;
+        font-family: -apple-system, system-ui, sans-serif;
+      }
+      .boot p {
+        margin: 0;
+      }
+      .boot-name {
+        font-size: 1.25rem;
+        font-weight: 700;
+      }
+      .boot-call {
+        display: inline-flex;
+        align-items: center;
+        min-height: 48px;
+        padding: 0 20px;
+        border-radius: 12px;
+        background: #c21f1f;
+        color: #fff;
+        font-weight: 700;
+        text-decoration: none;
+      }
+      .boot-tl {
+        font-size: 0.875rem;
+        color: #414849;
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- On a slow connection the app's JavaScript can take a while. Until it
+         arrives the screen is not blank, and the 911 call already works. -->
+    <div id="root">
+      <main class="boot">
+        <p class="boot-name">Bantayog Alert</p>
+        <p role="status">Loading… · Naglo-load…</p>
+        <a class="boot-call" href="tel:911">Life in danger? Call 911</a>
+        <p class="boot-tl" lang="fil">May buhay na nasa panganib? Tumawag sa 911.</p>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
