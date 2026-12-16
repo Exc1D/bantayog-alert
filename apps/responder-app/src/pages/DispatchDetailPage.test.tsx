@@ -77,7 +77,10 @@ vi.mock('../hooks/useAcceptDispatch', () => ({
 
 vi.mock('../hooks/useAdvanceDispatch', () => ({
   useAdvanceDispatch: () => ({
-    advance: detailState.mockAdvance,
+    // A new function on every render, like the real hook: effects must not
+    // re-fire just because this identity changes.
+    advance: (...args: Parameters<typeof detailState.mockAdvance>) =>
+      detailState.mockAdvance(...args),
     loading: detailState.advanceLoading,
     error: detailState.advanceError,
   }),
@@ -165,6 +168,31 @@ describe('DispatchDetailPage', () => {
     expect(detailState.mockAdvance).toHaveBeenCalledWith('acknowledged')
     expect(screen.getByRole('status')).toHaveTextContent(/acknowledg/i)
     expect(screen.getByTestId('dispatch-status-d-1')).toBeInTheDocument()
+  })
+
+  it('acknowledges an accepted dispatch once, however often the page re-renders', async () => {
+    detailState.mockAdvance.mockResolvedValue(undefined)
+    renderPage()
+
+    await screen.findByText('Acknowledged')
+    expect(detailState.mockAdvance).toHaveBeenCalledTimes(1)
+  })
+
+  it("does not acknowledge a new dispatch on the previous one's status", () => {
+    // The route moved to d-2; the snapshot still holds d-1, which was accepted.
+    const view = renderPage('d-2')
+    expect(detailState.mockAdvance).not.toHaveBeenCalled()
+
+    // d-2's own snapshot arrives, accepted: now it is acknowledged.
+    detailState.dispatch = { ...detailState.dispatch, dispatchId: 'd-2' }
+    view.rerender(
+      <MemoryRouter initialEntries={['/dispatches/d-2']}>
+        <Routes>
+          <Route path="/dispatches/:dispatchId" element={<DispatchDetailPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    expect(detailState.mockAdvance).toHaveBeenCalledTimes(1)
   })
 
   it('shows pending state with Accept and Decline buttons', () => {
