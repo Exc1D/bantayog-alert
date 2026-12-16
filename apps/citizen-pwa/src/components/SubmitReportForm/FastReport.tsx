@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { ArrowLeft, MapPin, Navigation, Phone } from 'lucide-react'
 import { Button } from '../ui/Button'
 import { useGpsLocation } from '../../hooks/useGpsLocation'
+import { useLanguage } from '../../hooks/useLanguage.js'
 import { useMunicipalityBarangays } from '../../hooks/useMunicipalityBarangays'
 import { getAutoLocationEnabled } from '../../lib/userSettings'
 import { isQuotaExceededError, isSecurityError } from '../../utils/storage-errors'
@@ -16,12 +17,12 @@ import type { FastReportPreset, Step1Data, Step2Data } from './useReportWizard.j
 const SAVED_MSISDN_KEY = 'bantayog.reporter.msisdn'
 
 const HAZARDS = [
-  { value: 'flood', label: 'Flood' },
-  { value: 'fire', label: 'Fire' },
-  { value: 'landslide', label: 'Landslide' },
-  { value: 'accident', label: 'Accident' },
-  { value: 'structural', label: 'Collapse' },
-  { value: 'typhoon', label: 'Typhoon' },
+  { value: 'flood', labelKey: 'hazard.flood' },
+  { value: 'fire', labelKey: 'hazard.fire' },
+  { value: 'landslide', labelKey: 'hazard.landslide' },
+  { value: 'accident', labelKey: 'hazard.accident' },
+  { value: 'structural', labelKey: 'hazard.structural' },
+  { value: 'typhoon', labelKey: 'hazard.typhoon' },
 ] as const
 
 interface FastReportProps {
@@ -199,21 +200,22 @@ export function FastReport({
   const phoneRef = useRef<HTMLInputElement | null>(null)
   const refs = useMemo(() => ({ who: whoRef, location: locationRef, phone: phoneRef }), [])
   const form = useFastReportForm(preset, onSubmit, error, refs)
+  const { language, t } = useLanguage()
 
   return (
-    <div className="min-h-[100dvh] bg-surface-100 flex flex-col">
+    <div lang={language} className="min-h-[100dvh] bg-surface-100 flex flex-col">
       <div className="sticky top-0 z-nav bg-surface-100/90 border-b border-surface-200 px-4 py-3 flex items-center gap-3">
         {/* Leaving mid-save would drop the answers and hide a failed save. */}
         <button
           type="button"
           onClick={onBack}
           disabled={isSubmitting}
-          aria-label="Go back"
+          aria-label={t('common.back')}
           className="w-11 h-11 flex items-center justify-center rounded-full active:bg-surface-200 transition-colors disabled:opacity-40"
         >
           <ArrowLeft size={24} className="text-surface-700" />
         </button>
-        <h1 className="text-lg font-semibold text-surface-900 flex-1">Fast report</h1>
+        <h1 className="text-lg font-semibold text-surface-900 flex-1">{t('fast.title')}</h1>
       </div>
 
       <div className="flex-1 overflow-y-auto no-scrollbar px-5 py-4 space-y-6">
@@ -222,12 +224,12 @@ export function FastReport({
         <RescueDetailsFields
           value={form.rescue}
           onChange={form.setRescue}
-          locationHint="Below, set the location where they are, not where you are."
+          locationHintKey="fast.locationHint"
         />
         <HazardPicker selected={form.reportType} onToggle={form.toggleReportType} />
 
         <div ref={locationRef} tabIndex={-1} className="space-y-3 outline-none">
-          <p className="text-sm font-semibold text-surface-700 m-0">Where are they?</p>
+          <p className="text-sm font-semibold text-surface-700 m-0">{t('fast.where')}</p>
           <FastLocationPicker
             gps={form.gps}
             area={form.area}
@@ -238,8 +240,8 @@ export function FastReport({
 
         <div>
           <label htmlFor="fast-phone" className="text-sm font-semibold text-surface-700 block mb-2">
-            Your mobile number{' '}
-            <span className="font-normal text-surface-400">(rescuers will call you)</span>
+            {t('fast.phone')}{' '}
+            <span className="font-normal text-surface-500">{t('fast.phoneHint')}</span>
           </label>
           <input
             ref={phoneRef}
@@ -260,8 +262,8 @@ export function FastReport({
 
         <div>
           <label htmlFor="fast-notes" className="text-sm font-semibold text-surface-700 block mb-2">
-            Anything rescuers should know?{' '}
-            <span className="font-normal text-surface-400">(optional)</span>
+            {t('fast.notes')}{' '}
+            <span className="font-normal text-surface-500">{t('common.optional')}</span>
           </label>
           <textarea
             id="fast-notes"
@@ -269,7 +271,7 @@ export function FastReport({
             onChange={(e) => {
               form.setNotes(e.target.value)
             }}
-            placeholder="Example: water is rising, an old man cannot walk"
+            placeholder={t('fast.notesPlaceholder')}
             className="min-h-20 w-full resize-none rounded-xl border-2 border-surface-200 bg-white px-4 py-3 text-base text-surface-900 placeholder:text-surface-300 focus:border-brand-500 focus:outline-none"
             maxLength={500}
           />
@@ -277,7 +279,7 @@ export function FastReport({
       </div>
 
       <SendBar
-        message={form.fieldError?.message ?? error}
+        message={form.fieldError ? t(form.fieldError.messageKey) : error}
         consent={form.consent}
         onConsent={form.setConsent}
         onSend={form.send}
@@ -288,21 +290,21 @@ export function FastReport({
 }
 
 function CallFor911() {
+  const { t } = useLanguage()
   return (
     <section
-      aria-label="Call for help"
+      aria-label={t('fast.callAria')}
       className="rounded-xl border-2 border-danger-500 bg-danger-500/10 p-4 space-y-3"
     >
       <p className="m-0 text-sm text-surface-800 leading-relaxed">
-        <strong>Life in danger right now? Call 911 too.</strong> This report goes to MDRRMO staff.
-        It is not a guaranteed rescue.
+        <strong>{t('fast.callLead')}</strong> {t('fast.callBody')}
       </p>
       <a
         href="tel:911"
         className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-danger-500 text-base font-bold text-white no-underline active:scale-[0.98]"
       >
         <Phone size={20} aria-hidden="true" />
-        Call 911
+        {t('fast.call911')}
       </a>
     </section>
   )
@@ -315,9 +317,10 @@ function WhoNeedsHelp({
   form: ReturnType<typeof useFastReportForm>
   firstButtonRef: RefObject<HTMLButtonElement | null>
 }) {
+  const { t } = useLanguage()
   return (
     <fieldset className="space-y-2">
-      <legend className="text-sm font-semibold text-surface-700">Trapped, hurt, or both?</legend>
+      <legend className="text-sm font-semibold text-surface-700">{t('fast.who')}</legend>
       <div className="grid grid-cols-2 gap-2">
         <button
           ref={firstButtonRef}
@@ -326,7 +329,7 @@ function WhoNeedsHelp({
           className={toggle(form.trapped)}
           onClick={form.toggleTrapped}
         >
-          Someone is trapped
+          {t('fast.trapped')}
         </button>
         <button
           type="button"
@@ -334,7 +337,7 @@ function WhoNeedsHelp({
           className={toggle(form.injured)}
           onClick={form.toggleInjured}
         >
-          Someone is hurt
+          {t('fast.injured')}
         </button>
       </div>
     </fieldset>
@@ -348,14 +351,15 @@ function HazardPicker({
   selected: string
   onToggle: (value: string) => void
 }) {
+  const { t } = useLanguage()
   return (
     <fieldset className="space-y-2">
       <legend className="text-sm font-semibold text-surface-700">
-        What caused it?{' '}
-        <span className="font-normal text-surface-500">(optional, skip if unsure)</span>
+        {t('fast.cause')}{' '}
+        <span className="font-normal text-surface-500">{t('common.optionalSkip')}</span>
       </legend>
       <div className="flex flex-wrap gap-2">
-        {HAZARDS.map(({ value, label }) => (
+        {HAZARDS.map(({ value, labelKey }) => (
           <button
             key={value}
             type="button"
@@ -365,7 +369,7 @@ function HazardPicker({
               onToggle(value)
             }}
           >
-            {label}
+            {t(labelKey)}
           </button>
         ))}
       </div>
@@ -386,6 +390,7 @@ function SendBar({
   onSend: () => void
   isSubmitting: boolean
 }) {
+  const { language, t } = useLanguage()
   return (
     <div className="sticky bottom-0 z-float bg-surface-100 border-t border-surface-200 px-5 py-4 space-y-3">
       {message && (
@@ -404,12 +409,18 @@ function SendBar({
           className="mt-0.5 w-5 h-5 shrink-0 accent-brand-500"
         />
         <span className="text-sm text-surface-700 leading-relaxed">
-          This is a real emergency. I consent to sharing this report and my number with MDRRMO and
-          responders. <em className="text-surface-500">Totoo ang ulat na ito.</em>
+          {t('fast.consent')}
+          {/* The English line keeps its Filipino affirmation; in Filipino it is the line. */}
+          {language === 'en' && (
+            <>
+              {' '}
+              <em className="text-surface-500">Totoo ang ulat na ito.</em>
+            </>
+          )}
         </span>
       </label>
       <Button variant="red" fullWidth onClick={onSend} disabled={!consent || isSubmitting}>
-        {isSubmitting ? 'Sending...' : 'Send to MDRRMO'}
+        {isSubmitting ? t('fast.sending') : t('fast.send')}
       </Button>
     </div>
   )
@@ -426,6 +437,7 @@ function FastLocationPicker({
   landmark: string
   onLandmark: (value: string) => void
 }) {
+  const { t } = useLanguage()
   const pickManually = () => {
     gps.resetGps()
     gps.setLocationMethod('manual')
@@ -435,14 +447,14 @@ function FastLocationPicker({
     return (
       <div className="rounded-xl border border-surface-200 bg-white p-4 space-y-2">
         <p role="status" className="m-0 text-sm text-surface-600">
-          Finding your location...
+          {t('fast.findingLocation')}
         </p>
         <button
           type="button"
           onClick={pickManually}
           className="min-h-11 text-sm font-semibold text-brand-600"
         >
-          Pick the municipality instead
+          {t('fast.pickInstead')}
         </button>
       </div>
     )
@@ -453,14 +465,14 @@ function FastLocationPicker({
       <div className="rounded-xl border border-surface-200 bg-white p-4 flex items-center gap-3">
         <Navigation size={18} className="text-brand-500 shrink-0" aria-hidden="true" />
         <p className="m-0 flex-1 text-sm font-semibold text-surface-900">
-          Using your current location
+          {t('fast.usingCurrent')}
         </p>
         <button
           type="button"
           onClick={pickManually}
           className="min-h-11 px-2 text-sm font-semibold text-brand-600"
         >
-          Change
+          {t('fast.change')}
         </button>
       </div>
     )
@@ -481,7 +493,8 @@ function FastLocationPicker({
         />
         <div>
           <label htmlFor="fast-landmark" className="field-label">
-            Nearest landmark <span className="field-label-optional">(optional)</span>
+            {t('fast.landmark')}{' '}
+            <span className="field-label-optional">{t('common.optional')}</span>
           </label>
           <input
             id="fast-landmark"
@@ -490,7 +503,7 @@ function FastLocationPicker({
             onChange={(e) => {
               onLandmark(e.target.value)
             }}
-            placeholder="e.g. beside the chapel"
+            placeholder={t('fast.landmarkPlaceholder')}
             className="w-full min-h-12 rounded-xl border-2 border-surface-200 bg-white px-4 text-base"
             maxLength={200}
           />
@@ -500,7 +513,7 @@ function FastLocationPicker({
           onClick={() => void gps.attemptGps()}
           className="min-h-11 text-sm font-semibold text-brand-600"
         >
-          Use my current location instead
+          {t('fast.useCurrentInstead')}
         </button>
       </div>
     )
@@ -514,7 +527,7 @@ function FastLocationPicker({
         className="flex min-h-12 items-center gap-3 rounded-xl border border-surface-200 bg-white px-4 text-left text-sm font-semibold text-surface-900"
       >
         <Navigation size={16} className="text-brand-500" aria-hidden="true" />
-        Use my current location
+        {t('fast.useCurrent')}
       </button>
       <button
         type="button"
@@ -522,7 +535,7 @@ function FastLocationPicker({
         className="flex min-h-12 items-center gap-3 rounded-xl border border-surface-200 bg-white px-4 text-left text-sm font-semibold text-surface-900"
       >
         <MapPin size={16} className="text-surface-600" aria-hidden="true" />
-        Pick the municipality
+        {t('fast.pickMunicipality')}
       </button>
     </div>
   )

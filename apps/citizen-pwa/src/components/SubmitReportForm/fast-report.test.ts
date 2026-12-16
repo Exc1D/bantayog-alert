@@ -138,7 +138,7 @@ describe('buildFastReport', () => {
     expect(buildFastReport({ ...base, trapped: false })).toEqual({
       status: 'error',
       field: 'who',
-      message: 'Tap who needs help: trapped, hurt, or both.',
+      messageKey: 'fast.errorWho',
     })
     expect(buildFastReport({ ...base, location: null })).toMatchObject({
       status: 'error',

@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setLanguage } from '../../hooks/useLanguage.js'
 import type { UseGpsLocationResult } from '../../hooks/useGpsLocation.js'
 import { FastReport } from './FastReport.js'
 
@@ -31,6 +32,33 @@ describe('FastReport', () => {
   beforeEach(() => {
     sessionStorage.clear()
     gpsMock.mockReturnValue(gpsState())
+  })
+
+  afterEach(() => {
+    setLanguage('en')
+  })
+
+  it('speaks Filipino end to end, errors included, when Filipino is chosen', async () => {
+    setLanguage('fil')
+    gpsMock.mockReturnValue(gpsState({ locationMethod: 'manual', location: null }))
+    const { onSubmit, user } = renderFast()
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Mabilis na ulat' })).toBeInTheDocument()
+    expect(document.querySelector('[lang="fil"]')).not.toBeNull()
+    expect(screen.getByRole('link', { name: /tumawag sa 911/i })).toHaveAttribute('href', 'tel:911')
+    expect(screen.getByRole('button', { name: 'May na-trap' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    expect(screen.getByRole('button', { name: 'Baha' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Buntis' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Munisipyo')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('checkbox', { name: /pumapayag akong ibahagi/i }))
+    await user.click(screen.getByRole('button', { name: 'Ipadala sa MDRRMO' }))
+
+    expect(onSubmit).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert')).toHaveTextContent(/piliin ang munisipyo/i)
   })
 
   it('offers a call to 911 as an equal first action, not a footnote', () => {

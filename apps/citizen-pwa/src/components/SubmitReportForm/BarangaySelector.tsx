@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { useLanguage } from '../../hooks/useLanguage.js'
 import { FALLBACK_BARANGAYS, MUNICIPALITY_LABELS } from './location-constants.js'
 
 interface BarangaySelectorProps {
@@ -8,6 +9,7 @@ interface BarangaySelectorProps {
 }
 
 export function BarangaySelector({ municipalityId, value, onChange }: BarangaySelectorProps) {
+  const { t } = useLanguage()
   const barangayOptions = useMemo(() => {
     if (!municipalityId) return []
     return FALLBACK_BARANGAYS.filter(
@@ -22,8 +24,8 @@ export function BarangaySelector({ municipalityId, value, onChange }: BarangaySe
   return (
     <div className="field-group">
       <label htmlFor="report-barangay" className="field-label">
-        Barangay
-        <span className="field-label-optional"> (optional)</span>
+        {t('area.barangay')}
+        <span className="field-label-optional"> {t('common.optional')}</span>
       </label>
       <select
         id="report-barangay"
@@ -34,7 +36,7 @@ export function BarangaySelector({ municipalityId, value, onChange }: BarangaySe
           onChange(e.target.value)
         }}
       >
-        <option value="">Select barangay (optional)...</option>
+        <option value="">{t('area.selectBarangay')}</option>
         {barangayOptions.map((b) => (
           <option key={b.name} value={b.name}>
             {b.name}

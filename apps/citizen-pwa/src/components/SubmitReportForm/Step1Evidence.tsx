@@ -1,3 +1,4 @@
+import { useLanguage } from '../../hooks/useLanguage.js'
 import { useEffect, useRef, useState } from 'react'
 import {
   Camera,
@@ -523,13 +524,15 @@ export function Step1Evidence({
 // First thing on the report screen: a person in danger should not have to
 // pick a hazard, write a description and attach a photo before help is asked.
 function FastReportEntry({ onStart }: { onStart: (preset: FastReportPreset) => void }) {
+  const { language, t } = useLanguage()
   return (
     <section
+      lang={language}
       aria-labelledby="fast-report-entry-title"
       className="rounded-xl border-2 border-danger-500 bg-danger-500/10 p-4 space-y-3"
     >
       <h2 id="fast-report-entry-title" className="m-0 text-base font-bold text-surface-900">
-        Someone trapped or hurt right now?
+        {t('fast.entryTitle')}
       </h2>
       <div className="grid grid-cols-2 gap-2">
         <button
@@ -539,7 +542,7 @@ function FastReportEntry({ onStart }: { onStart: (preset: FastReportPreset) => v
           }}
           className="min-h-12 rounded-xl bg-danger-500 px-3 text-sm font-bold text-white active:scale-[0.98]"
         >
-          Someone is trapped
+          {t('fast.trapped')}
         </button>
         <button
           type="button"
@@ -548,10 +551,10 @@ function FastReportEntry({ onStart }: { onStart: (preset: FastReportPreset) => v
           }}
           className="min-h-12 rounded-xl bg-danger-500 px-3 text-sm font-bold text-white active:scale-[0.98]"
         >
-          Someone is hurt
+          {t('fast.injured')}
         </button>
       </div>
-      <p className="m-0 text-xs text-surface-700">One quick screen. Calling 911 is on it too.</p>
+      <p className="m-0 text-xs text-surface-700">{t('fast.entryHint')}</p>
     </section>
   )
 }
