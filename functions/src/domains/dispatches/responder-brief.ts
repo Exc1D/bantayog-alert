@@ -98,17 +98,29 @@ export async function readResponderBrief(
 }
 
 /**
- * Erasure and retention: remove what the reporter gave us from every dispatch
- * for this report. The callback number is nulled, and the life-safety copy
- * keeps only its yes/no flags: the citizen's own words (urgencyReason) can
- * name or describe people. Call it wherever report_private.contactPhone is
- * nulled. The flags stay so the incident record still shows why it was urgent;
- * lifeSafety stays an object because deployed responder apps parse it as one.
+ * Erasure and retention: remove what the reporter gave us beyond
+ * report_private. Call it wherever report_private.contactPhone is nulled.
+ *
+ * report_ops.triage loses the citizen's own words (urgencyReason can name or
+ * describe people) and vulnerableGroups (health status: pregnant, PWD). The
+ * operational fields stay so the incident record still shows the rescue.
+ *
+ * Every dispatch loses the callback number, and its life-safety copy keeps
+ * only its yes/no flags; lifeSafety stays an object because deployed responder
+ * apps parse it as one.
  */
-export async function eraseReporterDetailsOnDispatches(
-  db: Firestore,
-  reportId: string,
-): Promise<void> {
+export async function eraseReporterDetails(db: Firestore, reportId: string): Promise<void> {
+  const opsRef = db.collection('report_ops').doc(reportId)
+  const triage = asRecord((await opsRef.get()).data()?.triage)
+  if (triage && SENSITIVE_TRIAGE_FIELDS.some((field) => field in triage)) {
+    // Rewrite the map rather than FieldValue.delete(): same result, and it
+    // runs unchanged against the rules-unit-testing client in tests.
+    const kept = Object.fromEntries(
+      Object.entries(triage).filter(([key]) => !SENSITIVE_TRIAGE_FIELDS.includes(key)),
+    )
+    await opsRef.update({ triage: kept })
+  }
+
   const dispatches = await db.collection('dispatches').where('reportId', '==', reportId).get()
   for (const dispatch of dispatches.docs) {
     const data = dispatch.data()
@@ -126,3 +138,4 @@ export async function eraseReporterDetailsOnDispatches(
 }
 
 const LIFE_SAFETY_FLAGS = new Set(['trapped', 'injured'])
+const SENSITIVE_TRIAGE_FIELDS: readonly string[] = ['urgencyReason', 'vulnerableGroups']

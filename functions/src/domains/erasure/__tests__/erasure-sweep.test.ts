@@ -103,6 +103,22 @@ describe('erasureSweepCore', () => {
         const { getStorage } = await import('firebase-admin/storage')
         await seedApprovedRequest(db, 'req-1', 'uid-citizen')
         await db
+          .collection('report_ops')
+          .doc('report-1')
+          .set({
+            reportId: 'report-1',
+            status: 'resolved',
+            triage: {
+              peopleTrapped: true,
+              peopleInjured: false,
+              locationConfidence: 'exact',
+              urgencyReason: 'Lola Ana, 80, cannot walk',
+              vulnerableGroups: ['older_adult', 'pregnant'],
+              peopleNeedingHelp: 3,
+              peoplePosition: 'roof',
+            },
+          })
+        await db
           .collection('dispatches')
           .doc('report-1_r1')
           .set({
@@ -150,6 +166,15 @@ describe('erasureSweepCore', () => {
         expect(dispatchSnap.data().reporterContactPhone).toBeNull()
         // The citizen's own words go; the yes/no flags stay for the incident record
         expect(dispatchSnap.data().lifeSafety).toEqual({ trapped: true, injured: false })
+        // Free text and health status go; what the incident record needs stays.
+        const opsSnap = await db.collection('report_ops').doc('report-1').get()
+        expect(opsSnap.data().triage).toEqual({
+          peopleTrapped: true,
+          peopleInjured: false,
+          locationConfidence: 'exact',
+          peopleNeedingHelp: 3,
+          peoplePosition: 'roof',
+        })
 
         // report_contacts nulled
         const contactSnap = await db.collection('report_contacts').doc('report-1').get()
