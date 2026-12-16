@@ -227,3 +227,19 @@ describe('TriagePanel', () => {
     vi.useRealTimers()
   })
 })
+
+describe('TriagePanel reporter callback', () => {
+  it('offers a tap-to-call link when the reporter left a number', () => {
+    render(<TriagePanel {...panelProps({ reporterPhone: '+639171234567' })} />)
+
+    const link = screen.getByRole('link', { name: /call reporter/i })
+    expect(link).toHaveAttribute('href', 'tel:+639171234567')
+  })
+
+  it('says so when there is no number to call', () => {
+    render(<TriagePanel {...panelProps({ reporterPhone: null })} />)
+
+    expect(screen.queryByRole('link', { name: /call reporter/i })).not.toBeInTheDocument()
+    expect(screen.getByText(/no callback number/i)).toBeInTheDocument()
+  })
+})
