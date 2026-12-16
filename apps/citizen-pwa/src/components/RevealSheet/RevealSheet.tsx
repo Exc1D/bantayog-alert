@@ -17,55 +17,36 @@ import { buildVariants } from './buildVariants'
 import { RevealHeader } from './RevealHeader'
 import { SecretCodeBlock } from './SecretCodeBlock'
 import { GuardianCTA } from './GuardianCTA'
+import { useLanguage } from '../../hooks/useLanguage.js'
+import type { MessageKey } from '../../utils/translations.js'
 
-function buildTimelineEvents(state: string, nowLabel: string) {
-  const events = {
-    success: [
-      { label: 'Report received', meta: nowLabel, state: 'complete' as const },
-      { label: 'First review', meta: 'Expected within 15 min', state: 'pending' as const },
-      {
-        label: 'Responder dispatched',
-        meta: "We'll text and update here",
-        state: 'pending' as const,
-      },
-    ],
-    queued: [
-      { label: 'Saved on this phone', meta: nowLabel, state: 'queued' as const },
-      {
-        label: 'Send when online',
-        meta: 'Automatic · no action needed',
-        state: 'pending' as const,
-      },
-      {
-        label: 'Received by MDRRMO',
-        meta: "We'll text you the reference",
-        state: 'pending' as const,
-      },
-    ],
-    failed_retryable: [
-      { label: 'Report drafted', meta: nowLabel, state: 'complete' as const },
-      {
-        label: 'Send attempt failed',
-        meta: 'Network error · you can retry',
-        state: 'failed' as const,
-      },
-      { label: 'Retry send', meta: 'Try again or call the hotline', state: 'pending' as const },
-    ],
-    failed_terminal: [
-      { label: 'Report drafted', meta: nowLabel, state: 'complete' as const },
-      {
-        label: 'Sending stopped',
-        meta: 'Multiple attempts failed',
-        state: 'failed' as const,
-      },
-      {
-        label: 'Call the hotline',
-        meta: 'Faster than retrying the app',
-        state: 'pending' as const,
-      },
-    ],
-  }
-  return events[state as keyof typeof events]
+type TimelineEventState = 'complete' | 'pending' | 'queued' | 'failed'
+
+// Message keys, not text: the sheet translates them as it renders.
+const TIMELINE_STEPS: Record<
+  RevealSheetProps['state'],
+  { label: MessageKey; meta: MessageKey | 'now'; state: TimelineEventState }[]
+> = {
+  success: [
+    { label: 'reveal.tl.received', meta: 'now', state: 'complete' },
+    { label: 'reveal.tl.firstReview', meta: 'reveal.tl.within15', state: 'pending' },
+    { label: 'reveal.tl.dispatched', meta: 'reveal.tl.weText', state: 'pending' },
+  ],
+  queued: [
+    { label: 'reveal.tl.savedPhone', meta: 'now', state: 'queued' },
+    { label: 'reveal.tl.sendOnline', meta: 'reveal.tl.automatic', state: 'pending' },
+    { label: 'reveal.tl.receivedMdrrmo', meta: 'reveal.tl.textRef', state: 'pending' },
+  ],
+  failed_retryable: [
+    { label: 'reveal.tl.drafted', meta: 'now', state: 'complete' },
+    { label: 'reveal.tl.attemptFailed', meta: 'reveal.tl.networkError', state: 'failed' },
+    { label: 'reveal.tl.retrySend', meta: 'reveal.tl.retryOrCall', state: 'pending' },
+  ],
+  failed_terminal: [
+    { label: 'reveal.tl.drafted', meta: 'now', state: 'complete' },
+    { label: 'reveal.tl.stopped', meta: 'reveal.tl.multipleFailed', state: 'failed' },
+    { label: 'reveal.tl.callHotline', meta: 'reveal.tl.fasterThanApp', state: 'pending' },
+  ],
 }
 
 function useAuthGuest() {
@@ -205,6 +186,7 @@ function NotificationOffer({
   onAccept: () => void
   onDismiss: () => void
 }) {
+  const { t } = useLanguage()
   const handleClick = useCallback((): void => {
     onAccept()
   }, [onAccept])
@@ -216,25 +198,19 @@ function NotificationOffer({
           <BellRing size={18} />
         </div>
         <div>
-          <p className="m-0 text-sm font-bold text-surface-900">
-            Get notified when help is on the way
-          </p>
-          <p className="m-0 mt-1 text-xs leading-relaxed text-surface-600">
-            Get report status updates and public emergency alerts from Bantayog Alert.
-          </p>
+          <p className="m-0 text-sm font-bold text-surface-900">{t('notify.title')}</p>
+          <p className="m-0 mt-1 text-xs leading-relaxed text-surface-600">{t('notify.body')}</p>
           {hasError && (
-            <p className="m-0 mt-1 text-xs leading-relaxed text-rose-600">
-              Could not enable notifications. You can try again or skip for now.
-            </p>
+            <p className="m-0 mt-1 text-xs leading-relaxed text-rose-600">{t('notify.error')}</p>
           )}
         </div>
       </div>
       <div className="mt-3 grid grid-cols-2 gap-2">
         <Button variant="primary" fullWidth onClick={handleClick} disabled={isRequesting}>
-          {isRequesting ? 'Asking...' : hasError ? 'Try again' : 'Get notified'}
+          {isRequesting ? t('notify.asking') : hasError ? t('notify.tryAgain') : t('notify.accept')}
         </Button>
         <Button variant="secondary" fullWidth onClick={onDismiss}>
-          Not now
+          {t('notify.notNow')}
         </Button>
       </div>
     </div>
@@ -263,9 +239,14 @@ export function RevealSheet({
   smsBody,
 }: RevealSheetProps) {
   const navigate = useNavigate()
+  const { language, t } = useLanguage()
   const reducedMotion = useReducedMotion()
   const contact = useMunicipalityContact(municipalityId)
-  const variants = useMemo(() => buildVariants(contact.label), [contact.label])
+  const isEnglish = language === 'en'
+  const variants = useMemo(
+    () => buildVariants(contact.label, t, isEnglish),
+    [contact.label, t, isEnglish],
+  )
   const { display: slotDisplay, done: slotDone } = useSlotMachine(
     referenceCode,
     reducedMotion ? 0 : 600,
@@ -291,7 +272,11 @@ export function RevealSheet({
     minute: '2-digit',
   })
 
-  const timelineEvents = buildTimelineEvents(state, afterglowTime)
+  const timelineEvents = TIMELINE_STEPS[state].map((step) => ({
+    label: t(step.label),
+    meta: step.meta === 'now' ? afterglowTime : t(step.meta),
+    state: step.state,
+  }))
 
   const handleTrackReport = useCallback(() => {
     void navigate(`/track/${encodeURIComponent(referenceCode)}`)
@@ -332,12 +317,12 @@ export function RevealSheet({
   }, [onPrimaryAction, state, handleTrackReport, handleCallHotline, onClose])
 
   return (
-    <div className="fixed inset-0 z-50 pointer-events-none">
+    <div lang={language} className="fixed inset-0 z-50 pointer-events-none">
       {/* Backdrop */}
       <div
         className="absolute inset-0 bg-surface-900/60 pointer-events-auto"
         role="button"
-        aria-label="Close"
+        aria-label={t('reveal.close')}
         tabIndex={0}
         onClick={onClose}
         onKeyDown={(e) => {
@@ -381,15 +366,15 @@ export function RevealSheet({
           className={`reveal-ref-box${state === 'queued' ? ' reveal-ref-box--queued' : state === 'failed_retryable' ? ' reveal-ref-box--failed' : ''}`}
         >
           <div className="reveal-ref-label">
-            {state === 'queued' ? 'Draft reference' : 'Reference'}
+            {state === 'queued' ? t('reveal.draftRef') : t('reveal.ref')}
           </div>
           <div className="reveal-ref-code">{displayedCode}</div>
           <div className="reveal-ref-note">
             {state === 'success'
-              ? `Submitted ${new Date().toLocaleTimeString()}`
+              ? t('reveal.submittedAt', { time: new Date().toLocaleTimeString() })
               : state === 'queued'
-                ? 'Will become final on send'
-                : 'Nothing is lost'}
+                ? t('reveal.finalOnSend')
+                : t('reveal.nothingLost')}
           </div>
         </div>
 
@@ -406,7 +391,7 @@ export function RevealSheet({
 
         {state === 'success' && typewriterComplete && (
           <div className="text-center text-xs text-surface-600 mt-2">
-            Sent at {afterglowTime} · {contact.label} is on it
+            {t('reveal.sentAt', { time: afterglowTime, office: contact.label })}
           </div>
         )}
 
