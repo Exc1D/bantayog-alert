@@ -342,3 +342,39 @@ export type InboxPayload = z.infer<typeof inboxPayloadSchema>
 export type ReportTriage = z.infer<typeof reportTriageSchema>
 export type VulnerableGroup = z.infer<typeof vulnerableGroupSchema>
 export type PeoplePosition = z.infer<typeof peoplePositionSchema>
+
+/** The optional "who needs help, and where" answers that follow "trapped / injured". */
+export type RescueDetails = Pick<
+  ReportTriage,
+  'peopleNeedingHelp' | 'vulnerableGroups' | 'peoplePosition' | 'reporterOnScene'
+>
+
+/**
+ * Keeps only well-formed rescue details, each checked on its own, so one bad
+ * value costs that detail and never the rest. The one reading of these answers
+ * for the citizen app (before anything is stored or sent) and for the server
+ * (when it copies them onto a dispatch), so the two never disagree.
+ */
+export function pickRescueDetails(source: unknown): RescueDetails {
+  if (source === null || typeof source !== 'object') return {}
+  const value = source as Record<string, unknown>
+  const detail = reportTriageSchema.shape
+  const peopleNeedingHelp = detail.peopleNeedingHelp.safeParse(value.peopleNeedingHelp).data
+  const peoplePosition = detail.peoplePosition.safeParse(value.peoplePosition).data
+  const reporterOnScene = detail.reporterOnScene.safeParse(value.reporterOnScene).data
+  const vulnerableGroups = readVulnerableGroups(value.vulnerableGroups)
+  return {
+    ...(peopleNeedingHelp !== undefined ? { peopleNeedingHelp } : {}),
+    ...(vulnerableGroups.length > 0 ? { vulnerableGroups } : {}),
+    ...(peoplePosition !== undefined ? { peoplePosition } : {}),
+    ...(reporterOnScene !== undefined ? { reporterOnScene } : {}),
+  }
+}
+
+function readVulnerableGroups(value: unknown): VulnerableGroup[] {
+  if (!Array.isArray(value)) return []
+  const known = value.filter(
+    (group): group is VulnerableGroup => vulnerableGroupSchema.safeParse(group).success,
+  )
+  return [...new Set(known)]
+}

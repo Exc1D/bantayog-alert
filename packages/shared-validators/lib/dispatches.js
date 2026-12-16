@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MAX_PEOPLE_NEEDING_HELP, peoplePositionSchema, reportTriageSchema, vulnerableGroupSchema, } from './reports.js';
+import { MAX_PEOPLE_NEEDING_HELP, peoplePositionSchema, pickRescueDetails, vulnerableGroupSchema, } from './reports.js';
 // Accepts both Firebase Storage and generic GCS URLs to support storage migration.
 // The https://firebasestorage.googleapis.com/ domain is the standard Firebase Storage API endpoint.
 // The https://storage.googleapis.com/ domain is the raw GCS API, used when we need
@@ -50,12 +50,6 @@ function asRecord(value) {
         ? value
         : undefined;
 }
-function readVulnerableGroups(value) {
-    if (!Array.isArray(value))
-        return [];
-    const known = value.filter((group) => vulnerableGroupSchema.safeParse(group).success);
-    return [...new Set(known)];
-}
 /**
  * The single rule for "does this report have people at risk, and what do we
  * know about them". Used by the admin triage queue and by the responder brief
@@ -72,28 +66,21 @@ export function lifeSafetyFromTriage(triageValue) {
     const urgencyReason = typeof triage.urgencyReason === 'string'
         ? triage.urgencyReason.trim().slice(0, MAX_URGENCY_REASON)
         : '';
-    const detail = reportTriageSchema.shape;
-    const peopleNeedingHelp = detail.peopleNeedingHelp.safeParse(triage.peopleNeedingHelp).data;
-    const peoplePosition = detail.peoplePosition.safeParse(triage.peoplePosition).data;
-    const reporterOnScene = detail.reporterOnScene.safeParse(triage.reporterOnScene).data;
-    const vulnerableGroups = readVulnerableGroups(triage.vulnerableGroups);
+    const details = pickRescueDetails(triage);
     // Only people at risk count. Position and "reporter on scene" ride along,
     // but alone they would put a red alert on every report.
     const peopleAtRisk = triage.peopleTrapped ||
         triage.peopleInjured ||
         urgencyReason !== '' ||
-        peopleNeedingHelp !== undefined ||
-        vulnerableGroups.length > 0;
+        details.peopleNeedingHelp !== undefined ||
+        details.vulnerableGroups !== undefined;
     if (!peopleAtRisk)
         return undefined;
     return {
         trapped: triage.peopleTrapped,
         injured: triage.peopleInjured,
         ...(urgencyReason ? { urgencyReason } : {}),
-        ...(peopleNeedingHelp !== undefined ? { peopleNeedingHelp } : {}),
-        ...(vulnerableGroups.length > 0 ? { vulnerableGroups } : {}),
-        ...(peoplePosition !== undefined ? { peoplePosition } : {}),
-        ...(reporterOnScene !== undefined ? { reporterOnScene } : {}),
+        ...details,
     };
 }
 export const dispatchDocSchema = z

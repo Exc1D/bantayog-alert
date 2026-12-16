@@ -60,11 +60,23 @@ function LifeSafetyDetail({
   )
 }
 
+type LifeSafety = NonNullable<Report['lifeSafety']>
+
 function LifeSafetySummary({ report }: { report: Report }) {
   const lifeSafety = report.lifeSafety
   if (!lifeSafety) return null
   return (
     <div className="mb-1 flex flex-wrap items-center gap-1.5">
+      <LifeSafetyFlags lifeSafety={lifeSafety} />
+      <LifeSafetyDetails lifeSafety={lifeSafety} />
+    </div>
+  )
+}
+
+// Who is at risk, as coloured flags the eye catches first.
+function LifeSafetyFlags({ lifeSafety }: { lifeSafety: LifeSafety }) {
+  return (
+    <>
       {lifeSafety.trapped && (
         <LifeSafetyFlag label="TRAPPED" token="var(--hsu-crit)" Icon={LifeBuoy} />
       )}
@@ -82,6 +94,14 @@ function LifeSafetySummary({ report }: { report: Report }) {
           Icon={Users}
         />
       )}
+    </>
+  )
+}
+
+// What responders need to know about them, in plain text after the flags.
+function LifeSafetyDetails({ lifeSafety }: { lifeSafety: LifeSafety }) {
+  return (
+    <>
       {lifeSafety.vulnerableGroups && lifeSafety.vulnerableGroups.length > 0 && (
         <LifeSafetyDetail Icon={Accessibility}>
           {lifeSafety.vulnerableGroups.map((group) => VULNERABLE_GROUP_LABELS[group]).join(' · ')}
@@ -100,7 +120,7 @@ function LifeSafetySummary({ report }: { report: Report }) {
           {lifeSafety.urgencyReason}
         </span>
       )}
-    </div>
+    </>
   )
 }
 
