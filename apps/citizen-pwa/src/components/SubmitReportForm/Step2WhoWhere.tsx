@@ -309,9 +309,7 @@ export function Step2WhoWhere({
 
           {locationMethod !== null ? (
             <div className="rounded-xl border border-surface-200 bg-white p-4">
-              <p className="text-sm font-semibold text-surface-700 mb-3">
-                {t('step2.confidence')}
-              </p>
+              <p className="text-sm font-semibold text-surface-700 mb-3">{t('step2.confidence')}</p>
               <div className="grid gap-2">
                 {locationConfidenceOptions
                   .filter((o) => !(locationMethod === 'manual' && o.value === 'exact'))

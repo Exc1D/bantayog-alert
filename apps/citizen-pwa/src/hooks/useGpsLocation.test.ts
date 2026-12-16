@@ -68,9 +68,7 @@ describe('useGpsLocation', () => {
     await act(async () => {
       await result.current.attemptGps()
     })
-    expect(result.current.locationError).toBe(
-      'gps.denied',
-    )
+    expect(result.current.locationError).toBe('gps.denied')
     expect(result.current.locationMethod).toBe('manual')
     expect(result.current.isLoading).toBe(false)
   })

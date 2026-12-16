@@ -49,10 +49,7 @@ function describeGpsError(err: unknown): MessageKey {
     err && typeof err === 'object' && 'code' in err
       ? (err as GeolocationPositionError).code
       : undefined
-  return (
-    (code === undefined ? undefined : GPS_ERROR_MESSAGES[code]) ??
-    'gps.failed'
-  )
+  return (code === undefined ? undefined : GPS_ERROR_MESSAGES[code]) ?? 'gps.failed'
 }
 
 /**

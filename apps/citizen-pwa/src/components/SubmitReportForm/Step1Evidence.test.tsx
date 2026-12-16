@@ -218,7 +218,9 @@ describe('Step1Evidence in Filipino', () => {
     setLanguage('fil')
     renderStep1()
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Mag-ulat ng Insidente' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Mag-ulat ng Insidente' }),
+    ).toBeInTheDocument()
     expect(screen.getByText('Hakbang 1 sa 3')).toBeInTheDocument()
     expect(screen.getByText('Anong uri ng insidente ito?')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Baha' })).toBeInTheDocument()
@@ -226,6 +228,8 @@ describe('Step1Evidence in Filipino', () => {
     expect(screen.getByText('May nasaktan ba?')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Laktawan muna ang larawan' }))
-    expect(screen.getByRole('alert')).toHaveTextContent('Pumili ng uri ng insidente para magpatuloy.')
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Pumili ng uri ng insidente para magpatuloy.',
+    )
   })
 })

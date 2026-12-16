@@ -481,9 +481,7 @@ function FastLocationPicker({
   if (gps.locationMethod === 'manual') {
     return (
       <div className="rounded-xl border border-surface-200 bg-white p-4 space-y-3">
-        {gps.locationError && (
-          <p className="m-0 text-xs text-danger-500">{t(gps.locationError)}</p>
-        )}
+        {gps.locationError && <p className="m-0 text-xs text-danger-500">{t(gps.locationError)}</p>}
         <MunicipalitySelector
           value={area.selectedMunicipalityId}
           onChange={area.handleSelectMunicipality}
