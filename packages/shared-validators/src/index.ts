@@ -22,6 +22,10 @@ export {
   reportInboxDocSchema,
   inboxPayloadSchema,
   hazardTagSchema,
+  reportTriageSchema,
+  vulnerableGroupSchema,
+  peoplePositionSchema,
+  MAX_PEOPLE_NEEDING_HELP,
 } from './reports.js'
 export type {
   ReportDoc,
@@ -37,6 +41,9 @@ export type {
   ReportInboxDoc,
   InboxPayload,
   HazardTag,
+  ReportTriage,
+  VulnerableGroup,
+  PeoplePosition,
 } from './reports.js'
 export {
   dispatchDocSchema,

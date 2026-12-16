@@ -49,7 +49,12 @@ export async function materializeCitizenReportCore(
   const now = input.now ?? (() => Date.now())
   const createdAt = now()
   const exactLocation = input.payload.exactLocation
-  const triage = input.payload.triage
+  const sentTriage = input.payload.triage
+  // De-duplicate rather than reject: a report must never bounce over a
+  // repeated checkbox value.
+  const triage = sentTriage?.vulnerableGroups
+    ? { ...sentTriage, vulnerableGroups: [...new Set(sentTriage.vulnerableGroups)] }
+    : sentTriage
   const pendingMediaIds = input.payload.pendingMediaIds ?? []
   const pendingMediaDocs = new Map<
     string,
@@ -134,7 +139,14 @@ export async function materializeCitizenReportCore(
       createdAt,
       agencyIds: [],
       activeResponderCount: 0,
-      ...(triage ? { requiresLocationFollowUp: triage.locationConfidence !== 'exact' } : {}),
+      // A reporter calling for someone elsewhere sends their own GPS, so the pin
+      // is not where the people are: the admin must confirm the location.
+      ...(triage
+        ? {
+            requiresLocationFollowUp:
+              triage.locationConfidence !== 'exact' || triage.reporterOnScene === false,
+          }
+        : {}),
       reportType: input.payload.reportType,
       ...(triage ? { triage } : {}),
       ...(input.payload.nearestLandmark ? { nearestLandmark: input.payload.nearestLandmark } : {}),

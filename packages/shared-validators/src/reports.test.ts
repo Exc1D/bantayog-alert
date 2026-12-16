@@ -429,6 +429,39 @@ describe('inboxPayloadSchema contact extension', () => {
     })
   })
 
+  it('accepts the optional rescue details a responder plans around', () => {
+    const triage = {
+      peopleInjured: false,
+      peopleTrapped: true,
+      locationConfidence: 'manual' as const,
+      peopleNeedingHelp: 4,
+      vulnerableGroups: ['older_adult', 'child'],
+      peoplePosition: 'roof',
+      reporterOnScene: false,
+    }
+    expect(inboxPayloadSchema.parse({ ...basePayload, triage }).triage).toEqual(triage)
+  })
+
+  it.each([
+    ['a headcount of zero', { peopleNeedingHelp: 0 }],
+    ['a fractional headcount', { peopleNeedingHelp: 2.5 }],
+    ['an implausible headcount', { peopleNeedingHelp: 501 }],
+    ['an unknown vulnerable group', { vulnerableGroups: ['tourist'] }],
+    ['an unknown position', { peoplePosition: 'boat' }],
+  ])('rejects %s from a citizen', (_label, detail) => {
+    expect(() =>
+      inboxPayloadSchema.parse({
+        ...basePayload,
+        triage: {
+          peopleInjured: false,
+          peopleTrapped: true,
+          locationConfidence: 'exact',
+          ...detail,
+        },
+      }),
+    ).toThrow()
+  })
+
   it('rejects triage details without location confidence', () => {
     expect(() =>
       inboxPayloadSchema.parse({

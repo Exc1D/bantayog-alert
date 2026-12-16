@@ -5,7 +5,7 @@ import { getAuth, type Auth } from 'firebase-admin/auth'
 import { getStorage, type Storage } from 'firebase-admin/storage'
 import { logDimension } from '@bantayog/shared-validators'
 import { streamAuditEvent } from '../ops/audit-stream.js'
-import { eraseReporterDetailsOnDispatches } from '../dispatches/responder-brief.js'
+import { eraseReporterDetails } from '../dispatches/responder-brief.js'
 
 const log = logDimension('erasureSweep')
 const STALE_EXECUTING_MS = 30 * 60 * 1000
@@ -205,7 +205,7 @@ async function executeErasure(
       await batch.commit()
     }
     for (const reportId of reportIds) {
-      await eraseReporterDetailsOnDispatches(db, reportId)
+      await eraseReporterDetails(db, reportId)
     }
     await erasureRef.update({ checkpoint: 'private_nulled' })
   }

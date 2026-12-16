@@ -1,4 +1,10 @@
 import { z } from 'zod'
+import {
+  MAX_PEOPLE_NEEDING_HELP,
+  peoplePositionSchema,
+  vulnerableGroupSchema,
+  type VulnerableGroup,
+} from './reports.js'
 
 // Accepts both Firebase Storage and generic GCS URLs to support storage migration.
 // The https://firebasestorage.googleapis.com/ domain is the standard Firebase Storage API endpoint.
@@ -38,13 +44,24 @@ export type DispatchStatus = z.infer<typeof dispatchStatusSchema>
 
 // Copied from report_ops.triage at dispatch time: responders cannot read
 // report_ops, and "people trapped" changes how a team approaches the scene.
-// Deliberately not .strict(): responder builds already in the field parse
-// dispatches with this schema, so a field added here later must be dropped,
-// not fail the whole dispatch.
+// Deliberately not .strict(), and the enum fields drop values they don't know:
+// responder builds already in the field parse dispatches with this schema, so
+// a field or value added later must be dropped, not fail the whole dispatch.
 export const dispatchLifeSafetySchema = z.object({
   trapped: z.boolean(),
   injured: z.boolean(),
   urgencyReason: z.string().max(500).optional(),
+  peopleNeedingHelp: z.number().int().min(1).max(MAX_PEOPLE_NEEDING_HELP).optional(),
+  vulnerableGroups: z
+    .array(z.unknown())
+    .transform((values) =>
+      values.filter(
+        (value): value is VulnerableGroup => vulnerableGroupSchema.safeParse(value).success,
+      ),
+    )
+    .optional(),
+  peoplePosition: peoplePositionSchema.optional().catch(undefined),
+  reporterOnScene: z.boolean().optional(),
 })
 
 export type DispatchLifeSafety = z.infer<typeof dispatchLifeSafetySchema>

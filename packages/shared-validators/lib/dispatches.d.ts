@@ -19,6 +19,14 @@ export declare const dispatchLifeSafetySchema: z.ZodObject<{
     trapped: z.ZodBoolean;
     injured: z.ZodBoolean;
     urgencyReason: z.ZodOptional<z.ZodString>;
+    peopleNeedingHelp: z.ZodOptional<z.ZodNumber>;
+    vulnerableGroups: z.ZodOptional<z.ZodPipe<z.ZodArray<z.ZodUnknown>, z.ZodTransform<("older_adult" | "child" | "pwd" | "pregnant")[], unknown[]>>>;
+    peoplePosition: z.ZodCatch<z.ZodOptional<z.ZodEnum<{
+        roof: "roof";
+        upper_floor: "upper_floor";
+        ground_floor: "ground_floor";
+    }>>>;
+    reporterOnScene: z.ZodOptional<z.ZodBoolean>;
 }, z.core.$strip>;
 export type DispatchLifeSafety = z.infer<typeof dispatchLifeSafetySchema>;
 export declare const dispatchDocSchema: z.ZodObject<{
@@ -72,6 +80,14 @@ export declare const dispatchDocSchema: z.ZodObject<{
         trapped: z.ZodBoolean;
         injured: z.ZodBoolean;
         urgencyReason: z.ZodOptional<z.ZodString>;
+        peopleNeedingHelp: z.ZodOptional<z.ZodNumber>;
+        vulnerableGroups: z.ZodOptional<z.ZodPipe<z.ZodArray<z.ZodUnknown>, z.ZodTransform<("older_adult" | "child" | "pwd" | "pregnant")[], unknown[]>>>;
+        peoplePosition: z.ZodCatch<z.ZodOptional<z.ZodEnum<{
+            roof: "roof";
+            upper_floor: "upper_floor";
+            ground_floor: "ground_floor";
+        }>>>;
+        reporterOnScene: z.ZodOptional<z.ZodBoolean>;
     }, z.core.$strip>>;
 }, z.core.$strict>;
 declare const advanceDispatchTargetSchema: z.ZodEnum<{

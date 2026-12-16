@@ -48,6 +48,37 @@ describe('dispatchDocSchema', () => {
     expect(parsed.lifeSafety).toEqual({ trapped: true, injured: false })
   })
 
+  it('carries the rescue details and drops values this build does not know', () => {
+    const parsed = dispatchDocSchema.parse({
+      reportId: 'r-1',
+      assignedTo: { uid: 'resp-1', agencyId: 'bfp', municipalityId: 'daet' },
+      dispatchedBy: 'admin-1',
+      dispatchedByRole: 'municipal_admin',
+      dispatchedAt: ts,
+      status: 'pending',
+      statusUpdatedAt: ts,
+      acknowledgementDeadlineAt: ts + 180000,
+      idempotencyKey: 'k1',
+      idempotencyPayloadHash: 'a'.repeat(64),
+      schemaVersion: 1,
+      lifeSafety: {
+        trapped: true,
+        injured: false,
+        peopleNeedingHelp: 4,
+        vulnerableGroups: ['older_adult', 'a_group_added_later'],
+        peoplePosition: 'a_position_added_later',
+        reporterOnScene: false,
+      },
+    })
+    expect(parsed.lifeSafety).toEqual({
+      trapped: true,
+      injured: false,
+      peopleNeedingHelp: 4,
+      vulnerableGroups: ['older_adult'],
+      reporterOnScene: false,
+    })
+  })
+
   it('accepts a canonical pending dispatch', () => {
     expect(
       dispatchDocSchema.parse({
