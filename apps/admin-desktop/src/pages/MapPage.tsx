@@ -54,6 +54,9 @@ function actionErrorMessage(err: unknown, fallback: string): string {
   return fallback
 }
 
+// The command-center page wires ~30 hooks into one layout; splitting it is its
+// own refactor, not something to fold into a feature change.
+// fallow-ignore-next-line complexity
 export default function MapPage() {
   const {
     selectedReportId,

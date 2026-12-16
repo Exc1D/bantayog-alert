@@ -302,4 +302,32 @@ export const inboxPayloadSchema = z
     followUpConsent: z.boolean().optional(),
 })
     .strict();
+/**
+ * Keeps only well-formed rescue details, each checked on its own, so one bad
+ * value costs that detail and never the rest. The one reading of these answers
+ * for the citizen app (before anything is stored or sent) and for the server
+ * (when it copies them onto a dispatch), so the two never disagree.
+ */
+export function pickRescueDetails(source) {
+    if (source === null || typeof source !== 'object')
+        return {};
+    const value = source;
+    const detail = reportTriageSchema.shape;
+    const peopleNeedingHelp = detail.peopleNeedingHelp.safeParse(value.peopleNeedingHelp).data;
+    const peoplePosition = detail.peoplePosition.safeParse(value.peoplePosition).data;
+    const reporterOnScene = detail.reporterOnScene.safeParse(value.reporterOnScene).data;
+    const vulnerableGroups = readVulnerableGroups(value.vulnerableGroups);
+    return {
+        ...(peopleNeedingHelp !== undefined ? { peopleNeedingHelp } : {}),
+        ...(vulnerableGroups.length > 0 ? { vulnerableGroups } : {}),
+        ...(peoplePosition !== undefined ? { peoplePosition } : {}),
+        ...(reporterOnScene !== undefined ? { reporterOnScene } : {}),
+    };
+}
+function readVulnerableGroups(value) {
+    if (!Array.isArray(value))
+        return [];
+    const known = value.filter((group) => vulnerableGroupSchema.safeParse(group).success);
+    return [...new Set(known)];
+}
 //# sourceMappingURL=reports.js.map

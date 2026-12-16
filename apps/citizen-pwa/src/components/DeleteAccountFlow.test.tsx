@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { DeleteAccountFlow } from './DeleteAccountFlow.js'
+import { setLanguage } from '../hooks/useLanguage.js'
 
 const { mockErasure } = vi.hoisted(() => ({ mockErasure: vi.fn() }))
 vi.mock('../services/erasure.js', () => ({
@@ -94,5 +95,22 @@ describe('DeleteAccountFlow', () => {
     const overlay = screen.getByRole('presentation')
     expect(overlay.className).toContain('bg-surface-950')
     expect(overlay.className).not.toContain('bg-black')
+  })
+
+  it('walks the whole deletion in Filipino, keeping DELETE as the confirmation word', async () => {
+    setLanguage('fil')
+    try {
+      const user = userEvent.setup()
+      render(<DeleteAccountFlow onGoodbye={vi.fn()} />)
+      await user.click(screen.getByRole('button', { name: 'Burahin ang aking account' }))
+      expect(screen.getByRole('heading', { name: 'Burahin ang iyong account?' })).toBeDefined()
+      await user.click(screen.getByRole('button', { name: /oo, burahin/i }))
+      await user.type(screen.getByLabelText('I-type ang DELETE para kumpirmahin'), 'DELETE')
+      expect(
+        screen.getByRole('button', { name: 'Kumpirmahin ang pagbura' }).hasAttribute('disabled'),
+      ).toBe(false)
+    } finally {
+      setLanguage('en')
+    }
   })
 })

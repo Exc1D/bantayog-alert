@@ -3,7 +3,7 @@ export { normalizeMsisdn, msisdnPhSchema, hashMsisdn, MsisdnInvalidError } from 
 export { activeAccountSchema, claimRevocationSchema, setStaffClaimsInputSchema, suspendStaffAccountInputSchema, } from './auth.js';
 export { minAppVersionSchema, semverLt } from './config.js';
 export { alertSchema } from './alerts.js';
-export { reportDocSchema, reportPrivateDocSchema, reportOpsDocSchema, reportSharingDocSchema, reportNoteDocSchema, reportSharingEventDocSchema, submitReportFeedbackInputSchema, reportFeedbackDocSchema, reportContactsDocSchema, reportLookupDocSchema, reportInboxDocSchema, inboxPayloadSchema, hazardTagSchema, reportTriageSchema, vulnerableGroupSchema, peoplePositionSchema, MAX_PEOPLE_NEEDING_HELP, VULNERABLE_GROUP_LABELS, PEOPLE_POSITION_LABELS, } from './reports.js';
+export { reportDocSchema, reportPrivateDocSchema, reportOpsDocSchema, reportSharingDocSchema, reportNoteDocSchema, reportSharingEventDocSchema, submitReportFeedbackInputSchema, reportFeedbackDocSchema, reportContactsDocSchema, reportLookupDocSchema, reportInboxDocSchema, inboxPayloadSchema, hazardTagSchema, reportTriageSchema, vulnerableGroupSchema, peoplePositionSchema, MAX_PEOPLE_NEEDING_HELP, VULNERABLE_GROUP_LABELS, PEOPLE_POSITION_LABELS, pickRescueDetails, } from './reports.js';
 export { dispatchDocSchema, dispatchLifeSafetySchema, lifeSafetyFromTriage, dispatchStatusSchema, advanceDispatchRequestSchema, } from './dispatches.js';
 export { reportEventSchema, dispatchEventSchema } from './events.js';
 export { agencyDocSchema } from './agencies.js';

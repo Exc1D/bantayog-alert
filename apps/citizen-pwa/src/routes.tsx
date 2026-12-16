@@ -9,7 +9,6 @@ import { useState, useCallback, lazy, Suspense, type ComponentType } from 'react
 import { AnimatePresence } from 'framer-motion'
 import { CitizenShell } from './components/CitizenShell.js'
 import { HomeTab } from './components/HomeTab/index.js'
-import { MapTab } from './components/MapTab/index.js'
 import { SubmitReportForm } from './components/SubmitReportForm/index.js'
 import { SplashScreen } from './pages/SplashScreen.js'
 import { useUIStore } from './lib/store.js'
@@ -70,6 +69,11 @@ const NotFoundPage = lazyWithRetry(() =>
 const LoginPage = lazyWithRetry(() =>
   import('./pages/LoginPage.js').then((m) => ({ default: m.LoginPage })),
 )
+// Leaflet and its CSS (~50 KB gzipped) load only when the map opens, not on
+// the report screen or the home screen a first-time reporter starts on.
+const MapTab = lazyWithRetry(() =>
+  import('./components/MapTab/index.js').then((m) => ({ default: m.MapTab })),
+)
 const ResponseThread = lazyWithRetry(() =>
   import('./components/ResponseThread/index.js').then((m) => ({ default: m.ResponseThread })),
 )
@@ -83,9 +87,12 @@ function RouteFallback() {
 }
 
 function RootLayout() {
-  const [showSplash, setShowSplash] = useState(true)
   const navigate = useNavigate()
   const { pathname } = useLocation()
+  // The splash is a 2.5 s brand moment for opening the app at home. A deep link
+  // (a notification tap, the "Report an emergency" shortcut, a shared report)
+  // already says where the person needs to be: never hold them behind it.
+  const [showSplash, setShowSplash] = useState(() => pathname === '/')
   const hasCompletedOnboarding = useUIStore((s) => s.hasCompletedOnboarding)
   useResumeRegistration()
 
@@ -129,7 +136,9 @@ const router = createBrowserRouter([
         path: 'map',
         element: (
           <CitizenShell>
-            <MapTab />
+            <Suspense fallback={<RouteFallback />}>
+              <MapTab />
+            </Suspense>
           </CitizenShell>
         ),
       },

@@ -2,7 +2,7 @@ import { z } from 'zod'
 import {
   MAX_PEOPLE_NEEDING_HELP,
   peoplePositionSchema,
-  reportTriageSchema,
+  pickRescueDetails,
   vulnerableGroupSchema,
   type VulnerableGroup,
 } from './reports.js'
@@ -75,14 +75,6 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
     : undefined
 }
 
-function readVulnerableGroups(value: unknown): VulnerableGroup[] {
-  if (!Array.isArray(value)) return []
-  const known = value.filter(
-    (group): group is VulnerableGroup => vulnerableGroupSchema.safeParse(group).success,
-  )
-  return [...new Set(known)]
-}
-
 /**
  * The single rule for "does this report have people at risk, and what do we
  * know about them". Used by the admin triage queue and by the responder brief
@@ -102,11 +94,7 @@ export function lifeSafetyFromTriage(triageValue: unknown): DispatchLifeSafety |
     typeof triage.urgencyReason === 'string'
       ? triage.urgencyReason.trim().slice(0, MAX_URGENCY_REASON)
       : ''
-  const detail = reportTriageSchema.shape
-  const peopleNeedingHelp = detail.peopleNeedingHelp.safeParse(triage.peopleNeedingHelp).data
-  const peoplePosition = detail.peoplePosition.safeParse(triage.peoplePosition).data
-  const reporterOnScene = detail.reporterOnScene.safeParse(triage.reporterOnScene).data
-  const vulnerableGroups = readVulnerableGroups(triage.vulnerableGroups)
+  const details = pickRescueDetails(triage)
 
   // Only people at risk count. Position and "reporter on scene" ride along,
   // but alone they would put a red alert on every report.
@@ -114,18 +102,15 @@ export function lifeSafetyFromTriage(triageValue: unknown): DispatchLifeSafety |
     triage.peopleTrapped ||
     triage.peopleInjured ||
     urgencyReason !== '' ||
-    peopleNeedingHelp !== undefined ||
-    vulnerableGroups.length > 0
+    details.peopleNeedingHelp !== undefined ||
+    details.vulnerableGroups !== undefined
   if (!peopleAtRisk) return undefined
 
   return {
     trapped: triage.peopleTrapped,
     injured: triage.peopleInjured,
     ...(urgencyReason ? { urgencyReason } : {}),
-    ...(peopleNeedingHelp !== undefined ? { peopleNeedingHelp } : {}),
-    ...(vulnerableGroups.length > 0 ? { vulnerableGroups } : {}),
-    ...(peoplePosition !== undefined ? { peoplePosition } : {}),
-    ...(reporterOnScene !== undefined ? { reporterOnScene } : {}),
+    ...details,
   }
 }
 

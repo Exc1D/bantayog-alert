@@ -17,6 +17,26 @@ export interface TrackingStage {
   detail?: string
 }
 
+/** When a status was reached, as requestLookup returns it. */
+export interface StatusHistoryEntry {
+  status: string
+  at: number
+}
+
+// What the citizen most wants to know is that a person saw the report and
+// when help moved: plain titles for each step, with its real time.
+const HISTORY_TITLES: Partial<Record<string, string>> = {
+  awaiting_verify: 'Seen by MDRRMO',
+  verified: 'Verified by MDRRMO',
+  assigned: 'Responder assigned',
+  acknowledged: 'Responder confirmed',
+  en_route: 'Responder on the way',
+  on_scene: 'Responder at the scene',
+}
+
+// "Report received" (the submit time) already covers these.
+const RECEIPT_STATUSES = new Set(['draft_inbox', 'new'])
+
 export interface TrackingNarrativeEvent {
   at: number
   detail: string
@@ -198,7 +218,27 @@ function buildStages(config: StatusConfig): TrackingStage[] {
   })
 }
 
-function buildEvents(report: MyReport, config: StatusConfig): TrackingNarrativeEvent[] {
+function historyEvents(history: readonly StatusHistoryEntry[]): TrackingNarrativeEvent[] {
+  const seen = new Set<string>()
+  const events: TrackingNarrativeEvent[] = []
+  for (const entry of history) {
+    if (RECEIPT_STATUSES.has(entry.status) || seen.has(entry.status)) continue
+    seen.add(entry.status)
+    const config = STATUS_CONFIG[entry.status] ?? DEFAULT_CONFIG
+    events.push({
+      at: entry.at,
+      detail: config.explanation,
+      title: HISTORY_TITLES[entry.status] ?? config.headline,
+    })
+  }
+  return events
+}
+
+function buildEvents(
+  report: MyReport,
+  config: StatusConfig,
+  history: readonly StatusHistoryEntry[],
+): TrackingNarrativeEvent[] {
   const isSaved = config.currentStage === 'saved'
   const events: TrackingNarrativeEvent[] = [
     {
@@ -210,22 +250,34 @@ function buildEvents(report: MyReport, config: StatusConfig): TrackingNarrativeE
     },
   ]
 
-  if (report.lastStatusAt && report.lastStatusAt > report.submittedAt) {
+  // The history read and the live status can disagree for a moment: never show
+  // a step the live status has not reached yet.
+  const lastStatusAt = report.lastStatusAt
+  const settled = lastStatusAt ? history.filter((entry) => entry.at <= lastStatusAt) : history
+  events.push(...historyEvents(settled))
+
+  // The history has not caught up, is offline, or comes from an older server:
+  // date the current status from the report itself.
+  const isCurrentDated = settled.some((entry) => entry.status === report.status)
+  if (!isCurrentDated && lastStatusAt && lastStatusAt > report.submittedAt) {
     events.push({
-      at: report.lastStatusAt,
+      at: lastStatusAt,
       detail: config.explanation,
-      title: config.headline,
+      title: HISTORY_TITLES[report.status] ?? config.headline,
     })
   }
 
   return events
 }
 
-export function buildTrackingTimeline(report: MyReport): TrackingTimeline {
+export function buildTrackingTimeline(
+  report: MyReport,
+  history: readonly StatusHistoryEntry[] = [],
+): TrackingTimeline {
   const config = STATUS_CONFIG[report.status] ?? DEFAULT_CONFIG
   return {
     currentStage: config.currentStage,
-    events: buildEvents(report, config),
+    events: buildEvents(report, config, history),
     explanation: config.explanation,
     fineStatus: config.fineStatus,
     headline: config.headline,

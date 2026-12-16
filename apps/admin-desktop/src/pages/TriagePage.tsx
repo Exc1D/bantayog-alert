@@ -75,6 +75,22 @@ function isPermissionDeniedError(error: string | null): boolean {
   return ['unauthorized', 'permission-denied', 'permission_denied', 'denied'].includes(error ?? '')
 }
 
+// Same words the queue shows, so what the admin reads is what they can find.
+function lifeSafetySearchTerms(lifeSafety: Report['lifeSafety']): string[] {
+  if (!lifeSafety) return []
+  return [
+    lifeSafety.trapped ? 'trapped' : '',
+    lifeSafety.injured ? 'injured' : '',
+    lifeSafety.urgencyReason ?? '',
+    ...(lifeSafety.vulnerableGroups ?? []).map((group) => VULNERABLE_GROUP_LABELS[group]),
+    lifeSafety.peoplePosition ? PEOPLE_POSITION_LABELS[lifeSafety.peoplePosition] : '',
+    lifeSafety.peopleNeedingHelp !== undefined
+      ? `${String(lifeSafety.peopleNeedingHelp)} people`
+      : '',
+    lifeSafety.reporterOnScene === false ? 'reporter not on scene' : '',
+  ]
+}
+
 function reportMatchesSearch(report: Report, query: string): boolean {
   if (!query) return true
   const haystack = [
@@ -85,18 +101,7 @@ function reportMatchesSearch(report: Report, query: string): boolean {
     report.municipality,
     report.barangay,
     report.id,
-    report.lifeSafety?.trapped ? 'trapped' : '',
-    report.lifeSafety?.injured ? 'injured' : '',
-    report.lifeSafety?.urgencyReason ?? '',
-    ...(report.lifeSafety?.vulnerableGroups ?? []).map((group) => VULNERABLE_GROUP_LABELS[group]),
-    report.lifeSafety?.peoplePosition
-      ? PEOPLE_POSITION_LABELS[report.lifeSafety.peoplePosition]
-      : '',
-    // Same words the queue shows, so what the admin reads is what they can find.
-    report.lifeSafety?.peopleNeedingHelp !== undefined
-      ? `${String(report.lifeSafety.peopleNeedingHelp)} people`
-      : '',
-    report.lifeSafety?.reporterOnScene === false ? 'reporter not on scene' : '',
+    ...lifeSafetySearchTerms(report.lifeSafety),
   ]
     .join(' ')
     .toLowerCase()
