@@ -16,6 +16,8 @@ export declare const peoplePositionSchema: z.ZodEnum<{
     ground_floor: "ground_floor";
 }>;
 export declare const MAX_PEOPLE_NEEDING_HELP = 500;
+export declare const VULNERABLE_GROUP_LABELS: Record<VulnerableGroup, string>;
+export declare const PEOPLE_POSITION_LABELS: Record<PeoplePosition, string>;
 export declare const reportTriageSchema: z.ZodObject<{
     peopleInjured: z.ZodBoolean;
     peopleTrapped: z.ZodBoolean;

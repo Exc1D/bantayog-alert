@@ -26,6 +26,8 @@ export {
   vulnerableGroupSchema,
   peoplePositionSchema,
   MAX_PEOPLE_NEEDING_HELP,
+  VULNERABLE_GROUP_LABELS,
+  PEOPLE_POSITION_LABELS,
 } from './reports.js'
 export type {
   ReportDoc,

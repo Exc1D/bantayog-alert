@@ -27,6 +27,21 @@ export const peoplePositionSchema = z.enum(['roof', 'upper_floor', 'ground_floor
 
 export const MAX_PEOPLE_NEEDING_HELP = 500
 
+// One wording for citizens, admins and responders. Typed as Record so a value
+// added to the enum fails typecheck until it has a label.
+export const VULNERABLE_GROUP_LABELS: Record<VulnerableGroup, string> = {
+  older_adult: 'Older adult',
+  child: 'Child or infant',
+  pwd: 'Person with disability',
+  pregnant: 'Pregnant',
+}
+
+export const PEOPLE_POSITION_LABELS: Record<PeoplePosition, string> = {
+  roof: 'On the roof',
+  upper_floor: 'Upper floor',
+  ground_floor: 'Ground floor',
+}
+
 // Rescue details are all optional so a panicked reporter who skips them can
 // still send. No names or identities: only what a rescue team plans around.
 export const reportTriageSchema = z
