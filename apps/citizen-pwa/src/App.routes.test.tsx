@@ -167,6 +167,8 @@ describe('App routes', () => {
     await renderAppAt('/report')
     expect(await screen.findByText('Report form')).toBeInTheDocument()
     expect(screen.queryByRole('navigation', { name: /main navigation/i })).not.toBeInTheDocument()
+    // The wizard has no shell, so the route supplies its main landmark.
+    expect(screen.getByRole('main')).toContainElement(screen.getByText('Report form'))
   })
 
   it('navigates between shell tabs', async () => {

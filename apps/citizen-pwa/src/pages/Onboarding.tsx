@@ -52,7 +52,7 @@ function StepWelcome() {
         those in need faster.
       </motion.p>
       <motion.div
-        className="mt-8 px-4 py-2 rounded-full bg-brand-500/10"
+        className="mt-8 px-4 py-2 rounded-full bg-brand-100"
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4, delay: 0.25, ease: EASE_SMOOTH }}

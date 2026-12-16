@@ -184,7 +184,7 @@ export function YourReportCard({ error, loading = false, onRetry, reports }: You
       </div>
       <Link
         to={`/track/${encodeURIComponent(report.publicRef)}`}
-        className="mt-4 inline-flex rounded-full bg-surface-900 px-3 py-1.5 text-xs font-bold text-white active:bg-surface-700"
+        className="mt-4 inline-flex min-h-11 items-center rounded-full bg-surface-900 px-4 text-xs font-bold text-white active:bg-surface-700"
       >
         View report
       </Link>
@@ -291,7 +291,7 @@ export function EmergencyContactsCard({ contact }: EmergencyContactsCardProps) {
           <a
             href={href}
             aria-label={`Call ${contact.label}`}
-            className="shrink-0 rounded-full bg-brand-600 px-3 py-1.5 text-xs font-bold text-white active:bg-brand-700"
+            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full bg-brand-600 px-4 text-xs font-bold text-white active:bg-brand-700"
           >
             Call
           </a>

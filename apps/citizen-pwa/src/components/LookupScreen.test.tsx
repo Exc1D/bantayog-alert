@@ -107,7 +107,9 @@ describe('LookupScreen', () => {
 
   it('marks the form as the main landmark with a full-size back button', () => {
     renderScreen()
-    expect(screen.getByRole('main')).toContainElement(screen.getByPlaceholderText('Your secret code'))
+    expect(screen.getByRole('main')).toContainElement(
+      screen.getByPlaceholderText('Your secret code'),
+    )
     // 44px minimum touch target (spec §9.8): w-11/h-11.
     expect(screen.getByRole('button', { name: /back/i })).toHaveClass('w-11', 'h-11')
   })

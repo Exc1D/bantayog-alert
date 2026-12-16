@@ -100,6 +100,7 @@ describe('ProfileTab', () => {
     renderProfileTab()
     expect(screen.getByText('Juan')).toBeInTheDocument()
     expect(screen.getByLabelText('Settings')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Juan')
   })
 
   it('shows report list for registered user', () => {

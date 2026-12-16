@@ -91,7 +91,7 @@ describe('HomeHero', () => {
   it('shows calm copy only after local alert, report, and incident data have settled', () => {
     renderHome()
 
-    expect(screen.getByText('Daet is calm today')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Daet is calm today')
     expect(screen.getByText(/^You're caught up through /)).toBeInTheDocument()
     expect(screen.queryByText(/loading local brief/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/couldn't refresh/i)).not.toBeInTheDocument()

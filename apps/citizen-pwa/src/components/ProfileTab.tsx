@@ -128,7 +128,7 @@ export function ProfileTab() {
               <ShieldCheck size={32} className="text-white/70" />
             </div>
             <div className="text-center">
-              <p className="m-0 text-lg font-bold text-white">Community Guardian</p>
+              <h1 className="m-0 text-lg font-bold text-white">Community Guardian</h1>
               <p className="m-0 text-sm text-white/90 mt-0.5">Not yet registered</p>
             </div>
           </div>
@@ -216,9 +216,9 @@ export function ProfileTab() {
             )}
           </div>
           <div className="text-center">
-            <p className="m-0 text-lg font-bold text-white">
+            <h1 className="m-0 text-lg font-bold text-white">
               {isRegistered ? (user.displayName ?? 'My Reports') : 'Anonymous Reporter'}
-            </p>
+            </h1>
             <p className="m-0 text-sm text-white/90 mt-0.5">
               {isRegistered ? 'Registered reporter' : 'Guest reporter'}
             </p>
