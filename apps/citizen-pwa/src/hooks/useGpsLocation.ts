@@ -12,6 +12,47 @@ export interface UseGpsLocationResult {
   setLocationMethod: (method: 'gps' | 'manual' | null) => void
 }
 
+function readPosition(): Promise<GeolocationPosition> {
+  return new Promise<GeolocationPosition>((resolve, reject) => {
+    // Some in-app browsers (e.g. Facebook Messenger) never fire the error
+    // callback even when `timeout` is set, so we add our own hard deadline.
+    const hardDeadline = setTimeout(() => {
+      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
+      reject({ code: 3, message: 'Location timed out' })
+    }, GPS_TIMEOUT_MS)
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        clearTimeout(hardDeadline)
+        resolve(position)
+      },
+      (error) => {
+        clearTimeout(hardDeadline)
+        // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
+        reject(error)
+      },
+      { enableHighAccuracy: true, timeout: GPS_TIMEOUT_MS },
+    )
+  })
+}
+
+const GPS_ERROR_MESSAGES: Partial<Record<number, string>> = {
+  1: 'Location access denied. Choose municipality manually.',
+  2: 'Location unavailable. Choose municipality manually.',
+  3: 'Location timed out. Choose municipality manually.',
+}
+
+function describeGpsError(err: unknown): string {
+  const code =
+    err && typeof err === 'object' && 'code' in err
+      ? (err as GeolocationPositionError).code
+      : undefined
+  return (
+    (code === undefined ? undefined : GPS_ERROR_MESSAGES[code]) ??
+    'Could not get location. Choose municipality manually.'
+  )
+}
+
 /**
  * GPS location acquisition with fallback to manual entry.
  *
@@ -26,8 +67,13 @@ export function useGpsLocation(autoAttemptOnMount = false): UseGpsLocationResult
   const [locationMethod, setLocationMethod] = useState<'gps' | 'manual' | null>(null)
   const [isLoading, setIsLoading] = useState(false)
   const [locationError, setLocationError] = useState<string | null>(null)
+  // Each attempt's id. resetGps and a newer attempt move it on, so a fix that
+  // lands after the reporter chose a municipality cannot overwrite that choice.
+  const attemptRef = useRef(0)
 
   const attemptGps = useCallback(async () => {
+    const attempt = ++attemptRef.current
+    const isCurrent = () => attempt === attemptRef.current
     setLocationError(null)
     setIsLoading(true)
     try {
@@ -38,46 +84,23 @@ export function useGpsLocation(autoAttemptOnMount = false): UseGpsLocationResult
         setLocationMethod('manual')
         return
       }
-      const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
-        // Some in-app browsers (e.g. Facebook Messenger) never fire the error
-        // callback even when `timeout` is set, so we add our own hard deadline.
-        const hardDeadline = setTimeout(() => {
-          // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
-          reject({ code: 3, message: 'Location timed out' })
-        }, GPS_TIMEOUT_MS)
-
-        navigator.geolocation.getCurrentPosition(
-          (position) => {
-            clearTimeout(hardDeadline)
-            resolve(position)
-          },
-          (error) => {
-            clearTimeout(hardDeadline)
-            // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
-            reject(error)
-          },
-          { enableHighAccuracy: true, timeout: GPS_TIMEOUT_MS },
-        )
-      })
+      const pos = await readPosition()
+      if (!isCurrent()) return
       setLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude })
       setLocationMethod('gps')
     } catch (err: unknown) {
       console.error('[useGpsLocation] attemptGps failed:', err)
-      let msg = 'Could not get location. Choose municipality manually.'
-      if (err && typeof err === 'object' && 'code' in err) {
-        const code = (err as GeolocationPositionError).code
-        if (code === 1) msg = 'Location access denied. Choose municipality manually.'
-        else if (code === 2) msg = 'Location unavailable. Choose municipality manually.'
-        else if (code === 3) msg = 'Location timed out. Choose municipality manually.'
-      }
-      setLocationError(msg)
+      if (!isCurrent()) return
+      setLocationError(describeGpsError(err))
       setLocationMethod('manual')
     } finally {
-      setIsLoading(false)
+      if (isCurrent()) setIsLoading(false)
     }
   }, [])
 
   const resetGps = useCallback(() => {
+    attemptRef.current += 1
+    setIsLoading(false)
     setLocation(null)
     setLocationMethod(null)
     setLocationError(null)

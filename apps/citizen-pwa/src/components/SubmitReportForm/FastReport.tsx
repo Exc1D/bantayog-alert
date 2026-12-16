@@ -21,6 +21,7 @@ const HAZARDS = [
   { value: 'landslide', label: 'Landslide' },
   { value: 'accident', label: 'Accident' },
   { value: 'structural', label: 'Collapse' },
+  { value: 'typhoon', label: 'Typhoon' },
 ] as const
 
 interface FastReportProps {
@@ -65,6 +66,8 @@ type Gps = ReturnType<typeof useGpsLocation>
 type Area = ReturnType<typeof useMunicipalityBarangays>
 
 function toFastLocation(gps: Gps, area: Area, landmark: string): FastLocation | null {
+  // Still finding a fix: the earlier choice is the one being replaced.
+  if (gps.isLoading) return null
   if (gps.locationMethod === 'gps' && gps.location) {
     return { method: 'gps', location: gps.location }
   }
@@ -200,11 +203,13 @@ export function FastReport({
   return (
     <div className="min-h-[100dvh] bg-surface-100 flex flex-col">
       <div className="sticky top-0 z-nav bg-surface-100/90 border-b border-surface-200 px-4 py-3 flex items-center gap-3">
+        {/* Leaving mid-save would drop the answers and hide a failed save. */}
         <button
           type="button"
           onClick={onBack}
+          disabled={isSubmitting}
           aria-label="Go back"
-          className="w-11 h-11 flex items-center justify-center rounded-full active:bg-surface-200 transition-colors"
+          className="w-11 h-11 flex items-center justify-center rounded-full active:bg-surface-200 transition-colors disabled:opacity-40"
         >
           <ArrowLeft size={24} className="text-surface-700" />
         </button>

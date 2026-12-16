@@ -125,6 +125,31 @@ describe('useGpsLocation', () => {
     expect(result.current.locationError).toBeNull()
   })
 
+  it('drops a fix that arrives after the reporter switched to picking a municipality', async () => {
+    let deliver: PositionCallback = () => undefined
+    mockGetCurrentPosition.mockImplementation((success: PositionCallback) => {
+      deliver = success
+    })
+    const { result } = renderHook(() => useGpsLocation())
+    let pending: Promise<void> = Promise.resolve()
+    act(() => {
+      pending = result.current.attemptGps()
+    })
+
+    act(() => {
+      result.current.resetGps()
+      result.current.setLocationMethod('manual')
+    })
+    expect(result.current.isLoading).toBe(false)
+
+    await act(async () => {
+      deliver({ coords: { latitude: 14.1, longitude: 122.9 } } as GeolocationPosition)
+      await pending
+    })
+    expect(result.current.locationMethod).toBe('manual')
+    expect(result.current.location).toBeNull()
+  })
+
   it('auto-attempts on mount when enabled', async () => {
     mockGetCurrentPosition.mockImplementation((success: PositionCallback) => {
       success({

@@ -31,8 +31,8 @@ export function describeFastReport({
   rescue,
 }: Pick<FastReportAnswers, 'trapped' | 'injured' | 'rescue'>): string {
   const count = rescue.peopleNeedingHelp
-  const plural = count !== undefined && count > 1
-  const who = plural || (trapped && injured) ? 'people are' : 'someone is'
+  // One person can be both trapped and hurt: only the headcount makes it plural.
+  const who = count !== undefined && count > 1 ? 'people are' : 'someone is'
   const what = trapped && injured ? 'trapped and hurt' : trapped ? 'trapped' : 'hurt'
   const howMany =
     count === undefined
@@ -97,9 +97,9 @@ function resolveLocation(
     return {
       location: location.location,
       locationMethod: 'gps',
-      // A GPS fix is where the phone is. If the reporter is not with the
-      // people, it is only near them; the server then asks for a follow-up.
-      locationConfidence: reporterOnScene === false ? 'approximate' : 'exact',
+      // A GPS fix is where the phone is. Unless the reporter says they are with
+      // the people, it is only near them; the server then asks for a follow-up.
+      locationConfidence: reporterOnScene === true ? 'exact' : 'approximate',
     }
   }
 

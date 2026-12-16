@@ -71,7 +71,7 @@ describe('FastReport', () => {
     expect(step2).toMatchObject({
       reporterMsisdn: '+639171234567',
       locationMethod: 'gps',
-      locationConfidence: 'exact',
+      locationConfidence: 'approximate',
     })
   })
 
@@ -139,6 +139,31 @@ describe('FastReport', () => {
     )
     await user.click(screen.getByRole('button', { name: /send to mdrrmo/i }))
     expect(onSubmit).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not send the old municipality while a switch to GPS is still finding the fix', async () => {
+    sessionStorage.setItem('bantayog.reporter.msisdn', '09171234567')
+    gpsMock.mockReturnValue(gpsState({ location: null, locationMethod: 'manual' }))
+    const { onSubmit, user } = renderFast()
+    await user.selectOptions(screen.getByLabelText('Municipality'), 'daet')
+
+    // "Use my current location instead": the fix has not arrived yet.
+    gpsMock.mockReturnValue(gpsState({ location: null, locationMethod: 'manual', isLoading: true }))
+    await user.click(screen.getByRole('checkbox', { name: /consent to sharing/i }))
+    await user.click(screen.getByRole('button', { name: /send to mdrrmo/i }))
+
+    expect(onSubmit).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert')).toHaveTextContent(/location/i)
+  })
+
+  it('keeps the screen, and its answers, until a send in progress settles', () => {
+    renderFast({ isSubmitting: true })
+    expect(screen.getByRole('button', { name: 'Go back' })).toBeDisabled()
+  })
+
+  it('offers typhoon as a cause', () => {
+    renderFast()
+    expect(screen.getByRole('button', { name: 'Typhoon' })).toBeInTheDocument()
   })
 
   it('shows a save error from the wizard', () => {

@@ -15,6 +15,12 @@ describe('describeFastReport', () => {
       describeFastReport({ trapped: false, injured: true, rescue: { peopleNeedingHelp: 1 } }),
     ).toBe('Fast report: someone is hurt. 1 person needs help.')
   })
+
+  it('keeps one person singular even when they are both trapped and hurt', () => {
+    expect(
+      describeFastReport({ trapped: true, injured: true, rescue: { peopleNeedingHelp: 1 } }),
+    ).toBe('Fast report: someone is trapped and hurt. 1 person needs help.')
+  })
 })
 
 describe('buildFastReport', () => {
@@ -73,6 +79,24 @@ describe('buildFastReport', () => {
       phone: '09171234567',
     })
     expect(result.status === 'ok' && result.step2.locationConfidence).toBe('approximate')
+  })
+
+  it('trusts a GPS fix as exact only when the reporter says they are with the people', () => {
+    const build = (reporterOnScene?: boolean) =>
+      buildFastReport({
+        trapped: true,
+        injured: false,
+        rescue: reporterOnScene === undefined ? {} : { reporterOnScene },
+        notes: '',
+        location: gps,
+        phone: '09171234567',
+      })
+    const confidence = (result: ReturnType<typeof build>) =>
+      result.status === 'ok' ? result.step2.locationConfidence : undefined
+
+    expect(confidence(build(true))).toBe('exact')
+    // Unanswered: the phone may be far from them, so MDRRMO confirms the spot.
+    expect(confidence(build())).toBe('approximate')
   })
 
   it('uses the municipality centre for a manual location and keeps the barangay', () => {
