@@ -33,7 +33,7 @@ function detectLanguage(): Language {
   return 'en'
 }
 
-export function getLanguage(): Language {
+function getLanguage(): Language {
   current ??= readSavedLanguage() ?? detectLanguage()
   return current
 }

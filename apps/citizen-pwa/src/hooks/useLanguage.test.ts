@@ -24,21 +24,21 @@ describe('useLanguage', () => {
 
   it('starts in Filipino when the phone prefers Filipino or Tagalog over English', async () => {
     preferLanguages(['tl-PH', 'en-US'])
-    const { getLanguage } = await loadFresh()
-    expect(getLanguage()).toBe('fil')
+    const { useLanguage } = await loadFresh()
+    expect(renderHook(() => useLanguage()).result.current.language).toBe('fil')
   })
 
   it('starts in English when English comes first', async () => {
     preferLanguages(['en-PH', 'fil'])
-    const { getLanguage } = await loadFresh()
-    expect(getLanguage()).toBe('en')
+    const { useLanguage } = await loadFresh()
+    expect(renderHook(() => useLanguage()).result.current.language).toBe('en')
   })
 
   it('keeps a saved choice over the phone preference', async () => {
     preferLanguages(['en-US'])
     localStorage.setItem(STORAGE_KEY, 'fil')
-    const { getLanguage } = await loadFresh()
-    expect(getLanguage()).toBe('fil')
+    const { useLanguage } = await loadFresh()
+    expect(renderHook(() => useLanguage()).result.current.language).toBe('fil')
   })
 
   it('switches every reader at once and saves the choice', async () => {
