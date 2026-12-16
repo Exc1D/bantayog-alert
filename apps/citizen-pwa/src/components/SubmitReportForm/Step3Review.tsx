@@ -17,7 +17,9 @@ import {
   User,
   Pencil,
 } from 'lucide-react'
+import { PEOPLE_POSITION_LABELS, VULNERABLE_GROUP_LABELS } from '@bantayog/shared-validators'
 import { Button } from '../ui/Button'
+import type { RescueDetails } from '../../services/rescue-details.js'
 import { buildReportReadiness } from './report-readiness.js'
 
 interface Step3ReviewProps {
@@ -30,6 +32,7 @@ interface Step3ReviewProps {
     peopleTrapped: boolean
     locationConfidence: 'exact' | 'approximate' | 'manual'
     urgencyReason?: string
+    rescue?: RescueDetails
     location: { lat: number; lng: number }
     reporterName: string
     reporterMsisdn: string
@@ -208,10 +211,33 @@ function SummaryWhatHappenedRow({ reportData }: { reportData: ReportData }) {
           </p>
         </div>
       </div>
+      <RescueSummary rescue={reportData.rescue} />
       {reportData.urgencyReason && (
         <p className="mt-2 text-xs text-surface-500">{reportData.urgencyReason}</p>
       )}
     </div>
+  )
+}
+
+function RescueSummary({ rescue }: { rescue: RescueDetails | undefined }) {
+  if (!rescue) return null
+  const count = rescue.peopleNeedingHelp
+  const people = [
+    count === undefined ? '' : count === 1 ? '1 person' : `${String(count)} people`,
+    ...(rescue.vulnerableGroups ?? []).map((group) => VULNERABLE_GROUP_LABELS[group]),
+    rescue.peoplePosition ? PEOPLE_POSITION_LABELS[rescue.peoplePosition] : '',
+  ]
+    .filter(Boolean)
+    .join(', ')
+  return (
+    <>
+      {people && <p className="mt-2 text-sm font-semibold text-surface-900">{people}</p>}
+      {rescue.reporterOnScene === false && (
+        <p className="mt-1 text-xs text-surface-500">
+          You are not with them: make sure the location is where they are.
+        </p>
+      )}
+    </>
   )
 }
 

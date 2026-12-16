@@ -13,6 +13,8 @@ import {
   X,
 } from 'lucide-react'
 import { Button } from '../ui/Button'
+import type { RescueDetails } from '../../services/rescue-details.js'
+import { RescueDetailsFields } from './RescueDetailsFields.js'
 
 const MAX_PHOTO_BYTES = 20 * 1024 * 1024 // 20 MB
 const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
@@ -25,6 +27,7 @@ interface Step1EvidenceProps {
     peopleInjured: boolean
     peopleTrapped: boolean
     urgencyReason?: string
+    rescue?: RescueDetails
     photoFile: File | null
   }) => void
   onBack: () => void
@@ -34,6 +37,7 @@ interface Step1EvidenceProps {
   initialPeopleInjured?: boolean
   initialPeopleTrapped?: boolean
   initialUrgencyReason?: string
+  initialRescue?: RescueDetails
 }
 
 const INCIDENT_TYPES = [
@@ -120,6 +124,7 @@ export function Step1Evidence({
   initialPeopleInjured = false,
   initialPeopleTrapped = false,
   initialUrgencyReason = '',
+  initialRescue = {},
 }: Step1EvidenceProps) {
   // Default to empty so the user must actively pick a type. This is what
   // gates the "Skip photo for now" path — without it, Skip silently
@@ -129,6 +134,8 @@ export function Step1Evidence({
   const [peopleInjured, setPeopleInjured] = useState(initialPeopleInjured)
   const [peopleTrapped, setPeopleTrapped] = useState(initialPeopleTrapped)
   const [urgencyReason, setUrgencyReason] = useState(initialUrgencyReason)
+  const [rescue, setRescue] = useState<RescueDetails>(initialRescue)
+  const someoneNeedsHelp = peopleInjured || peopleTrapped
   const [showAllIncidentTypes, setShowAllIncidentTypes] = useState(() =>
     INCIDENT_TYPES.slice(COMMON_INCIDENT_COUNT).some(({ value }) => value === initialReportType),
   )
@@ -222,6 +229,9 @@ export function Step1Evidence({
       peopleInjured,
       peopleTrapped,
       ...(trimmedUrgencyReason ? { urgencyReason: trimmedUrgencyReason } : {}),
+      // Answers stay in state if the citizen flips back to "No", but are only
+      // sent while someone is actually trapped or injured.
+      ...(someoneNeedsHelp && Object.keys(rescue).length > 0 ? { rescue } : {}),
       photoFile,
     })
   }
@@ -417,6 +427,8 @@ export function Step1Evidence({
               </button>
             </div>
           </div>
+
+          {someoneNeedsHelp && <RescueDetailsFields value={rescue} onChange={setRescue} />}
 
           <div>
             <label

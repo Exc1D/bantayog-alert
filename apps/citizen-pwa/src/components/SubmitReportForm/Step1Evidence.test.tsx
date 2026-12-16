@@ -112,6 +112,58 @@ describe('Step1Evidence — incident type validation', () => {
     )
   })
 
+  it('asks who needs help only once someone is trapped or injured', () => {
+    renderStep1()
+    expect(screen.queryByLabelText(/how many people need help/i)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /people trapped yes/i }))
+    expect(screen.getByLabelText(/how many people need help/i)).toBeInTheDocument()
+  })
+
+  it('captures headcount, vulnerable people, position and whether the reporter is with them', () => {
+    const { onNext } = renderStep1()
+    fireEvent.click(screen.getByRole('button', { name: /^flood$/i }))
+    fireEvent.change(screen.getByLabelText(/short description/i), {
+      target: { value: 'Water at roof level.' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /people trapped yes/i }))
+    fireEvent.click(screen.getByRole('button', { name: /more people/i }))
+    fireEvent.click(screen.getByRole('button', { name: /more people/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Older adult' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Child or infant' }))
+    fireEvent.click(screen.getByRole('button', { name: 'On the roof' }))
+    fireEvent.click(screen.getByRole('button', { name: /reporting for someone else/i }))
+    expect(screen.getByText(/set the location where they are/i)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /skip photo/i }))
+
+    expect(onNext).toHaveBeenCalledWith(
+      expect.objectContaining({
+        peopleTrapped: true,
+        rescue: {
+          peopleNeedingHelp: 2,
+          vulnerableGroups: ['older_adult', 'child'],
+          peoplePosition: 'roof',
+          reporterOnScene: false,
+        },
+      }),
+    )
+  })
+
+  it('drops the rescue answers if nobody turns out to be trapped or injured', () => {
+    const { onNext } = renderStep1()
+    fireEvent.click(screen.getByRole('button', { name: /^flood$/i }))
+    fireEvent.change(screen.getByLabelText(/short description/i), {
+      target: { value: 'Street is flooded.' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: /people trapped yes/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Older adult' }))
+    fireEvent.click(screen.getByRole('button', { name: /people trapped no/i }))
+
+    fireEvent.click(screen.getByRole('button', { name: /skip photo/i }))
+
+    expect(onNext).toHaveBeenCalledWith(expect.not.objectContaining({ rescue: expect.anything() }))
+  })
+
   it('reveals less common incident types on demand', () => {
     renderStep1()
     expect(screen.queryByRole('button', { name: /^landslide$/i })).not.toBeInTheDocument()

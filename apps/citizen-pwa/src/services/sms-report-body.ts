@@ -1,3 +1,4 @@
+import { PEOPLE_POSITION_LABELS, VULNERABLE_GROUP_LABELS } from '@bantayog/shared-validators'
 import type { Draft } from './draft-store'
 
 // ASCII only: one non-GSM character (like an ellipsis) forces the whole SMS
@@ -27,6 +28,8 @@ export function buildSmsReportBody(draft: Draft): string {
   return [
     `BANTAYOG ${draft.publicRef.toUpperCase()}`,
     flags.length > 0 ? `${type} - PEOPLE ${flags.join(', ')}` : type,
+    describePeople(draft),
+    draft.triage?.reporterOnScene === false ? 'Reporter is not with them' : '',
     description.length > MAX_DESCRIPTION_CHARS
       ? `${description.slice(0, MAX_DESCRIPTION_CHARS - 3)}...`
       : description,
@@ -38,4 +41,19 @@ export function buildSmsReportBody(draft: Draft): string {
   ]
     .filter(Boolean)
     .join('\n')
+}
+
+// "4 people, older adult, child or infant, on the roof". Commas, not "·":
+// the SMS must stay GSM-7.
+function describePeople(draft: Draft): string {
+  const triage = draft.triage
+  if (!triage) return ''
+  const count = triage.peopleNeedingHelp
+  return [
+    count === undefined ? '' : count === 1 ? '1 person' : `${String(count)} people`,
+    ...(triage.vulnerableGroups ?? []).map((group) => VULNERABLE_GROUP_LABELS[group].toLowerCase()),
+    triage.peoplePosition ? PEOPLE_POSITION_LABELS[triage.peoplePosition].toLowerCase() : '',
+  ]
+    .filter(Boolean)
+    .join(', ')
 }

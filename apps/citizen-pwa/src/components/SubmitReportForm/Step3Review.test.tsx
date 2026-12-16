@@ -29,4 +29,26 @@ describe('Step3Review', () => {
     )
     expect(readiness).toHaveTextContent('Add a photo only if it is safe to do so.')
   })
+
+  it('lets the citizen check the rescue details before sending', () => {
+    render(
+      <Step3Review
+        onBack={vi.fn()}
+        onSubmit={vi.fn()}
+        reportData={{
+          ...reportData,
+          peopleTrapped: true,
+          rescue: {
+            peopleNeedingHelp: 3,
+            vulnerableGroups: ['older_adult'],
+            peoplePosition: 'roof',
+            reporterOnScene: false,
+          },
+        }}
+      />,
+    )
+
+    expect(screen.getByText('3 people, Older adult, On the roof')).toBeInTheDocument()
+    expect(screen.getByText(/you are not with them/i)).toBeInTheDocument()
+  })
 })

@@ -1,6 +1,7 @@
 import type { Draft } from './draft-store'
 import type { StoredReport } from './localForageReports'
 import type { SubmitCitizenReportInput, SubmitCitizenReportResult } from './callables'
+import { pickRescueDetails } from './rescue-details'
 
 /**
  * The citizen outbox: the ONE place that sends a saved draft to the server.
@@ -97,6 +98,7 @@ export function buildSubmitInput(draft: Draft): SubmitCitizenReportInput {
         peopleTrapped: draft.triage.peopleTrapped,
         locationConfidence: draft.triage.locationConfidence,
         ...(urgencyReason ? { urgencyReason } : {}),
+        ...pickRescueDetails(draft.triage),
       }
     : undefined
   const phone = draft.contact?.phone.trim()

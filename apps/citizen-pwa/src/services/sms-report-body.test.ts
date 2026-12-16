@@ -52,6 +52,33 @@ describe('buildSmsReportBody', () => {
     )
   })
 
+  it('adds headcount, vulnerable people, position and an off-scene reporter in plain ASCII', () => {
+    const body = buildSmsReportBody(
+      makeDraft({
+        triage: {
+          peopleTrapped: true,
+          peopleInjured: false,
+          locationConfidence: 'exact',
+          peopleNeedingHelp: 4,
+          vulnerableGroups: ['older_adult', 'child'],
+          peoplePosition: 'roof',
+          reporterOnScene: false,
+        },
+      }),
+    )
+
+    expect(body.split('\n')).toEqual([
+      'BANTAYOG ABC123DE',
+      'FLOOD - PEOPLE TRAPPED',
+      '4 people, older adult, child or infant, on the roof',
+      'Reporter is not with them',
+      'Water at roof level',
+      'Brgy Bagasbas',
+    ])
+    // eslint-disable-next-line no-control-regex
+    expect(body).toMatch(/^[\x00-\x7F]*$/)
+  })
+
   it('omits what the citizen did not provide and caps a long description', () => {
     const body = buildSmsReportBody(
       makeDraft({ reportType: 'storm_surge', barangay: '', description: 'x'.repeat(500) }),
