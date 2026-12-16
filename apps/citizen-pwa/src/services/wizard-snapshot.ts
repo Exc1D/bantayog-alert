@@ -1,5 +1,6 @@
 import localforage from 'localforage'
 import type { LocationConfidence } from './draft-store'
+import type { RescueDetails } from './rescue-details'
 
 interface SerializableStep1 {
   reportType: string
@@ -7,6 +8,7 @@ interface SerializableStep1 {
   peopleInjured: boolean
   peopleTrapped: boolean
   urgencyReason?: string
+  rescue?: RescueDetails
 }
 
 interface SerializableStep2 {

@@ -1,6 +1,5 @@
 import { useState, useRef, type ComponentType } from 'react'
 import {
-  ArrowLeft,
   Heart,
   Car,
   Flame,
@@ -17,8 +16,11 @@ import {
   User,
   Pencil,
 } from 'lucide-react'
+import { PEOPLE_POSITION_LABELS, VULNERABLE_GROUP_LABELS } from '@bantayog/shared-validators'
 import { Button } from '../ui/Button'
+import type { RescueDetails } from '../../services/rescue-details.js'
 import { buildReportReadiness } from './report-readiness.js'
+import { WizardHeader } from './WizardHeader'
 
 interface Step3ReviewProps {
   onBack: () => void
@@ -30,6 +32,7 @@ interface Step3ReviewProps {
     peopleTrapped: boolean
     locationConfidence: 'exact' | 'approximate' | 'manual'
     urgencyReason?: string
+    rescue?: RescueDetails
     location: { lat: number; lng: number }
     reporterName: string
     reporterMsisdn: string
@@ -56,43 +59,6 @@ const INCIDENT_TYPES = [
   { value: 'public_disturbance', label: 'Public Disturbance', Icon: Megaphone },
   { value: 'other', label: 'Others', Icon: HelpCircle },
 ] as const
-
-function Step3ReviewHeader({ onBack }: { onBack: () => void }) {
-  return (
-    <div className="sticky top-0 z-nav bg-surface-100/90 border-b border-surface-200 px-4 py-3 flex items-center gap-3">
-      <button
-        type="button"
-        onClick={onBack}
-        aria-label="Go back"
-        className="w-11 h-11 flex items-center justify-center rounded-full active:bg-surface-200 transition-colors"
-      >
-        <ArrowLeft size={24} className="text-surface-700" />
-      </button>
-      <h1 className="text-lg font-semibold text-surface-900 flex-1">Review Report</h1>
-      <span className="text-sm font-medium text-surface-400">Step 3 of 3</span>
-    </div>
-  )
-}
-
-function StepIndicator({ step }: { step: number }) {
-  return (
-    <div className="flex items-center gap-2 px-5 pt-4 pb-2">
-      {[1, 2, 3].map((n) => {
-        const isCompleted = step > n
-        const isCurrent = step === n
-        return (
-          <div key={n} className="flex-1 flex items-center gap-2">
-            <div
-              className={`h-2 flex-1 rounded-full transition-colors duration-300 ${
-                isCompleted || isCurrent ? 'bg-brand-500' : 'bg-surface-200'
-              } ${isCurrent ? 'motion-safe:animate-pulse' : ''}`}
-            />
-          </div>
-        )
-      })}
-    </div>
-  )
-}
 
 function SubmissionContextBanner() {
   return (
@@ -208,10 +174,33 @@ function SummaryWhatHappenedRow({ reportData }: { reportData: ReportData }) {
           </p>
         </div>
       </div>
+      <RescueSummary rescue={reportData.rescue} />
       {reportData.urgencyReason && (
         <p className="mt-2 text-xs text-surface-500">{reportData.urgencyReason}</p>
       )}
     </div>
+  )
+}
+
+function RescueSummary({ rescue }: { rescue: RescueDetails | undefined }) {
+  if (!rescue) return null
+  const count = rescue.peopleNeedingHelp
+  const people = [
+    count === undefined ? '' : count === 1 ? '1 person' : `${String(count)} people`,
+    ...(rescue.vulnerableGroups ?? []).map((group) => VULNERABLE_GROUP_LABELS[group]),
+    rescue.peoplePosition ? PEOPLE_POSITION_LABELS[rescue.peoplePosition] : '',
+  ]
+    .filter(Boolean)
+    .join(', ')
+  return (
+    <>
+      {people && <p className="mt-2 text-sm font-semibold text-surface-900">{people}</p>}
+      {rescue.reporterOnScene === false && (
+        <p className="mt-1 text-xs text-surface-500">
+          You are not with them: make sure the location is where they are.
+        </p>
+      )}
+    </>
   )
 }
 
@@ -407,8 +396,7 @@ export function Step3Review({
 
   return (
     <div className="min-h-[100dvh] bg-surface-100 flex flex-col">
-      <Step3ReviewHeader onBack={onBack} />
-      <StepIndicator step={3} />
+      <WizardHeader title="Review Report" step={3} onBack={onBack} />
 
       <div className="flex-1 overflow-y-auto no-scrollbar px-5 py-4 space-y-6">
         <SubmissionContextBanner />

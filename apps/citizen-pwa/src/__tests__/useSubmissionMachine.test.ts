@@ -164,4 +164,27 @@ describe('buildSubmitInput', () => {
       },
     })
   })
+
+  it('sends the rescue details and drops a malformed one instead of getting the report rejected', () => {
+    const draft = makeDraft({
+      triage: {
+        peopleInjured: false,
+        peopleTrapped: true,
+        locationConfidence: 'exact',
+        peopleNeedingHelp: 0,
+        vulnerableGroups: ['older_adult', 'older_adult'],
+        peoplePosition: 'roof',
+        reporterOnScene: false,
+      },
+    })
+
+    expect(buildSubmitInput(draft).payload.triage).toEqual({
+      peopleInjured: false,
+      peopleTrapped: true,
+      locationConfidence: 'exact',
+      vulnerableGroups: ['older_adult'],
+      peoplePosition: 'roof',
+      reporterOnScene: false,
+    })
+  })
 })

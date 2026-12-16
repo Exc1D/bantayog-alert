@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '@bantayog/shared-ui'
+import { PEOPLE_POSITION_LABELS, VULNERABLE_GROUP_LABELS } from '@bantayog/shared-validators'
 import { OfflineBanner } from '../components/OfflineBanner'
 import { PageSkeleton } from '../components/PageSkeleton'
 import { SuccessBanner } from '../components/SuccessBanner'
@@ -74,6 +75,22 @@ function isPermissionDeniedError(error: string | null): boolean {
   return ['unauthorized', 'permission-denied', 'permission_denied', 'denied'].includes(error ?? '')
 }
 
+// Same words the queue shows, so what the admin reads is what they can find.
+function lifeSafetySearchTerms(lifeSafety: Report['lifeSafety']): string[] {
+  if (!lifeSafety) return []
+  return [
+    lifeSafety.trapped ? 'trapped' : '',
+    lifeSafety.injured ? 'injured' : '',
+    lifeSafety.urgencyReason ?? '',
+    ...(lifeSafety.vulnerableGroups ?? []).map((group) => VULNERABLE_GROUP_LABELS[group]),
+    lifeSafety.peoplePosition ? PEOPLE_POSITION_LABELS[lifeSafety.peoplePosition] : '',
+    lifeSafety.peopleNeedingHelp !== undefined
+      ? `${String(lifeSafety.peopleNeedingHelp)} people`
+      : '',
+    lifeSafety.reporterOnScene === false ? 'reporter not on scene' : '',
+  ]
+}
+
 function reportMatchesSearch(report: Report, query: string): boolean {
   if (!query) return true
   const haystack = [
@@ -84,9 +101,7 @@ function reportMatchesSearch(report: Report, query: string): boolean {
     report.municipality,
     report.barangay,
     report.id,
-    report.lifeSafety?.trapped ? 'trapped' : '',
-    report.lifeSafety?.injured ? 'injured' : '',
-    report.lifeSafety?.urgencyReason ?? '',
+    ...lifeSafetySearchTerms(report.lifeSafety),
   ]
     .join(' ')
     .toLowerCase()

@@ -36,6 +36,7 @@ const step1 = {
   peopleInjured: true,
   peopleTrapped: false,
   urgencyReason: 'child trapped nearby',
+  rescue: { peopleNeedingHelp: 2, vulnerableGroups: ['child' as const], reporterOnScene: true },
   photoFile: null,
 }
 
@@ -357,6 +358,9 @@ describe('useReportWizard', () => {
             peopleTrapped: false,
             locationConfidence: 'manual',
             urgencyReason: 'child trapped nearby',
+            peopleNeedingHelp: 2,
+            vulnerableGroups: ['child'],
+            reporterOnScene: true,
           },
         }),
       )

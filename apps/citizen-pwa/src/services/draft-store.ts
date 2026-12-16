@@ -1,10 +1,11 @@
 import localforage from 'localforage'
 import type { ReportType, Severity } from '@bantayog/shared-types'
+import type { RescueDetails } from './rescue-details'
 
 export type SyncState = 'local_only' | 'syncing' | 'synced'
 export type LocationConfidence = 'exact' | 'approximate' | 'manual'
 
-export interface DraftTriage {
+export interface DraftTriage extends RescueDetails {
   peopleInjured: boolean
   peopleTrapped: boolean
   locationConfidence: LocationConfidence

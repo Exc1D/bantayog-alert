@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MAX_PEOPLE_NEEDING_HELP, peoplePositionSchema, vulnerableGroupSchema, } from './reports.js';
+import { MAX_PEOPLE_NEEDING_HELP, peoplePositionSchema, pickRescueDetails, vulnerableGroupSchema, } from './reports.js';
 // Accepts both Firebase Storage and generic GCS URLs to support storage migration.
 // The https://firebasestorage.googleapis.com/ domain is the standard Firebase Storage API endpoint.
 // The https://storage.googleapis.com/ domain is the raw GCS API, used when we need
@@ -44,6 +44,45 @@ export const dispatchLifeSafetySchema = z.object({
     peoplePosition: peoplePositionSchema.optional().catch(undefined),
     reporterOnScene: z.boolean().optional(),
 });
+const MAX_URGENCY_REASON = 500;
+function asRecord(value) {
+    return value !== null && typeof value === 'object'
+        ? value
+        : undefined;
+}
+/**
+ * The single rule for "does this report have people at risk, and what do we
+ * know about them". Used by the admin triage queue and by the responder brief
+ * so the two never disagree. Reads report_ops.triage tolerantly: each detail is
+ * validated on its own, so one malformed field never hides the "trapped" flag.
+ */
+export function lifeSafetyFromTriage(triageValue) {
+    const triage = asRecord(triageValue);
+    if (!triage ||
+        typeof triage.peopleTrapped !== 'boolean' ||
+        typeof triage.peopleInjured !== 'boolean') {
+        return undefined;
+    }
+    const urgencyReason = typeof triage.urgencyReason === 'string'
+        ? triage.urgencyReason.trim().slice(0, MAX_URGENCY_REASON)
+        : '';
+    const details = pickRescueDetails(triage);
+    // Only people at risk count. Position and "reporter on scene" ride along,
+    // but alone they would put a red alert on every report.
+    const peopleAtRisk = triage.peopleTrapped ||
+        triage.peopleInjured ||
+        urgencyReason !== '' ||
+        details.peopleNeedingHelp !== undefined ||
+        details.vulnerableGroups !== undefined;
+    if (!peopleAtRisk)
+        return undefined;
+    return {
+        trapped: triage.peopleTrapped,
+        injured: triage.peopleInjured,
+        ...(urgencyReason ? { urgencyReason } : {}),
+        ...details,
+    };
+}
 export const dispatchDocSchema = z
     .object({
     reportId: z.string().min(1),

@@ -6,6 +6,7 @@ import { compressImage } from '../../lib/imageCompress.js'
 import type { Draft, LocationConfidence } from '../../services/draft-store.js'
 import { deriveReportSeverity } from '../../services/report-severity.js'
 import { createDraft, type CreateDraftInput } from '../../services/submit-report.js'
+import { pickRescueDetails, type RescueDetails } from '../../services/rescue-details.js'
 import { wizardSnapshot, type WizardSnapshot } from '../../services/wizard-snapshot.js'
 
 export interface Step1Data {
@@ -14,6 +15,7 @@ export interface Step1Data {
   peopleInjured: boolean
   peopleTrapped: boolean
   urgencyReason?: string
+  rescue?: RescueDetails
   photoFile: File | null
 }
 
@@ -41,6 +43,7 @@ export interface ReviewReportData {
   peopleTrapped: boolean
   locationConfidence: LocationConfidence
   urgencyReason?: string
+  rescue?: RescueDetails
   location: { lat: number; lng: number }
   reporterName: string
   reporterMsisdn: string
@@ -125,6 +128,7 @@ export function useReportWizard({ onNavigateHome }: UseReportWizardOptions) {
             ...(formData.step1.urgencyReason
               ? { urgencyReason: formData.step1.urgencyReason }
               : {}),
+            ...(formData.step1.rescue ? { rescue: formData.step1.rescue } : {}),
           }
         : null,
       step2: formData.step2,
@@ -237,6 +241,7 @@ function buildStep1DataFromSnapshot(
   const reportType = readNonEmptyString(step1.reportType)
   const description = readNonEmptyString(step1.description)
   const urgencyReason = readNonEmptyString(step1.urgencyReason)
+  const rescue = pickRescueDetails(step1.rescue)
 
   if (!reportType || !description || !isValidReportType(reportType)) {
     return null
@@ -248,6 +253,7 @@ function buildStep1DataFromSnapshot(
     peopleInjured: readSnapshotBoolean(step1.peopleInjured) ?? legacyPatientCount > 0,
     peopleTrapped: readSnapshotBoolean(step1.peopleTrapped) ?? false,
     ...(urgencyReason ? { urgencyReason } : {}),
+    ...(Object.keys(rescue).length > 0 ? { rescue } : {}),
     photoFile: null,
   }
 }
@@ -336,6 +342,7 @@ function buildDraftTriage(
     peopleTrapped: step1.peopleTrapped,
     locationConfidence: step2.locationConfidence,
     ...(urgencyReason ? { urgencyReason } : {}),
+    ...pickRescueDetails(step1.rescue),
   }
 }
 
@@ -411,6 +418,7 @@ function buildReviewReportData(formData: FormData): ReviewReportData | null {
     peopleTrapped: formData.step1.peopleTrapped,
     locationConfidence: formData.step2.locationConfidence,
     ...(formData.step1.urgencyReason ? { urgencyReason: formData.step1.urgencyReason } : {}),
+    ...(formData.step1.rescue ? { rescue: formData.step1.rescue } : {}),
     location: formData.step2.location,
     reporterName: formData.step2.reporterName,
     reporterMsisdn: formData.step2.reporterMsisdn,

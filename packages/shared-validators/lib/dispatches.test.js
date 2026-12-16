@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dispatchDocSchema, dispatchStatusSchema } from './dispatches.js';
+import { dispatchDocSchema, dispatchStatusSchema, lifeSafetyFromTriage } from './dispatches.js';
 import { isValidDispatchTransition } from './index.js';
 const ts = 1713350400000;
 describe('dispatchDocSchema', () => {
@@ -147,6 +147,44 @@ describe('dispatchDocSchema', () => {
             idempotencyPayloadHash: 'a'.repeat(64),
             schemaVersion: 1,
         })).toThrow();
+    });
+});
+describe('lifeSafetyFromTriage', () => {
+    // One rule for the admin queue and the responder brief, so they never
+    // disagree about whether a report has people at risk.
+    it('turns the stored triage answers into the life-safety brief', () => {
+        expect(lifeSafetyFromTriage({
+            peopleTrapped: true,
+            peopleInjured: false,
+            locationConfidence: 'manual',
+            urgencyReason: ' Lola cannot swim ',
+            peopleNeedingHelp: 3,
+            vulnerableGroups: ['older_adult', 'older_adult'],
+            peoplePosition: 'roof',
+            reporterOnScene: false,
+        })).toEqual({
+            trapped: true,
+            injured: false,
+            urgencyReason: 'Lola cannot swim',
+            peopleNeedingHelp: 3,
+            vulnerableGroups: ['older_adult'],
+            peoplePosition: 'roof',
+            reporterOnScene: false,
+        });
+    });
+    it('has nothing to say when nobody is at risk, whatever else was answered', () => {
+        expect(lifeSafetyFromTriage({
+            peopleTrapped: false,
+            peopleInjured: false,
+            locationConfidence: 'exact',
+            peoplePosition: 'ground_floor',
+            reporterOnScene: true,
+        })).toBeUndefined();
+    });
+    it('ignores malformed data instead of throwing', () => {
+        expect(lifeSafetyFromTriage(undefined)).toBeUndefined();
+        expect(lifeSafetyFromTriage('trapped')).toBeUndefined();
+        expect(lifeSafetyFromTriage({ peopleTrapped: 'yes' })).toBeUndefined();
     });
 });
 describe('dispatchStatusSchema', () => {

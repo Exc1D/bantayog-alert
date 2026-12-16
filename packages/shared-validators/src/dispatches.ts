@@ -2,6 +2,7 @@ import { z } from 'zod'
 import {
   MAX_PEOPLE_NEEDING_HELP,
   peoplePositionSchema,
+  pickRescueDetails,
   vulnerableGroupSchema,
   type VulnerableGroup,
 } from './reports.js'
@@ -65,6 +66,53 @@ export const dispatchLifeSafetySchema = z.object({
 })
 
 export type DispatchLifeSafety = z.infer<typeof dispatchLifeSafetySchema>
+
+const MAX_URGENCY_REASON = 500
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return value !== null && typeof value === 'object'
+    ? (value as Record<string, unknown>)
+    : undefined
+}
+
+/**
+ * The single rule for "does this report have people at risk, and what do we
+ * know about them". Used by the admin triage queue and by the responder brief
+ * so the two never disagree. Reads report_ops.triage tolerantly: each detail is
+ * validated on its own, so one malformed field never hides the "trapped" flag.
+ */
+export function lifeSafetyFromTriage(triageValue: unknown): DispatchLifeSafety | undefined {
+  const triage = asRecord(triageValue)
+  if (
+    !triage ||
+    typeof triage.peopleTrapped !== 'boolean' ||
+    typeof triage.peopleInjured !== 'boolean'
+  ) {
+    return undefined
+  }
+  const urgencyReason =
+    typeof triage.urgencyReason === 'string'
+      ? triage.urgencyReason.trim().slice(0, MAX_URGENCY_REASON)
+      : ''
+  const details = pickRescueDetails(triage)
+
+  // Only people at risk count. Position and "reporter on scene" ride along,
+  // but alone they would put a red alert on every report.
+  const peopleAtRisk =
+    triage.peopleTrapped ||
+    triage.peopleInjured ||
+    urgencyReason !== '' ||
+    details.peopleNeedingHelp !== undefined ||
+    details.vulnerableGroups !== undefined
+  if (!peopleAtRisk) return undefined
+
+  return {
+    trapped: triage.peopleTrapped,
+    injured: triage.peopleInjured,
+    ...(urgencyReason ? { urgencyReason } : {}),
+    ...details,
+  }
+}
 
 export const dispatchDocSchema = z
   .object({
