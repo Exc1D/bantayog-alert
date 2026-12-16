@@ -1,10 +1,8 @@
 import type { Firestore, Transaction } from 'firebase-admin/firestore'
 import {
+  lifeSafetyFromTriage,
   msisdnPhSchema,
-  reportTriageSchema,
-  vulnerableGroupSchema,
   type DispatchLifeSafety,
-  type VulnerableGroup,
 } from '@bantayog/shared-validators'
 
 /**
@@ -17,8 +15,6 @@ export interface ResponderBrief {
   reporterContactPhone?: string
   lifeSafety?: DispatchLifeSafety
 }
-
-const MAX_URGENCY_REASON = 500
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === 'object'
@@ -34,54 +30,10 @@ export function buildResponderBrief(privateData: unknown, opsData: unknown): Res
     brief.reporterContactPhone = phone as string
   }
 
-  const triage = asRecord(asRecord(opsData)?.triage)
-  if (
-    triage &&
-    typeof triage.peopleTrapped === 'boolean' &&
-    typeof triage.peopleInjured === 'boolean'
-  ) {
-    const urgencyReason =
-      typeof triage.urgencyReason === 'string'
-        ? triage.urgencyReason.trim().slice(0, MAX_URGENCY_REASON)
-        : ''
-    // Each detail is validated on its own: one malformed field must never
-    // cost the responder the "trapped" flag.
-    const detail = reportTriageSchema.shape
-    const peopleNeedingHelp = detail.peopleNeedingHelp.safeParse(triage.peopleNeedingHelp).data
-    const peoplePosition = detail.peoplePosition.safeParse(triage.peoplePosition).data
-    const reporterOnScene = detail.reporterOnScene.safeParse(triage.reporterOnScene).data
-    const vulnerableGroups = readVulnerableGroups(triage.vulnerableGroups)
-
-    // Only people at risk raise the responder's alert. Position and "reporter
-    // on scene" ride along but alone would make every dispatch cry wolf.
-    const peopleAtRisk =
-      triage.peopleTrapped ||
-      triage.peopleInjured ||
-      urgencyReason !== '' ||
-      peopleNeedingHelp !== undefined ||
-      vulnerableGroups.length > 0
-    if (peopleAtRisk) {
-      brief.lifeSafety = {
-        trapped: triage.peopleTrapped,
-        injured: triage.peopleInjured,
-        ...(urgencyReason ? { urgencyReason } : {}),
-        ...(peopleNeedingHelp !== undefined ? { peopleNeedingHelp } : {}),
-        ...(vulnerableGroups.length > 0 ? { vulnerableGroups } : {}),
-        ...(peoplePosition !== undefined ? { peoplePosition } : {}),
-        ...(reporterOnScene !== undefined ? { reporterOnScene } : {}),
-      }
-    }
-  }
+  const lifeSafety = lifeSafetyFromTriage(asRecord(opsData)?.triage)
+  if (lifeSafety) brief.lifeSafety = lifeSafety
 
   return brief
-}
-
-function readVulnerableGroups(value: unknown): VulnerableGroup[] {
-  if (!Array.isArray(value)) return []
-  const known = value.filter(
-    (group): group is VulnerableGroup => vulnerableGroupSchema.safeParse(group).success,
-  )
-  return [...new Set(known)]
 }
 
 /** Transaction read: call before the transaction's first write. */

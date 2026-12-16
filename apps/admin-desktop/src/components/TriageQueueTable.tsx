@@ -1,5 +1,18 @@
-import { Check, X, Send, Archive, RotateCcw, LifeBuoy, HeartPulse } from 'lucide-react'
-import type { ComponentType } from 'react'
+import {
+  Check,
+  X,
+  Send,
+  Archive,
+  RotateCcw,
+  LifeBuoy,
+  HeartPulse,
+  Users,
+  Accessibility,
+  MapPin,
+  PhoneOff,
+} from 'lucide-react'
+import { PEOPLE_POSITION_LABELS, VULNERABLE_GROUP_LABELS } from '@bantayog/shared-validators'
+import type { ComponentType, ReactNode } from 'react'
 import { SeverityBadge } from './SeverityBadge'
 import { ReportTypeIcon } from './ReportTypeIcon'
 import { EmptyTriageState } from './EmptyTriageState'
@@ -32,6 +45,21 @@ function LifeSafetyFlag({
   )
 }
 
+function LifeSafetyDetail({
+  Icon,
+  children,
+}: {
+  Icon: ComponentType<{ className?: string; 'aria-hidden'?: boolean }>
+  children: ReactNode
+}) {
+  return (
+    <span className="inline-flex items-center gap-1 text-xs text-[var(--color-text-secondary)]">
+      <Icon className="h-3 w-3" aria-hidden={true} />
+      {children}
+    </span>
+  )
+}
+
 function LifeSafetySummary({ report }: { report: Report }) {
   const lifeSafety = report.lifeSafety
   if (!lifeSafety) return null
@@ -42,6 +70,30 @@ function LifeSafetySummary({ report }: { report: Report }) {
       )}
       {lifeSafety.injured && (
         <LifeSafetyFlag label="INJURED" token="var(--hsu-warn)" Icon={HeartPulse} />
+      )}
+      {lifeSafety.peopleNeedingHelp !== undefined && (
+        <LifeSafetyFlag
+          label={
+            lifeSafety.peopleNeedingHelp === 1
+              ? '1 PERSON'
+              : `${String(lifeSafety.peopleNeedingHelp)} PEOPLE`
+          }
+          token="var(--hsu-info)"
+          Icon={Users}
+        />
+      )}
+      {lifeSafety.vulnerableGroups && lifeSafety.vulnerableGroups.length > 0 && (
+        <LifeSafetyDetail Icon={Accessibility}>
+          {lifeSafety.vulnerableGroups.map((group) => VULNERABLE_GROUP_LABELS[group]).join(' · ')}
+        </LifeSafetyDetail>
+      )}
+      {lifeSafety.peoplePosition && (
+        <LifeSafetyDetail Icon={MapPin}>
+          {PEOPLE_POSITION_LABELS[lifeSafety.peoplePosition]}
+        </LifeSafetyDetail>
+      )}
+      {lifeSafety.reporterOnScene === false && (
+        <LifeSafetyDetail Icon={PhoneOff}>Reporter not on scene: confirm location</LifeSafetyDetail>
       )}
       {lifeSafety.urgencyReason && (
         <span className="truncate text-xs italic text-[var(--color-text-secondary)]">

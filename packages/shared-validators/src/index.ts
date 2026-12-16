@@ -50,6 +50,7 @@ export type {
 export {
   dispatchDocSchema,
   dispatchLifeSafetySchema,
+  lifeSafetyFromTriage,
   dispatchStatusSchema,
   advanceDispatchRequestSchema,
 } from './dispatches.js'

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '@bantayog/shared-ui'
+import { PEOPLE_POSITION_LABELS, VULNERABLE_GROUP_LABELS } from '@bantayog/shared-validators'
 import { OfflineBanner } from '../components/OfflineBanner'
 import { PageSkeleton } from '../components/PageSkeleton'
 import { SuccessBanner } from '../components/SuccessBanner'
@@ -87,6 +88,10 @@ function reportMatchesSearch(report: Report, query: string): boolean {
     report.lifeSafety?.trapped ? 'trapped' : '',
     report.lifeSafety?.injured ? 'injured' : '',
     report.lifeSafety?.urgencyReason ?? '',
+    ...(report.lifeSafety?.vulnerableGroups ?? []).map((group) => VULNERABLE_GROUP_LABELS[group]),
+    report.lifeSafety?.peoplePosition
+      ? PEOPLE_POSITION_LABELS[report.lifeSafety.peoplePosition]
+      : '',
   ]
     .join(' ')
     .toLowerCase()

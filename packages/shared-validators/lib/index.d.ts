@@ -5,7 +5,7 @@ export { minAppVersionSchema, semverLt } from './config.js';
 export { alertSchema } from './alerts.js';
 export { reportDocSchema, reportPrivateDocSchema, reportOpsDocSchema, reportSharingDocSchema, reportNoteDocSchema, reportSharingEventDocSchema, submitReportFeedbackInputSchema, reportFeedbackDocSchema, reportContactsDocSchema, reportLookupDocSchema, reportInboxDocSchema, inboxPayloadSchema, hazardTagSchema, reportTriageSchema, vulnerableGroupSchema, peoplePositionSchema, MAX_PEOPLE_NEEDING_HELP, VULNERABLE_GROUP_LABELS, PEOPLE_POSITION_LABELS, } from './reports.js';
 export type { ReportDoc, ReportPrivateDoc, ReportOpsDoc, ReportSharingDoc, ReportNoteDoc, ReportSharingEventDoc, SubmitReportFeedbackInput, ReportFeedbackDoc, ReportContactsDoc, ReportLookupDoc, ReportInboxDoc, InboxPayload, HazardTag, ReportTriage, VulnerableGroup, PeoplePosition, } from './reports.js';
-export { dispatchDocSchema, dispatchLifeSafetySchema, dispatchStatusSchema, advanceDispatchRequestSchema, } from './dispatches.js';
+export { dispatchDocSchema, dispatchLifeSafetySchema, lifeSafetyFromTriage, dispatchStatusSchema, advanceDispatchRequestSchema, } from './dispatches.js';
 export type { DispatchDoc, DispatchLifeSafety, AdvanceDispatchRequest, AdvanceDispatchTarget, } from './dispatches.js';
 export { reportEventSchema, dispatchEventSchema } from './events.js';
 export type { ReportEvent, DispatchEvent } from './events.js';

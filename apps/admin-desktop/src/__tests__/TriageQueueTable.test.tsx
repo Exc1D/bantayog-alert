@@ -75,6 +75,31 @@ describe('TriageQueueTable', () => {
     expect(screen.getAllByText('TRAPPED')).toHaveLength(1)
   })
 
+  it('shows headcount, vulnerable people, position and an off-scene reporter', () => {
+    const [first] = mockReports
+    if (!first) throw new Error('fixture')
+    renderTable({
+      reports: [
+        {
+          ...first,
+          lifeSafety: {
+            trapped: true,
+            injured: false,
+            peopleNeedingHelp: 4,
+            vulnerableGroups: ['older_adult', 'child'],
+            peoplePosition: 'roof',
+            reporterOnScene: false,
+          },
+        },
+      ],
+    })
+
+    expect(screen.getByText('4 PEOPLE')).toBeInTheDocument()
+    expect(screen.getByText(/Older adult · Child or infant/)).toBeInTheDocument()
+    expect(screen.getByText(/On the roof/)).toBeInTheDocument()
+    expect(screen.getByText(/reporter not on scene/i)).toBeInTheDocument()
+  })
+
   it('renders empty state when no reports', () => {
     render(
       <TriageQueueTable
