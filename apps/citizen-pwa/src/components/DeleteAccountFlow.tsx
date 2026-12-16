@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect, useRef } from 'react'
 import { requestDataErasureAndSignOut } from '../services/erasure.js'
+import { useLanguage } from '../hooks/useLanguage.js'
 
 interface Props {
   onGoodbye: () => void
@@ -12,6 +13,7 @@ export function DeleteAccountFlow({ onGoodbye }: Props) {
   const [typed, setTyped] = useState('')
   const [error, setError] = useState<string | null>(null)
   const confirmInputRef = useRef<HTMLInputElement | null>(null)
+  const { t } = useLanguage()
 
   const handleConfirm = useCallback(() => {
     void (async () => {
@@ -21,11 +23,11 @@ export function DeleteAccountFlow({ onGoodbye }: Props) {
         await requestDataErasureAndSignOut()
         onGoodbye()
       } catch {
-        setError('Something went wrong. Your account has not been deleted. Please try again.')
+        setError(t('account.deleteFailed'))
         setStep('confirm')
       }
     })()
-  }, [onGoodbye])
+  }, [onGoodbye, t])
 
   const goIdle = useCallback(() => {
     setStep('idle')
@@ -63,9 +65,8 @@ export function DeleteAccountFlow({ onGoodbye }: Props) {
           setError(null)
         }}
         className="text-sm font-medium bg-transparent border-none p-0 cursor-pointer text-left text-danger-600"
-        aria-label="Delete my account"
       >
-        Delete my account
+        {t('account.delete')}
       </button>
     )
   }
@@ -86,17 +87,15 @@ export function DeleteAccountFlow({ onGoodbye }: Props) {
           className="bg-white rounded-t-2xl sm:rounded-2xl w-full sm:max-w-sm p-6 shadow-xl"
         >
           <h2 id="delete-warn-title" className="text-base font-bold text-surface-900 mb-3">
-            Delete your account?
+            {t('account.deleteTitle')}
           </h2>
-          <p className="text-sm text-surface-600 mb-2">This will permanently:</p>
+          <p className="text-sm text-surface-600 mb-2">{t('account.deleteIntro')}</p>
           <ul className="text-sm text-surface-600 mb-4 pl-5 space-y-1 list-disc">
-            <li>Remove your name, contact info, and account</li>
-            <li>Anonymize your reports (they remain as public record)</li>
-            <li>Sign you out immediately</li>
+            <li>{t('account.deleteRemovesContact')}</li>
+            <li>{t('account.deleteAnonymizes')}</li>
+            <li>{t('account.deleteSignsOut')}</li>
           </ul>
-          <p className="text-sm text-surface-500 mb-6">
-            This cannot be undone. Your request will be reviewed before deletion is complete.
-          </p>
+          <p className="text-sm text-surface-500 mb-6">{t('account.deleteFinal')}</p>
           <div className="flex flex-col gap-2">
             <button
               type="button"
@@ -107,7 +106,7 @@ export function DeleteAccountFlow({ onGoodbye }: Props) {
               }}
               className="w-full h-12 rounded-xl bg-danger-600 text-white font-semibold text-sm border-none cursor-pointer"
             >
-              Yes, delete my account →
+              {t('account.deleteContinue')}
             </button>
             <button
               // eslint-disable-next-line jsx-a11y/no-autofocus
@@ -116,7 +115,7 @@ export function DeleteAccountFlow({ onGoodbye }: Props) {
               onClick={goIdle}
               className="w-full h-12 rounded-xl bg-surface-100 text-surface-700 font-semibold text-sm border-none cursor-pointer"
             >
-              Cancel
+              {t('common.cancel')}
             </button>
           </div>
         </div>
@@ -128,18 +127,18 @@ export function DeleteAccountFlow({ onGoodbye }: Props) {
           className="bg-white rounded-t-2xl sm:rounded-2xl w-full sm:max-w-sm p-6 shadow-xl"
         >
           <h2 id="delete-confirm-title" className="text-base font-bold text-surface-900 mb-4">
-            Are you sure?
+            {t('account.deleteSure')}
           </h2>
           <label
             htmlFor="delete-confirm"
             className="block text-sm font-medium text-surface-700 mb-2"
           >
-            Type DELETE to confirm
+            {t('account.deleteTypeLabel')}
           </label>
           <input
             id="delete-confirm"
             ref={confirmInputRef}
-            placeholder="Type DELETE"
+            placeholder={t('account.deleteTypePlaceholder')}
             value={typed}
             disabled={step === 'submitting'}
             onChange={(e) => {
@@ -160,7 +159,7 @@ export function DeleteAccountFlow({ onGoodbye }: Props) {
               onClick={handleConfirm}
               className="w-full h-12 rounded-xl bg-danger-600 text-white font-semibold text-sm border-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {step === 'submitting' ? 'Deleting…' : 'Confirm deletion'}
+              {step === 'submitting' ? t('account.deleting') : t('account.deleteConfirm')}
             </button>
             <button
               type="button"
@@ -171,7 +170,7 @@ export function DeleteAccountFlow({ onGoodbye }: Props) {
               }}
               className="w-full h-12 rounded-xl bg-surface-100 text-surface-700 font-semibold text-sm border-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              Cancel
+              {t('common.cancel')}
             </button>
           </div>
         </div>

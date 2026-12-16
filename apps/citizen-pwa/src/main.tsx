@@ -3,6 +3,10 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App.js'
 import './styles/globals.css'
+import { getLanguage } from './hooks/useLanguage.js'
+
+// Screen readers pick their voice from <html lang>: set it before first paint.
+document.documentElement.lang = getLanguage()
 
 const rootEl = document.getElementById('root')
 if (!rootEl) throw new Error('#root element not found')

@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest'
 import { describe, it, expect, vi, beforeAll } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, fireEvent } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 
 const mockSignOut = vi.fn()
@@ -46,6 +46,7 @@ vi.mock('../components/Toast.js', () => ({
 }))
 
 import { SettingsPage } from './SettingsPage'
+import { setLanguage } from '../hooks/useLanguage.js'
 
 describe('SettingsPage', () => {
   it('renders all sections', () => {
@@ -73,5 +74,25 @@ describe('SettingsPage', () => {
     await waitFor(() => {
       expect(screen.getByText(/Using \d+\.\d+ MB/)).toBeInTheDocument()
     })
+  })
+
+  it('switches the whole screen to Filipino and back', () => {
+    setLanguage('en')
+    render(
+      <MemoryRouter>
+        <SettingsPage />
+      </MemoryRouter>,
+    )
+    const english = screen.getByRole('radio', { name: 'English' })
+    expect(english).toBeChecked()
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Filipino' }))
+
+    expect(screen.getByRole('heading', { name: 'Mga Setting' })).toBeInTheDocument()
+    expect(screen.getByText('Tunog ng alerto')).toBeInTheDocument()
+    expect(document.documentElement.lang).toBe('fil')
+
+    fireEvent.click(screen.getByRole('radio', { name: 'English' }))
+    expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument()
   })
 })

@@ -10,6 +10,8 @@ import { DeleteAccountFlow } from '../components/DeleteAccountFlow.js'
 import { useToast } from '../hooks/useToast.js'
 import { useFcmToken } from '../hooks/useFcmToken.js'
 import { Toast } from '../components/Toast.js'
+import { useLanguage } from '../hooks/useLanguage.js'
+import type { Language } from '../utils/translations.js'
 import { auth, hasFirebaseConfig } from '../services/firebase.js'
 import { requestAnonymousDeletion, requestDataExport } from '../services/callables.js'
 import {
@@ -19,15 +21,26 @@ import {
   SETTINGS_KEYS,
 } from '../lib/userSettings.js'
 
-const INITIAL_STORAGE_INFO = 'Loading…'
+// Kept as data, not a sentence, so it reads in whichever language is chosen
+// after the estimate came back.
+type StorageInfo =
+  | { kind: 'loading' }
+  | { kind: 'unavailable' }
+  | { kind: 'usage'; used: string; total: string }
+
+const LANGUAGE_OPTIONS: readonly { value: Language; label: string }[] = [
+  { value: 'en', label: 'English' },
+  { value: 'fil', label: 'Filipino' },
+]
 
 export function SettingsPage() {
   const navigate = useNavigate()
   const { show, message, type, toast } = useToast()
+  const { language, setLanguage, t } = useLanguage()
   const { enabled, requestPermission, disable } = useFcmToken()
   const [user, setUser] = useState<User | null>(null)
   const [offlineMode, setOfflineMode] = useState(getOfflineModeEnabled)
-  const [storageInfo, setStorageInfo] = useState<string>(INITIAL_STORAGE_INFO)
+  const [storageInfo, setStorageInfo] = useState<StorageInfo>({ kind: 'loading' })
   const [alertSounds, setAlertSounds] = useState(getAlertSoundsEnabled)
   const [autoLocation, setAutoLocation] = useState(getAutoLocationEnabled)
 
@@ -43,19 +56,21 @@ export function SettingsPage() {
       typeof (navigator as { storage?: { estimate?: unknown } }).storage?.estimate === 'function'
     if (!hasStorage) {
       queueMicrotask(() => {
-        setStorageInfo('Storage info unavailable')
+        setStorageInfo({ kind: 'unavailable' })
       })
       return
     }
     void navigator.storage
       .estimate()
       .then(({ usage, quota }) => {
-        const usedMB = ((usage ?? 0) / (1024 * 1024)).toFixed(1)
-        const totalMB = ((quota ?? 0) / (1024 * 1024)).toFixed(0)
-        setStorageInfo(`Using ${usedMB} MB of ${totalMB} MB`)
+        setStorageInfo({
+          kind: 'usage',
+          used: ((usage ?? 0) / (1024 * 1024)).toFixed(1),
+          total: ((quota ?? 0) / (1024 * 1024)).toFixed(0),
+        })
       })
       .catch(() => {
-        setStorageInfo('Storage info unavailable')
+        setStorageInfo({ kind: 'unavailable' })
       })
   }, [])
 
@@ -105,35 +120,34 @@ export function SettingsPage() {
       a.click()
       document.body.removeChild(a)
       URL.revokeObjectURL(objectUrl)
-      toast('Your data is downloading.', 'success')
+      toast(t('settings.exportStarted'), 'success')
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err)
       if (msg.includes('resource-exhausted')) {
-        toast('You requested an export recently. Try again in a minute.', 'info')
+        toast(t('settings.exportRateLimited'), 'info')
       } else {
-        toast('Export failed. Please try again.', 'error')
+        toast(t('settings.exportFailed'), 'error')
       }
     }
   }
 
   const handleDeleteSessionData = useCallback(async () => {
     if (!user?.isAnonymous) return
-    if (!window.confirm('This will delete your anonymous session data and sign you out. Continue?'))
-      return
+    if (!window.confirm(t('settings.deleteSessionConfirm'))) return
     try {
       await requestAnonymousDeletion()
       await signOut(auth())
       void navigate('/', { replace: true })
-      toast('Session data deleted.', 'success')
+      toast(t('settings.deleteSessionDone'), 'success')
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err)
       if (msg.includes('permission-denied')) {
-        toast('Cannot delete registered accounts here.', 'error')
+        toast(t('settings.deleteSessionRegistered'), 'error')
       } else {
-        toast('Failed to delete session data. Please try again.', 'error')
+        toast(t('settings.deleteSessionFailed'), 'error')
       }
     }
-  }, [navigate, toast, user])
+  }, [navigate, t, toast, user])
 
   return (
     <main id="main-content" className="min-h-[100dvh] bg-[#f0f4f4]">
@@ -145,21 +159,52 @@ export function SettingsPage() {
             void navigate(-1)
           }}
           className="min-h-11 min-w-11 flex items-center justify-center border-none bg-transparent cursor-pointer"
-          aria-label="Go back"
+          aria-label={t('common.back')}
         >
           <ArrowLeft size={20} className="text-[#25292a]" />
         </button>
-        <h1 className="m-0 font-semibold text-lg text-[#25292a]">Settings</h1>
+        <h1 className="m-0 font-semibold text-lg text-[#25292a]">{t('settings.title')}</h1>
       </div>
+
+      {/* Language: the heading is in both languages so either reader can find it */}
+      <fieldset className="m-0 p-0 border-0">
+        <legend className="text-xs font-semibold uppercase tracking-wider px-4 pt-6 pb-2 text-surface-600">
+          {t('language.heading')}
+        </legend>
+        <div className="bg-white px-4 py-3 flex gap-2">
+          {LANGUAGE_OPTIONS.map((option) => (
+            <label
+              key={option.value}
+              className={`flex-1 min-h-11 flex items-center justify-center rounded-xl border-2 text-sm font-semibold cursor-pointer has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand-600 ${
+                language === option.value
+                  ? 'border-brand-600 bg-brand-50 text-brand-600'
+                  : 'border-surface-200 text-[#25292a]'
+              }`}
+            >
+              <input
+                type="radio"
+                name="language"
+                value={option.value}
+                checked={language === option.value}
+                onChange={() => {
+                  setLanguage(option.value)
+                }}
+                className="sr-only"
+              />
+              <span lang={option.value}>{option.label}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
 
       {/* Notifications section */}
       <p className="text-xs font-semibold uppercase tracking-wider px-4 pt-6 pb-2 text-surface-600">
-        Notifications
+        {t('settings.notifications')}
       </p>
       <div className="bg-white divide-y divide-[#f0f4f4]">
         <div className="px-4 py-4">
           <div className="flex items-center justify-between">
-            <span className="text-sm font-medium text-[#25292a]">Push notifications</span>
+            <span className="text-sm font-medium text-[#25292a]">{t('settings.push')}</span>
             <Toggle
               checked={enabled}
               onChange={(next) => {
@@ -167,75 +212,82 @@ export function SettingsPage() {
                   if (next) {
                     const success = await requestPermission()
                     if (!success) {
-                      toast(
-                        'Failed to enable notifications. Please check browser permissions.',
-                        'error',
-                      )
+                      toast(t('settings.pushFailed'), 'error')
                     }
                   } else {
                     await disable()
                   }
                 })()
               }}
-              label="Push notifications"
+              label={t('settings.push')}
               disabled={typeof Notification !== 'undefined' && Notification.permission === 'denied'}
             />
           </div>
           {typeof Notification !== 'undefined' && Notification.permission === 'denied' && (
-            <p className="text-xs text-surface-500 mt-1">
-              Notifications blocked in browser. Enable in site settings.
-            </p>
+            <p className="text-xs text-surface-500 mt-1">{t('settings.pushBlocked')}</p>
           )}
         </div>
         <div className="flex items-center justify-between px-4 py-4">
-          <span className="text-sm font-medium text-[#25292a]">Alert sounds</span>
-          <Toggle checked={alertSounds} onChange={handleAlertSoundsToggle} label="Alert sounds" />
+          <span className="text-sm font-medium text-[#25292a]">{t('settings.alertSounds')}</span>
+          <Toggle
+            checked={alertSounds}
+            onChange={handleAlertSoundsToggle}
+            label={t('settings.alertSounds')}
+          />
         </div>
       </div>
 
       {/* Location section */}
       <p className="text-xs font-semibold uppercase tracking-wider px-4 pt-6 pb-2 text-surface-600">
-        Location
+        {t('settings.location')}
       </p>
       <div className="bg-white">
         <div className="flex items-center justify-between px-4 py-4">
-          <span className="text-sm font-medium text-[#25292a]">Auto-detect location</span>
+          <span className="text-sm font-medium text-[#25292a]">{t('settings.autoLocation')}</span>
           <Toggle
             checked={autoLocation}
             onChange={handleAutoLocationToggle}
-            label="Auto-detect location"
+            label={t('settings.autoLocation')}
           />
         </div>
       </div>
 
       {/* Offline Mode section */}
       <p className="text-xs font-semibold uppercase tracking-wider px-4 pt-6 pb-2 text-surface-600">
-        Offline Mode
+        {t('settings.offline')}
       </p>
       <div className="bg-white">
         <div className="flex items-center justify-between px-4 py-4">
-          <span className="text-sm font-medium text-[#25292a]">Offline-first cache</span>
+          <span className="text-sm font-medium text-[#25292a]">{t('settings.offlineCache')}</span>
           <Toggle
             checked={offlineMode}
             onChange={handleOfflineToggle}
-            label="Offline-first cache"
+            label={t('settings.offlineCache')}
           />
         </div>
       </div>
 
       {/* Storage section */}
       <p className="text-xs font-semibold uppercase tracking-wider px-4 pt-6 pb-2 text-surface-600">
-        Storage
+        {t('settings.storage')}
       </p>
       <div className="bg-white">
         <div className="flex items-center justify-between px-4 py-4">
-          <span className="text-sm font-medium text-[#25292a]">{storageInfo}</span>
+          <span className="text-sm font-medium text-[#25292a]">
+            {storageInfo.kind === 'usage'
+              ? t('settings.storageUsage', { used: storageInfo.used, total: storageInfo.total })
+              : t(
+                  storageInfo.kind === 'loading'
+                    ? 'settings.storageLoading'
+                    : 'settings.storageUnavailable',
+                )}
+          </span>
         </div>
       </div>
 
       {/* Account section */}
       <p className="text-xs font-semibold uppercase tracking-wider px-4 pt-6 pb-2 text-surface-600">
-        Account
+        {t('settings.account')}
       </p>
       <div className="bg-white divide-y divide-[#f0f4f4]">
         {user && !user.isAnonymous && (
@@ -245,11 +297,9 @@ export function SettingsPage() {
               onClick={() => void handleDataExport()}
               className="text-sm font-medium bg-transparent border-none p-0 cursor-pointer text-left text-[#25292a]"
             >
-              Download my data
+              {t('settings.export')}
             </button>
-            <span className="text-xs text-surface-500">
-              Receive a JSON export of your profile, reports, and media.
-            </span>
+            <span className="text-xs text-surface-500">{t('settings.exportHint')}</span>
           </div>
         )}
         {window.deferredInstallPrompt && (
@@ -261,7 +311,7 @@ export function SettingsPage() {
               }}
               className="text-sm font-medium bg-transparent border-none p-0 cursor-pointer text-left text-[#25292a]"
             >
-              Add to Home Screen
+              {t('settings.install')}
             </button>
           </div>
         )}
@@ -272,7 +322,7 @@ export function SettingsPage() {
             rel="noopener noreferrer"
             className="text-sm font-medium no-underline text-[#25292a]"
           >
-            Privacy Policy
+            {t('settings.privacyPolicy')}
           </a>
         </div>
         {user && (
@@ -286,7 +336,7 @@ export function SettingsPage() {
               }}
               className="text-sm font-medium bg-transparent border-none p-0 cursor-pointer text-left text-[#25292a]"
             >
-              Sign out
+              {t('settings.signOut')}
             </button>
           </div>
         )}
@@ -299,7 +349,7 @@ export function SettingsPage() {
               }}
               className="text-sm font-medium bg-transparent border-none p-0 cursor-pointer text-left text-danger-500"
             >
-              Delete session data
+              {t('settings.deleteSession')}
             </button>
           </div>
         )}
@@ -307,7 +357,7 @@ export function SettingsPage() {
 
       {/* Danger Zone section */}
       <p className="text-xs font-semibold uppercase tracking-wider px-4 pt-6 pb-2 text-surface-600">
-        Danger Zone
+        {t('settings.dangerZone')}
       </p>
       <div className="bg-white divide-y divide-[#f0f4f4]">
         <div className="flex items-center gap-2 px-4 py-4">

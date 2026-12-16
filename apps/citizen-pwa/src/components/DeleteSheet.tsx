@@ -2,7 +2,7 @@ import { useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { Trash2 } from 'lucide-react'
 import { useFocusTrap } from '../hooks/useFocusTrap.js'
-import { T } from '../utils/translations.js'
+import { useLanguage } from '../hooks/useLanguage.js'
 
 interface Props {
   open: boolean
@@ -14,6 +14,7 @@ interface Props {
 
 export function DeleteSheet({ open, publicRef, reportType, onConfirm, onCancel }: Props) {
   const sheetRef = useRef<HTMLDivElement>(null)
+  const { t } = useLanguage()
   useFocusTrap(sheetRef, open)
 
   if (!open || typeof document === 'undefined') return null
@@ -28,7 +29,7 @@ export function DeleteSheet({ open, publicRef, reportType, onConfirm, onCancel }
         }}
         tabIndex={0}
         role="button"
-        aria-label="Close"
+        aria-label={t('withdraw.close')}
       />
       <div
         ref={sheetRef}
@@ -47,16 +48,12 @@ export function DeleteSheet({ open, publicRef, reportType, onConfirm, onCancel }
           <div className="w-10 h-10 rounded-full bg-danger-500/10 flex items-center justify-center flex-shrink-0">
             <Trash2 size={20} className="text-danger-500" />
           </div>
-          <div>
-            <h2 id="delete-title" className="text-lg font-bold text-surface-900">
-              {T['delete.title']}
-            </h2>
-            <p className="text-sm text-surface-500 tl-hint">{T['delete.title_tl']}</p>
-          </div>
+          <h2 id="delete-title" className="text-lg font-bold text-surface-900">
+            {t('withdraw.title')}
+          </h2>
         </div>
 
-        <p className="text-sm text-surface-700 mb-3">{T['delete.body']}</p>
-        <p className="text-sm text-surface-500 mb-4 tl-hint">{T['delete.body_tl']}</p>
+        <p className="text-sm text-surface-700 mb-4">{t('withdraw.body')}</p>
 
         <div className="bg-surface-50 rounded-lg p-3 mb-5">
           <p className="text-sm font-medium text-surface-900">{reportType}</p>
@@ -68,14 +65,14 @@ export function DeleteSheet({ open, publicRef, reportType, onConfirm, onCancel }
           onClick={onConfirm}
           className="w-full py-3 px-4 rounded-lg bg-danger-500 text-white font-medium text-sm mb-2 active:bg-danger-600 transition-colors"
         >
-          {T['delete.confirm']}
+          {t('withdraw.confirm')}
         </button>
         <button
           type="button"
           onClick={onCancel}
           className="w-full py-3 px-4 rounded-lg bg-surface-100 text-surface-900 font-medium text-sm active:bg-surface-200 transition-colors"
         >
-          {T['delete.keep']}
+          {t('withdraw.keep')}
         </button>
       </div>
     </div>,
