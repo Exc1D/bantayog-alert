@@ -171,3 +171,26 @@ describe('Step1Evidence — incident type validation', () => {
     expect(screen.getByRole('button', { name: /^landslide$/i })).toBeInTheDocument()
   })
 })
+
+describe('Step1Evidence — fast report entry', () => {
+  it('opens the fast report with the answer tapped, before any other question', () => {
+    const onStartFastReport = vi.fn()
+    render(
+      <Step1Evidence onNext={vi.fn()} onBack={vi.fn()} onStartFastReport={onStartFastReport} />,
+    )
+
+    const card = screen.getByRole('region', { name: /trapped or hurt right now/i })
+    const typeQuestion = screen.getByText(/what type of incident/i)
+    expect(
+      card.compareDocumentPosition(typeQuestion) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Someone is hurt' }))
+    expect(onStartFastReport).toHaveBeenCalledWith('injured')
+  })
+
+  it('hides the entry card when no fast report is wired', () => {
+    renderStep1()
+    expect(screen.queryByRole('region', { name: /trapped or hurt right now/i })).toBeNull()
+  })
+})

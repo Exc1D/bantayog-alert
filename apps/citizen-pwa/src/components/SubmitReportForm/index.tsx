@@ -6,6 +6,7 @@ import { buildSmsReportBody } from '../../services/sms-report-body.js'
 import { Step1Evidence } from './Step1Evidence.js'
 import { Step2WhoWhere } from './Step2WhoWhere.js'
 import { Step3Review } from './Step3Review.js'
+import { FastReport } from './FastReport.js'
 import { RevealSheet } from '../RevealSheet/index.js'
 import { OfflineBanner } from './OfflineBanner.js'
 import { StaleDraftBanner } from './StaleDraftBanner.js'
@@ -64,6 +65,18 @@ function LoadingWizard() {
 }
 
 function WizardStepPanel({ wizard }: { wizard: ReportWizard }) {
+  if (wizard.fastReportPreset) {
+    return (
+      <FastReport
+        preset={wizard.fastReportPreset}
+        onBack={wizard.handleFastBack}
+        onSubmit={(step1, step2) => void wizard.handleFastSubmit(step1, step2)}
+        isSubmitting={wizard.isCreatingDraft}
+        error={wizard.draftError}
+      />
+    )
+  }
+
   if (wizard.step === 1) {
     return <Step1Panel wizard={wizard} />
   }
@@ -82,6 +95,7 @@ function Step1Panel({ wizard }: { wizard: ReportWizard }) {
       onNext={wizard.handleStep1Next}
       onBack={wizard.handleStep1Back}
       isSubmitting={wizard.isCreatingDraft}
+      onStartFastReport={wizard.startFastReport}
       initialReportType={step1.reportType}
       initialDescription={step1.description}
       initialPeopleInjured={step1.peopleInjured}
