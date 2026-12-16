@@ -98,17 +98,31 @@ export async function readResponderBrief(
 }
 
 /**
- * Erasure and retention: null the copied callback number on every dispatch
- * for this report. Call it wherever report_private.contactPhone is nulled.
+ * Erasure and retention: remove what the reporter gave us from every dispatch
+ * for this report. The callback number is nulled, and the life-safety copy
+ * keeps only its yes/no flags: the citizen's own words (urgencyReason) can
+ * name or describe people. Call it wherever report_private.contactPhone is
+ * nulled. The flags stay so the incident record still shows why it was urgent;
+ * lifeSafety stays an object because deployed responder apps parse it as one.
  */
-export async function eraseReporterContactOnDispatches(
+export async function eraseReporterDetailsOnDispatches(
   db: Firestore,
   reportId: string,
 ): Promise<void> {
   const dispatches = await db.collection('dispatches').where('reportId', '==', reportId).get()
   for (const dispatch of dispatches.docs) {
-    if (dispatch.data().reporterContactPhone != null) {
-      await dispatch.ref.update({ reporterContactPhone: null })
+    const data = dispatch.data()
+    const update: Record<string, unknown> = {}
+    if (data.reporterContactPhone != null) update.reporterContactPhone = null
+    const lifeSafety = asRecord(data.lifeSafety)
+    if (lifeSafety && Object.keys(lifeSafety).some((key) => !LIFE_SAFETY_FLAGS.has(key))) {
+      update.lifeSafety = {
+        trapped: lifeSafety.trapped === true,
+        injured: lifeSafety.injured === true,
+      }
     }
+    if (Object.keys(update).length > 0) await dispatch.ref.update(update)
   }
 }
+
+const LIFE_SAFETY_FLAGS = new Set(['trapped', 'injured'])

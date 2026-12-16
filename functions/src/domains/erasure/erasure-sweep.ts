@@ -5,7 +5,7 @@ import { getAuth, type Auth } from 'firebase-admin/auth'
 import { getStorage, type Storage } from 'firebase-admin/storage'
 import { logDimension } from '@bantayog/shared-validators'
 import { streamAuditEvent } from '../ops/audit-stream.js'
-import { eraseReporterContactOnDispatches } from '../dispatches/responder-brief.js'
+import { eraseReporterDetailsOnDispatches } from '../dispatches/responder-brief.js'
 
 const log = logDimension('erasureSweep')
 const STALE_EXECUTING_MS = 30 * 60 * 1000
@@ -152,14 +152,25 @@ async function executeErasure(
   const db = input.db
   const erasureRef = db.collection('erasure_requests').doc(requestId)
 
-  // Step 1: Collect report IDs (always re-read — report set is idempotent)
-  const reportsSnap = await db.collection('reports').where('submittedBy', '==', citizenUid).get()
-  const reportIds = reportsSnap.docs.map((d) => d.id)
-
-  // Step 2: Anonymize reports (batched, idempotent)
   const checkpointSnap = await erasureRef.get()
   const checkpointData = checkpointSnap.data()
   const checkpoint = checkpointData?.checkpoint as string | undefined
+
+  // Step 1: Collect report IDs, and save them before step 2 rewrites
+  // submittedBy. A run resumed after a crash or timeout can no longer find the
+  // reports by uid; without the saved list it would skip every later step and
+  // leave PII, contacts, media and dispatch callback numbers behind.
+  const savedReportIds = checkpointData?.reportIds as unknown
+  let reportIds: string[]
+  if (Array.isArray(savedReportIds)) {
+    reportIds = savedReportIds.filter((id): id is string => typeof id === 'string')
+  } else {
+    const reportsSnap = await db.collection('reports').where('submittedBy', '==', citizenUid).get()
+    reportIds = reportsSnap.docs.map((d) => d.id)
+    await erasureRef.update({ reportIds })
+  }
+
+  // Step 2: Anonymize reports (batched, idempotent)
 
   if (checkpoint !== 'reports_anonymized') {
     const batchSize = 400 // Firestore batch limit is 500; leave headroom
@@ -194,7 +205,7 @@ async function executeErasure(
       await batch.commit()
     }
     for (const reportId of reportIds) {
-      await eraseReporterContactOnDispatches(db, reportId)
+      await eraseReporterDetailsOnDispatches(db, reportId)
     }
     await erasureRef.update({ checkpoint: 'private_nulled' })
   }

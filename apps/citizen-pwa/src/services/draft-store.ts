@@ -114,8 +114,10 @@ export const draftStore = {
 
   async saveWithPhoto(draft: Draft, photoBlob: Blob): Promise<void> {
     const toSave: Draft = { ...draft, updatedAt: Date.now() }
-    await getDraftStorage().setItem(draft.id, toSave)
+    // Photo first: the outbox may drain the moment the draft exists, and must
+    // not send it without its evidence.
     await getPhotoStorage().setItem(draft.id, photoBlob)
+    await getDraftStorage().setItem(draft.id, toSave)
   },
 
   async load(
