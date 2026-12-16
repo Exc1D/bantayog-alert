@@ -1,4 +1,4 @@
-import { CAMARINES_NORTE_MUNICIPALITIES } from '@bantayog/shared-validators'
+import { CAMARINES_NORTE_MUNICIPALITIES, normalizeMsisdn } from '@bantayog/shared-validators'
 
 const DEFAULT_LOCATION = { lat: 0, lng: 0 }
 
@@ -53,8 +53,24 @@ export function validateStep2WhoWhere(input: Step2WhoWhereInput): Step2WhoWhereP
   if (!input.reporterMsisdn.trim()) {
     return { status: 'error', errors: { reporterMsisdn: 'Please enter your phone number.' } }
   }
+  // Responders call this number back, so catch typos while the citizen can fix them.
+  const normalizedMsisdn = tryNormalizeMsisdn(input.reporterMsisdn)
+  if (!normalizedMsisdn) {
+    return {
+      status: 'error',
+      errors: { reporterMsisdn: 'Enter a valid PH mobile number, e.g. 0917 123 4567.' },
+    }
+  }
 
-  return { status: 'ok', next: buildNextData(input) }
+  return { status: 'ok', next: buildNextData({ ...input, reporterMsisdn: normalizedMsisdn }) }
+}
+
+function tryNormalizeMsisdn(raw: string): string | null {
+  try {
+    return normalizeMsisdn(raw)
+  } catch {
+    return null
+  }
 }
 
 function buildNextData(input: Step2WhoWhereInput): Step2WhoWhereNextData {

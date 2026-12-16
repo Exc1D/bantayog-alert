@@ -55,6 +55,9 @@ export interface CreateDraftInput {
   nearestLandmark?: string
   clientDraftRef: string
   municipalityId?: string
+  municipalityLabel?: string
+  /** Normalized +63 number. Sent so responders can call the reporter back. */
+  contact?: { phone: string; smsConsent: true }
   photo?: Blob
 }
 
@@ -141,6 +144,7 @@ export async function createDraft(
     clientDraftRef: input.clientDraftRef,
     publicRef,
     secretHash,
+    secret,
     correlationId,
     idempotencyKey,
     syncState: 'local_only',
@@ -150,6 +154,8 @@ export async function createDraft(
     updatedAt: now,
     ...(input.barangayId ? { barangayId: input.barangayId } : {}),
     ...(input.municipalityId ? { municipalityId: input.municipalityId } : {}),
+    ...(input.municipalityLabel ? { municipalityLabel: input.municipalityLabel } : {}),
+    ...(input.contact ? { contact: input.contact } : {}),
     ...(input.location ? { location: input.location } : {}),
     ...(input.nearestLandmark ? { nearestLandmark: input.nearestLandmark } : {}),
   }

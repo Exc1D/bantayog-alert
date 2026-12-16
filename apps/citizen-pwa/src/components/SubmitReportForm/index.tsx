@@ -169,6 +169,7 @@ function SubmissionPanel({
           state="queued"
           referenceCode={draft.publicRef}
           {...(draft.municipalityId ? { municipalityId: draft.municipalityId } : {})}
+          onPrimaryAction={machine.retryNow}
           onClose={() => {
             void nav('/')
           }}
@@ -184,6 +185,7 @@ function SubmissionPanel({
           state="failed_retryable"
           referenceCode={draft.publicRef}
           {...(draft.municipalityId ? { municipalityId: draft.municipalityId } : {})}
+          onPrimaryAction={machine.retryNow}
           onClose={() => {
             void nav('/')
           }}

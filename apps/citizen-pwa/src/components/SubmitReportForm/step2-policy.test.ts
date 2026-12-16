@@ -96,4 +96,21 @@ describe('validateStep2WhoWhere', () => {
       errors: { reporterMsisdn: 'Please enter your phone number.' },
     })
   })
+
+  it('blocks a phone number responders could not call back', () => {
+    const result = validateStep2WhoWhere({ ...validBaseInput, reporterMsisdn: '0917123' })
+
+    expect(result).toEqual({
+      status: 'error',
+      errors: {
+        reporterMsisdn: 'Enter a valid PH mobile number, e.g. 0917 123 4567.',
+      },
+    })
+  })
+
+  it('accepts local formats and normalizes to +63 for the server', () => {
+    const result = validateStep2WhoWhere({ ...validBaseInput, reporterMsisdn: '0917-123-4567' })
+
+    expect(result.status === 'ok' && result.next.reporterMsisdn).toBe('+639171234567')
+  })
 })
