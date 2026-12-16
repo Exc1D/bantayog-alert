@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { useDispatch } from '../hooks/useDispatch'
 import { useReport } from '../hooks/useReport'
@@ -754,38 +754,66 @@ async function submitFieldNote(
 }
 
 function useAutoAcknowledgement(
+  dispatchId: string | undefined,
   status: DispatchRecord['status'] | undefined,
   advance: AdvanceDispatch,
 ) {
-  const [autoAdvanceState, setAutoAdvanceState] = useState<'idle' | 'pending' | 'done'>('idle')
+  // The pill state is tagged with the dispatch it belongs to, so a route change
+  // to another dispatch reads 'idle' at once without a reset effect.
+  const [pill, setPill] = useState<{ id: string | undefined; state: 'idle' | 'pending' | 'done' }>({
+    id: undefined,
+    state: 'idle',
+  })
+  // `advance` is a new function on every render. Depending on it re-fired this
+  // effect on each render while the dispatch still read "accepted", flooding
+  // advanceDispatch and stranding the responder before "En route". Read it
+  // through a ref, and acknowledge each dispatch once; a failure falls back to
+  // the manual "Retry acknowledgement" button instead of a retry storm.
+  const advanceRef = useRef(advance)
+  const acknowledgedIdRef = useRef<string | null>(null)
+  const mountedRef = useRef(true)
+  // The page stays mounted when the route moves to another dispatch: a late
+  // reply or timer for the previous one must not touch this one's pill.
+  const currentIdRef = useRef(dispatchId)
 
   useEffect(() => {
-    if (status !== 'accepted') return
+    advanceRef.current = advance
+  }, [advance])
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+
+  useEffect(() => {
+    currentIdRef.current = dispatchId
+  }, [dispatchId])
+
+  useEffect(() => {
+    if (!dispatchId || status !== 'accepted') return
+    if (acknowledgedIdRef.current === dispatchId) return
+    acknowledgedIdRef.current = dispatchId
+    const isStillShown = () => mountedRef.current && currentIdRef.current === dispatchId
     // Sync state set is intentional: the pill must render in the same paint
     // as the status flip to give the user immediate feedback.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setAutoAdvanceState('pending')
-    let cleared = false
-    let timeoutId: ReturnType<typeof setTimeout> | null = null
-    advance('acknowledged').then(
+    setPill({ id: dispatchId, state: 'pending' })
+    advanceRef.current('acknowledged').then(
       () => {
-        if (cleared) return
-        setAutoAdvanceState('done')
-        timeoutId = setTimeout(() => {
-          setAutoAdvanceState('idle')
+        if (!isStillShown()) return
+        setPill({ id: dispatchId, state: 'done' })
+        setTimeout(() => {
+          if (isStillShown()) setPill({ id: dispatchId, state: 'idle' })
         }, 2000)
       },
       () => {
-        if (!cleared) setAutoAdvanceState('idle')
+        if (isStillShown()) setPill({ id: dispatchId, state: 'idle' })
       },
     )
-    return () => {
-      cleared = true
-      if (timeoutId) clearTimeout(timeoutId)
-    }
-  }, [status, advance])
+  }, [dispatchId, status])
 
-  return autoAdvanceState
+  return pill.id === dispatchId ? pill.state : 'idle'
 }
 
 function useSceneDistance(
@@ -872,7 +900,13 @@ export function DispatchDetailPage() {
   const [unableReason, setUnableReason] = useState('')
   const [resolutionSummary, setResolutionSummary] = useState('')
   const fieldNoteDraft = useFieldNoteDraft(dispatchId)
-  const autoAdvanceState = useAutoAcknowledgement(dispatch?.status, advance)
+  // Until the new dispatch's snapshot arrives, `dispatch` may still be the
+  // previous one: only its own status may trigger an acknowledgement.
+  const autoAdvanceState = useAutoAcknowledgement(
+    dispatchId,
+    dispatch && dispatch.dispatchId === dispatchId ? dispatch.status : undefined,
+    advance,
+  )
   const distanceMeters = useSceneDistance(dispatch?.status, report?.publicLocation)
 
   useRefreshOnActionError(acceptError, declineError, advanceError, unableError, refresh)
