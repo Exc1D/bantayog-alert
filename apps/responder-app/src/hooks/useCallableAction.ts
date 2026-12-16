@@ -24,12 +24,16 @@ export function useCallableAction(tag: string, keyScope: string) {
       scopeRef.current = keyScope
       keyRef.current = crypto.randomUUID()
     }
+    // Read the key before the first await: another action started while this
+    // one waits for the auth token may rotate keyRef, and two different
+    // payloads under one key are rejected by the server.
+    const idempotencyKey = keyRef.current
     setLoading(true)
     setError(undefined)
     try {
       const user = await awaitFreshAuthToken(auth)
       if (!user) throw new Error('auth_required')
-      return await action({ user, idempotencyKey: keyRef.current })
+      return await action({ user, idempotencyKey })
     } catch (err: unknown) {
       const normalized = err instanceof Error ? err : new Error(String(err))
       console.error(`[${tag}]`, normalized)
