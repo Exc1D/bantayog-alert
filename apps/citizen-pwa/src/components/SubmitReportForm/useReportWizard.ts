@@ -56,6 +56,9 @@ export interface ReviewReportData {
 
 export type WizardStep = 1 | 2 | 3
 
+/** The answer tapped on the "Someone trapped or hurt?" card that opened the fast report. */
+export type FastReportPreset = 'trapped' | 'injured'
+
 type ValidReportType =
   | 'flood'
   | 'fire'
@@ -89,6 +92,9 @@ export function useReportWizard({ onNavigateHome }: UseReportWizardOptions) {
   const [secret, setSecret] = useState<string | null>(null)
   const [isCreatingDraft, setIsCreatingDraft] = useState(false)
   const [draftError, setDraftError] = useState<string | null>(null)
+  // Not persisted in the wizard snapshot: the fast report is one short screen,
+  // and a refresh lands back on step 1 where the card is the first thing seen.
+  const [fastReportPreset, setFastReportPreset] = useState<FastReportPreset | null>(null)
 
   // Resume an in-progress wizard from a prior session (refresh, accidental close).
   // photoFile is intentionally not persisted; the user re-attaches if needed.
@@ -153,16 +159,17 @@ export function useReportWizard({ onNavigateHome }: UseReportWizardOptions) {
     setStep(2)
   }
 
-  const handleStep3Submit = async () => {
+  // One path from wizard data to a saved draft, shared by the full and fast
+  // reports, so both get the same outbox, retries and SMS fallback.
+  const submitDraft = async (step1: Step1Data, step2: Step2Data) => {
     if (isCreatingDraft) return
-    if (!formData.step1 || !formData.step2) return
 
     setIsCreatingDraft(true)
     setDraftError(null)
 
     try {
-      const photo = await resolveDraftPhoto(formData.step1.photoFile)
-      const input = buildCreateDraftInput(formData.step1, formData.step2, photo)
+      const photo = await resolveDraftPhoto(step1.photoFile)
+      const input = buildCreateDraftInput(step1, step2, photo)
       const { draft: created, secret: draftSecret } = await createDraft(input)
 
       setDraft(created)
@@ -175,6 +182,23 @@ export function useReportWizard({ onNavigateHome }: UseReportWizardOptions) {
       setIsCreatingDraft(false)
     }
   }
+
+  const handleStep3Submit = async () => {
+    if (!formData.step1 || !formData.step2) return
+    await submitDraft(formData.step1, formData.step2)
+  }
+
+  const startFastReport = (preset: FastReportPreset) => {
+    setDraftError(null)
+    setFastReportPreset(preset)
+  }
+
+  const handleFastBack = () => {
+    setDraftError(null)
+    setFastReportPreset(null)
+  }
+
+  const handleFastSubmit = (step1: Step1Data, step2: Step2Data) => submitDraft(step1, step2)
 
   const handleStep1Back = () => {
     // User abandoned the wizard from Step 1: drop the snapshot so a fresh
@@ -197,6 +221,7 @@ export function useReportWizard({ onNavigateHome }: UseReportWizardOptions) {
     secret,
     isCreatingDraft,
     draftError,
+    fastReportPreset,
     reviewReportData: buildReviewReportData(formData),
     handleStep1Next,
     handleStep2Next,
@@ -205,6 +230,9 @@ export function useReportWizard({ onNavigateHome }: UseReportWizardOptions) {
     handleStep3Submit,
     handleStep1Back,
     handleSubmissionSuccess,
+    startFastReport,
+    handleFastBack,
+    handleFastSubmit,
   }
 }
 
