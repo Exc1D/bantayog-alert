@@ -23,7 +23,8 @@
   --color-border-strong: #25292a;
   --color-text-primary: #1d1d1f;
   --color-text-secondary: #52606d;
-  --color-text-muted: #7b8794;
+  /* #7b8794 was 3.7:1 on white, below AA for text; this is surface-500. */
+  --color-text-muted: #5e6667;
   --color-text-inverse: #ffffff;
   --color-success-bg: #dcfce7;
   --color-success-fg: #16a34a;

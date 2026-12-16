@@ -263,6 +263,7 @@ export function Step1Evidence({
                 <button
                   key={value}
                   type="button"
+                  aria-pressed={isSelected}
                   onClick={() => {
                     setReportType(value)
                     setReportTypeError(null)
@@ -274,8 +275,9 @@ export function Step1Evidence({
                   }`}
                 >
                   <Icon size={28} className={isSelected ? selText : colorClass} />
+                  {/* Hazard hues fail AA as text; the label stays dark. */}
                   <span
-                    className={`text-sm font-medium ${isSelected ? selText : 'text-surface-600'}`}
+                    className={`text-sm ${isSelected ? 'font-semibold text-surface-900' : 'font-medium text-surface-600'}`}
                   >
                     {label}
                   </span>
