@@ -14,12 +14,30 @@ const reportOpsReportTypeSchema = z.enum([
     'other',
 ]);
 export const locationConfidenceSchema = z.enum(['exact', 'approximate', 'manual']);
+// People who cannot wade or walk out on their own; they change what a team brings.
+// 'child' includes infants.
+export const vulnerableGroupSchema = z.enum(['older_adult', 'child', 'pwd', 'pregnant']);
+// Where the people at risk are now. In a rising flood, roof vs ground floor
+// decides boat vs wading team and how urgent the rescue is.
+export const peoplePositionSchema = z.enum(['roof', 'upper_floor', 'ground_floor']);
+export const MAX_PEOPLE_NEEDING_HELP = 500;
+// Rescue details are all optional so a panicked reporter who skips them can
+// still send. No names or identities: only what a rescue team plans around.
 export const reportTriageSchema = z
     .object({
     peopleInjured: z.boolean(),
     peopleTrapped: z.boolean(),
     locationConfidence: locationConfidenceSchema,
     urgencyReason: z.string().trim().min(1).max(500).optional(),
+    peopleNeedingHelp: z.number().int().min(1).max(MAX_PEOPLE_NEEDING_HELP).optional(),
+    vulnerableGroups: z
+        .array(vulnerableGroupSchema)
+        .max(vulnerableGroupSchema.options.length)
+        .optional(),
+    peoplePosition: peoplePositionSchema.optional(),
+    // false = reporting for someone elsewhere: the device GPS and the callback
+    // number belong to the reporter, not to the people who need help.
+    reporterOnScene: z.boolean().optional(),
 })
     .strict();
 export const hazardTagSchema = z

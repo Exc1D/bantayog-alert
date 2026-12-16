@@ -120,6 +120,34 @@ describe('submitCitizenReportCore', () => {
     },
   )
 
+  itif(available)(
+    'asks the admin to confirm the location when the reporter is not with the people',
+    async () => {
+      await env!.withSecurityRulesDisabled(async (ctx) => {
+        const db = ctx.firestore() as unknown as Firestore
+        const input = baseInput()
+        const triage = {
+          peopleInjured: false,
+          peopleTrapped: true,
+          locationConfidence: 'exact' as const,
+          peopleNeedingHelp: 3,
+          vulnerableGroups: ['older_adult' as const],
+          peoplePosition: 'roof' as const,
+          reporterOnScene: false,
+        }
+
+        const result = await submitCitizenReportCore(db, {
+          ...input,
+          payload: { ...input.payload, triage },
+        })
+
+        const opsSnap = await getDoc(doc(ctx.firestore(), 'report_ops', result.reportId))
+        expect(opsSnap.data()?.triage).toEqual(triage)
+        expect(opsSnap.data()?.requiresLocationFollowUp).toBe(true)
+      })
+    },
+  )
+
   itif(available)('replays an existing publicRef when the secret hash matches', async () => {
     await env!.withSecurityRulesDisabled(async (ctx) => {
       const db = ctx.firestore() as unknown as Firestore

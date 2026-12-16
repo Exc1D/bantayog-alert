@@ -4,6 +4,18 @@ export declare const locationConfidenceSchema: z.ZodEnum<{
     approximate: "approximate";
     manual: "manual";
 }>;
+export declare const vulnerableGroupSchema: z.ZodEnum<{
+    older_adult: "older_adult";
+    child: "child";
+    pwd: "pwd";
+    pregnant: "pregnant";
+}>;
+export declare const peoplePositionSchema: z.ZodEnum<{
+    roof: "roof";
+    upper_floor: "upper_floor";
+    ground_floor: "ground_floor";
+}>;
+export declare const MAX_PEOPLE_NEEDING_HELP = 500;
 export declare const reportTriageSchema: z.ZodObject<{
     peopleInjured: z.ZodBoolean;
     peopleTrapped: z.ZodBoolean;
@@ -13,6 +25,19 @@ export declare const reportTriageSchema: z.ZodObject<{
         manual: "manual";
     }>;
     urgencyReason: z.ZodOptional<z.ZodString>;
+    peopleNeedingHelp: z.ZodOptional<z.ZodNumber>;
+    vulnerableGroups: z.ZodOptional<z.ZodArray<z.ZodEnum<{
+        older_adult: "older_adult";
+        child: "child";
+        pwd: "pwd";
+        pregnant: "pregnant";
+    }>>>;
+    peoplePosition: z.ZodOptional<z.ZodEnum<{
+        roof: "roof";
+        upper_floor: "upper_floor";
+        ground_floor: "ground_floor";
+    }>>;
+    reporterOnScene: z.ZodOptional<z.ZodBoolean>;
 }, z.core.$strict>;
 export declare const hazardTagSchema: z.ZodObject<{
     hazardZoneId: z.ZodString;
@@ -154,6 +179,19 @@ export declare const reportOpsDocSchema: z.ZodObject<{
             manual: "manual";
         }>;
         urgencyReason: z.ZodOptional<z.ZodString>;
+        peopleNeedingHelp: z.ZodOptional<z.ZodNumber>;
+        vulnerableGroups: z.ZodOptional<z.ZodArray<z.ZodEnum<{
+            older_adult: "older_adult";
+            child: "child";
+            pwd: "pwd";
+            pregnant: "pregnant";
+        }>>>;
+        peoplePosition: z.ZodOptional<z.ZodEnum<{
+            roof: "roof";
+            upper_floor: "upper_floor";
+            ground_floor: "ground_floor";
+        }>>;
+        reporterOnScene: z.ZodOptional<z.ZodBoolean>;
     }, z.core.$strict>>;
     nearestLandmark: z.ZodOptional<z.ZodString>;
     locationGeohash: z.ZodOptional<z.ZodString>;
@@ -286,6 +324,19 @@ export declare const inboxPayloadSchema: z.ZodObject<{
             manual: "manual";
         }>;
         urgencyReason: z.ZodOptional<z.ZodString>;
+        peopleNeedingHelp: z.ZodOptional<z.ZodNumber>;
+        vulnerableGroups: z.ZodOptional<z.ZodArray<z.ZodEnum<{
+            older_adult: "older_adult";
+            child: "child";
+            pwd: "pwd";
+            pregnant: "pregnant";
+        }>>>;
+        peoplePosition: z.ZodOptional<z.ZodEnum<{
+            roof: "roof";
+            upper_floor: "upper_floor";
+            ground_floor: "ground_floor";
+        }>>;
+        reporterOnScene: z.ZodOptional<z.ZodBoolean>;
     }, z.core.$strict>>;
     contact: z.ZodOptional<z.ZodObject<{
         phone: z.ZodString;
@@ -295,4 +346,6 @@ export declare const inboxPayloadSchema: z.ZodObject<{
 }, z.core.$strict>;
 export type InboxPayload = z.infer<typeof inboxPayloadSchema>;
 export type ReportTriage = z.infer<typeof reportTriageSchema>;
+export type VulnerableGroup = z.infer<typeof vulnerableGroupSchema>;
+export type PeoplePosition = z.infer<typeof peoplePositionSchema>;
 //# sourceMappingURL=reports.d.ts.map

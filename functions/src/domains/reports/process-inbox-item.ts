@@ -134,7 +134,14 @@ export async function materializeCitizenReportCore(
       createdAt,
       agencyIds: [],
       activeResponderCount: 0,
-      ...(triage ? { requiresLocationFollowUp: triage.locationConfidence !== 'exact' } : {}),
+      // A reporter calling for someone elsewhere sends their own GPS, so the pin
+      // is not where the people are: the admin must confirm the location.
+      ...(triage
+        ? {
+            requiresLocationFollowUp:
+              triage.locationConfidence !== 'exact' || triage.reporterOnScene === false,
+          }
+        : {}),
       reportType: input.payload.reportType,
       ...(triage ? { triage } : {}),
       ...(input.payload.nearestLandmark ? { nearestLandmark: input.payload.nearestLandmark } : {}),
