@@ -28,10 +28,16 @@ export function Toggle({ checked, onChange, label, disabled = false }: TogglePro
     }
   }
 
-  const trackClasses = [
-    'relative w-10 h-6 rounded-full border-none p-0 flex-shrink-0 outline-offset-2',
-    checked ? 'bg-brand-500' : 'bg-surface-300',
+  // The button is the 44px touch target (spec §9.8); the visible track
+  // inside it keeps its compact 40x24 size.
+  const buttonClasses = [
+    'w-11 h-11 flex items-center justify-center rounded-full border-none p-0 bg-transparent flex-shrink-0 outline-offset-2',
     disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer',
+  ].join(' ')
+
+  const trackClasses = [
+    'relative w-10 h-6 rounded-full',
+    checked ? 'bg-brand-500' : 'bg-surface-300',
     reducedMotion ? '' : 'transition-colors duration-200',
   ].join(' ')
 
@@ -51,9 +57,11 @@ export function Toggle({ checked, onChange, label, disabled = false }: TogglePro
         disabled={disabled}
         onClick={handleClick}
         onKeyDown={handleKeyDown}
-        className={trackClasses}
+        className={buttonClasses}
       >
-        <span className={thumbClasses} />
+        <span className={trackClasses}>
+          <span className={thumbClasses} />
+        </span>
       </button>
     </div>
   )

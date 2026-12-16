@@ -215,6 +215,15 @@ describe('CitizenShell', () => {
     expect(screen.getByRole('button', { name: 'Report' })).toHaveClass('fab-breathe')
   })
 
+  it('keeps the report FAB a single tab stop', () => {
+    renderShell('/')
+
+    // framer-motion makes any element with whileTap/whileHover focusable, so
+    // a gesture on the icon wrapper adds an empty, unlabeled Tab stop.
+    const fab = screen.getByRole('button', { name: 'Report' })
+    expect(fab.querySelectorAll('[tabindex]:not([tabindex="-1"])')).toHaveLength(0)
+  })
+
   it('navigates to report and feed tabs', async () => {
     renderShell('/')
     fireEvent.click(screen.getByRole('button', { name: /report/i }))

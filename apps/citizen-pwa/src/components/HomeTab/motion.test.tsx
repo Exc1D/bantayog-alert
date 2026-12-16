@@ -178,6 +178,16 @@ describe('Home motion layer', () => {
     )
   })
 
+  it('gives the Home cards no tap gesture, so they add no empty Tab stops', () => {
+    // framer-motion makes an element with whileTap focusable; these cards are
+    // containers, and their own buttons and links are the real tab stops.
+    renderHome()
+
+    for (const id of ['home-motion-report', 'home-motion-nearby']) {
+      expect(screen.getByTestId(id).dataset.motionWhileTap).toBeUndefined()
+    }
+  })
+
   it('refreshes relative Home timestamps while mounted', () => {
     const now = 1_713_350_400_000
     vi.useFakeTimers()

@@ -65,7 +65,7 @@ export function DeleteAccountFlow({ onGoodbye }: Props) {
           setTyped('')
           setError(null)
         }}
-        className="text-sm font-medium bg-transparent border-none p-0 cursor-pointer text-left text-danger-600"
+        className="min-h-11 flex items-center text-sm font-medium bg-transparent border-none p-0 cursor-pointer text-left text-danger-600"
       >
         {t('account.delete')}
       </button>

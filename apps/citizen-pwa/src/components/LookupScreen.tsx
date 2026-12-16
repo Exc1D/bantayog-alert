@@ -138,21 +138,21 @@ export function LookupScreen() {
 
   return (
     <div lang={language} className="flex flex-col min-h-[100dvh] bg-surface-100">
-      <div className="flex items-center gap-3 px-4 pt-12 pb-6 bg-brand-500 text-white">
+      <header className="flex items-center gap-1 px-1 pt-12 pb-6 bg-brand-500 text-white">
         <button
           type="button"
           onClick={() => {
             window.history.back()
           }}
-          className="border-0 bg-transparent cursor-pointer p-0"
+          className="w-11 h-11 flex items-center justify-center rounded-full border-0 bg-transparent cursor-pointer p-0"
           aria-label={t('common.back')}
         >
           <ArrowLeft size={20} color="#fff" />
         </button>
         <h1 className="m-0 font-bold text-xl">{t('lookup.title')}</h1>
-      </div>
+      </header>
 
-      <div className="flex-1 px-4 pt-6">
+      <main className="flex-1 px-4 pt-6">
         <h2 className="mb-1 text-xl font-extrabold text-surface-900">{t('lookup.heading')}</h2>
         <p className="mb-6 text-sm text-surface-600">{t('lookup.intro')}</p>
 
@@ -199,7 +199,7 @@ export function LookupScreen() {
             </p>
           </div>
         )}
-      </div>
+      </main>
     </div>
   )
 }
