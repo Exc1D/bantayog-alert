@@ -141,4 +141,25 @@ describe('useAdvanceDispatch', () => {
 
     expect(firstKey).toBe(secondKey)
   })
+
+  it('never sends a new step with the key of a step that failed', async () => {
+    // A stray "acknowledged" call that fails must not leave its key behind for
+    // "en_route": the server rejects a reused key with a different payload, and
+    // the responder would be stuck until they reload.
+    mockCallable.mockRejectedValueOnce(new Error('failed-precondition'))
+    mockCallable.mockResolvedValueOnce({ data: { status: 'en_route' } })
+    const { result } = renderHook(() => useAdvanceDispatch('disp-1'))
+
+    await act(async () => {
+      await result.current.advance('acknowledged').catch(() => undefined)
+    })
+    await act(async () => {
+      await result.current.advance('en_route')
+    })
+
+    const keys = mockCallable.mock.calls.map(
+      (call) => (call[0] as { idempotencyKey: string }).idempotencyKey,
+    )
+    expect(keys[0]).not.toBe(keys[1])
+  })
 })
