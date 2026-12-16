@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import type { MyReport } from '../MapTab/types.js'
@@ -22,6 +22,7 @@ vi.mock('../../hooks/useReportHistory.js', () => ({
 }))
 
 import { ResponseThread } from './index.js'
+import { setLanguage } from '../../hooks/useLanguage.js'
 
 const flood: MyReport = {
   publicRef: 'ABC123DE',
@@ -92,5 +93,38 @@ describe('ResponseThread', () => {
     renderThread()
 
     expect(screen.queryByRole('region', { name: /while you wait/i })).not.toBeInTheDocument()
+  })
+})
+
+describe('ResponseThread in Filipino', () => {
+  beforeEach(() => {
+    setLanguage('fil')
+  })
+
+  afterEach(() => {
+    setLanguage('en')
+  })
+
+  it('tells the reporter where help stands, and what to do meanwhile, in Filipino', () => {
+    mockHistory.current = [{ status: 'awaiting_verify', at: flood.submittedAt + 120_000 }]
+    renderThread()
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Takbo ng tugon' })).toBeInTheDocument()
+    expect(screen.getByText('Ulat ng Baha')).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'May naitalagang responder' }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Nakita na ng MDRRMO' })).toBeInTheDocument()
+
+    const guide = screen.getByRole('region', { name: 'Habang naghihintay' })
+    expect(guide.textContent).toMatch(/tumawag sa 911/i)
+    expect(document.querySelector('main[lang="fil"]')).not.toBeNull()
+  })
+
+  it('says a missing report is not found, in Filipino', () => {
+    mockReports.current = []
+    renderThread()
+
+    expect(screen.getByRole('heading', { name: 'Hindi makita ang ulat' })).toBeInTheDocument()
   })
 })

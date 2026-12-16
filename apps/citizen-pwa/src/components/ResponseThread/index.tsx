@@ -9,6 +9,7 @@ import {
   getOperationalStagePresentation,
 } from '../../utils/status-registry.js'
 import { buildTrackingTimeline, type TrackingStageId } from '../../utils/tracking-timeline.js'
+import { useLanguage } from '../../hooks/useLanguage.js'
 
 // Safety advice stays until the danger is over or the reporter withdrew. A
 // merged or rejected report can still describe a live hazard, so keep it there.
@@ -20,13 +21,19 @@ const EVENT_DATE = new Intl.DateTimeFormat(undefined, {
 })
 
 function StageStateLabel({ state }: { state: 'reached' | 'current' | 'upcoming' }) {
-  if (state === 'current') return <span className="font-bold text-surface-900">Current</span>
-  if (state === 'reached') return <span className="font-semibold text-success-700">Reached</span>
-  return <span className="text-surface-500">No update yet</span>
+  const { t } = useLanguage()
+  if (state === 'current') {
+    return <span className="font-bold text-surface-900">{t('track.stateCurrent')}</span>
+  }
+  if (state === 'reached') {
+    return <span className="font-semibold text-success-700">{t('track.stateReached')}</span>
+  }
+  return <span className="text-surface-500">{t('track.stateUpcoming')}</span>
 }
 
 export function ResponseThread() {
   const navigate = useNavigate()
+  const { language, t } = useLanguage()
   const { id = '' } = useParams()
   const { reports, loading, error, retry } = useMyActiveReports()
   const [expandedStage, setExpandedStage] = useState<TrackingStageId | null>(null)
@@ -43,9 +50,9 @@ export function ResponseThread() {
 
   if (loading) {
     return (
-      <main className="min-h-[100dvh] bg-surface-50 px-5 py-8 text-surface-900">
+      <main lang={language} className="min-h-[100dvh] bg-surface-50 px-5 py-8 text-surface-900">
         <p role="status" className="mx-auto max-w-lg text-sm text-surface-600">
-          Loading report updates...
+          {t('track.loading')}
         </p>
       </main>
     )
@@ -53,7 +60,7 @@ export function ResponseThread() {
 
   if (error && !report) {
     return (
-      <main className="min-h-[100dvh] bg-surface-50 px-5 py-8 text-surface-900">
+      <main lang={language} className="min-h-[100dvh] bg-surface-50 px-5 py-8 text-surface-900">
         <div className="mx-auto max-w-lg">
           <p role="alert" className="text-sm text-danger-700">
             {error}
@@ -63,7 +70,7 @@ export function ResponseThread() {
             onClick={retry}
             className="mt-4 min-h-11 rounded-lg bg-brand-600 px-4 text-sm font-bold text-white"
           >
-            Try again
+            {t('common.tryAgain')}
           </button>
         </div>
       </main>
@@ -72,7 +79,7 @@ export function ResponseThread() {
 
   if (!report) {
     return (
-      <main className="min-h-[100dvh] bg-surface-50 px-5 py-8 text-surface-900">
+      <main lang={language} className="min-h-[100dvh] bg-surface-50 px-5 py-8 text-surface-900">
         <div className="mx-auto max-w-lg">
           <button
             type="button"
@@ -80,12 +87,10 @@ export function ResponseThread() {
             className="flex min-h-11 items-center gap-2 text-sm font-semibold text-brand-700"
           >
             <ArrowLeft size={18} aria-hidden="true" />
-            Back
+            {t('common.back')}
           </button>
-          <h1 className="mt-8 text-xl font-bold">Report not found</h1>
-          <p className="mt-2 text-sm text-surface-600">
-            This device does not have a report matching that tracking link.
-          </p>
+          <h1 className="mt-8 text-xl font-bold">{t('track.notFound')}</h1>
+          <p className="mt-2 text-sm text-surface-600">{t('track.notFoundBody')}</p>
         </div>
       </main>
     )
@@ -97,7 +102,7 @@ export function ResponseThread() {
   const currentStage = getOperationalStagePresentation(timeline.currentStage)
 
   return (
-    <main className="min-h-[100dvh] bg-surface-50 text-surface-900">
+    <main lang={language} className="min-h-[100dvh] bg-surface-50 text-surface-900">
       <header className="sticky top-0 z-10 border-b border-surface-200 bg-surface-50/95 px-5 pb-4 pt-3 backdrop-blur">
         <div className="mx-auto max-w-lg">
           <button
@@ -106,14 +111,14 @@ export function ResponseThread() {
             className="flex min-h-11 items-center gap-2 text-sm font-semibold text-brand-700"
           >
             <ArrowLeft size={18} aria-hidden="true" />
-            Back
+            {t('common.back')}
           </button>
           <div className="mt-2 flex items-start justify-between gap-4">
             <div>
               <p className="text-xs font-bold uppercase tracking-[0.08em] text-surface-500">
-                {hazard.label} report
+                {t('track.hazardReport', { hazard: t(hazard.labelKey) })}
               </p>
-              <h1 className="mt-1 text-xl font-extrabold">Response thread</h1>
+              <h1 className="mt-1 text-xl font-extrabold">{t('track.title')}</h1>
               <p className="mt-1 font-mono text-sm font-bold text-surface-700">
                 {report.publicRef}
               </p>
@@ -123,7 +128,7 @@ export function ResponseThread() {
               style={{ color: currentStage.colorToken }}
             >
               <currentStage.icon size={16} aria-hidden="true" />
-              <span>{currentStage.label}</span>
+              <span>{t(currentStage.labelKey)}</span>
             </div>
           </div>
         </div>
@@ -132,11 +137,11 @@ export function ResponseThread() {
       <div className="mx-auto max-w-lg px-5 pb-12 pt-6">
         <section className="rounded-2xl border border-brand-200 bg-brand-50 p-5">
           <p className="text-xs font-bold uppercase tracking-[0.08em] text-brand-700">
-            {timeline.fineStatus}
+            {t(timeline.fineStatus)}
           </p>
-          <h2 className="mt-2 text-2xl font-extrabold leading-tight">{timeline.headline}</h2>
-          <p className="mt-2 text-sm leading-relaxed text-surface-700">{timeline.explanation}</p>
-          <p className="mt-3 text-sm font-semibold text-surface-800">{timeline.nextStep}</p>
+          <h2 className="mt-2 text-2xl font-extrabold leading-tight">{t(timeline.headline)}</h2>
+          <p className="mt-2 text-sm leading-relaxed text-surface-700">{t(timeline.explanation)}</p>
+          <p className="mt-3 text-sm font-semibold text-surface-800">{t(timeline.nextStep)}</p>
         </section>
 
         {isStillActive ? (
@@ -145,12 +150,12 @@ export function ResponseThread() {
             className="mt-6 rounded-2xl border-2 border-warning-400 bg-white p-5"
           >
             <h2 id="while-you-wait-heading" className="text-lg font-extrabold">
-              While you wait
+              {t('track.whileYouWait')}
             </h2>
-            <p className="mt-2 text-sm font-bold text-danger-600">{LIFE_THREAT_LINE}</p>
+            <p className="mt-2 text-sm font-bold text-danger-600">{t(LIFE_THREAT_LINE)}</p>
             <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-relaxed text-surface-800">
               {WHILE_YOU_WAIT[report.reportType].map((tip) => (
-                <li key={tip}>{tip}</li>
+                <li key={tip}>{t(tip)}</li>
               ))}
             </ul>
           </section>
@@ -158,7 +163,7 @@ export function ResponseThread() {
 
         <section aria-labelledby="response-progress-heading" className="mt-8">
           <h2 id="response-progress-heading" className="text-lg font-extrabold">
-            Response progress
+            {t('track.progress')}
           </h2>
           <div className="mt-4 space-y-3">
             {timeline.stages.map((stage) => {
@@ -182,7 +187,7 @@ export function ResponseThread() {
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm font-bold text-surface-900">
-                        {presentation.label}
+                        {t(presentation.labelKey)}
                       </span>
                       <span className="mt-0.5 block text-xs">
                         <StageStateLabel state={stage.state} />
@@ -196,10 +201,12 @@ export function ResponseThread() {
                   </button>
                   {isExpanded ? (
                     <p className="border-t border-surface-200 px-4 py-3 text-sm text-surface-600">
-                      {stage.detail ??
-                        (stage.state === 'reached'
-                          ? 'The current report status confirms this grouped stage was reached.'
-                          : 'No finer update has been recorded for this stage.')}
+                      {t(
+                        stage.detail ??
+                          (stage.state === 'reached'
+                            ? 'track.stageReachedDetail'
+                            : 'track.stageNoDetail'),
+                      )}
                     </p>
                   ) : null}
                 </div>
@@ -210,7 +217,7 @@ export function ResponseThread() {
 
         <section aria-labelledby="response-history-heading" className="mt-8">
           <h2 id="response-history-heading" className="text-lg font-extrabold">
-            Dated updates
+            {t('track.dated')}
           </h2>
           <ol className="mt-4 border-l-2 border-surface-200 pl-5">
             {timeline.events.map((event) => (
@@ -222,8 +229,8 @@ export function ResponseThread() {
                 >
                   {EVENT_DATE.format(new Date(event.at))}
                 </time>
-                <h3 className="mt-1 text-sm font-bold">{event.title}</h3>
-                <p className="mt-1 text-sm leading-relaxed text-surface-600">{event.detail}</p>
+                <h3 className="mt-1 text-sm font-bold">{t(event.title)}</h3>
+                <p className="mt-1 text-sm leading-relaxed text-surface-600">{t(event.detail)}</p>
               </li>
             ))}
           </ol>

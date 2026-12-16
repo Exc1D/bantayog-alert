@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { MyReport } from '../components/MapTab/types.js'
-import { buildTrackingTimeline } from './tracking-timeline.js'
+import { buildTrackingTimeline, type TrackingNarrativeEvent } from './tracking-timeline.js'
+import { translate } from './translations.js'
 
 const baseReport = {
   publicRef: 'BNTY-1234',
@@ -11,6 +12,11 @@ const baseReport = {
   submittedAt: 1_713_350_000_000,
   municipalityLabel: 'Daet',
 } satisfies Omit<MyReport, 'status'>
+
+// Titles are message keys; compare them as the English screen shows them.
+function englishTitles(events: TrackingNarrativeEvent[]) {
+  return events.map((event) => [translate('en', event.title), event.at])
+}
 
 describe('buildTrackingTimeline', () => {
   it.each([
@@ -68,7 +74,7 @@ describe('buildTrackingTimeline', () => {
     })
 
     expect(timeline.currentStage).toBe('received')
-    expect(timeline.fineStatus).toBe('Status unavailable')
+    expect(timeline.fineStatus).toBe('track.fine.unavailable')
     expect(timeline.stages.find((stage) => stage.id === 'being_reviewed')?.state).toBe('upcoming')
   })
 
@@ -82,10 +88,10 @@ describe('buildTrackingTimeline', () => {
 
     expect(withoutTransition.events).toHaveLength(1)
     expect(withTransition.events).toHaveLength(2)
-    expect(withTransition.events[1]).toMatchObject({
-      at: baseReport.submittedAt + 60_000,
-      title: 'Responder on the way',
-    })
+    expect(englishTitles(withTransition.events)[1]).toEqual([
+      'Responder on the way',
+      baseReport.submittedAt + 60_000,
+    ])
   })
 
   it('dates each step from the status history: when it was seen, assigned, and help left', () => {
@@ -99,7 +105,7 @@ describe('buildTrackingTimeline', () => {
       { status: 'en_route', at: t0 + 600_000 },
     ])
 
-    expect(timeline.events.map((event) => [event.title, event.at])).toEqual([
+    expect(englishTitles(timeline.events)).toEqual([
       ['Report received', t0],
       ['Seen by MDRRMO', t0 + 120_000],
       ['Verified by MDRRMO', t0 + 300_000],
@@ -117,7 +123,7 @@ describe('buildTrackingTimeline', () => {
       { status: 'verified', at: t0 + 300 },
     ])
 
-    expect(timeline.events.map((event) => [event.title, event.at])).toEqual([
+    expect(englishTitles(timeline.events)).toEqual([
       ['Report received', t0],
       ['Verified by MDRRMO', t0 + 100],
       ['Your report is under review again', t0 + 200],
@@ -134,7 +140,7 @@ describe('buildTrackingTimeline', () => {
       ],
     )
 
-    expect(timeline.events.at(-1)).toMatchObject({ title: 'Responder on the way', at: t0 + 900 })
+    expect(englishTitles(timeline.events).at(-1)).toEqual(['Responder on the way', t0 + 900])
   })
 
   it('never shows a step the live status has not reached yet', () => {
@@ -147,6 +153,8 @@ describe('buildTrackingTimeline', () => {
       ],
     )
 
-    expect(timeline.events.map((event) => event.title)).not.toContain('Responder assigned')
+    expect(englishTitles(timeline.events).map(([title]) => title)).not.toContain(
+      'Responder assigned',
+    )
   })
 })
