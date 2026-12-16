@@ -38,13 +38,14 @@ export type DispatchStatus = z.infer<typeof dispatchStatusSchema>
 
 // Copied from report_ops.triage at dispatch time: responders cannot read
 // report_ops, and "people trapped" changes how a team approaches the scene.
-export const dispatchLifeSafetySchema = z
-  .object({
-    trapped: z.boolean(),
-    injured: z.boolean(),
-    urgencyReason: z.string().max(500).optional(),
-  })
-  .strict()
+// Deliberately not .strict(): responder builds already in the field parse
+// dispatches with this schema, so a field added here later must be dropped,
+// not fail the whole dispatch.
+export const dispatchLifeSafetySchema = z.object({
+  trapped: z.boolean(),
+  injured: z.boolean(),
+  urgencyReason: z.string().max(500).optional(),
+})
 
 export type DispatchLifeSafety = z.infer<typeof dispatchLifeSafetySchema>
 

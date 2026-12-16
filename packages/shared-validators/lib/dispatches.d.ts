@@ -19,7 +19,7 @@ export declare const dispatchLifeSafetySchema: z.ZodObject<{
     trapped: z.ZodBoolean;
     injured: z.ZodBoolean;
     urgencyReason: z.ZodOptional<z.ZodString>;
-}, z.core.$strict>;
+}, z.core.$strip>;
 export type DispatchLifeSafety = z.infer<typeof dispatchLifeSafetySchema>;
 export declare const dispatchDocSchema: z.ZodObject<{
     reportId: z.ZodString;
@@ -72,7 +72,7 @@ export declare const dispatchDocSchema: z.ZodObject<{
         trapped: z.ZodBoolean;
         injured: z.ZodBoolean;
         urgencyReason: z.ZodOptional<z.ZodString>;
-    }, z.core.$strict>>;
+    }, z.core.$strip>>;
 }, z.core.$strict>;
 declare const advanceDispatchTargetSchema: z.ZodEnum<{
     acknowledged: "acknowledged";

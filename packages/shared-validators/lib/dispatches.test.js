@@ -23,6 +23,25 @@ describe('dispatchDocSchema', () => {
             lifeSafety: { trapped: true, injured: false, urgencyReason: 'On the roof' },
         });
     });
+    it('keeps parsing a brief that carries fields this build does not know yet', () => {
+        // Responder builds in the field parse dispatches with this schema; a
+        // newer server adding a life-safety field must not make them fail.
+        const parsed = dispatchDocSchema.parse({
+            reportId: 'r-1',
+            assignedTo: { uid: 'resp-1', agencyId: 'bfp', municipalityId: 'daet' },
+            dispatchedBy: 'admin-1',
+            dispatchedByRole: 'municipal_admin',
+            dispatchedAt: ts,
+            status: 'pending',
+            statusUpdatedAt: ts,
+            acknowledgementDeadlineAt: ts + 180000,
+            idempotencyKey: 'k1',
+            idempotencyPayloadHash: 'a'.repeat(64),
+            schemaVersion: 1,
+            lifeSafety: { trapped: true, injured: false, someFutureField: 'x' },
+        });
+        expect(parsed.lifeSafety).toEqual({ trapped: true, injured: false });
+    });
     it('accepts a canonical pending dispatch', () => {
         expect(dispatchDocSchema.parse({
             reportId: 'r-1',
