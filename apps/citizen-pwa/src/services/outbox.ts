@@ -195,16 +195,22 @@ export function createOutbox(deps: OutboxDeps) {
       await recordSent(draft)
       return { kind: 'sent', publicRef: result.publicRef }
     } catch (err: unknown) {
-      const errorClass = classifySubmitError(err)
-      if (errorClass === 'transient') {
-        await deps.store.save({ ...draft, syncState: 'syncing' }).catch(logStoreError)
-        return { kind: 'transient' }
-      }
-      console.warn(`[outbox] send ${errorClass} for draft ${draftId}`, err)
-      const retryCount = errorClass === 'fatal' ? MAX_REJECTIONS : draft.retryCount + 1
-      await deps.store.save({ ...draft, syncState: 'syncing', retryCount }).catch(logStoreError)
-      return errorClass === 'fatal' ? { kind: 'fatal' } : { kind: 'rejected', retryCount }
+      return recordFailure(draft, err)
     }
+  }
+
+  // Transient failures keep the draft queued without spending a retry;
+  // rejections count toward MAX_REJECTIONS; fatal ones stop retrying at once.
+  async function recordFailure(draft: Draft, err: unknown): Promise<SendOutcome> {
+    const errorClass = classifySubmitError(err)
+    if (errorClass === 'transient') {
+      await deps.store.save({ ...draft, syncState: 'syncing' }).catch(logStoreError)
+      return { kind: 'transient' }
+    }
+    console.warn(`[outbox] send ${errorClass} for draft ${draft.id}`, err)
+    const retryCount = errorClass === 'fatal' ? MAX_REJECTIONS : draft.retryCount + 1
+    await deps.store.save({ ...draft, syncState: 'syncing', retryCount }).catch(logStoreError)
+    return errorClass === 'fatal' ? { kind: 'fatal' } : { kind: 'rejected', retryCount }
   }
 
   async function recordSent(draft: Draft): Promise<void> {
