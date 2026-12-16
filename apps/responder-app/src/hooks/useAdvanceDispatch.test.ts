@@ -162,4 +162,48 @@ describe('useAdvanceDispatch', () => {
     )
     expect(keys[0]).not.toBe(keys[1])
   })
+
+  it('gives two steps sent at the same moment their own keys', async () => {
+    mockCallable.mockResolvedValue({ data: {} })
+    const { result } = renderHook(() => useAdvanceDispatch('disp-1'))
+
+    // The auto-acknowledgement can still be waiting on the auth token when
+    // the responder taps "En route".
+    await act(async () => {
+      await Promise.all([
+        result.current.advance('acknowledged'),
+        result.current.advance('en_route'),
+      ])
+    })
+
+    const keyFor = (to: string) =>
+      (
+        mockCallable.mock.calls.find((call) => (call[0] as { to: string }).to === to)?.[0] as {
+          idempotencyKey: string
+        }
+      ).idempotencyKey
+    expect(keyFor('acknowledged')).not.toBe(keyFor('en_route'))
+  })
+
+  it('sends an edited resolution summary with a new key, and the same summary with the old one', async () => {
+    mockCallable.mockRejectedValue(new Error('unavailable'))
+    const { result } = renderHook(() => useAdvanceDispatch('disp-1'))
+    const resolve = async (summary: string) => {
+      await act(async () => {
+        await result.current
+          .advance('resolved', { resolutionSummary: summary })
+          .catch(() => undefined)
+      })
+    }
+
+    await resolve('Fire contained')
+    await resolve('Fire contained')
+    await resolve('Fire contained; 2 people taken to hospital')
+
+    const keys = mockCallable.mock.calls.map(
+      (call) => (call[0] as { idempotencyKey: string }).idempotencyKey,
+    )
+    expect(keys[1]).toBe(keys[0])
+    expect(keys[2]).not.toBe(keys[1])
+  })
 })

@@ -178,6 +178,23 @@ describe('DispatchDetailPage', () => {
     expect(detailState.mockAdvance).toHaveBeenCalledTimes(1)
   })
 
+  it("does not acknowledge a new dispatch on the previous one's status", () => {
+    // The route moved to d-2; the snapshot still holds d-1, which was accepted.
+    const view = renderPage('d-2')
+    expect(detailState.mockAdvance).not.toHaveBeenCalled()
+
+    // d-2's own snapshot arrives, accepted: now it is acknowledged.
+    detailState.dispatch = { ...detailState.dispatch, dispatchId: 'd-2' }
+    view.rerender(
+      <MemoryRouter initialEntries={['/dispatches/d-2']}>
+        <Routes>
+          <Route path="/dispatches/:dispatchId" element={<DispatchDetailPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    expect(detailState.mockAdvance).toHaveBeenCalledTimes(1)
+  })
+
   it('shows pending state with Accept and Decline buttons', () => {
     detailState.dispatch.status = 'pending'
     detailState.dispatch.uiStatus = 'pending'

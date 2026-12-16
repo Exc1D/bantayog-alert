@@ -7,15 +7,19 @@ import { useCallableAction } from './useCallableAction'
 
 export function useAdvanceDispatch(dispatchId: string) {
   const { run, loading, error, keyRef } = useCallableAction('useAdvanceDispatch', dispatchId)
-  const targetRef = useRef<AdvanceDispatchTarget | null>(null)
+  // What the current key was issued for: the step and, for "resolved", the
+  // summary. The server binds a key to its exact payload.
+  const payloadIdRef = useRef<string | null>(null)
 
   async function advance(to: AdvanceDispatchTarget, extras?: { resolutionSummary?: string }) {
-    // One key per step. A retry of the same step reuses its key so the server
-    // can dedupe it; a different step must never inherit an earlier attempt's
-    // key, failed or not: the server rejects a reused key with a different
-    // payload, and the responder could not advance until they reloaded.
-    if (targetRef.current !== to) {
-      targetRef.current = to
+    // One key per payload. A retry of the same step reuses its key so the
+    // server can dedupe it; a different step, or an edited resolution summary,
+    // must never inherit an earlier attempt's key, failed or not: the server
+    // rejects a reused key with a different payload, and the responder could
+    // not advance until they reloaded.
+    const payloadId = `${to}\n${extras?.resolutionSummary ?? ''}`
+    if (payloadIdRef.current !== payloadId) {
+      payloadIdRef.current = payloadId
       keyRef.current = crypto.randomUUID()
     }
     await run(async ({ idempotencyKey }) => {
