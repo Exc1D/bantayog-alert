@@ -1,34 +1,37 @@
 import type { SubmissionState } from '../../hooks/useSubmissionMachine.js'
 import { MAX_RETRIES } from '../../hooks/useSubmissionMachine.js'
+import { useLanguage } from '../../hooks/useLanguage.js'
+import type { MessageKey } from '../../utils/translations.js'
 
-const BANNER_CONFIG: Partial<Record<SubmissionState, { message: string; bg: string; fg: string }>> =
-  {
-    submitting: {
-      message: 'Sending\u2026',
-      bg: 'var(--color-surface)',
-      fg: '#25292A',
-    },
-    server_confirmed: {
-      message: 'Received!',
-      bg: 'var(--color-success-bg)',
-      fg: 'var(--color-success-fg)',
-    },
-    queued: {
-      message: 'Offline \u2014 will send when connected',
-      bg: 'var(--color-queued-bg)',
-      fg: 'var(--color-queued-fg)',
-    },
-    failed_retryable: {
-      message: 'Send failed \u2014 retrying\u2026',
-      bg: 'var(--color-queued-bg)',
-      fg: 'var(--color-queued-fg)',
-    },
-    failed_terminal: {
-      message: 'Could not send. Try SMS or contact hotline.',
-      bg: 'var(--color-failed-bg)',
-      fg: 'var(--color-failed-fg)',
-    },
-  }
+const BANNER_CONFIG: Partial<
+  Record<SubmissionState, { message: MessageKey; bg: string; fg: string }>
+> = {
+  submitting: {
+    message: 'common.sending',
+    bg: 'var(--color-surface)',
+    fg: '#25292A',
+  },
+  server_confirmed: {
+    message: 'banner.received',
+    bg: 'var(--color-success-bg)',
+    fg: 'var(--color-success-fg)',
+  },
+  queued: {
+    message: 'banner.queued',
+    bg: 'var(--color-queued-bg)',
+    fg: 'var(--color-queued-fg)',
+  },
+  failed_retryable: {
+    message: 'banner.retrying',
+    bg: 'var(--color-queued-bg)',
+    fg: 'var(--color-queued-fg)',
+  },
+  failed_terminal: {
+    message: 'banner.failed',
+    bg: 'var(--color-failed-bg)',
+    fg: 'var(--color-failed-fg)',
+  },
+}
 
 interface OfflineBannerProps {
   state: SubmissionState
@@ -36,6 +39,7 @@ interface OfflineBannerProps {
 }
 
 export function OfflineBanner({ state, retryCount }: OfflineBannerProps) {
+  const { t } = useLanguage()
   const config = BANNER_CONFIG[state]
   if (!config) {
     return null
@@ -54,10 +58,10 @@ export function OfflineBanner({ state, retryCount }: OfflineBannerProps) {
         marginBottom: 'var(--spacing-md)',
       }}
     >
-      {config.message}
+      {t(config.message)}
       {state === 'failed_retryable' && retryCount > 0 && (
         <span style={{ marginLeft: 'var(--spacing-sm)', opacity: 0.8 }}>
-          (attempt {String(retryCount)}/{String(MAX_RETRIES)})
+          {t('banner.attempt', { count: retryCount, max: MAX_RETRIES })}
         </span>
       )}
       {state === 'submitting' && (

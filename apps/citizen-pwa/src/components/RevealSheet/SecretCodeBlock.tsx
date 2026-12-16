@@ -1,5 +1,6 @@
 import { useState, useRef, useCallback } from 'react'
 import { Copy } from 'lucide-react'
+import { useLanguage } from '../../hooks/useLanguage.js'
 
 interface SecretCodeBlockProps {
   secretCode: string
@@ -12,6 +13,7 @@ export function SecretCodeBlock({
   reducedMotion,
   secretVisible,
 }: SecretCodeBlockProps) {
+  const { language, t } = useLanguage()
   const [copied, setCopied] = useState(false)
   const [hasCopyError, setHasCopyError] = useState(false)
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -45,13 +47,13 @@ export function SecretCodeBlock({
     >
       <div className="flex items-center gap-2 mb-2">
         <span className="text-xs font-bold uppercase tracking-wider text-warning-700">
-          Secret Code
+          {t('secret.title')}
         </span>
         <span
           className="text-[10px] font-bold bg-surface-900 text-white px-1.5 py-0.5 rounded"
           style={{ letterSpacing: '0.04em' }}
         >
-          SHOWN ONCE
+          {t('secret.shownOnce')}
         </span>
       </div>
 
@@ -65,20 +67,22 @@ export function SecretCodeBlock({
             void handleCopy()
           }}
           className="min-h-11 min-w-11 border-0 bg-brand-500 rounded-lg cursor-pointer flex items-center justify-center"
-          aria-label="Copy secret code"
+          aria-label={t('secret.copyAria')}
         >
           <Copy size={16} className="text-white" />
         </button>
       </div>
 
-      {copied && <p className="mt-1 text-xs text-success-600">Copied!</p>}
-      {hasCopyError && (
-        <p className="mt-1 text-xs text-danger-600">Copy failed. Please write it down</p>
-      )}
+      {copied && <p className="mt-1 text-xs text-success-600">{t('secret.copied')}</p>}
+      {hasCopyError && <p className="mt-1 text-xs text-danger-600">{t('secret.copyFailed')}</p>}
 
       <p className="mt-2 text-xs text-surface-500">
-        Save this to check your report without an account.
-        <span className="block italic">I-save ito para macheck ang ulat nang walang account.</span>
+        {t('secret.save')}
+        {language === 'en' && (
+          <span className="block italic">
+            I-save ito para macheck ang ulat nang walang account.
+          </span>
+        )}
       </p>
     </div>
   )

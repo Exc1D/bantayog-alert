@@ -11,6 +11,7 @@ import { RevealSheet } from '../RevealSheet/index.js'
 import { OfflineBanner } from './OfflineBanner.js'
 import { StaleDraftBanner } from './StaleDraftBanner.js'
 import { useReportWizard, type Step1Data } from './useReportWizard.js'
+import { useLanguage } from '../../hooks/useLanguage.js'
 
 type ReportWizard = ReturnType<typeof useReportWizard>
 
@@ -53,10 +54,11 @@ function WizardContainer() {
 }
 
 function LoadingWizard() {
+  const { t } = useLanguage()
   return (
     <div
       role="status"
-      aria-label="Loading report wizard"
+      aria-label={t('wizard.loading')}
       className="min-h-[100dvh] bg-surface-100 flex items-center justify-center"
     >
       <div className="h-8 w-8 animate-spin rounded-full border-4 border-surface-300 border-t-brand-600" />
@@ -145,6 +147,7 @@ function SubmissionPanel({
   onSuccess: (publicRef: string) => void
 }) {
   const nav = useNavigate()
+  const { t } = useLanguage()
   const [now] = useState(() => Date.now())
   const hasAutoSubmittedRef = useRef(false)
   const machine = useSubmissionMachine({
@@ -180,7 +183,7 @@ function SubmissionPanel({
 
   if (machine.state === 'queued') {
     return (
-      <div aria-label="Submission status">
+      <div aria-label={t('submission.status')}>
         <RevealSheet
           state="queued"
           referenceCode={draft.publicRef}
@@ -197,7 +200,7 @@ function SubmissionPanel({
 
   if (machine.state === 'failed_retryable') {
     return (
-      <div aria-label="Submission status">
+      <div aria-label={t('submission.status')}>
         <RevealSheet
           state="failed_retryable"
           referenceCode={draft.publicRef}
@@ -227,13 +230,13 @@ function SubmissionPanel({
   }
 
   return (
-    <div aria-label="Submission status">
+    <div aria-label={t('submission.status')}>
       <StaleDraftBanner updatedAt={draft.updatedAt} now={now} />
       <OfflineBanner state={machine.state} retryCount={machine.retryCount} />
 
       {machine.state === 'idle' && (
         <button type="button" onClick={() => void machine.submit()}>
-          Submit report
+          {t('step3.submit')}
         </button>
       )}
     </div>

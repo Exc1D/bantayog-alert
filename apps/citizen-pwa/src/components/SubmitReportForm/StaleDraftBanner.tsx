@@ -1,3 +1,5 @@
+import { useLanguage } from '../../hooks/useLanguage.js'
+
 const STALE_THRESHOLD_MS = 12 * 3600 * 1000
 
 interface StaleDraftBannerProps {
@@ -6,6 +8,7 @@ interface StaleDraftBannerProps {
 }
 
 export function StaleDraftBanner({ updatedAt, now }: StaleDraftBannerProps) {
+  const { t } = useLanguage()
   const age = now - updatedAt
   if (age <= STALE_THRESHOLD_MS) {
     return null
@@ -31,7 +34,7 @@ export function StaleDraftBanner({ updatedAt, now }: StaleDraftBannerProps) {
         border: '1px solid var(--color-queued-fg)',
       }}
     >
-      This draft is from {dateStr}. Location and details may be outdated.
+      {t('banner.staleDraft', { date: dateStr })}
     </div>
   )
 }

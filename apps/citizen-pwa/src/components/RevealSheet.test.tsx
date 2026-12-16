@@ -2,6 +2,7 @@ import '@testing-library/jest-dom/vitest'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, act, fireEvent } from '@testing-library/react'
 import { RevealSheet } from './RevealSheet'
+import { setLanguage } from '../hooks/useLanguage.js'
 
 const { mockHasFirebaseConfig, mockNavigate, mockOnAuthStateChanged, mockRequestPermission } =
   vi.hoisted(() => ({
@@ -251,5 +252,44 @@ describe('RevealSheet', () => {
     await flushEffects()
 
     expect(screen.queryByText('Get notified when help is on the way')).not.toBeInTheDocument()
+  })
+})
+
+describe('RevealSheet in Filipino', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.clearAllMocks()
+    mockHasFirebaseConfig.mockReturnValue(false)
+    setNotificationPermission('default')
+    setLanguage('fil')
+  })
+
+  afterEach(() => {
+    setLanguage('en')
+    vi.useRealTimers()
+  })
+
+  it('tells the citizen their report landed, in Filipino, without repeating the gloss', async () => {
+    render(<RevealSheet state="success" referenceCode="BA-2026-001" secretCode="SECRET123" />)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1200)
+    })
+
+    expect(screen.getByText('Narinig ka namin. Nandito kami.')).toBeInTheDocument()
+    expect(screen.getByText(/nasa daet mdrrmo na ang iyong ulat/i)).toBeInTheDocument()
+    // The English sheet carries this as a Filipino subtitle; here it would repeat.
+    expect(screen.queryByText(/hawak na ng mdrrmo/i)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Subaybayan ang ulat na ito' })).toBeInTheDocument()
+    expect(screen.getByText('Lihim na Code')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Gumawa ng Account' })).toBeInTheDocument()
+    expect(document.querySelector('[lang="fil"]')).not.toBeNull()
+  })
+
+  it('reassures an offline citizen in Filipino that the report is kept', () => {
+    render(<RevealSheet state="queued" referenceCode="BA-2026-001" />)
+
+    expect(screen.getByText('Naka-save. Kami na ang magpapadala.')).toBeInTheDocument()
+    expect(screen.getByText('Reference ng draft')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Itago ang draft at isara' })).toBeInTheDocument()
   })
 })
