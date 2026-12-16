@@ -121,7 +121,6 @@ export async function redispatchReportCore(
         // that reads after writing, which failed every redispatch.
         const newDispatchId = oldDispatch.reportId + '_' + deps.newResponderUid
         const newDispatchRef = db.collection('dispatches').doc(newDispatchId)
-        const existingNewSnap = await tx.get(newDispatchRef)
         const brief = await readResponderBrief(tx, db, oldDispatch.reportId)
 
         // Mark old dispatch as superseded.
@@ -152,11 +151,10 @@ export async function redispatchReportCore(
           brief,
         })
 
-        if (existingNewSnap.exists) {
-          tx.update(newDispatchRef, newDispatchData)
-        } else {
-          tx.set(newDispatchRef, newDispatchData)
-        }
+        // Replace, never merge: an earlier dispatch to this responder for the
+        // same report shares this ID, and merging would keep its stale
+        // life-safety brief and decline/cancel fields on a fresh 'pending'.
+        tx.set(newDispatchRef, newDispatchData)
 
         tx.update(reportRef, {
           status: 'assigned',

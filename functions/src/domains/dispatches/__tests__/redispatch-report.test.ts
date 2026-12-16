@@ -95,4 +95,66 @@ describe('redispatchReportCore (emulator)', () => {
       })
     },
   )
+
+  itif(available)(
+    'replaces an earlier dispatch to the same responder instead of merging stale details',
+    async () => {
+      await testEnv!.withSecurityRulesDisabled(async (ctx) => {
+        const db = ctx.firestore() as any
+        const { reportId } = await seedReportAtStatus(db, 'verified', { municipalityId: 'daet' })
+        await seedResponderDoc(db, {
+          uid: 'r2',
+          municipalityId: 'daet',
+          agencyId: 'bfp-daet',
+          isActive: true,
+        })
+        // r2 was sent before, when the report still said someone was trapped.
+        const earlierDispatchId = `${reportId}_r2`
+        await db
+          .collection('dispatches')
+          .doc(earlierDispatchId)
+          .set({
+            dispatchId: earlierDispatchId,
+            reportId,
+            status: 'declined',
+            municipalityId: 'daet',
+            assignedTo: { uid: 'r2', agencyId: 'bfp-daet', municipalityId: 'daet' },
+            lifeSafety: { trapped: true, injured: false },
+            declineReason: 'too far',
+            schemaVersion: 1,
+          })
+        const oldDispatchId = `${reportId}_r1`
+        await db
+          .collection('dispatches')
+          .doc(oldDispatchId)
+          .set({
+            dispatchId: oldDispatchId,
+            reportId,
+            status: 'declined',
+            municipalityId: 'daet',
+            assignedTo: { uid: 'r1', agencyId: 'bfp-daet', municipalityId: 'daet' },
+            schemaVersion: 1,
+          })
+
+        const result = await redispatchReportCore(db, {
+          oldDispatchId,
+          newResponderUid: 'r2',
+          reason: 'first responder declined',
+          idempotencyKey: crypto.randomUUID(),
+          actor: {
+            uid: 'admin-1',
+            claims: staffClaims({ role: 'municipal_admin', municipalityId: 'daet' }),
+          },
+          now: Timestamp.now(),
+        })
+
+        const redispatched = (
+          await db.collection('dispatches').doc(result.newDispatchId).get()
+        ).data() as Record<string, unknown>
+        expect(redispatched.status).toBe('pending')
+        expect(redispatched).not.toHaveProperty('lifeSafety')
+        expect(redispatched).not.toHaveProperty('declineReason')
+      })
+    },
+  )
 })
