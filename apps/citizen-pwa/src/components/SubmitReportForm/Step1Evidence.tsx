@@ -337,77 +337,20 @@ export function Step1Evidence({
         </div>
 
         <div className="space-y-3 rounded-xl border border-surface-200 bg-white p-4">
-          <div>
-            <p className="text-sm font-semibold text-surface-700 mb-2">{t('step1.injured')}</p>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                aria-label={t('step1.injuredYes')}
-                aria-pressed={peopleInjured}
-                onClick={() => {
-                  setPeopleInjured(true)
-                }}
-                className={`min-h-11 rounded-xl border-2 text-sm font-semibold transition-all active:scale-[0.98] ${
-                  peopleInjured
-                    ? 'border-danger-500 bg-danger-500 text-white'
-                    : 'border-surface-200 bg-white text-surface-700'
-                }`}
-              >
-                {t('common.yes')}
-              </button>
-              <button
-                type="button"
-                aria-label={t('step1.injuredNo')}
-                aria-pressed={!peopleInjured}
-                onClick={() => {
-                  setPeopleInjured(false)
-                }}
-                className={`min-h-11 rounded-xl border-2 text-sm font-semibold transition-all active:scale-[0.98] ${
-                  !peopleInjured
-                    ? 'border-brand-500 bg-brand-500 text-white'
-                    : 'border-surface-200 bg-white text-surface-700'
-                }`}
-              >
-                {t('common.no')}
-              </button>
-            </div>
-          </div>
-
-          <div>
-            <p className="text-sm font-semibold text-surface-700 mb-2">{t('step1.trapped')}</p>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                aria-label={t('step1.trappedYes')}
-                aria-pressed={peopleTrapped}
-                onClick={() => {
-                  setPeopleTrapped(true)
-                }}
-                className={`min-h-11 rounded-xl border-2 text-sm font-semibold transition-all active:scale-[0.98] ${
-                  peopleTrapped
-                    ? 'border-danger-500 bg-danger-500 text-white'
-                    : 'border-surface-200 bg-white text-surface-700'
-                }`}
-              >
-                {t('common.yes')}
-              </button>
-              <button
-                type="button"
-                aria-label={t('step1.trappedNo')}
-                aria-pressed={!peopleTrapped}
-                onClick={() => {
-                  setPeopleTrapped(false)
-                }}
-                className={`min-h-11 rounded-xl border-2 text-sm font-semibold transition-all active:scale-[0.98] ${
-                  !peopleTrapped
-                    ? 'border-brand-500 bg-brand-500 text-white'
-                    : 'border-surface-200 bg-white text-surface-700'
-                }`}
-              >
-                {t('common.no')}
-              </button>
-            </div>
-          </div>
+          <YesNoQuestion
+            question={t('step1.injured')}
+            yesLabel={t('step1.injuredYes')}
+            noLabel={t('step1.injuredNo')}
+            value={peopleInjured}
+            onChange={setPeopleInjured}
+          />
+          <YesNoQuestion
+            question={t('step1.trapped')}
+            yesLabel={t('step1.trappedYes')}
+            noLabel={t('step1.trappedNo')}
+            value={peopleTrapped}
+            onChange={setPeopleTrapped}
+          />
 
           {someoneNeedsHelp && <RescueDetailsFields value={rescue} onChange={setRescue} />}
 
@@ -559,5 +502,55 @@ function FastReportEntry({ onStart }: { onStart: (preset: FastReportPreset) => v
       </div>
       <p className="m-0 text-xs text-surface-700">{t('fast.entryHint')}</p>
     </section>
+  )
+}
+
+// "Yes" is red because a yes means someone needs rescue; the aria labels name
+// the question so a screen reader user hears which "Yes" they are on.
+function YesNoQuestion({
+  question,
+  yesLabel,
+  noLabel,
+  value,
+  onChange,
+}: {
+  question: string
+  yesLabel: string
+  noLabel: string
+  value: boolean
+  onChange: (value: boolean) => void
+}) {
+  const { t } = useLanguage()
+  const base =
+    'min-h-11 rounded-xl border-2 text-sm font-semibold transition-all active:scale-[0.98]'
+  const idle = 'border-surface-200 bg-white text-surface-700'
+  return (
+    <div>
+      <p className="text-sm font-semibold text-surface-700 mb-2">{question}</p>
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          aria-label={yesLabel}
+          aria-pressed={value}
+          onClick={() => {
+            onChange(true)
+          }}
+          className={`${base} ${value ? 'border-danger-500 bg-danger-500 text-white' : idle}`}
+        >
+          {t('common.yes')}
+        </button>
+        <button
+          type="button"
+          aria-label={noLabel}
+          aria-pressed={!value}
+          onClick={() => {
+            onChange(false)
+          }}
+          className={`${base} ${!value ? 'border-brand-500 bg-brand-500 text-white' : idle}`}
+        >
+          {t('common.no')}
+        </button>
+      </div>
+    </div>
   )
 }
