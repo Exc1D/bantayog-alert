@@ -4,7 +4,7 @@ export { activeAccountSchema, claimRevocationSchema, setStaffClaimsInputSchema, 
 export { minAppVersionSchema, semverLt } from './config.js';
 export { alertSchema } from './alerts.js';
 export { reportDocSchema, reportPrivateDocSchema, reportOpsDocSchema, reportSharingDocSchema, reportNoteDocSchema, reportSharingEventDocSchema, submitReportFeedbackInputSchema, reportFeedbackDocSchema, reportContactsDocSchema, reportLookupDocSchema, reportInboxDocSchema, inboxPayloadSchema, hazardTagSchema, } from './reports.js';
-export { dispatchDocSchema, dispatchStatusSchema, advanceDispatchRequestSchema, } from './dispatches.js';
+export { dispatchDocSchema, dispatchLifeSafetySchema, dispatchStatusSchema, advanceDispatchRequestSchema, } from './dispatches.js';
 export { reportEventSchema, dispatchEventSchema } from './events.js';
 export { agencyDocSchema } from './agencies.js';
 export { responderDocSchema, responderTelemetryPayloadSchema } from './responders.js';

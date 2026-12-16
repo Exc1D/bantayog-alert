@@ -5,6 +5,29 @@ import { isValidDispatchTransition } from './index.js'
 const ts = 1713350400000
 
 describe('dispatchDocSchema', () => {
+  it('accepts the responder brief copied from the report at dispatch time', () => {
+    expect(
+      dispatchDocSchema.parse({
+        reportId: 'r-1',
+        assignedTo: { uid: 'resp-1', agencyId: 'bfp', municipalityId: 'daet' },
+        dispatchedBy: 'admin-1',
+        dispatchedByRole: 'municipal_admin',
+        dispatchedAt: ts,
+        status: 'pending',
+        statusUpdatedAt: ts,
+        acknowledgementDeadlineAt: ts + 180000,
+        idempotencyKey: 'k1',
+        idempotencyPayloadHash: 'a'.repeat(64),
+        schemaVersion: 1,
+        reporterContactPhone: '+639171234567',
+        lifeSafety: { trapped: true, injured: false, urgencyReason: 'On the roof' },
+      }),
+    ).toMatchObject({
+      reporterContactPhone: '+639171234567',
+      lifeSafety: { trapped: true, injured: false, urgencyReason: 'On the roof' },
+    })
+  })
+
   it('accepts a canonical pending dispatch', () => {
     expect(
       dispatchDocSchema.parse({

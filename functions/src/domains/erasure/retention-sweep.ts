@@ -2,6 +2,7 @@ import { onSchedule } from 'firebase-functions/v2/scheduler'
 import { getFirestore, type Firestore } from 'firebase-admin/firestore'
 import { getStorage, type Storage } from 'firebase-admin/storage'
 import { logDimension } from '@bantayog/shared-validators'
+import { eraseReporterContactOnDispatches } from '../dispatches/responder-brief.js'
 
 const log = logDimension('retentionSweep')
 
@@ -70,6 +71,7 @@ export async function retentionSweepCore(
           exactLocation: null,
         })
       }
+      await eraseReporterContactOnDispatches(input.db, doc.id)
 
       // Null report_contacts
       const contactSnap = await input.db.collection('report_contacts').doc(doc.id).get()

@@ -123,6 +123,64 @@ function renderPage(dispatchId = 'd-1') {
   )
 }
 
+describe('DispatchDetailPage responder brief', () => {
+  beforeEach(() => {
+    detailState.dispatch = {
+      dispatchId: 'd-1',
+      reportId: 'report-1',
+      status: 'accepted',
+      uiStatus: 'accepted',
+      terminalSurface: null,
+      cancelReason: '',
+    }
+    detailState.loading = false
+    detailState.error = null
+  })
+
+  it('warns about trapped people before the responder accepts', () => {
+    detailState.dispatch = {
+      ...detailState.dispatch,
+      status: 'pending',
+      uiStatus: 'pending',
+      lifeSafety: { trapped: true, injured: true, urgencyReason: 'Lola cannot swim' },
+    } as typeof detailState.dispatch
+    renderPage()
+
+    const banner = screen.getByRole('alert', { name: /life safety/i })
+    expect(banner).toHaveTextContent('People trapped')
+    expect(banner).toHaveTextContent('People injured')
+    expect(banner).toHaveTextContent('Lola cannot swim')
+  })
+
+  it('lets the responder call the reporter on an active dispatch', () => {
+    detailState.dispatch = {
+      ...detailState.dispatch,
+      status: 'accepted',
+      uiStatus: 'accepted',
+      reporterContactPhone: '+639171234567',
+    } as typeof detailState.dispatch
+    renderPage()
+
+    expect(screen.getByRole('link', { name: /call reporter/i })).toHaveAttribute(
+      'href',
+      'tel:+639171234567',
+    )
+  })
+
+  it('shows no reporter call action when the number was erased', () => {
+    detailState.dispatch = {
+      ...detailState.dispatch,
+      status: 'accepted',
+      uiStatus: 'accepted',
+      reporterContactPhone: null,
+    } as typeof detailState.dispatch
+    renderPage()
+
+    expect(screen.queryByRole('link', { name: /call reporter/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('alert', { name: /life safety/i })).not.toBeInTheDocument()
+  })
+})
+
 describe('DispatchDetailPage', () => {
   beforeEach(() => {
     detailState.dispatch = {

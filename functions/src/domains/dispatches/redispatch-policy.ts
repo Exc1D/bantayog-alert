@@ -1,4 +1,5 @@
 import { BantayogError, BantayogErrorCode } from '@bantayog/shared-validators'
+import type { ResponderBrief } from './responder-brief.js'
 
 const TERMINAL_DISPATCH_STATES = ['declined', 'timed_out', 'cancelled'] as const
 
@@ -24,6 +25,10 @@ export interface BuildRedispatchDispatchDataInput {
   nowMillis: number
   deadlineMs: number
   correlationId: string
+  actorRole: string | undefined
+  idempotencyKey: string
+  idempotencyPayloadHash: string
+  brief: ResponderBrief
 }
 
 export interface RedispatchResponderData {
@@ -103,11 +108,15 @@ export function getRedispatchDeadlineMs(severity: unknown): number {
   return DEADLINE_BY_SEVERITY.medium
 }
 
+// Must produce the same required fields as a first dispatch
+// (dispatch-responder-writes.ts): the responder app parses dispatches with the
+// strict dispatchDocSchema, and admin queries scope on municipalityId.
 export function buildRedispatchDispatchData(input: BuildRedispatchDispatchDataInput) {
   return {
     dispatchId: input.newDispatchId,
     reportId: input.reportId,
     status: 'pending' as const,
+    municipalityId: input.responderMunicipalityId,
     assignedTo: {
       uid: input.newResponderUid,
       agencyId: input.responderAgencyId,
@@ -115,9 +124,15 @@ export function buildRedispatchDispatchData(input: BuildRedispatchDispatchDataIn
     },
     dispatchedAt: input.nowMillis,
     dispatchedBy: input.actorUid,
+    dispatchedByRole:
+      input.actorRole === 'agency_admin' ? ('agency_admin' as const) : ('municipal_admin' as const),
+    statusUpdatedAt: input.nowMillis,
     lastStatusAt: input.nowMillis,
     acknowledgementDeadlineAt: input.nowMillis + input.deadlineMs,
     correlationId: input.correlationId,
+    idempotencyKey: input.idempotencyKey,
+    idempotencyPayloadHash: input.idempotencyPayloadHash,
     schemaVersion: 1,
+    ...input.brief,
   }
 }

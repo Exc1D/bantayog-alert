@@ -40,10 +40,16 @@ export type {
 } from './reports.js'
 export {
   dispatchDocSchema,
+  dispatchLifeSafetySchema,
   dispatchStatusSchema,
   advanceDispatchRequestSchema,
 } from './dispatches.js'
-export type { DispatchDoc, AdvanceDispatchRequest, AdvanceDispatchTarget } from './dispatches.js'
+export type {
+  DispatchDoc,
+  DispatchLifeSafety,
+  AdvanceDispatchRequest,
+  AdvanceDispatchTarget,
+} from './dispatches.js'
 export { reportEventSchema, dispatchEventSchema } from './events.js'
 export type { ReportEvent, DispatchEvent } from './events.js'
 export { agencyDocSchema } from './agencies.js'

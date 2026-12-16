@@ -1,7 +1,12 @@
 import { onCall, type CallableRequest, HttpsError } from 'firebase-functions/v2/https'
 import { Firestore, Timestamp } from 'firebase-admin/firestore'
 import { z } from 'zod'
-import { BantayogError, BantayogErrorCode, logDimension } from '@bantayog/shared-validators'
+import {
+  BantayogError,
+  BantayogErrorCode,
+  canonicalPayloadHash,
+  logDimension,
+} from '@bantayog/shared-validators'
 import { adminDb } from '../../admin-init.js'
 import { withIdempotency } from '../../idempotency/guard.js'
 import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
@@ -17,6 +22,7 @@ import {
   getActorMunicipalityIds,
   getRedispatchDeadlineMs,
 } from './redispatch-policy.js'
+import { readResponderBrief } from './responder-brief.js'
 
 const redispatchIdSchema = z.string().min(1).max(128)
 const redispatchReasonSchema = z.string().trim().min(1).max(500)
@@ -51,6 +57,9 @@ export async function redispatchReportCore(
   const correlationId = crypto.randomUUID()
 
   const { now: _now, ...idempotentPayload } = deps
+  const idempotencyPayloadHash = await canonicalPayloadHash(
+    JSON.parse(JSON.stringify(idempotentPayload)) as unknown,
+  )
   const { result } = await withIdempotency<
     Omit<RedispatchReportCoreDeps, 'now'>,
     { newDispatchId: string; status: 'pending'; reportId: string }
@@ -108,6 +117,13 @@ export async function redispatchReportCore(
         const reportMunicipalityId = report.municipalityId as string
         assertResponderInReportMunicipality(responder.municipalityId, reportMunicipalityId)
 
+        // All reads before the first write: Firestore rejects a transaction
+        // that reads after writing, which failed every redispatch.
+        const newDispatchId = oldDispatch.reportId + '_' + deps.newResponderUid
+        const newDispatchRef = db.collection('dispatches').doc(newDispatchId)
+        const existingNewSnap = await tx.get(newDispatchRef)
+        const brief = await readResponderBrief(tx, db, oldDispatch.reportId)
+
         // Mark old dispatch as superseded.
         tx.update(oldDispatchRef, {
           status: 'superseded',
@@ -118,10 +134,6 @@ export async function redispatchReportCore(
         })
 
         // Create new dispatch.
-        const newDispatchId = oldDispatch.reportId + '_' + deps.newResponderUid
-        const newDispatchRef = db.collection('dispatches').doc(newDispatchId)
-
-        const existingNewSnap = await tx.get(newDispatchRef)
         const deadlineMs = getRedispatchDeadlineMs(report.severityDerived)
 
         const newDispatchData = buildRedispatchDispatchData({
@@ -134,6 +146,10 @@ export async function redispatchReportCore(
           nowMillis: deps.now.toMillis(),
           deadlineMs,
           correlationId,
+          actorRole: deps.actor.claims.role,
+          idempotencyKey: deps.idempotencyKey,
+          idempotencyPayloadHash,
+          brief,
         })
 
         if (existingNewSnap.exists) {

@@ -92,12 +92,17 @@ describe('redispatch policy', () => {
       nowMillis: 1713350400000,
       deadlineMs: 5 * 60 * 1000,
       correlationId: 'corr-1',
+      actorRole: 'municipal_admin',
+      idempotencyKey: 'key-1',
+      idempotencyPayloadHash: 'a'.repeat(64),
+      brief: { reporterContactPhone: '+639171234567' },
     })
 
     expect(dispatch).toEqual({
       dispatchId: 'report-1_responder-2',
       reportId: 'report-1',
       status: 'pending',
+      municipalityId: 'daet',
       assignedTo: {
         uid: 'responder-2',
         agencyId: 'mdrrmo',
@@ -105,10 +110,15 @@ describe('redispatch policy', () => {
       },
       dispatchedAt: 1713350400000,
       dispatchedBy: 'admin-1',
+      dispatchedByRole: 'municipal_admin',
+      statusUpdatedAt: 1713350400000,
       lastStatusAt: 1713350400000,
       acknowledgementDeadlineAt: 1713350700000,
       correlationId: 'corr-1',
+      idempotencyKey: 'key-1',
+      idempotencyPayloadHash: 'a'.repeat(64),
       schemaVersion: 1,
+      reporterContactPhone: '+639171234567',
     })
     expect(Object.values(dispatch)).not.toContain(undefined)
   })

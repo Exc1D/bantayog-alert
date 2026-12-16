@@ -1,0 +1,46 @@
+import { describe, it, expect } from 'vitest'
+import { buildResponderBrief } from '../responder-brief.js'
+
+describe('buildResponderBrief', () => {
+  it('copies the callback number and life-safety answers for the responder', () => {
+    expect(
+      buildResponderBrief(
+        { contactPhone: '+639171234567', exactLocation: { lat: 1, lng: 2 } },
+        {
+          triage: {
+            peopleTrapped: true,
+            peopleInjured: false,
+            locationConfidence: 'exact',
+            urgencyReason: '  Family on the roof  ',
+          },
+        },
+      ),
+    ).toEqual({
+      reporterContactPhone: '+639171234567',
+      lifeSafety: { trapped: true, injured: false, urgencyReason: 'Family on the roof' },
+    })
+  })
+
+  it('copies nothing when the phone was erased or never given', () => {
+    expect(buildResponderBrief({ contactPhone: null }, {})).toEqual({})
+    expect(buildResponderBrief(undefined, undefined)).toEqual({})
+  })
+
+  it('drops a phone that is not a normalized PH number rather than pass bad data on', () => {
+    expect(buildResponderBrief({ contactPhone: '0917 123' }, undefined)).toEqual({})
+  })
+
+  it('ignores malformed triage and caps the urgency reason', () => {
+    expect(buildResponderBrief(undefined, { triage: { peopleTrapped: 'yes' } })).toEqual({})
+    const brief = buildResponderBrief(undefined, {
+      triage: { peopleTrapped: false, peopleInjured: true, urgencyReason: 'x'.repeat(900) },
+    })
+    expect(brief.lifeSafety?.urgencyReason).toHaveLength(500)
+  })
+
+  it('omits life-safety when no one is at risk and no reason was given', () => {
+    expect(
+      buildResponderBrief(undefined, { triage: { peopleTrapped: false, peopleInjured: false } }),
+    ).toEqual({})
+  })
+})

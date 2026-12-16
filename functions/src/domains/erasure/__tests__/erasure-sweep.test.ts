@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { type RulesTestEnvironment } from '@firebase/rules-unit-testing'
 import { guardInitTestEnvironment } from '../../../__tests__/helpers/emulator-guard.js'
 const itif = (condition: boolean) => (condition ? it : it.skip)
@@ -25,8 +25,17 @@ vi.mock('firebase-admin/storage', () => ({
 }))
 vi.mock('../../ops/audit-stream.js', () => ({ streamAuditEvent: vi.fn() }))
 
-let env: RulesTestEnvironment | undefined
-let available = false
+// Top-level await, not beforeAll: itif(available) is decided when tests are
+// collected, so setting `available` in beforeAll skipped this whole suite.
+const guarded = await guardInitTestEnvironment(
+  {
+    projectId: 'erasure-sweep-test',
+    firestore: { host: 'localhost', port: 8081 },
+  },
+  'erasure-sweep',
+)
+const env: RulesTestEnvironment | undefined = guarded.env
+const available = guarded.available
 
 async function seedApprovedRequest(
   db: any,
@@ -80,19 +89,6 @@ beforeEach(async () => {
   await env.clearFirestore()
 })
 
-beforeAll(async () => {
-  const guarded = await guardInitTestEnvironment(
-    {
-      projectId: 'erasure-sweep-test',
-      firestore: { host: 'localhost', port: 8081 },
-    },
-    'erasure-sweep',
-  )
-  env = guarded.env
-  available = guarded.available
-  if (!available) return
-})
-
 afterAll(async () => {
   await env?.cleanup()
 })
@@ -106,6 +102,11 @@ describe('erasureSweepCore', () => {
         const { getAuth } = await import('firebase-admin/auth')
         const { getStorage } = await import('firebase-admin/storage')
         await seedApprovedRequest(db, 'req-1', 'uid-citizen')
+        await db.collection('dispatches').doc('report-1_r1').set({
+          reportId: 'report-1',
+          status: 'resolved',
+          reporterContactPhone: '+639171234567',
+        })
 
         // Seed two storage files for report-1
         mockGetFiles.mockResolvedValueOnce([
@@ -135,6 +136,10 @@ describe('erasureSweepCore', () => {
         expect(privateSnap.data().rawPhone).toBeNull()
         expect(privateSnap.data().contactPhone).toBeNull()
         expect(privateSnap.data().exactLocation).toBeNull()
+
+        // The copy given to the responder is erased too
+        const dispatchSnap = await db.collection('dispatches').doc('report-1_r1').get()
+        expect(dispatchSnap.data().reporterContactPhone).toBeNull()
 
         // report_contacts nulled
         const contactSnap = await db.collection('report_contacts').doc('report-1').get()

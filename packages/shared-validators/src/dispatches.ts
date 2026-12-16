@@ -36,6 +36,18 @@ export const dispatchStatusSchema = z.enum([
 
 export type DispatchStatus = z.infer<typeof dispatchStatusSchema>
 
+// Copied from report_ops.triage at dispatch time: responders cannot read
+// report_ops, and "people trapped" changes how a team approaches the scene.
+export const dispatchLifeSafetySchema = z
+  .object({
+    trapped: z.boolean(),
+    injured: z.boolean(),
+    urgencyReason: z.string().max(500).optional(),
+  })
+  .strict()
+
+export type DispatchLifeSafety = z.infer<typeof dispatchLifeSafetySchema>
+
 export const dispatchDocSchema = z
   .object({
     reportId: z.string().min(1),
@@ -66,6 +78,13 @@ export const dispatchDocSchema = z
     idempotencyKey: z.string().min(1),
     idempotencyPayloadHash: z.string().length(64),
     schemaVersion: z.number().int().positive(),
+    // Copied from report_private.contactPhone so the assigned responder can
+    // call the reporter. The erasure and retention sweeps set it to null, the
+    // same convention they use on report_private. Plain string on purpose: a
+    // stricter check that failed would make the whole dispatch unparseable in
+    // the responder app.
+    reporterContactPhone: z.string().nullable().optional(),
+    lifeSafety: dispatchLifeSafetySchema.optional(),
   })
   .strict()
 

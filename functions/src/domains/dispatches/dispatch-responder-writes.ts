@@ -1,5 +1,6 @@
 import type { Transaction, DocumentReference } from 'firebase-admin/firestore'
 import type { DispatchResponderCoreDeps } from './dispatch-responder-validation.js'
+import type { ResponderBrief } from './responder-brief.js'
 
 interface WriteDispatchDocsArgs {
   tx: Transaction
@@ -14,6 +15,7 @@ interface WriteDispatchDocsArgs {
   idempotencyPayloadHash: string
   from: 'verified'
   to: 'assigned'
+  brief: ResponderBrief
 }
 
 export function writeDispatchDocs(args: WriteDispatchDocsArgs): void {
@@ -30,6 +32,7 @@ export function writeDispatchDocs(args: WriteDispatchDocsArgs): void {
     idempotencyPayloadHash,
     from,
     to,
+    brief,
   } = args
   const dispatchId = dispatchRef.id
   const nowMillis = deps.now.toMillis()
@@ -55,6 +58,7 @@ export function writeDispatchDocs(args: WriteDispatchDocsArgs): void {
     idempotencyKey: deps.idempotencyKey,
     idempotencyPayloadHash,
     schemaVersion: 1,
+    ...brief,
   })
 
   tx.update(reportRef, {

@@ -14,6 +14,7 @@ import { PreArrivalInfo } from './PreArrivalInfo'
 import { getReportTypeLabel } from '../lib/incident-labels'
 import { getDispatchProgress, getStepValue } from '../lib/dispatch-progress'
 import { DispatchRing } from '../components/DispatchRing'
+import { LifeSafetyBanner } from '../components/LifeSafetyBanner'
 import styles from './DispatchDetailPage.module.css'
 
 function haversine(lat1: number, lng1: number, lat2: number, lng2: number): number {
@@ -583,6 +584,7 @@ function MaybeActiveDispatchStatus({
 function ActiveDispatchActions({
   dispatchId,
   contactPhone,
+  reporterPhone,
   showUnable,
   unableReason,
   markingUnable,
@@ -593,6 +595,7 @@ function ActiveDispatchActions({
 }: {
   dispatchId?: string | undefined
   contactPhone?: string | undefined
+  reporterPhone?: string | null | undefined
   showUnable: boolean
   unableReason: string
   markingUnable: boolean
@@ -609,6 +612,11 @@ function ActiveDispatchActions({
           <Link to={`/dispatches/${dispatchId}/backup`} className={styles.navBtn}>
             🆘 Request Backup
           </Link>
+        )}
+        {reporterPhone && (
+          <a href={`tel:${reporterPhone}`} className={styles.navBtn}>
+            📞 Call Reporter
+          </a>
         )}
         {contactPhone ? (
           <a href={`tel:${contactPhone}`} className={styles.navBtn}>
@@ -898,6 +906,8 @@ export function DispatchDetailPage() {
       />
 
       <div className={styles.body}>
+        <LifeSafetyBanner lifeSafety={dispatch.lifeSafety} />
+
         <MaybeIncidentSummary report={report} reportId={dispatch.reportId} />
 
         <MaybePendingDispatchActions
@@ -961,6 +971,7 @@ export function DispatchDetailPage() {
           isActive={isActive}
           dispatchId={dispatchId}
           contactPhone={report?.contactPhone}
+          reporterPhone={dispatch.reporterContactPhone}
           showUnable={showUnable}
           unableReason={unableReason}
           markingUnable={markingUnable}
