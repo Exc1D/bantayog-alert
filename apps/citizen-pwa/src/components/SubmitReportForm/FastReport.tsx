@@ -352,7 +352,7 @@ function HazardPicker({
     <fieldset className="space-y-2">
       <legend className="text-sm font-semibold text-surface-700">
         What caused it?{' '}
-        <span className="font-normal text-surface-400">(optional, skip if unsure)</span>
+        <span className="font-normal text-surface-500">(optional, skip if unsure)</span>
       </legend>
       <div className="flex flex-wrap gap-2">
         {HAZARDS.map(({ value, label }) => (

@@ -122,6 +122,11 @@ describe('FeedTab', () => {
     }
   })
 
+  it('keeps even the shortest filter chip ("All") 44px wide', () => {
+    renderFeedTab()
+    expect(screen.getByRole('button', { name: 'All', pressed: true })).toHaveClass('min-w-11')
+  })
+
   it('uses the selected municipality as the composer default', () => {
     renderFeedTab()
     fireEvent.click(screen.getByRole('button', { name: 'Labo' }))

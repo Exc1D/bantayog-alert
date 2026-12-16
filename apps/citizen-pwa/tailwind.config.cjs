@@ -6,7 +6,8 @@ module.exports = {
       colors: {
         brand: {
           600: '#0D7377',
-          500: '#0F9488',
+          // #0F9488 failed WCAG AA as text (3.7:1 on white); same hue, darker.
+          500: '#0D7D73',
           400: '#4DB6A8',
           300: '#8FD4CA',
           200: '#C4E8E2',

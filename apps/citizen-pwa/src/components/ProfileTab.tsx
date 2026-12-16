@@ -26,7 +26,7 @@ export const WITHDRAWABLE_STATUSES = new Set<ReportStatus | 'queued'>([
 /* ── Guardian pitch card ── */
 function GuardianPitchCard({ onRegister }: { onRegister: () => void }) {
   return (
-    <div className="mx-4 mt-4 bg-brand-500 rounded-2xl p-5 shadow-lg">
+    <div className="mx-4 mt-4 bg-brand-600 rounded-2xl p-5 shadow-lg">
       <div className="flex items-center gap-2 mb-2">
         <ShieldCheck size={16} className="text-white/90" />
         <span className="text-white/90 text-xs font-bold uppercase tracking-wider">
@@ -34,7 +34,7 @@ function GuardianPitchCard({ onRegister }: { onRegister: () => void }) {
         </span>
       </div>
       <h2 className="m-0 text-white text-xl font-bold leading-tight mb-1">Become a Guardian</h2>
-      <p className="m-0 text-white/80 text-sm mb-4 leading-relaxed">
+      <p className="m-0 text-white/90 text-sm mb-4 leading-relaxed">
         Samahan mo kaming magbantay. Register to keep report history, track verified impact, and
         help your community when it matters most.
       </p>
@@ -122,14 +122,14 @@ export function ProfileTab() {
         style={{ WebkitOverflowScrolling: 'touch' }}
       >
         {/* Hero */}
-        <div className="bg-brand-500 px-4 pt-12 pb-8">
+        <div className="bg-brand-600 px-4 pt-12 pb-8">
           <div className="flex flex-col items-center gap-3">
             <div className="w-16 h-16 rounded-full bg-white/20 flex items-center justify-center">
               <ShieldCheck size={32} className="text-white/70" />
             </div>
             <div className="text-center">
-              <p className="m-0 text-lg font-bold text-white">Community Guardian</p>
-              <p className="m-0 text-sm text-white/70 mt-0.5">Not yet registered</p>
+              <h1 className="m-0 text-lg font-bold text-white">Community Guardian</h1>
+              <p className="m-0 text-sm text-white/90 mt-0.5">Not yet registered</p>
             </div>
           </div>
         </div>
@@ -206,7 +206,7 @@ export function ProfileTab() {
       style={{ WebkitOverflowScrolling: 'touch' }}
     >
       {/* Teal hero header */}
-      <div className="bg-brand-500 px-4 pt-12 pb-8">
+      <div className="bg-brand-600 px-4 pt-12 pb-8">
         <div className="flex flex-col items-center gap-3">
           <div className="w-16 h-16 rounded-full bg-white/20 flex items-center justify-center">
             {initials ? (
@@ -216,10 +216,10 @@ export function ProfileTab() {
             )}
           </div>
           <div className="text-center">
-            <p className="m-0 text-lg font-bold text-white">
+            <h1 className="m-0 text-lg font-bold text-white">
               {isRegistered ? (user.displayName ?? 'My Reports') : 'Anonymous Reporter'}
-            </p>
-            <p className="m-0 text-sm text-white/70 mt-0.5">
+            </h1>
+            <p className="m-0 text-sm text-white/90 mt-0.5">
               {isRegistered ? 'Registered reporter' : 'Guest reporter'}
             </p>
           </div>

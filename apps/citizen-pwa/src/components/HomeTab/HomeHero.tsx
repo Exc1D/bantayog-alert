@@ -119,7 +119,7 @@ function HeroCard({
     <HomeHeroShell>
       <div className={`mt-4 rounded-3xl border p-4 ${className}`} style={style}>
         {badge}
-        <h2 className="mt-3 text-2xl font-black leading-tight text-surface-900">{title}</h2>
+        <h1 className="mt-3 text-2xl font-black leading-tight text-surface-900">{title}</h1>
         <p className={`mt-2 text-sm leading-relaxed ${bodyClassName}`}>{description}</p>
         {children}
       </div>

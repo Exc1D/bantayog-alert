@@ -256,7 +256,7 @@ function FeedStatus({
         <button
           type="button"
           onClick={onRetry}
-          className="min-h-9 rounded-full border border-surface-200 bg-white px-3 text-xs font-bold text-surface-800"
+          className="min-h-11 rounded-full border border-surface-200 bg-white px-3 text-xs font-bold text-surface-800"
         >
           Try again
         </button>
@@ -655,8 +655,8 @@ export function FeedTab() {
               }}
               className={
                 filters.municipality === value
-                  ? 'bg-surface-900 text-white rounded-full px-3 py-1.5 min-h-11 text-xs font-medium flex-shrink-0 border-none cursor-pointer whitespace-nowrap'
-                  : 'bg-surface-100 text-surface-600 rounded-full px-3 py-1.5 min-h-11 text-xs font-medium flex-shrink-0 border-none cursor-pointer whitespace-nowrap'
+                  ? 'bg-surface-900 text-white rounded-full px-3 py-1.5 min-h-11 min-w-11 text-xs font-medium flex-shrink-0 border-none cursor-pointer whitespace-nowrap'
+                  : 'bg-surface-100 text-surface-600 rounded-full px-3 py-1.5 min-h-11 min-w-11 text-xs font-medium flex-shrink-0 border-none cursor-pointer whitespace-nowrap'
               }
             >
               {label}

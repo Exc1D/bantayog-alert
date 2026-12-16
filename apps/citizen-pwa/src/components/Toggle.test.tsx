@@ -22,6 +22,11 @@ describe('Toggle', () => {
     expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', 'true')
   })
 
+  it('gives the switch a 44px touch target around the small track', () => {
+    render(<Toggle checked={false} onChange={() => {}} label="Test" />)
+    expect(screen.getByRole('switch')).toHaveClass('w-11', 'h-11')
+  })
+
   it('toggles on click', () => {
     const onChange = vi.fn()
     render(<Toggle checked={false} onChange={onChange} label="Test" />)

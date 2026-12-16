@@ -51,6 +51,7 @@ describe('Home secondary stack modules', () => {
       'href',
       '/track/ref-1234',
     )
+    expect(screen.getByRole('link', { name: /view report/i })).toHaveClass('min-h-11')
   })
 
   it('computes client-side nearby distance bands from a known user location', () => {
@@ -108,6 +109,11 @@ describe('Home secondary stack modules', () => {
     expect(screen.getByRole('link', { name: /call daet mdrrmo/i })).toHaveAttribute(
       'href',
       'tel:0547211216',
+    )
+    // The call button is the most urgent tap on Home: full 44px target.
+    expect(screen.getByRole('link', { name: /call daet mdrrmo/i })).toHaveClass(
+      'min-h-11',
+      'min-w-11',
     )
   })
 })

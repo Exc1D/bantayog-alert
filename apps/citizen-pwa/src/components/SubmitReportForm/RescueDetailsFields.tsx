@@ -79,7 +79,7 @@ export function RescueDetailsFields({
     <fieldset className="space-y-3 rounded-xl border-2 border-danger-500/30 bg-danger-500/5 p-3">
       <legend className="px-1 text-sm font-bold text-surface-800">
         Who needs help?
-        <span className="ml-1 font-normal text-surface-400">(optional, skip if unsure)</span>
+        <span className="ml-1 font-normal text-surface-500">(optional, skip if unsure)</span>
       </legend>
 
       <div>

@@ -50,6 +50,13 @@ describe('Onboarding', () => {
     expect(screen.getByText(/welcome to bantayog/i)).toBeInTheDocument()
   })
 
+  it('gives each step a main landmark, one h1 and a full-size Skip', async () => {
+    await renderOnboarding()
+    expect(screen.getByRole('main')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/welcome to bantayog/i)
+    expect(screen.getByRole('button', { name: 'Skip' })).toHaveClass('min-h-11')
+  })
+
   it('completes onboarding and navigates to /', async () => {
     await renderOnboarding()
     // Step 0 → 1

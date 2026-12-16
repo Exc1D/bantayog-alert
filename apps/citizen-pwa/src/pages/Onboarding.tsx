@@ -25,14 +25,15 @@ function StepWelcome() {
         />
       </motion.div>
 
-      <motion.h2
+      {/* One step shows at a time, so each step's title is the page's h1. */}
+      <motion.h1
         className="text-[28px] font-bold text-surface-900 text-center mt-8"
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4, delay: 0.1, ease: EASE_SMOOTH }}
       >
         Welcome to Bantayog
-      </motion.h2>
+      </motion.h1>
       <motion.p
         className="text-[18px] font-semibold text-surface-500 text-center mt-2"
         initial={{ opacity: 0, y: 20 }}
@@ -51,12 +52,12 @@ function StepWelcome() {
         those in need faster.
       </motion.p>
       <motion.div
-        className="mt-8 px-4 py-2 rounded-full bg-brand-500/10"
+        className="mt-8 px-4 py-2 rounded-full bg-brand-100"
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4, delay: 0.25, ease: EASE_SMOOTH }}
       >
-        <span className="text-xs font-medium text-brand-500">Bayanihan sa Panahon ng Sakuna</span>
+        <span className="text-xs font-medium text-brand-600">Bayanihan sa Panahon ng Sakuna</span>
       </motion.div>
     </div>
   )
@@ -84,14 +85,14 @@ const HOW_STEPS = [
 function StepHowItWorks() {
   return (
     <div className="flex flex-col px-6 pt-8 pb-4">
-      <motion.h2
+      <motion.h1
         className="text-[28px] font-bold text-surface-900 text-center"
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4, ease: EASE_SMOOTH }}
       >
         Three steps to help your community
-      </motion.h2>
+      </motion.h1>
 
       <div className="mt-10 relative">
         {HOW_STEPS.map(({ Icon, title, body }, i) => (
@@ -225,13 +226,14 @@ export function Onboarding() {
   }
 
   return (
-    <div className="min-h-[100dvh] bg-surface-100 flex flex-col relative overflow-hidden">
+    <main className="min-h-[100dvh] bg-surface-100 flex flex-col relative overflow-hidden">
       {/* Skip (step 0 only) */}
       {step === 0 && (
         <div className="absolute top-4 right-4 z-10">
           <button
+            type="button"
             onClick={skip}
-            className="px-3 py-2 text-sm font-medium text-brand-500 rounded-lg"
+            className="min-h-11 px-3 text-sm font-medium text-brand-600 rounded-lg"
           >
             Skip
           </button>
@@ -295,6 +297,6 @@ export function Onboarding() {
           {step === 1 && <ArrowRight size={20} />}
         </motion.button>
       </div>
-    </div>
+    </main>
   )
 }

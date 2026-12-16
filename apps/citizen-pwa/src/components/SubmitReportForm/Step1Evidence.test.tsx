@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { Step1Evidence } from './Step1Evidence.js'
 
 function makeFile(name: string, type: string, sizeBytes: number): File {
@@ -80,6 +80,19 @@ describe('Step1Evidence — incident type validation', () => {
         peopleTrapped: false,
       }),
     )
+  })
+
+  it('announces the chosen hazard and keeps its label readable', () => {
+    renderStep1()
+    const flood = screen.getByRole('button', { name: /^flood$/i })
+    expect(flood).toHaveAttribute('aria-pressed', 'false')
+
+    fireEvent.click(flood)
+
+    expect(flood).toHaveAttribute('aria-pressed', 'true')
+    // Hazard hues (warning-500 is 3.2:1 on white) fail AA as text; the
+    // border, tint and icon carry the colour, the label stays dark.
+    expect(within(flood).getByText('Flood')).toHaveClass('text-surface-900')
   })
 
   it('requires a short description before continuing', () => {

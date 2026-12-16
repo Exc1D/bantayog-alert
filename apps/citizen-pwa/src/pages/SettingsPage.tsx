@@ -202,7 +202,7 @@ export function SettingsPage() {
         {t('settings.notifications')}
       </p>
       <div className="bg-white divide-y divide-[#f0f4f4]">
-        <div className="px-4 py-4">
+        <div className="px-4 py-1">
           <div className="flex items-center justify-between">
             <span className="text-sm font-medium text-[#25292a]">{t('settings.push')}</span>
             <Toggle
@@ -224,10 +224,10 @@ export function SettingsPage() {
             />
           </div>
           {typeof Notification !== 'undefined' && Notification.permission === 'denied' && (
-            <p className="text-xs text-surface-500 mt-1">{t('settings.pushBlocked')}</p>
+            <p className="text-xs text-surface-500 pb-2">{t('settings.pushBlocked')}</p>
           )}
         </div>
-        <div className="flex items-center justify-between px-4 py-4">
+        <div className="flex items-center justify-between px-4 py-1">
           <span className="text-sm font-medium text-[#25292a]">{t('settings.alertSounds')}</span>
           <Toggle
             checked={alertSounds}
@@ -242,7 +242,7 @@ export function SettingsPage() {
         {t('settings.location')}
       </p>
       <div className="bg-white">
-        <div className="flex items-center justify-between px-4 py-4">
+        <div className="flex items-center justify-between px-4 py-1">
           <span className="text-sm font-medium text-[#25292a]">{t('settings.autoLocation')}</span>
           <Toggle
             checked={autoLocation}
@@ -257,7 +257,7 @@ export function SettingsPage() {
         {t('settings.offline')}
       </p>
       <div className="bg-white">
-        <div className="flex items-center justify-between px-4 py-4">
+        <div className="flex items-center justify-between px-4 py-1">
           <span className="text-sm font-medium text-[#25292a]">{t('settings.offlineCache')}</span>
           <Toggle
             checked={offlineMode}
@@ -291,11 +291,11 @@ export function SettingsPage() {
       </p>
       <div className="bg-white divide-y divide-[#f0f4f4]">
         {user && !user.isAnonymous && (
-          <div className="flex flex-col gap-1 px-4 py-4">
+          <div className="flex flex-col gap-1 px-4 pt-1 pb-3">
             <button
               type="button"
               onClick={() => void handleDataExport()}
-              className="text-sm font-medium bg-transparent border-none p-0 cursor-pointer text-left text-[#25292a]"
+              className="w-full min-h-11 flex items-center text-sm font-medium bg-transparent border-none p-0 cursor-pointer text-left text-[#25292a]"
             >
               {t('settings.export')}
             </button>
@@ -303,30 +303,30 @@ export function SettingsPage() {
           </div>
         )}
         {window.deferredInstallPrompt && (
-          <div className="flex items-center justify-between px-4 py-4">
+          <div className="flex items-center justify-between px-4 py-1">
             <button
               type="button"
               onClick={() => {
                 void window.deferredInstallPrompt?.prompt()
               }}
-              className="text-sm font-medium bg-transparent border-none p-0 cursor-pointer text-left text-[#25292a]"
+              className="w-full min-h-11 flex items-center text-sm font-medium bg-transparent border-none p-0 cursor-pointer text-left text-[#25292a]"
             >
               {t('settings.install')}
             </button>
           </div>
         )}
-        <div className="flex items-center justify-between px-4 py-4">
+        <div className="flex items-center justify-between px-4 py-1">
           <a
             href="https://bantayog.alert/privacy"
             target="_blank"
             rel="noopener noreferrer"
-            className="text-sm font-medium no-underline text-[#25292a]"
+            className="w-full min-h-11 flex items-center text-sm font-medium no-underline text-[#25292a]"
           >
             {t('settings.privacyPolicy')}
           </a>
         </div>
         {user && (
-          <div className="flex items-center justify-between px-4 py-4">
+          <div className="flex items-center justify-between px-4 py-1">
             <button
               type="button"
               onClick={() => {
@@ -334,20 +334,20 @@ export function SettingsPage() {
                   .signOut()
                   .then(() => void navigate('/'))
               }}
-              className="text-sm font-medium bg-transparent border-none p-0 cursor-pointer text-left text-[#25292a]"
+              className="w-full min-h-11 flex items-center text-sm font-medium bg-transparent border-none p-0 cursor-pointer text-left text-[#25292a]"
             >
               {t('settings.signOut')}
             </button>
           </div>
         )}
         {user?.isAnonymous && (
-          <div className="flex items-center justify-between px-4 py-4">
+          <div className="flex items-center justify-between px-4 py-1">
             <button
               type="button"
               onClick={() => {
                 void handleDeleteSessionData()
               }}
-              className="text-sm font-medium bg-transparent border-none p-0 cursor-pointer text-left text-danger-500"
+              className="w-full min-h-11 flex items-center text-sm font-medium bg-transparent border-none p-0 cursor-pointer text-left text-danger-500"
             >
               {t('settings.deleteSession')}
             </button>
@@ -360,7 +360,7 @@ export function SettingsPage() {
         {t('settings.dangerZone')}
       </p>
       <div className="bg-white divide-y divide-[#f0f4f4]">
-        <div className="flex items-center gap-2 px-4 py-4">
+        <div className="flex items-center gap-2 px-4 py-1">
           <AlertTriangle size={16} className="text-[#dc2626]" />
           <DeleteAccountFlow onGoodbye={() => void navigate('/goodbye')} />
         </div>

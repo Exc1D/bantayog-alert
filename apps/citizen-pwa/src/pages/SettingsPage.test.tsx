@@ -65,6 +65,15 @@ describe('SettingsPage', () => {
     expect(screen.getByText('Privacy Policy')).toBeInTheDocument()
   })
 
+  it('makes the text-only actions full-height touch targets', () => {
+    render(
+      <MemoryRouter>
+        <SettingsPage />
+      </MemoryRouter>,
+    )
+    expect(screen.getByRole('link', { name: 'Privacy Policy' })).toHaveClass('min-h-11')
+  })
+
   it('displays storage info', async () => {
     render(
       <MemoryRouter>

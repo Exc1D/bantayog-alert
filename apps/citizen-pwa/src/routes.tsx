@@ -152,7 +152,12 @@ const router = createBrowserRouter([
       },
       {
         path: 'report',
-        element: <SubmitReportForm />,
+        // No CitizenShell here, so the route supplies the main landmark.
+        element: (
+          <main id="main-content">
+            <SubmitReportForm />
+          </main>
+        ),
         handle: { hideBottomNav: true },
       },
       {

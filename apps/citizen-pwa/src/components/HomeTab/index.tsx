@@ -84,7 +84,6 @@ function secondaryMotionProps(prefersReducedMotion: boolean, isEmergency: boolea
     initial: { opacity: 0, y: 8 },
     animate: { opacity: 1, y: 0 },
     transition: { type: 'spring' as const, stiffness: 260, damping: 30, delay },
-    whileTap: { scale: 0.97 },
   }
 }
 

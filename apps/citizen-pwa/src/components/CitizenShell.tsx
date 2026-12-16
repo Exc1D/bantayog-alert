@@ -54,14 +54,17 @@ function reportFabClassName(isHomeEmergency: boolean): string {
   return `${ambientClass} absolute -top-8 flex items-center justify-center w-[64px] h-[64px] rounded-full bg-brand-600 shadow-lg active:scale-95 transition-transform focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-brand-600`
 }
 
-function reportIconMotionProps(prefersReducedMotion: boolean, isHomeEmergency: boolean) {
-  if (prefersReducedMotion || isHomeEmergency) {
-    return { whileHover: {}, whileTap: {} }
-  }
-  return {
-    whileHover: { rotate: -8, scale: 1.05 },
-    whileTap: { scale: 0.92 },
-  }
+// The gesture lives on the <button> and the icon follows through variants.
+// framer-motion makes any element with whileTap/whileHover focusable, so a
+// gesture on the icon wrapper would add an empty Tab stop inside the FAB.
+const REPORT_ICON_VARIANTS = {
+  hover: { rotate: -8, scale: 1.05 },
+  tap: { scale: 0.92 },
+}
+
+function reportFabGestureProps(prefersReducedMotion: boolean, isHomeEmergency: boolean) {
+  if (prefersReducedMotion || isHomeEmergency) return {}
+  return { whileHover: 'hover', whileTap: 'tap' }
 }
 
 export function CitizenShell({ children }: { children: ReactNode }) {
@@ -384,21 +387,22 @@ export function CitizenShell({ children }: { children: ReactNode }) {
                 if (isCenter) {
                   return (
                     <div key={path} className="relative h-16 w-16 flex items-center justify-center">
-                      <button
+                      <motion.button
                         type="button"
                         aria-label={label}
                         onClick={() => {
                           handleNav(path)
                         }}
                         className={reportFabClassName(isHomeEmergency)}
+                        {...reportFabGestureProps(prefersReducedMotion, isHomeEmergency)}
                       >
                         <motion.div
-                          {...reportIconMotionProps(prefersReducedMotion, isHomeEmergency)}
+                          variants={REPORT_ICON_VARIANTS}
                           transition={{ type: 'spring', stiffness: 400, damping: 15 }}
                         >
                           <Icon size={30} strokeWidth={1.5} className="text-white" />
                         </motion.div>
-                      </button>
+                      </motion.button>
                       <span className="absolute bottom-[14px] text-[10px] font-medium leading-none text-surface-600">
                         {label}
                       </span>
