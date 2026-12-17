@@ -66,7 +66,8 @@ function makeHarness(drafts: Draft[], photos: Record<string, Blob> = {}) {
         replayed: false,
       }),
     ),
-    uploadPhoto: vi.fn(() => Promise.resolve('upload-1')),
+    newUploadId: vi.fn(() => 'upload-1'),
+    uploadPhoto: vi.fn(() => Promise.resolve()),
     saveReport: vi.fn(() => Promise.resolve()),
     onSent: vi.fn(),
   }
@@ -96,6 +97,11 @@ describe('classifySubmitError', () => {
     expect(classifySubmitError(functionsError('auth/network-request-failed', 'x'))).toBe(
       'transient',
     )
+  })
+
+  it("treats Safari's fetch failure as transient but a refused upload as a rejection", () => {
+    expect(classifySubmitError(new TypeError('Load failed'))).toBe('transient')
+    expect(classifySubmitError(new Error('photo upload failed: 403'))).toBe('rejected')
   })
 
   it('treats a real server 500 as a rejection, not a network blip', () => {
@@ -145,10 +151,36 @@ describe('outbox.sendDraft', () => {
     await outbox.sendDraft('draft-1')
     await outbox.sendDraft('draft-1')
 
-    expect(deps.uploadPhoto).toHaveBeenCalledTimes(1)
+    expect(deps.newUploadId).toHaveBeenCalledTimes(1)
     const calls = vi.mocked(deps.submitCitizenReport).mock.calls
     expect(calls[0]?.[0].payload.pendingMediaIds).toEqual(['upload-1'])
     expect(calls[1]?.[0].payload.pendingMediaIds).toEqual(['upload-1'])
+  })
+
+  it('files the report before it uploads the photo', async () => {
+    const photo = new Blob(['x'], { type: 'image/jpeg' })
+    const { store, deps, outbox } = makeHarness([makeDraft()], { 'draft-1': photo })
+    const order: string[] = []
+    vi.mocked(deps.submitCitizenReport).mockImplementationOnce((input) => {
+      order.push('report')
+      return Promise.resolve({
+        reportId: 'r1',
+        publicRef: input.publicRef,
+        materialized: true,
+        replayed: false,
+      })
+    })
+    vi.mocked(deps.uploadPhoto).mockImplementationOnce(() => {
+      order.push('photo')
+      return Promise.resolve()
+    })
+
+    const outcome = await outbox.sendDraft('draft-1')
+
+    expect(outcome).toEqual({ kind: 'sent', publicRef: 'abc123de' })
+    expect(order).toEqual(['report', 'photo'])
+    expect(deps.uploadPhoto).toHaveBeenCalledWith(photo, 'upload-1')
+    expect(store.has('draft-1')).toBe(false)
   })
 
   it('dedupes concurrent sends of the same draft into one request', async () => {
@@ -195,15 +227,36 @@ describe('outbox.sendDraft', () => {
 })
 
 describe('outbox.sendDraft: failures that must not lose or strand a report', () => {
-  it('treats a temporary photo-upload failure as transient, without burning a retry', async () => {
+  it('counts the report as sent when only its photo fails, and sends the photo on the next drain', async () => {
     const photo = new Blob(['x'], { type: 'image/jpeg' })
     const { store, deps, outbox } = makeHarness([makeDraft()], { 'draft-1': photo })
     vi.mocked(deps.uploadPhoto).mockRejectedValueOnce(new TransientSendError('photo upload: 503'))
 
     const outcome = await outbox.sendDraft('draft-1')
 
-    expect(outcome.kind).toBe('transient')
-    expect(store.get('draft-1')?.retryCount).toBe(0)
+    expect(outcome).toEqual({ kind: 'sent', publicRef: 'abc123de' })
+    expect(deps.onSent).toHaveBeenCalledTimes(1)
+    expect(deps.saveReport).toHaveBeenCalledTimes(1)
+    // Not "waiting to send": the report is in; only the photo is left.
+    expect(store.get('draft-1')).toMatchObject({ syncState: 'synced', photoPending: true })
+
+    await outbox.drain()
+
+    expect(deps.submitCitizenReport).toHaveBeenCalledTimes(1)
+    expect(deps.uploadPhoto).toHaveBeenLastCalledWith(photo, 'upload-1')
+    expect(deps.onSent).toHaveBeenCalledTimes(1)
+    expect(store.has('draft-1')).toBe(false)
+  })
+
+  it('drops a photo the server refuses without losing the report', async () => {
+    const photo = new Blob(['x'], { type: 'image/jpeg' })
+    const { store, deps, outbox } = makeHarness([makeDraft()], { 'draft-1': photo })
+    vi.mocked(deps.uploadPhoto).mockRejectedValueOnce(new Error('photo upload failed: 403'))
+
+    const outcome = await outbox.sendDraft('draft-1')
+
+    expect(outcome).toEqual({ kind: 'sent', publicRef: 'abc123de' })
+    expect(store.has('draft-1')).toBe(false)
   })
 
   it('returns a retryable outcome when the draft store cannot be read', async () => {
