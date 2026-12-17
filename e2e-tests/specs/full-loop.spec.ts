@@ -495,7 +495,9 @@ test.describe('reliability spine', () => {
           testRunId: ledger.testRunId,
           checkpoint: 'C07',
           status: 'passed',
-          meta: {
+          target: ledger.target,
+          expected: 'Responder sees an acknowledged dispatch offline without layout breakage',
+          observed: {
             status: 'acknowledged',
             dispatchId: ledger.dispatchId,
             reportId: ledger.reportId,
