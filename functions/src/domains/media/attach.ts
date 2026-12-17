@@ -25,11 +25,7 @@ export function stagedMediaPath(ownerUid: string, uploadId: string): string {
 }
 
 /** Where admins read report photos from (see report_media in storage.rules). */
-export function reportMediaPath(
-  municipalityId: string,
-  reportId: string,
-  uploadId: string,
-): string {
+function reportMediaPath(municipalityId: string, reportId: string, uploadId: string): string {
   return `report_media/${municipalityId}/${reportId}/${uploadId}`
 }
 

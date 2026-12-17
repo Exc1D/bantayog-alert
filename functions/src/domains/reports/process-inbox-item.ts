@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { Firestore } from 'firebase-admin/firestore'
+import type { Firestore, Transaction } from 'firebase-admin/firestore'
 import ngeohash from 'ngeohash'
 import {
   BantayogError,
@@ -61,6 +61,50 @@ function keepSafeUploadIds(uploadIds: readonly string[], publicRef: string): str
   return safe
 }
 
+/**
+ * A resubmission of an already-materialized report (same publicRef and secret)
+ * returns the existing report; a publicRef taken by another secret is refused.
+ */
+async function findReplay(
+  tx: Transaction,
+  input: CitizenReportMaterializationInput,
+): Promise<CitizenReportMaterializationResult | null> {
+  const lookupSnap = await tx.get(input.db.collection('report_lookup').doc(input.publicRef))
+  if (!lookupSnap.exists) return null
+  const lookup = lookupSnap.data() as { reportId?: unknown; tokenHash?: unknown } | undefined
+  if (lookup?.tokenHash !== input.secretHash) {
+    throw new BantayogError(BantayogErrorCode.CONFLICT, 'publicRef already exists')
+  }
+  if (typeof lookup.reportId !== 'string' || lookup.reportId.length === 0) {
+    throw new BantayogError(BantayogErrorCode.CONFLICT, 'publicRef lookup is malformed')
+  }
+  return {
+    materialized: true,
+    replayed: true,
+    reportId: lookup.reportId,
+    publicRef: input.publicRef,
+  }
+}
+
+/**
+ * The photo may still be in EXIF stripping. Add this report's half to
+ * pending_media; attachPendingMedia moves the photo once both halves are in.
+ */
+function claimPendingMedia(
+  tx: Transaction,
+  input: CitizenReportMaterializationInput,
+  uploadIds: readonly string[],
+  claim: { reportId: string; claimedAt: number },
+): void {
+  for (const uploadId of uploadIds) {
+    tx.set(
+      input.db.collection('pending_media').doc(uploadId),
+      { ...claim, municipalityId: input.municipalityId, reporterUid: input.reporterUid },
+      { merge: true },
+    )
+  }
+}
+
 export async function materializeCitizenReportCore(
   input: CitizenReportMaterializationInput,
 ): Promise<CitizenReportMaterializationResult> {
@@ -76,23 +120,8 @@ export async function materializeCitizenReportCore(
   const pendingMediaIds = keepSafeUploadIds(input.payload.pendingMediaIds ?? [], input.publicRef)
 
   return input.db.runTransaction(async (tx) => {
-    const lookupRef = input.db.collection('report_lookup').doc(input.publicRef)
-    const lookupSnap = await tx.get(lookupRef)
-    if (lookupSnap.exists) {
-      const lookup = lookupSnap.data() as { reportId?: unknown; tokenHash?: unknown } | undefined
-      if (lookup?.tokenHash !== input.secretHash) {
-        throw new BantayogError(BantayogErrorCode.CONFLICT, 'publicRef already exists')
-      }
-      if (typeof lookup.reportId !== 'string' || lookup.reportId.length === 0) {
-        throw new BantayogError(BantayogErrorCode.CONFLICT, 'publicRef lookup is malformed')
-      }
-      return {
-        materialized: true,
-        replayed: true,
-        reportId: lookup.reportId,
-        publicRef: input.publicRef,
-      }
-    }
+    const replay = await findReplay(tx, input)
+    if (replay) return replay
 
     const reportId = randomUUID()
 
@@ -191,20 +220,7 @@ export async function materializeCitizenReportCore(
       schemaVersion: 1,
     })
 
-    // The photo may still be in EXIF stripping. Add this report's half to
-    // pending_media; attachPendingMedia moves the photo once both halves are in.
-    for (const uploadId of pendingMediaIds) {
-      tx.set(
-        input.db.collection('pending_media').doc(uploadId),
-        {
-          reportId,
-          municipalityId: input.municipalityId,
-          reporterUid: input.reporterUid,
-          claimedAt: createdAt,
-        },
-        { merge: true },
-      )
-    }
+    claimPendingMedia(tx, input, pendingMediaIds, { reportId, claimedAt: createdAt })
 
     return {
       materialized: true,
