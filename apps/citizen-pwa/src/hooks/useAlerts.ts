@@ -23,6 +23,8 @@ export function useAlerts(): { alerts: AlertDoc[]; loading: boolean; error: Erro
         setLoading(false)
       },
       (err) => {
+        // The screen shows a generic, translated message; keep the cause here.
+        console.error('[useAlerts] alert subscription failed:', err)
         setError(err)
         setLoading(false)
       },

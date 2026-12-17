@@ -637,6 +637,20 @@ const EN = {
   'reportStatus.notAccepted': 'Not accepted',
   'reportStatus.cancelled': 'Cancelled',
   'reportStatus.merged': 'Merged',
+  'alerts.title': 'Alerts',
+  'alerts.unreadOne': '{count} unread alert',
+  'alerts.unreadMany': '{count} unread alerts',
+  'alerts.emergencyStrip': 'Active emergency alert in effect',
+  'alerts.loading': 'Loading alerts',
+  'alerts.error': 'Could not load alerts',
+  'alerts.errorBody': 'Please try again later.',
+  'alerts.empty': 'No active alerts',
+  'alerts.emptyBody': 'You will be notified when new alerts are issued.',
+  'alerts.issuedBy': 'Issued by: {issuer}',
+  'agoShort.justNow': 'just now',
+  'agoShort.minutes': '{count}m ago',
+  'agoShort.hours': '{count}h ago',
+  'agoShort.days': '{count}d ago',
 } as const
 
 export type MessageKey = keyof typeof EN
@@ -1293,6 +1307,20 @@ const FIL: Record<MessageKey, string> = {
   'reportStatus.notAccepted': 'Hindi tinanggap',
   'reportStatus.cancelled': 'Kinansela',
   'reportStatus.merged': 'Pinagsama',
+  'alerts.title': 'Mga Alerto',
+  'alerts.unreadOne': '{count} hindi pa nababasang alerto',
+  'alerts.unreadMany': '{count} hindi pa nababasang alerto',
+  'alerts.emergencyStrip': 'May umiiral na emergency alert',
+  'alerts.loading': 'Kinukuha ang mga alerto',
+  'alerts.error': 'Hindi makuha ang mga alerto',
+  'alerts.errorBody': 'Pakisubukang muli mamaya.',
+  'alerts.empty': 'Walang aktibong alerto',
+  'alerts.emptyBody': 'Aabisuhan ka kapag may bagong alerto.',
+  'alerts.issuedBy': 'Inilabas ng: {issuer}',
+  'agoShort.justNow': 'ngayon lang',
+  'agoShort.minutes': '{count} min ang nakalipas',
+  'agoShort.hours': '{count} oras ang nakalipas',
+  'agoShort.days': '{count} araw ang nakalipas',
 }
 
 export const MESSAGES: Record<Language, Record<MessageKey, string>> = { en: EN, fil: FIL }
