@@ -90,6 +90,9 @@ describe('DetailSheet own-report peek', () => {
     )
 
     expect(screen.getByText('Received')).toBeInTheDocument()
+    // The timeline returns message keys; the sheet must show their text.
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Your report was received')
+    expect(screen.queryByText(/^track\./)).not.toBeInTheDocument()
     expect(screen.getByText('abcd1234')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'View full response' })).toHaveAttribute(
       'href',
