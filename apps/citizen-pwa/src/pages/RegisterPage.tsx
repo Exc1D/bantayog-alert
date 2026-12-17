@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
 import { linkWithPhoneNumber, RecaptchaVerifier, updateProfile } from 'firebase/auth'
+import type { Auth, User } from 'firebase/auth'
 import { auth } from '../services/firebase.js'
 import { registerCitizen } from '../services/callables.js'
 import { useToast } from '../hooks/useToast.js'
@@ -59,19 +60,28 @@ export function RegisterPage() {
     if (u.phoneNumber) setPhone(u.phoneNumber)
   }, [isResume])
 
-  const handleSendOtp = useCallback(async () => {
+  // Registration links a phone to the anonymous account the citizen already
+  // has; without one there is nothing to link, so say why and stop.
+  const signedInUser = useCallback((): { firebaseAuth: Auth; currentUser: User } | null => {
     let firebaseAuth
     try {
       firebaseAuth = auth()
     } catch {
       toast(t('auth.unavailable'), 'error')
-      return
+      return null
     }
     const currentUser = firebaseAuth.currentUser
     if (!currentUser) {
       toast(t('register.notSignedIn'), 'error')
-      return
+      return null
     }
+    return { firebaseAuth, currentUser }
+  }, [toast, t])
+
+  const handleSendOtp = useCallback(async () => {
+    const signedIn = signedInUser()
+    if (!signedIn) return
+    const { firebaseAuth, currentUser } = signedIn
     setLoading(true)
     try {
       const recaptchaVerifier = new RecaptchaVerifier(firebaseAuth, 'recaptcha-container', {
@@ -87,7 +97,7 @@ export function RegisterPage() {
     } finally {
       setLoading(false)
     }
-  }, [phone, toast, t])
+  }, [phone, signedInUser, toast, t])
 
   const handleVerifyOtp = useCallback(async () => {
     if (!confirmationResult) return
@@ -104,18 +114,9 @@ export function RegisterPage() {
   }, [confirmationResult, otp, toast, t])
 
   const handleSaveName = useCallback(async () => {
-    let firebaseAuth
-    try {
-      firebaseAuth = auth()
-    } catch {
-      toast(t('auth.unavailable'), 'error')
-      return
-    }
-    const currentUser = firebaseAuth.currentUser
-    if (!currentUser) {
-      toast(t('register.notSignedIn'), 'error')
-      return
-    }
+    const signedIn = signedInUser()
+    if (!signedIn) return
+    const { currentUser } = signedIn
     setLoading(true)
     try {
       await updateProfile(currentUser, { displayName })
@@ -126,7 +127,7 @@ export function RegisterPage() {
     } finally {
       setLoading(false)
     }
-  }, [displayName, toast, t])
+  }, [displayName, signedInUser, toast, t])
 
   const handleConsent = useCallback(async () => {
     if (!consentGiven) return
