@@ -150,6 +150,30 @@ async function executeErasure(
   citizenUid: string,
   requestId: string,
 ): Promise<void> {
+  const reportCount = await eraseCitizenData(input, citizenUid, requestId)
+
+  // Step 6: Hard-delete Firebase Auth account — LAST, non-reversible
+  await input.auth.deleteUser(citizenUid)
+
+  // Sentinel deletion happens in the caller after this function returns
+  log({
+    severity: 'INFO',
+    code: 'ERASURE_EXECUTED',
+    message: `erasure executed for ${citizenUid}`,
+    data: { citizenUid, requestId, reportCount },
+  })
+}
+
+/**
+ * Steps 1–5: everything but the Auth account. Idempotent and resumable through
+ * the reportIds and checkpoint saved on the request. Returns the report count.
+ * Also used by scripts/rerun-erasures.ts.
+ */
+export async function eraseCitizenData(
+  input: Pick<ErasureSweepInput, 'db' | 'storage'>,
+  citizenUid: string,
+  requestId: string,
+): Promise<number> {
   const db = input.db
   const erasureRef = db.collection('erasure_requests').doc(requestId)
 
@@ -235,17 +259,7 @@ async function executeErasure(
     await deleteFilesUnder(bucket, `staged/${citizenUid}/`)
     await erasureRef.update({ checkpoint: 'storage_deleted' })
   }
-
-  // Step 6: Hard-delete Firebase Auth account — LAST, non-reversible
-  await input.auth.deleteUser(citizenUid)
-
-  // Sentinel deletion happens in the caller after this function returns
-  log({
-    severity: 'INFO',
-    code: 'ERASURE_EXECUTED',
-    message: `erasure executed for ${citizenUid}`,
-    data: { citizenUid, requestId, reportCount: reportIds.length },
-  })
+  return reportIds.length
 }
 
 /** Only report_private records who filed a citizen report; the report itself does not. */
