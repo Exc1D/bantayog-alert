@@ -375,7 +375,7 @@ export function ProfileTab() {
               <ClipboardList size={40} className="text-danger-500" />
             </div>
             <p className="m-0 mb-1.5 font-bold text-surface-900 text-[0.9375rem]">
-              {t('profile.reportsError')}
+              {t('reports.loadError')}
             </p>
             <p className="m-0 mb-4 text-[0.8125rem] text-surface-500">
               {t('profile.reportsErrorBody')}

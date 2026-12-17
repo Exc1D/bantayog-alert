@@ -3,8 +3,10 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { Shield, AlertTriangle } from 'lucide-react'
 import { useUIStore } from '../lib/store.js'
 import { useNavigate } from 'react-router-dom'
+import { useLanguage } from '../hooks/useLanguage.js'
+import type { MessageKey } from '../utils/translations.js'
 
-const STATUS_MESSAGES = ['Getting things ready for you...', 'Preparing your community feed...']
+const STATUS_MESSAGE_KEYS: MessageKey[] = ['splash.statusReady', 'splash.statusFeed']
 
 const EASE_REVEAL: [number, number, number, number] = [0.16, 1, 0.3, 1]
 
@@ -15,6 +17,7 @@ interface SplashScreenProps {
 
 export function SplashScreen({ onDone, onReportNow }: SplashScreenProps) {
   const navigate = useNavigate()
+  const { language, t } = useLanguage()
   const hasCompletedOnboarding = useUIStore((s) => s.hasCompletedOnboarding)
   const [visible, setVisible] = useState(true)
   const [statusIndex, setStatusIndex] = useState(0)
@@ -51,7 +54,7 @@ export function SplashScreen({ onDone, onReportNow }: SplashScreenProps) {
 
   useEffect(() => {
     const interval = setInterval(() => {
-      setStatusIndex((i) => (i + 1) % STATUS_MESSAGES.length)
+      setStatusIndex((i) => (i + 1) % STATUS_MESSAGE_KEYS.length)
     }, 1100)
     return () => {
       clearInterval(interval)
@@ -62,6 +65,7 @@ export function SplashScreen({ onDone, onReportNow }: SplashScreenProps) {
     <AnimatePresence>
       {visible && (
         <motion.div
+          lang={language}
           className="fixed inset-0 z-splash flex flex-col items-center justify-center"
           style={{
             background: 'radial-gradient(circle at center, #0F172A 0%, #0F9488 100%)',
@@ -122,7 +126,7 @@ export function SplashScreen({ onDone, onReportNow }: SplashScreenProps) {
                 exit={{ opacity: 0, y: -4 }}
                 transition={{ duration: 0.25 }}
               >
-                {STATUS_MESSAGES[statusIndex]}
+                {t(STATUS_MESSAGE_KEYS[statusIndex] ?? 'splash.statusReady')}
               </motion.p>
             </AnimatePresence>
           </motion.div>
@@ -163,7 +167,7 @@ export function SplashScreen({ onDone, onReportNow }: SplashScreenProps) {
             whileTap={{ scale: 0.94 }}
           >
             <AlertTriangle size={18} strokeWidth={2.5} />
-            Report emergency now
+            {t('splash.reportNow')}
           </motion.button>
 
           <motion.p

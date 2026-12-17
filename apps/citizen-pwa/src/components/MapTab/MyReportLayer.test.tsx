@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, waitFor } from '@testing-library/react'
 
 const { mockDivIcon, mockMarker, mockLayerGroup, mockLayer } = vi.hoisted(() => {
@@ -28,6 +28,7 @@ vi.mock('leaflet', () => ({
 
 import { MyReportLayer } from './MyReportLayer.js'
 import type { MyReport } from './types.js'
+import { setLanguage } from '../../hooks/useLanguage.js'
 
 const map = {} as never
 
@@ -109,5 +110,38 @@ describe('MyReportLayer', () => {
       expect(mockLayer.clearLayers).toHaveBeenCalledOnce()
     })
     expect(mockMarker).not.toHaveBeenCalled()
+  })
+})
+
+describe('MyReportLayer in Filipino', () => {
+  afterEach(() => {
+    setLanguage('en')
+  })
+
+  it('labels a queued pin in Filipino', async () => {
+    setLanguage('fil')
+    render(
+      <MyReportLayer
+        map={map}
+        reports={[
+          {
+            publicRef: 'q1',
+            reportType: 'fire',
+            severity: 'medium',
+            lat: 14.2,
+            lng: 122.8,
+            submittedAt: 1000,
+            status: 'queued',
+          },
+        ]}
+        onPinTap={vi.fn()}
+      />,
+    )
+
+    await waitFor(() => {
+      expect(mockDivIcon).toHaveBeenCalled()
+    })
+    const iconInput = mockDivIcon.mock.calls[0]?.[0] as { html?: string } | undefined
+    expect(String(iconInput?.html)).toContain('Nakapila')
   })
 })

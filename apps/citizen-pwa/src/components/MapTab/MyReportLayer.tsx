@@ -3,6 +3,8 @@ import L from 'leaflet'
 import type { Map as LeafletMap } from 'leaflet'
 import type { MyReport } from './types.js'
 import { getSeverityStyle } from '../../utils/useSeverityStyle.js'
+import { isValidCoordinate } from './coordinates.js'
+import { useLanguage } from '../../hooks/useLanguage.js'
 
 interface Props {
   map: LeafletMap | null
@@ -10,28 +12,18 @@ interface Props {
   onPinTap: (report: MyReport) => void
 }
 
-function isValidCoordinate(lat: number, lng: number): boolean {
-  return (
-    Number.isFinite(lat) &&
-    Number.isFinite(lng) &&
-    lat >= -90 &&
-    lat <= 90 &&
-    lng >= -180 &&
-    lng <= 180
-  )
-}
-
-function makeIcon(color: string, queued: boolean): L.DivIcon {
+// queuedLabel is our own message text, never user input, so it is safe in HTML.
+function makeIcon(color: string, queuedLabel: string | null): L.DivIcon {
   return L.divIcon({
     className: '',
     iconSize: [44, 44],
     iconAnchor: [22, 22],
     html: `
       <div style="position:relative;width:44px;height:44px;display:grid;place-items:center;cursor:pointer;">
-        <div style="width:18px;height:18px;border-radius:50%;border:3px solid ${color};background:transparent;${queued ? '' : 'animation:ringPulse 2s ease-in-out infinite;'}"></div>
+        <div style="width:18px;height:18px;border-radius:50%;border:3px solid ${color};background:transparent;${queuedLabel ? '' : 'animation:ringPulse 2s ease-in-out infinite;'}"></div>
         ${
-          queued
-            ? '<div style="position:absolute;top:-14px;left:50%;transform:translateX(-50%);font-size:9px;white-space:nowrap;color:#64748b;letter-spacing:0.03em;">Queued</div>'
+          queuedLabel
+            ? `<div style="position:absolute;top:-14px;left:50%;transform:translateX(-50%);font-size:9px;white-space:nowrap;color:#64748b;letter-spacing:0.03em;">${queuedLabel}</div>`
             : ''
         }
       </div>
@@ -40,6 +32,7 @@ function makeIcon(color: string, queued: boolean): L.DivIcon {
 }
 
 export function MyReportLayer({ map, reports, onPinTap }: Props) {
+  const { language, t } = useLanguage()
   const layerRef = useRef<L.LayerGroup | null>(null)
 
   useEffect(() => {
@@ -75,7 +68,10 @@ export function MyReportLayer({ map, reports, onPinTap }: Props) {
         continue
       }
       const marker = L.marker([lat, lng], {
-        icon: makeIcon(getSeverityStyle(report.severity).dotHex, report.status === 'queued'),
+        icon: makeIcon(
+          getSeverityStyle(report.severity).dotHex,
+          report.status === 'queued' ? t('map.queuedPin') : null,
+        ),
       })
       marker.on('click', () => {
         onPinTap(report)
@@ -86,7 +82,8 @@ export function MyReportLayer({ map, reports, onPinTap }: Props) {
     return () => {
       layerRef.current?.clearLayers()
     }
-  }, [map, reports, onPinTap])
+    // language: redraw the pins when it changes (t itself is stable).
+  }, [map, reports, onPinTap, language, t])
 
   return null
 }

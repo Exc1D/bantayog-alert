@@ -109,9 +109,10 @@ export function useProfileTab(): ProfileTabState {
     if (report.id) {
       try {
         await cancelReport(report.id)
-        toast(t('profile.withdrawn'), 'success')
-      } catch {
-        toast(t('profile.withdrawFailed'), 'error')
+        toast(t('withdraw.done'), 'success')
+      } catch (err: unknown) {
+        console.error('[profile] withdrawing the report failed:', err)
+        toast(t('withdraw.failed'), 'error')
         return
       }
     }

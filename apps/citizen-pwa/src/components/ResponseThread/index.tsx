@@ -63,7 +63,7 @@ export function ResponseThread() {
       <main lang={language} className="min-h-[100dvh] bg-surface-50 px-5 py-8 text-surface-900">
         <div className="mx-auto max-w-lg">
           <p role="alert" className="text-sm text-danger-700">
-            {error}
+            {t('reports.loadError')}
           </p>
           <button
             type="button"
