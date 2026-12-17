@@ -51,17 +51,18 @@ async function seedApprovedRequest(
     requestedAt: Date.now(),
   })
   await db.collection('erasure_active').doc(citizenUid).set({ citizenUid, createdAt: Date.now() })
-  // Seed a report and report_private for this citizen
+  // Seed a report shaped like processInboxItem writes it: the reporter's uid
+  // lives only in report_private, never on the report itself.
   await db.collection('reports').doc('report-1').set({
-    submittedBy: citizenUid,
-    verified: false,
     municipalityId: 'daet',
-    status: 'pending',
+    status: 'new',
   })
   await db
     .collection('report_private')
     .doc('report-1')
     .set({
+      reporterUid: citizenUid,
+      municipalityId: 'daet',
       citizenName: 'Juan dela Cruz',
       rawPhone: '+639171234567',
       contactPhone: '+639171234567',
@@ -69,6 +70,14 @@ async function seedApprovedRequest(
       addressText: '123 Main St',
       exactLocation: { lat: 14.123456, lng: 122.987654 },
       reportId: 'report-1',
+    })
+  // The raw submission keeps its own copy of the phone and exact location.
+  await db
+    .collection('report_inbox')
+    .doc('inbox-mine')
+    .set({
+      reporterUid: citizenUid,
+      payload: { contact: { phone: '+639171234567' }, exactLocation: { lat: 14.1, lng: 122.9 } },
     })
   await db.collection('report_contacts').doc('report-1').set({
     email: 'juan@example.com',
@@ -132,16 +141,23 @@ describe('erasureSweepCore', () => {
             },
           })
 
-        // Seed two storage files for report-1
+        // A photo attached by attachPendingMedia, listed under the report
+        await db
+          .collection('reports')
+          .doc('report-1')
+          .collection('media')
+          .doc('upload-1')
+          .set({ uploadId: 'upload-1', storagePath: 'report_media/daet/report-1/upload-1' })
+        await db
+          .collection('report_inbox')
+          .doc('inbox-someone-else')
+          .set({ reporterUid: 'uid-other', payload: { contact: { phone: '+639170000000' } } })
+        // A stray file in the report's folder that no media doc names
         mockGetFiles.mockResolvedValueOnce([
           [
             {
               delete: (): Promise<void> =>
-                mockDeleteFile('report_media/report-1/photo1.jpg') as Promise<void>,
-            },
-            {
-              delete: (): Promise<void> =>
-                mockDeleteFile('report_media/report-1/photo2.jpg') as Promise<void>,
+                mockDeleteFile('report_media/daet/report-1/stray.jpg') as Promise<void>,
             },
           ],
         ])
@@ -149,7 +165,7 @@ describe('erasureSweepCore', () => {
         const result = await erasureSweepCore({ db, auth: getAuth(), storage: getStorage() })
         expect(result.processed).toBe(1)
 
-        // Reports anonymized
+        // The citizen's report was found through report_private
         const reportSnap = await db.collection('reports').doc('report-1').get()
         expect(reportSnap.data().submittedBy).toBe('citizen_deleted')
         expect(reportSnap.data().mediaRedacted).toBe(true)
@@ -183,10 +199,21 @@ describe('erasureSweepCore', () => {
         // Auth deleted (last)
         expect(mockDeleteUser).toHaveBeenCalledWith('uid-citizen')
 
-        // Storage cleaned up
-        expect(mockGetFiles).toHaveBeenCalledWith({ prefix: 'report_media/report-1/' })
-        expect(mockDeleteFile).toHaveBeenCalledWith('report_media/report-1/photo1.jpg')
-        expect(mockDeleteFile).toHaveBeenCalledWith('report_media/report-1/photo2.jpg')
+        // Photos deleted where attachPendingMedia put them, and their records too
+        expect(mockDeleteFile).toHaveBeenCalledWith('report_media/daet/report-1/upload-1')
+        expect(mockGetFiles).toHaveBeenCalledWith({ prefix: 'report_media/daet/report-1/' })
+        expect(mockDeleteFile).toHaveBeenCalledWith('report_media/daet/report-1/stray.jpg')
+        const mediaSnap = await db.collection('reports').doc('report-1').collection('media').get()
+        expect(mediaSnap.empty).toBe(true)
+        // Uploads that never reached a report
+        expect(mockGetFiles).toHaveBeenCalledWith({ prefix: 'pending/uid-citizen/' })
+        expect(mockGetFiles).toHaveBeenCalledWith({ prefix: 'staged/uid-citizen/' })
+
+        // The raw submission copy is gone; other citizens' are untouched
+        const inboxSnap = await db.collection('report_inbox').doc('inbox-mine').get()
+        expect(inboxSnap.exists).toBe(false)
+        const otherInbox = await db.collection('report_inbox').doc('inbox-someone-else').get()
+        expect(otherInbox.exists).toBe(true)
 
         // Sentinel deleted
         const sentinel = await db.collection('erasure_active').doc('uid-citizen').get()
@@ -209,8 +236,7 @@ describe('erasureSweepCore', () => {
         const { getAuth } = await import('firebase-admin/auth')
         const { getStorage } = await import('firebase-admin/storage')
         await seedApprovedRequest(db, 'req-resume', 'uid-resume')
-        // State left by a run that timed out right after step 2: reports no
-        // longer carry the citizen's uid, so they cannot be found by it.
+        // State left by a run that timed out right after step 2.
         await db.collection('reports').doc('report-1').update({ submittedBy: 'citizen_deleted' })
         await db
           .collection('erasure_requests')
@@ -237,7 +263,7 @@ describe('erasureSweepCore', () => {
         expect(dispatchSnap.data().reporterContactPhone).toBeNull()
         const contactSnap = await db.collection('report_contacts').doc('report-1').get()
         expect(contactSnap.data().phone).toBeNull()
-        expect(mockGetFiles).toHaveBeenCalledWith({ prefix: 'report_media/report-1/' })
+        expect(mockGetFiles).toHaveBeenCalledWith({ prefix: 'report_media/daet/report-1/' })
       })
     },
   )
@@ -256,24 +282,27 @@ describe('erasureSweepCore', () => {
     })
   })
 
-  itif(available)('skips reports with no submittedBy (pseudonymous)', async () => {
+  itif(available)("leaves other people's reports alone", async () => {
     await env!.withSecurityRulesDisabled(async (ctx) => {
       const db = ctx.firestore() as any
       const { getAuth } = await import('firebase-admin/auth')
       const { getStorage } = await import('firebase-admin/storage')
       await seedApprovedRequest(db, 'req-pseudo', 'uid-pseudo')
-      // Add a pseudonymous report (no submittedBy matching uid)
       await db.collection('reports').doc('pseudo-report').set({
         municipalityId: 'daet',
-        status: 'pending',
-        verified: false,
+        status: 'new',
       })
+      await db
+        .collection('report_private')
+        .doc('pseudo-report')
+        .set({ reporterUid: 'uid-someone-else', contactPhone: '+639170000000' })
 
       const result = await erasureSweepCore({ db, auth: getAuth(), storage: getStorage() })
       expect(result.processed).toBe(1)
-      // pseudo-report is not touched
       const pseudoSnap = await db.collection('reports').doc('pseudo-report').get()
       expect(pseudoSnap.data().submittedBy).toBeUndefined()
+      const pseudoPrivate = await db.collection('report_private').doc('pseudo-report').get()
+      expect(pseudoPrivate.data().contactPhone).toBe('+639170000000')
     })
   })
 
