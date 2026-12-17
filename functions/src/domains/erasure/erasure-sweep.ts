@@ -6,6 +6,7 @@ import { getStorage, type Storage } from 'firebase-admin/storage'
 import { logDimension } from '@bantayog/shared-validators'
 import { streamAuditEvent } from '../ops/audit-stream.js'
 import { eraseReporterDetails } from '../dispatches/responder-brief.js'
+import { reportMediaFolder } from '../media/attach.js'
 
 const log = logDimension('erasureSweep')
 const STALE_EXECUTING_MS = 30 * 60 * 1000
@@ -156,17 +157,14 @@ async function executeErasure(
   const checkpointData = checkpointSnap.data()
   const checkpoint = checkpointData?.checkpoint as string | undefined
 
-  // Step 1: Collect report IDs, and save them before step 2 rewrites
-  // submittedBy. A run resumed after a crash or timeout can no longer find the
-  // reports by uid; without the saved list it would skip every later step and
-  // leave PII, contacts, media and dispatch callback numbers behind.
+  // Step 1: Collect report IDs once and save them, so a run resumed after a
+  // crash or timeout erases exactly the same reports.
   const savedReportIds = checkpointData?.reportIds as unknown
   let reportIds: string[]
   if (Array.isArray(savedReportIds)) {
     reportIds = savedReportIds.filter((id): id is string => typeof id === 'string')
   } else {
-    const reportsSnap = await db.collection('reports').where('submittedBy', '==', citizenUid).get()
-    reportIds = reportsSnap.docs.map((d) => d.id)
+    reportIds = await findReportIdsOf(db, citizenUid)
     await erasureRef.update({ reportIds })
   }
 
@@ -207,6 +205,7 @@ async function executeErasure(
     for (const reportId of reportIds) {
       await eraseReporterDetails(db, reportId)
     }
+    await deleteInboxCopies(db, citizenUid)
     await erasureRef.update({ checkpoint: 'private_nulled' })
   }
 
@@ -227,12 +226,13 @@ async function executeErasure(
 
   // Step 5: Delete Storage blobs (idempotent — deleted files are skipped)
   if (checkpoint !== 'storage_deleted') {
+    const bucket = input.storage.bucket()
     for (const reportId of reportIds) {
-      const [files] = await input.storage.bucket().getFiles({ prefix: `report_media/${reportId}/` })
-      for (const file of files) {
-        await file.delete()
-      }
+      await deleteReportPhotos(db, bucket, reportId)
     }
+    // Photos that never reached a report (see media/core.ts and media/attach.ts)
+    await deleteFilesUnder(bucket, `pending/${citizenUid}/`)
+    await deleteFilesUnder(bucket, `staged/${citizenUid}/`)
     await erasureRef.update({ checkpoint: 'storage_deleted' })
   }
 
@@ -246,6 +246,47 @@ async function executeErasure(
     message: `erasure executed for ${citizenUid}`,
     data: { citizenUid, requestId, reportCount: reportIds.length },
   })
+}
+
+/** Only report_private records who filed a citizen report; the report itself does not. */
+async function findReportIdsOf(db: Firestore, citizenUid: string): Promise<string[]> {
+  const snap = await db.collection('report_private').where('reporterUid', '==', citizenUid).get()
+  return snap.docs.map((d) => d.id)
+}
+
+/** The raw submission keeps its own copy of the phone number and exact location. */
+async function deleteInboxCopies(db: Firestore, citizenUid: string): Promise<void> {
+  const snap = await db.collection('report_inbox').where('reporterUid', '==', citizenUid).get()
+  for (const doc of snap.docs) {
+    await doc.ref.delete()
+  }
+}
+
+type Bucket = ReturnType<Storage['bucket']>
+
+async function deleteFilesUnder(bucket: Bucket, prefix: string): Promise<void> {
+  const [files] = await bucket.getFiles({ prefix })
+  for (const file of files) {
+    await file.delete()
+  }
+}
+
+// Each media doc names its photo's path, which stays right even if the report
+// later moved municipality; the folder sweep catches any photo without a doc.
+async function deleteReportPhotos(db: Firestore, bucket: Bucket, reportId: string): Promise<void> {
+  const reportRef = db.collection('reports').doc(reportId)
+  const media = await reportRef.collection('media').get()
+  for (const doc of media.docs) {
+    const storagePath = doc.get('storagePath') as unknown
+    if (typeof storagePath === 'string') {
+      await bucket.file(storagePath).delete({ ignoreNotFound: true })
+    }
+    await doc.ref.delete()
+  }
+  const municipalityId = (await reportRef.get()).get('municipalityId') as unknown
+  if (typeof municipalityId === 'string') {
+    await deleteFilesUnder(bucket, reportMediaFolder(municipalityId, reportId))
+  }
 }
 
 export const erasureSweep = onSchedule(
