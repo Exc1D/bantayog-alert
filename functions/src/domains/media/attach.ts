@@ -43,7 +43,7 @@ export interface MediaBucket {
   file(name: string): MediaFile
 }
 
-interface PendingMedia {
+export interface PendingMedia {
   bucket?: string
   storagePath?: string
   ownerUid?: string
@@ -52,6 +52,7 @@ interface PendingMedia {
   reportId?: string
   municipalityId?: string
   reporterUid?: string
+  claimedAt?: number
 }
 
 export type AttachOutcome = 'attached' | 'waiting' | 'owner_mismatch' | 'gone'
