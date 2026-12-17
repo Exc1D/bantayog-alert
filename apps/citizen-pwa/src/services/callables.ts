@@ -72,6 +72,8 @@ export async function requestUploadUrl(input: {
   mimeType: string
   sizeBytes: number
   sha256: string
+  /** Sign for this upload ID instead of a new one. */
+  uploadId?: string
 }): Promise<{ uploadUrl: string; uploadId: string }> {
   const callable = httpsCallable(fns(), 'requestUploadUrl')
   const result = await callable(input)

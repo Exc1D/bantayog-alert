@@ -85,6 +85,30 @@ describe('requestUploadUrlImpl', () => {
     // Storage path is user-bound: pending/{uid}/{uploadId}
     expect(result.storagePath).toBe(`pending/c1/${result.uploadId}`)
   })
+
+  it('signs for the upload ID the client already named in its report', async () => {
+    const uploadId = '0f8fad5b-d9cb-469f-a165-70867728950e'
+    const result = await requestUploadUrlImpl({
+      auth: { uid: 'c1' },
+      data: { mimeType: 'image/jpeg', sizeBytes: 1024, sha256: 'a'.repeat(64), uploadId },
+      bucket: 'test-bucket',
+    })
+    expect(result.uploadId).toBe(uploadId)
+    // Still under the caller's own uid: a client can only name its own uploads.
+    expect(result.storagePath).toBe(`pending/c1/${uploadId}`)
+  })
+
+  it('refuses an upload ID that is not a UUID', async () => {
+    for (const uploadId of ['../c2/x', 'c2/upload', 'not-a-uuid']) {
+      await expect(
+        requestUploadUrlImpl({
+          auth: { uid: 'c1' },
+          data: { mimeType: 'image/jpeg', sizeBytes: 1024, sha256: 'a'.repeat(64), uploadId },
+          bucket: 'test-bucket',
+        }),
+      ).rejects.toMatchObject({ code: BantayogErrorCode.INVALID_ARGUMENT })
+    }
+  })
 })
 
 describe('requestUploadUrl callable', () => {
