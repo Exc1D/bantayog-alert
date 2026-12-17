@@ -17,6 +17,8 @@ locals {
     "secretmanager.googleapis.com",
     "cloudresourcemanager.googleapis.com",
     "iam.googleapis.com",
+    # signBlob for V4 signed URLs (photo uploads, data exports).
+    "iamcredentials.googleapis.com",
   ]
 }
 

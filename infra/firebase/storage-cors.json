@@ -1,0 +1,14 @@
+[
+  {
+    "origin": [
+      "https://bantayog-citizen-dev.web.app",
+      "https://bantayogalert-citizen-stg.web.app",
+      "https://bantayogalert-responder-stg.web.app",
+      "https://bantayog-citizen.web.app",
+      "https://bantayog-responder.web.app"
+    ],
+    "method": ["PUT", "GET"],
+    "responseHeader": ["Content-Type"],
+    "maxAgeSeconds": 3600
+  }
+]

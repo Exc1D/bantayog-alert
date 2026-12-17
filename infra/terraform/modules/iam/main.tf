@@ -89,3 +89,25 @@ resource "google_service_account_iam_member" "ci_sa_impersonate_functions" {
   role               = "roles/iam.serviceAccountUser"
   member             = "serviceAccount:${google_service_account.ci_deploy.email}"
 }
+
+# The identity the deployed functions actually run as. No function sets
+# serviceAccount, so 2nd-gen functions run as the default compute SA, not
+# google_service_account.functions above. Grants meant for the runtime must
+# target this account until the functions are moved onto the dedicated SA.
+data "google_project" "this" {
+  project_id = var.project_id
+}
+
+locals {
+  functions_runtime_sa = "${data.google_project.this.number}-compute@developer.gserviceaccount.com"
+}
+
+# getSignedUrl() without a key file signs through the IAM Credentials signBlob
+# API, which needs Token Creator on the signing account. Without it every
+# requestUploadUrl and requestDataExport call fails, so no photo is uploaded.
+# Granted on the account itself (not project-wide): it can sign only as itself.
+resource "google_service_account_iam_member" "functions_runtime_sign_blob" {
+  service_account_id = "projects/${var.project_id}/serviceAccounts/${local.functions_runtime_sa}"
+  role               = "roles/iam.serviceAccountTokenCreator"
+  member             = "serviceAccount:${local.functions_runtime_sa}"
+}
