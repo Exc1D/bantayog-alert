@@ -17,7 +17,8 @@ export function useRequestUploadUrl() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<Error | undefined>()
 
-  async function upload(file: File): Promise<string | undefined> {
+  /** Uploads under uploadId, the ID the witness report already named. */
+  async function upload(file: File, uploadId: string): Promise<string | undefined> {
     setLoading(true)
     setError(undefined)
     const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic']
@@ -43,15 +44,16 @@ export function useRequestUploadUrl() {
     try {
       const sha256 = await sha256Hex(file)
       const fn = httpsCallable<
-        { mimeType: string; sizeBytes: number; sha256: string },
+        { mimeType: string; sizeBytes: number; sha256: string; uploadId: string },
         { uploadUrl: string; uploadId: string; storagePath: string; expiresAt: number }
       >(functions, 'requestUploadUrl')
       const result = await fn({
         mimeType: file.type || 'image/jpeg',
         sizeBytes: file.size,
         sha256,
+        uploadId,
       })
-      const { uploadUrl, uploadId } = result.data
+      const { uploadUrl } = result.data
 
       const response = await fetch(uploadUrl, {
         method: 'PUT',
