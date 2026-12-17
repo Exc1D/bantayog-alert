@@ -7,9 +7,9 @@ const STORAGE_KEY = 'bantayog_language'
 // the same render. Kept in memory as well as localStorage: a phone with
 // storage full or blocked still switches for this visit.
 //
-// <html lang> deliberately stays "en": most screens are not translated yet, and
-// a screen reader would read their English in a Filipino voice. Each translated
-// screen sets lang={language} on its own root instead.
+// <html lang> follows the choice: every screen is translated, and screen
+// readers pick their voice from it. Screens also mark their own root, and
+// Filipino glosses inside English text keep their own lang="fil".
 let current: Language | null = null
 const listeners = new Set<() => void>()
 
@@ -38,8 +38,16 @@ function getLanguage(): Language {
   return current
 }
 
+function markDocumentLanguage(language: Language): void {
+  document.documentElement.lang = language
+}
+
+// Before the first render, so the page never announces itself in the wrong language.
+markDocumentLanguage(getLanguage())
+
 export function setLanguage(language: Language): void {
   current = language
+  markDocumentLanguage(language)
   try {
     localStorage.setItem(STORAGE_KEY, language)
   } catch (err: unknown) {
@@ -52,6 +60,7 @@ export function setLanguage(language: Language): void {
 window.addEventListener('storage', (event) => {
   if (event.key !== STORAGE_KEY) return
   current = readSavedLanguage() ?? detectLanguage()
+  markDocumentLanguage(current)
   for (const notify of listeners) notify()
 })
 
