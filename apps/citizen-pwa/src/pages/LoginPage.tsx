@@ -11,10 +11,13 @@ import { useToast } from '../hooks/useToast.js'
 import { Toast } from '../components/Toast.js'
 import { auth, hasFirebaseConfig } from '../services/firebase.js'
 import { getStoredPhone, setStoredPhone } from '../services/phone-session-storage.js'
+import { useLanguage } from '../hooks/useLanguage.js'
+import { authErrorKey } from '../utils/auth-error-key.js'
 
 export function LoginPage() {
   const navigate = useNavigate()
   const { show, message, type, toast } = useToast()
+  const { language, t } = useLanguage()
   const [step, setStep] = useState<'phone' | 'otp'>('phone')
   // Seed from sessionStorage so users who bounce between /login and /register
   // (e.g. wrong-account → register flow) keep the phone they already typed.
@@ -26,18 +29,23 @@ export function LoginPage() {
   const recaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null)
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  // Initialize invisible reCAPTCHA
-  useEffect(() => {
-    if (!hasFirebaseConfig() || !recaptchaContainerRef.current) return
-
+  // The invisible reCAPTCHA. A failed send clears it, so the next attempt
+  // builds a fresh one here instead of leaving the citizen stuck until reload.
+  function ensureRecaptchaVerifier(): RecaptchaVerifier | null {
+    if (recaptchaVerifierRef.current) return recaptchaVerifierRef.current
+    if (!hasFirebaseConfig() || !recaptchaContainerRef.current) return null
     try {
-      const verifier = new RecaptchaVerifier(auth(), 'recaptcha-verifier', {
+      recaptchaVerifierRef.current = new RecaptchaVerifier(auth(), 'recaptcha-verifier', {
         size: 'invisible',
       })
-      recaptchaVerifierRef.current = verifier
     } catch (error) {
       console.error('Failed to initialize RecaptchaVerifier:', error)
     }
+    return recaptchaVerifierRef.current
+  }
+
+  useEffect(() => {
+    ensureRecaptchaVerifier()
 
     return () => {
       recaptchaVerifierRef.current?.clear()
@@ -49,67 +57,35 @@ export function LoginPage() {
 
   const PH_MOBILE_REGEX = /^\+63[89]\d{9}$/
 
-  /** Map Firebase auth error codes to user-friendly messages. */
-  function getAuthErrorMessage(error: unknown): string {
-    if (!(error instanceof Error)) return 'An unexpected error occurred'
-    // Firebase auth errors have codes like 'auth/invalid-phone-number'
-    const code = (error as { code?: string }).code ?? ''
-    if (code.startsWith('auth/')) {
-      switch (code) {
-        case 'auth/invalid-phone-number':
-          return 'Invalid phone number format'
-        case 'auth/too-many-requests':
-          return 'Too many attempts. Please try again later'
-        case 'auth/network-request-failed':
-          return 'Network error. Check your connection'
-        case 'auth/invalid-verification-code':
-          return 'Invalid verification code'
-        case 'auth/code-expired':
-          return 'Code expired. Please request a new one'
-        case 'auth/missing-verification-code':
-          return 'Please enter the verification code'
-        case 'auth/missing-verification-id':
-          return 'Session expired. Please try again'
-        default:
-          return 'Authentication failed. Please try again'
-      }
-    }
-    return 'An unexpected error occurred'
-  }
-
   const handlePhoneSubmit = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault()
 
     const normalizedPhone = phone.replace(/\s/g, '')
     if (!PH_MOBILE_REGEX.test(normalizedPhone)) {
-      toast('Please enter a valid Philippine mobile number', 'error')
+      toast(t('login.invalidPhone'), 'error')
       return
     }
 
     if (!hasFirebaseConfig()) {
-      toast('Firebase configuration missing', 'error')
+      toast(t('auth.unavailable'), 'error')
       return
     }
 
-    if (!recaptchaVerifierRef.current) {
-      toast('Failed to initialize reCAPTCHA', 'error')
-      setLoading(false)
+    const verifier = ensureRecaptchaVerifier()
+    if (!verifier) {
+      toast(t('auth.recaptchaFailed'), 'error')
       return
     }
 
     setLoading(true)
     try {
-      const confirmationResult = await signInWithPhoneNumber(
-        auth(),
-        normalizedPhone,
-        recaptchaVerifierRef.current,
-      )
+      const confirmationResult = await signInWithPhoneNumber(auth(), normalizedPhone, verifier)
       setVerificationId(confirmationResult.verificationId)
       setStep('otp')
     } catch (error) {
       console.error('SMS send error:', error)
-      toast(getAuthErrorMessage(error), 'error')
-      recaptchaVerifierRef.current.clear()
+      toast(t(authErrorKey(error, 'authError.unexpected')), 'error')
+      verifier.clear()
       recaptchaVerifierRef.current = null
     } finally {
       setLoading(false)
@@ -120,7 +96,7 @@ export function LoginPage() {
     e.preventDefault()
 
     if (!verificationId || otp.length !== 6) {
-      toast('Please enter the 6-digit code', 'error')
+      toast(t('login.needCode'), 'error')
       return
     }
 
@@ -128,38 +104,36 @@ export function LoginPage() {
     try {
       const credential = PhoneAuthProvider.credential(verificationId, otp)
       await signInWithCredential(auth(), credential)
-      toast('Signed in successfully', 'success')
+      toast(t('login.success'), 'success')
       timeoutRef.current = setTimeout(() => void navigate('/profile'), 500)
     } catch (error) {
       console.error('OTP verification error:', error)
-      toast(getAuthErrorMessage(error), 'error')
+      toast(t(authErrorKey(error, 'authError.unexpected')), 'error')
     } finally {
       setLoading(false)
     }
   }
 
   return (
-    <div className="min-h-[100dvh] bg-surface-100">
+    <main id="main-content" lang={language} className="min-h-[100dvh] bg-surface-100">
       {/* Back header */}
       <div className="flex items-center gap-3 px-4 py-4 border-b bg-white border-surface-200">
         <button
           type="button"
           onClick={() => void navigate(-1)}
           className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border-none bg-transparent cursor-pointer"
-          aria-label="Go back"
+          aria-label={t('common.back')}
         >
           <ArrowLeft size={20} className="text-surface-900" />
         </button>
-        <h1 className="m-0 font-semibold text-lg text-surface-900">Sign In</h1>
+        <h1 className="m-0 font-semibold text-lg text-surface-900">{t('login.title')}</h1>
       </div>
 
       <div className="p-6 max-w-md mx-auto">
         {step === 'phone' ? (
           <>
             <div className="mb-6">
-              <p className="text-sm text-surface-600">
-                Enter your phone number to sign in to your account.
-              </p>
+              <p className="text-sm text-surface-600">{t('login.intro')}</p>
             </div>
             <form
               id="login-phone-form"
@@ -167,7 +141,7 @@ export function LoginPage() {
               onSubmit={(e) => void handlePhoneSubmit(e)}
             >
               <label htmlFor="login-phone" className="sr-only">
-                Phone number
+                {t('auth.phoneLabel')}
               </label>
               <div className="relative mb-4">
                 <Phone
@@ -196,16 +170,14 @@ export function LoginPage() {
                 disabled={loading}
                 className="w-full py-3 bg-brand-600 text-white font-medium rounded-lg hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
               >
-                {loading ? 'Sending...' : 'Continue'}
+                {t(loading ? 'common.sending' : 'common.continue')}
               </button>
             </form>
           </>
         ) : (
           <>
             <div className="mb-6">
-              <p className="text-sm text-surface-600 mb-2">
-                Enter the 6-digit code sent to your phone.
-              </p>
+              <p className="text-sm text-surface-600 mb-2">{t('login.otpIntro')}</p>
               <p className="text-xs text-surface-500">{phone}</p>
             </div>
             <form
@@ -214,7 +186,7 @@ export function LoginPage() {
               onSubmit={(e) => void handleOtpSubmit(e)}
             >
               <label htmlFor="login-otp" className="sr-only">
-                Verification code
+                {t('auth.otpLabel')}
               </label>
               <input
                 id="login-otp"
@@ -237,7 +209,7 @@ export function LoginPage() {
                 disabled={loading || otp.length !== 6}
                 className="w-full py-3 bg-brand-600 text-white font-medium rounded-lg hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-50 transition-colors"
               >
-                {loading ? 'Verifying...' : 'Sign In'}
+                {t(loading ? 'login.verifying' : 'login.title')}
               </button>
               <button
                 type="button"
@@ -247,7 +219,7 @@ export function LoginPage() {
                 }}
                 className="w-full py-3 mt-2 text-sm font-medium text-surface-600 hover:text-surface-900 bg-transparent border-none cursor-pointer"
               >
-                Change phone number
+                {t('login.changePhone')}
               </button>
             </form>
           </>
@@ -258,6 +230,6 @@ export function LoginPage() {
       </div>
 
       <Toast show={show} message={message} type={type} />
-    </div>
+    </main>
   )
 }

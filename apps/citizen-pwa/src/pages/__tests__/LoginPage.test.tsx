@@ -1,8 +1,9 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { LoginPage } from '../LoginPage.js'
+import { setLanguage } from '../../hooks/useLanguage.js'
 
 // Mock RecaptchaVerifier
 const mockRecaptchaVerifier = {
@@ -148,6 +149,68 @@ describe('LoginPage', () => {
 
     await waitFor(() => {
       expect(signInWithCredential).toHaveBeenCalled()
+    })
+  })
+
+  it('lets the citizen try again after a failed SMS send', async () => {
+    const { signInWithPhoneNumber, RecaptchaVerifier } = await import('firebase/auth')
+    vi.mocked(signInWithPhoneNumber)
+      .mockRejectedValueOnce(
+        Object.assign(new Error('Firebase: Error (auth/network-request-failed).'), {
+          code: 'auth/network-request-failed',
+        }),
+      )
+      .mockResolvedValueOnce({ verificationId: 'second-try', confirm: vi.fn() })
+
+    renderWithRouter()
+    const phoneInput = screen.getByLabelText(/phone number/i)
+    await userEvent.clear(phoneInput)
+    await userEvent.type(phoneInput, '+639171234567')
+    await userEvent.click(screen.getByRole('button', { name: /continue/i }))
+
+    await waitFor(() => {
+      expect(mockToast).toHaveBeenCalledWith('Network error. Check your connection', 'error')
+    })
+
+    await userEvent.click(screen.getByRole('button', { name: /continue/i }))
+
+    await waitFor(() => {
+      expect(signInWithPhoneNumber).toHaveBeenCalledTimes(2)
+    })
+    expect(RecaptchaVerifier).toHaveBeenCalledTimes(2)
+    expect(mockToast).not.toHaveBeenCalledWith('Failed to initialize reCAPTCHA', 'error')
+    expect(await screen.findByLabelText(/verification code/i)).toBeInTheDocument()
+  })
+})
+
+describe('LoginPage in Filipino', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    setLanguage('fil')
+  })
+
+  afterEach(() => {
+    setLanguage('en')
+  })
+
+  it('asks for the number and explains a bad one in Filipino', async () => {
+    const { container } = render(
+      <MemoryRouter>
+        <LoginPage />
+      </MemoryRouter>,
+    )
+
+    expect(container.querySelector('[lang="fil"]')).not.toBeNull()
+    expect(screen.getByRole('heading', { name: 'Mag-sign in' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Bumalik' })).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('Numero ng telepono'), '+63123')
+    await userEvent.click(screen.getByRole('button', { name: 'Magpatuloy' }))
+
+    await waitFor(() => {
+      expect(mockToast).toHaveBeenCalledWith(
+        'Maglagay ng wastong numero ng mobile sa Pilipinas',
+        'error',
+      )
     })
   })
 })
