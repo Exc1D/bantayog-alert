@@ -60,21 +60,14 @@ export function ResponderWitnessReportPage() {
     }
     setValidationError(null)
     try {
-      let photoUrl: string | undefined
-      if (photoFile) {
-        const storagePath = await uploadPhoto(photoFile)
-        if (storagePath) {
-          const bucket = String(
-            import.meta.env.VITE_FIREBASE_STORAGE_BUCKET ?? 'bantayog-alert.appspot.com',
-          )
-          photoUrl = `https://storage.googleapis.com/${bucket}/${encodeURIComponent(storagePath)}`
-        }
-      }
+      // The server attaches the photo to the report by its upload ID once the
+      // photo is stripped of EXIF; uploads are private, so there is no URL.
+      const photoUploadId = photoFile ? await uploadPhoto(photoFile) : undefined
       await submit({
         reportType,
         description: normalizedDescription,
         severity,
-        ...(photoUrl ? { photoUrl } : {}),
+        ...(photoUploadId ? { photoUploadId } : {}),
       })
       void navigate(`/dispatches/${dispatchId ?? ''}`)
     } catch (err: unknown) {

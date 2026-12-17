@@ -34,7 +34,10 @@ export const submitResponderWitnessedReportSchema = z
         lng: z.number().min(-180).max(180),
       })
       .strict(),
+    /** Older app builds only; the URL pointed at a private object nobody could open. */
     photoUrl: z.url().optional(),
+    /** The responder's photo upload (requestUploadUrl); attached once it is stripped. */
+    photoUploadId: z.uuid().optional(),
     idempotencyKey: z.uuid(),
   })
   .strict()
@@ -46,6 +49,7 @@ export interface SubmitResponderWitnessedReportCoreDeps {
   severity: 'low' | 'medium' | 'high'
   publicLocation: { lat: number; lng: number }
   photoUrl?: string
+  photoUploadId?: string
   idempotencyKey: string
   actor: { uid: string; claims: { role: string; municipalityId?: string } }
   now: Timestamp
@@ -97,6 +101,8 @@ export async function submitResponderWitnessedReportCore(
         const nowMs = now.toMillis()
         const municipalityId = dispatch.assignedTo.municipalityId
         const correlationId = crypto.randomUUID()
+        const { photoUploadId } = deps
+        const mediaRef = photoUploadId ?? photoUrl
 
         tx.set(db.collection('reports').doc(reportId), {
           reportId,
@@ -107,14 +113,14 @@ export async function submitResponderWitnessedReportCore(
           severity,
           status: 'new',
           publicLocation,
-          mediaRefs: photoUrl ? [photoUrl] : [],
+          mediaRefs: mediaRef ? [mediaRef] : [],
           description,
           submittedAt: nowMs,
           retentionExempt: false,
           visibilityClass: 'internal',
           visibility: { scope: 'municipality', sharedWith: [] },
           source: 'responder_witness',
-          hasPhotoAndGPS: !!photoUrl,
+          hasPhotoAndGPS: !!mediaRef,
           witnessPriorityFlag: true,
           schemaVersion: 1,
           municipalityLabel: municipalityId,
@@ -175,6 +181,15 @@ export async function submitResponderWitnessedReportCore(
           schemaVersion: 1,
         })
 
+        if (photoUploadId) {
+          // The report's half of pending_media; see domains/media/attach.ts.
+          tx.set(
+            db.collection('pending_media').doc(photoUploadId),
+            { reportId, municipalityId, reporterUid: actor.uid, claimedAt: nowMs },
+            { merge: true },
+          )
+        }
+
         return { reportId, publicTrackingRef: publicRef }
       })
     },
@@ -208,6 +223,9 @@ export const submitResponderWitnessedReport = onCall(
         severity: parsed.data.severity,
         publicLocation: parsed.data.publicLocation,
         ...(parsed.data.photoUrl !== undefined ? { photoUrl: parsed.data.photoUrl } : {}),
+        ...(parsed.data.photoUploadId !== undefined
+          ? { photoUploadId: parsed.data.photoUploadId }
+          : {}),
         idempotencyKey: parsed.data.idempotencyKey,
         actor: {
           uid: actor.uid,

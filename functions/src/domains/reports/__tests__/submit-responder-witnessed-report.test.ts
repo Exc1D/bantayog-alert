@@ -152,6 +152,48 @@ describe('submitResponderWitnessedReportCore', () => {
     })
   })
 
+  itif(available)('claims the responder’s photo so it attaches to the report', async () => {
+    await seedDispatchActive({
+      env: testEnv!,
+      dispatchId: 'dispatch-1',
+      reportId: 'report-1',
+      responderUid: 'r1',
+      status: 'on_scene',
+    })
+    await seedActiveAccount(testEnv!, {
+      uid: 'r1',
+      role: 'responder',
+      municipalityId: 'daet',
+    })
+    const photoUploadId = '0f8fad5b-d9cb-469f-a165-70867728950e'
+
+    await testEnv!.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore() as unknown as Firestore
+      const result = await submitResponderWitnessedReportCore(db, {
+        dispatchId: 'dispatch-1',
+        reportType: 'fire',
+        description: 'Second floor burning',
+        severity: 'high',
+        publicLocation: { lat: 14.1134, lng: 122.9554 },
+        photoUploadId,
+        idempotencyKey: crypto.randomUUID(),
+        actor: { uid: 'r1', claims: { role: 'responder', municipalityId: 'daet' } },
+        now: Timestamp.fromMillis(1700000000000),
+      })
+
+      const report = (await db.collection('reports').doc(result.reportId).get()).data()
+      expect(report).toMatchObject({ mediaRefs: [photoUploadId], hasPhotoAndGPS: true })
+      // attachPendingMedia moves the photo under the report once it is stripped.
+      const claim = (await db.collection('pending_media').doc(photoUploadId).get()).data()
+      expect(claim).toEqual({
+        reportId: result.reportId,
+        municipalityId: 'daet',
+        reporterUid: 'r1',
+        claimedAt: 1700000000000,
+      })
+    })
+  })
+
   itif(available)('rejects when dispatch is not active', async () => {
     await seedDispatchActive({
       env: testEnv!,
