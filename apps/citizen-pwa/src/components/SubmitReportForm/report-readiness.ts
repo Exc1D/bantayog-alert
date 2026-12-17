@@ -1,5 +1,5 @@
 import type { MessageKey } from '../../utils/translations.js'
-export type ReportReadinessLevel = 'good' | 'needs-attention'
+type ReportReadinessLevel = 'good' | 'needs-attention'
 
 interface ReportReadinessInput {
   reportType: string

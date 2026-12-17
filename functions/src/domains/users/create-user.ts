@@ -13,7 +13,7 @@ import {
   buildStaffClaims,
 } from './custom-claims.js'
 
-export const createUserSchema = z
+const createUserSchema = z
   .object({
     displayName: z.string().min(1).max(128),
     phone: z.string().regex(/^\+[1-9]\d{1,14}$/, 'phone must be E.164 format'),
@@ -27,7 +27,7 @@ export const createUserSchema = z
 
 const log = logDimension('createUser')
 
-export interface CreateUserCoreDeps {
+interface CreateUserCoreDeps {
   displayName: string
   phone: string
   role: 'municipal_admin' | 'agency_admin' | 'responder' | 'provincial_superadmin'
@@ -39,7 +39,7 @@ export interface CreateUserCoreDeps {
   now: Timestamp
 }
 
-export async function createUserCore(
+async function createUserCore(
   db: Firestore,
   deps: CreateUserCoreDeps,
 ): Promise<{ uid: string; role: string; accountStatus: 'active' }> {

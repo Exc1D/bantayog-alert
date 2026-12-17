@@ -1,5 +1,5 @@
 import { SEVERITY_CONFIG } from '../constants/report'
-import type { Severity } from '../stores/commandCenterStore'
+import type { Severity } from '../types'
 
 interface Props {
   severity: Severity

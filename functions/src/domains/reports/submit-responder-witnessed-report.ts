@@ -10,7 +10,7 @@ import { randomBytes, createHash, randomInt } from 'node:crypto'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
 import { readActiveAssignedDispatch } from '../dispatches/assigned-dispatch.js'
 
-export const submitResponderWitnessedReportSchema = z
+const submitResponderWitnessedReportSchema = z
   .object({
     dispatchId: z.string().min(1).max(128),
     reportType: z.enum([

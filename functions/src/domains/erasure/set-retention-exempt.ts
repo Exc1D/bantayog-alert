@@ -14,7 +14,7 @@ const inputSchema = z.object({
   reason: z.string().min(1),
 })
 
-export async function setRetentionExemptCore(
+async function setRetentionExemptCore(
   db: Firestore,
   input: unknown,
   actor: { uid: string; permittedMunicipalityIds: string[] },

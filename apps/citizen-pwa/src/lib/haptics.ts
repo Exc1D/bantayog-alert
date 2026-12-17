@@ -12,31 +12,31 @@ const canVibrate = (): boolean =>
   typeof navigator !== 'undefined' && typeof (navigator as Navigator).vibrate === 'function'
 
 /** Quick confirmation tick — after selecting a type, closing a panel */
-export function hapticLight(): void {
+function hapticLight(): void {
   if (!canVibrate()) return
   navigator.vibrate?.(20)
 }
 
 /** Medium feedback — button presses, toggles, alerts opened */
-export function hapticMedium(): void {
+function hapticMedium(): void {
   if (!canVibrate()) return
   navigator.vibrate?.([30])
 }
 
 /** Heavy / error pattern — network failure, blocked action, max out */
-export function hapticHeavy(): void {
+function hapticHeavy(): void {
   if (!canVibrate()) return
   navigator.vibrate?.([30, 60, 30])
 }
 
 /** Success pattern — report submitted, draft saved */
-export function hapticSuccess(): void {
+function hapticSuccess(): void {
   if (!canVibrate()) return
   navigator.vibrate?.([15, 80, 25])
 }
 
 /** Queued pattern — a submit is being retried in background */
-export function hapticQueued(): void {
+function hapticQueued(): void {
   if (!canVibrate()) return
   navigator.vibrate?.([30])
 }

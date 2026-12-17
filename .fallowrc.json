@@ -1,3 +1,10 @@
 {
+  "entry": [
+    "apps/citizen-pwa/public/sw.js",
+    "e2e-tests/k6/scenarios/*.js",
+    "e2e-tests/k6/seed.ts",
+    "functions/scripts/*.ts",
+    "scripts/**/*.ts"
+  ],
   "ignorePatterns": ["functions/lib/**", "lib/**", "packages/**/lib/**", "functions-dist/**"]
 }

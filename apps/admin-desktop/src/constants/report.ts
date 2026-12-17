@@ -11,7 +11,6 @@ import {
   ShieldAlert,
   AlertCircle,
   Info,
-  MinusCircle,
 } from 'lucide-react'
 import type { ReportType, Severity, ReportStatus } from '../types'
 
@@ -56,18 +55,6 @@ export const SEVERITY_CONFIG: Record<
   high: { label: 'HIGH', token: 'var(--color-severity-high)', icon: AlertTriangle },
   medium: { label: 'MED', token: 'var(--color-severity-medium)', icon: AlertCircle },
   low: { label: 'LOW', token: 'var(--color-severity-low)', icon: Info },
-}
-
-export const SEVERITY_ICON: Record<Severity, typeof AlertTriangle> = {
-  high: AlertTriangle,
-  medium: AlertCircle,
-  low: MinusCircle,
-}
-
-export const SEVERITY_COLOR: Record<Severity, string> = {
-  high: 'var(--color-severity-high)',
-  medium: 'var(--color-severity-medium)',
-  low: 'var(--color-severity-low)',
 }
 
 const REPORT_TYPE_VALUES: readonly string[] = [

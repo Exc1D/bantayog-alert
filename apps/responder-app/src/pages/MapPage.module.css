@@ -90,21 +90,6 @@
   background: var(--red-urgent);
 }
 
-.noLocation {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  background: var(--surface-elevated);
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-lg);
-  padding: var(--space-6);
-  text-align: center;
-  box-shadow: var(--shadow-md);
-  z-index: 100;
-  color: var(--text-primary);
-}
-
 .recenterBtn {
   position: absolute;
   bottom: calc(var(--r-tab-bar-height) + var(--space-4) + env(safe-area-inset-bottom, 0px));

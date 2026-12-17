@@ -1,4 +1,4 @@
-export type DispatchProgressStatus =
+type DispatchProgressStatus =
   | 'pending'
   | 'accepted'
   | 'acknowledged'

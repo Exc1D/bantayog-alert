@@ -14,7 +14,7 @@ import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
 import { bantayogErrorToHttps, requireAuth } from '../shared/https-error.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
 
-export const reopenReportSchema = z
+const reopenReportSchema = z
   .object({
     reportId: z.string().min(1).max(128),
     reason: z.string().trim().min(1).max(500),
@@ -24,7 +24,7 @@ export const reopenReportSchema = z
 
 const log = logDimension('reopenReport')
 
-export interface ReopenReportCoreDeps {
+interface ReopenReportCoreDeps {
   reportId: string
   reason: string
   idempotencyKey: string
@@ -35,7 +35,7 @@ export interface ReopenReportCoreDeps {
   now: Timestamp
 }
 
-export async function reopenReportCore(
+async function reopenReportCore(
   db: Firestore,
   deps: ReopenReportCoreDeps,
 ): Promise<{ reportId: string; status: 'reopened' }> {

@@ -12,14 +12,14 @@ import type { Filters } from './types.js'
 const DAET_CENTER: [number, number] = [14.1115, 122.9558]
 const DEFAULT_ZOOM = 13
 
-export interface SelectedPin {
+interface SelectedPin {
   id: string
   type: 'incident' | 'myReport'
   label: string
   severity?: 'high' | 'medium' | 'low'
 }
 
-export type SheetPhase = 'hidden' | 'peek' | 'expanded'
+type SheetPhase = 'hidden' | 'peek' | 'expanded'
 
 export function useMapTab(mapElRef: React.RefObject<HTMLDivElement | null>) {
   const navigate = useNavigate()

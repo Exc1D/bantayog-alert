@@ -133,22 +133,6 @@
   color: var(--green-success);
 }
 
-.deadlineRow {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  font-size: var(--font-size-sm);
-}
-
-.deadlineLabel {
-  color: var(--color-text-muted);
-}
-
-.cardActions {
-  display: flex;
-  gap: var(--space-2);
-}
-
 .btnPrimary {
   min-height: 48px;
   width: 100%;
@@ -164,25 +148,6 @@
 }
 
 .btnPrimary:focus-visible {
-  outline: 2px solid var(--amber-accent);
-  outline-offset: 2px;
-}
-
-.btnSuccess {
-  min-height: 48px;
-  width: 100%;
-  border: 0;
-  border-radius: 999px;
-  padding: 0 16px;
-  background: var(--green-success);
-  color: var(--bg-black);
-  font-size: var(--font-size-sm);
-  font-weight: 700;
-  text-align: center;
-  cursor: pointer;
-}
-
-.btnSuccess:focus-visible {
   outline: 2px solid var(--amber-accent);
   outline-offset: 2px;
 }

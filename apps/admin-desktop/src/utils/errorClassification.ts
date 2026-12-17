@@ -14,7 +14,7 @@ export function actionErrorMessage(err: unknown, fallback: string): string {
   return fallback
 }
 
-export function errorCode(err: unknown): string {
+function errorCode(err: unknown): string {
   if (typeof err !== 'object' || err === null || !('code' in err)) return ''
   const code = (err as { code?: unknown }).code
   return typeof code === 'string' ? code : ''

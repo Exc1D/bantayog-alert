@@ -19,7 +19,7 @@ const FIREBASE_CONFIG = {
 
 let _app: FirebaseApp | undefined
 
-export function getFirebaseApp(): FirebaseApp {
+function getFirebaseApp(): FirebaseApp {
   _app ??= initializeApp(FIREBASE_CONFIG)
   return _app
 }

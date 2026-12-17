@@ -15,7 +15,7 @@ export const ALLOWED_MUNICIPALITY_IDS = new Set(MUNICIPALITIES.map((m) => m.id))
 
 let barangaysByMunicipalityCache: Record<string, string[]> | null = null
 
-export function getBarangaysByMunicipality(): Record<string, string[]> {
+function getBarangaysByMunicipality(): Record<string, string[]> {
   if (barangaysByMunicipalityCache) return barangaysByMunicipalityCache
 
   const result: Record<string, string[]> = {}

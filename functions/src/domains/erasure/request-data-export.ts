@@ -64,7 +64,7 @@ async function getSignedStorageUrl(
   return { url, expiresAt }
 }
 
-export async function requestDataExportImpl(
+async function requestDataExportImpl(
   db: Firestore,
   auth: Auth,
   storage: Storage,

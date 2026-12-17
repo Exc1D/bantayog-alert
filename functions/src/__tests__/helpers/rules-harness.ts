@@ -48,7 +48,7 @@ const HUB_POLL_INTERVAL_MS = 500
 const HUB_FETCH_TIMEOUT_MS = 500
 const POST_REGISTRATION_DELAY_MS = 2000
 
-export async function createTestEnv(projectId: string): Promise<RulesTestEnvironment> {
+async function createTestEnv(projectId: string): Promise<RulesTestEnvironment> {
   // Poll the hub until Firestore registers and is in running state, or time out after MAX_HUB_POLL_ATTEMPTS (15s with 500ms poll).
   let hubData: HubResponse | null = null
   let lastHubError: unknown = null

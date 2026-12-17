@@ -31,12 +31,12 @@ export interface Step2Data {
   nearestLandmark?: string
 }
 
-export interface FormData {
+interface FormData {
   step1: Step1Data | null
   step2: Step2Data | null
 }
 
-export interface ReviewReportData {
+interface ReviewReportData {
   reportType: string
   description: string
   peopleInjured: boolean
@@ -54,7 +54,7 @@ export interface ReviewReportData {
   nearestLandmark?: string
 }
 
-export type WizardStep = 1 | 2 | 3
+type WizardStep = 1 | 2 | 3
 
 /** The answer tapped on the "Someone trapped or hurt?" card that opened the fast report. */
 export type FastReportPreset = 'trapped' | 'injured'

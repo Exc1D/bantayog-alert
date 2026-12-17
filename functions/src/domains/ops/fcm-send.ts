@@ -5,15 +5,12 @@
  * devices. Uses Firebase Admin Messaging SDK with multicast send and retry.
  */
 
-import { defineSecret } from 'firebase-functions/params'
 import { getMessaging, type BatchResponse, type MulticastMessage } from 'firebase-admin/messaging'
 import { FieldValue } from 'firebase-admin/firestore'
 import { logDimension } from '@bantayog/shared-validators'
 import { adminDb } from '../../admin-init.js'
 
 const log = logDimension('fcmSend')
-
-export const FCM_VAPID_PRIVATE_KEY = defineSecret('FCM_VAPID_PRIVATE_KEY')
 
 export interface FcmSendPayload {
   uid: string

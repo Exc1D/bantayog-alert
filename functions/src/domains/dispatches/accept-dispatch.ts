@@ -24,8 +24,6 @@ export const acceptDispatchRequestSchema = z
   })
   .strict()
 
-export type AcceptDispatchRequest = z.infer<typeof acceptDispatchRequestSchema>
-
 export interface AcceptDispatchCoreDeps {
   dispatchId: string
   idempotencyKey: string
