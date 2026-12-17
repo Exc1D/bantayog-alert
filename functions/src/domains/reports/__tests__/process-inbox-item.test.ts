@@ -313,6 +313,57 @@ describe('processInboxItemCore', () => {
     },
   )
 
+  itif(available)(
+    "does not take a photo that another report or another user's upload owns",
+    async () => {
+      await env!.withSecurityRulesDisabled(async (ctx) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const db = ctx.firestore() as any
+        // upload-claimed: the victim's own report already claimed its photo.
+        const victimClaim = {
+          reportId: 'victim-report',
+          municipalityId: 'daet',
+          reporterUid: 'victim',
+          claimedAt: 1713350300000,
+        }
+        await setDoc(doc(ctx.firestore(), 'pending_media', 'upload-claimed'), victimClaim)
+        // upload-foreign: the victim's photo is staged; no report has claimed it yet.
+        const victimPhoto = {
+          ownerUid: 'victim',
+          bucket: 'demo-bucket',
+          storagePath: 'staged/victim/upload-foreign',
+          strippedAt: 1713350300000,
+          mimeType: 'image/jpeg',
+        }
+        await setDoc(doc(ctx.firestore(), 'pending_media', 'upload-foreign'), victimPhoto)
+        await setDoc(doc(ctx.firestore(), 'report_inbox', 'ibx-steal'), {
+          reporterUid: 'citizen-1',
+          clientCreatedAt: 1713350400000,
+          idempotencyKey: 'idem-steal',
+          publicRef: 'st3a1abc',
+          secretHash: 'a'.repeat(64),
+          correlationId: '66666666-6666-4666-8666-666666666666',
+          payload: {
+            reportType: 'flood',
+            description: 'x',
+            severity: 'low',
+            source: 'web',
+            publicLocation: { lat: 14.11, lng: 122.95 },
+            pendingMediaIds: ['upload-claimed', 'upload-foreign'],
+          },
+        })
+
+        const result = await processInboxItemCore({ db, inboxId: 'ibx-steal', now: () => 1 })
+
+        expect(result.materialized).toBe(true)
+        const claimed = await getDoc(doc(ctx.firestore(), 'pending_media', 'upload-claimed'))
+        expect(claimed.data()).toEqual(victimClaim)
+        const foreign = await getDoc(doc(ctx.firestore(), 'pending_media', 'upload-foreign'))
+        expect(foreign.data()).toEqual(victimPhoto)
+      })
+    },
+  )
+
   itif(available)('still files the report when an upload ID is not a plain ID', async () => {
     await env!.withSecurityRulesDisabled(async (ctx) => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
