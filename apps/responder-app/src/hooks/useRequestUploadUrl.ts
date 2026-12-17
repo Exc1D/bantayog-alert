@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { httpsCallable } from 'firebase/functions'
+import { compressImage } from '@bantayog/shared-ui/image-compress'
 import { functions } from '../app/firebase'
 
 // fallow-ignore-file security-sink
@@ -13,6 +14,10 @@ async function sha256Hex(file: Blob): Promise<string> {
     .join('')
 }
 
+/** What requestUploadUrl accepts. */
+const SENDABLE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024 // 10 MB
+
 export function useRequestUploadUrl() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<Error | undefined>()
@@ -21,35 +26,36 @@ export function useRequestUploadUrl() {
   async function upload(file: File, uploadId: string): Promise<string | undefined> {
     setLoading(true)
     setError(undefined)
-    const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic']
-    const MAX_UPLOAD_BYTES = 10 * 1024 * 1024 // 10 MB
-    // NOTE: file.type is browser-reported metadata (easily spoofed).
-    // This is UX-only; the backend callable must enforce the real restriction.
-    if (!ALLOWED_MIME_TYPES.includes(file.type)) {
-      const err = new Error(
-        `Invalid file type: ${file.type || 'unknown'}. Allowed: ${ALLOWED_MIME_TYPES.join(', ')}`,
+    // A camera photo is often 4–10 MB; shrunk to about 0.5 MB it gets through a
+    // congested network. This also turns HEIC, which the server refuses, into JPEG.
+    // The type check is UX only: the callable enforces the real restriction.
+    const photo = await compressImage(file).catch(() => undefined)
+    if (!photo || !SENDABLE_TYPES.includes(photo.type)) {
+      setError(
+        new Error(
+          'Cannot send this photo format. Take the photo with the camera, or choose a JPEG or PNG.',
+        ),
       )
-      setError(err)
       setLoading(false)
       return undefined
     }
-    if (file.size > MAX_UPLOAD_BYTES) {
+    if (photo.size > MAX_UPLOAD_BYTES) {
       const err = new Error(
-        `File too large: ${(file.size / 1024 / 1024).toFixed(1)} MB. Max: ${(MAX_UPLOAD_BYTES / 1024 / 1024).toFixed(0)} MB`,
+        `File too large: ${(photo.size / 1024 / 1024).toFixed(1)} MB. Max: ${(MAX_UPLOAD_BYTES / 1024 / 1024).toFixed(0)} MB`,
       )
       setError(err)
       setLoading(false)
       return undefined
     }
     try {
-      const sha256 = await sha256Hex(file)
+      const sha256 = await sha256Hex(photo)
       const fn = httpsCallable<
         { mimeType: string; sizeBytes: number; sha256: string; uploadId: string },
         { uploadUrl: string; uploadId: string; storagePath: string; expiresAt: number }
       >(functions, 'requestUploadUrl')
       const result = await fn({
-        mimeType: file.type || 'image/jpeg',
-        sizeBytes: file.size,
+        mimeType: photo.type,
+        sizeBytes: photo.size,
         sha256,
         uploadId,
       })
@@ -57,8 +63,8 @@ export function useRequestUploadUrl() {
 
       const response = await fetch(uploadUrl, {
         method: 'PUT',
-        body: file,
-        headers: { 'Content-Type': file.type || 'image/jpeg' },
+        body: photo,
+        headers: { 'Content-Type': photo.type },
       })
 
       if (!response.ok) {
