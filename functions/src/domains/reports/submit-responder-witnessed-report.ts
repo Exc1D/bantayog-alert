@@ -11,7 +11,7 @@ import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
 import { readActiveAssignedDispatch } from '../dispatches/assigned-dispatch.js'
 import { canClaimPendingMedia } from '../media/attach.js'
 
-export const submitResponderWitnessedReportSchema = z
+const submitResponderWitnessedReportSchema = z
   .object({
     dispatchId: z.string().min(1).max(128),
     reportType: z.enum([

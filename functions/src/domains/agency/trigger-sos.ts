@@ -7,7 +7,7 @@ import { bantayogErrorToHttps, requireAuth } from '../shared/https-error.js'
 import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
 
-export const triggerSosSchema = z
+const triggerSosSchema = z
   .object({
     dispatchId: z.string().min(1).max(128),
   })

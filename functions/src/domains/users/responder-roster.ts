@@ -231,7 +231,7 @@ interface BulkAvailabilityOverrideDeps {
   now: Timestamp
 }
 
-export async function bulkAvailabilityOverrideCore(
+async function bulkAvailabilityOverrideCore(
   db: Firestore,
   deps: BulkAvailabilityOverrideDeps,
 ): Promise<{ updated: number; skipped: number; skippedUids: string[] }> {

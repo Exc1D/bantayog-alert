@@ -1,10 +1,10 @@
 import { create } from 'zustand'
 
-export type Severity = 'low' | 'medium' | 'high'
-export type ChartTimeRange = '24h' | '7d' | '30d'
-export type TriageAge = 'new' | 'stale'
+import type { Severity } from '../types'
+type ChartTimeRange = '24h' | '7d' | '30d'
+type TriageAge = 'new' | 'stale'
 
-export interface TriageFilters {
+interface TriageFilters {
   severity?: Severity
   municipality?: string
   age?: TriageAge
@@ -24,8 +24,6 @@ export type WindowSyncMessage =
       action: 'verified' | 'rejected' | 'dispatched'
       id?: string
     }
-
-export type SyncMessage = WindowSyncMessage
 
 interface CommandCenterState {
   // Selection

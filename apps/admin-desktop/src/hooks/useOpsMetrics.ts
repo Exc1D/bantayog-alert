@@ -8,7 +8,7 @@
 import { useEffect, useState } from 'react'
 import { callables } from '../services/callables'
 
-export interface OpsMetricsResult {
+interface OpsMetricsResult {
   avgAcceptSeconds: number | null
   fcmSuccessRate: number
   totalDispatches: number

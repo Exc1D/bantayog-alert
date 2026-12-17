@@ -5,7 +5,7 @@ import { AlertTriangle } from 'lucide-react'
 import { renderToString } from 'react-dom/server'
 import { TYPE_ICONS, SEVERITY_COLORS } from '../constants/report'
 import type { Report } from '../types'
-import type { Severity } from '../stores/commandCenterStore'
+import type { Severity } from '../types'
 
 function createPinIcon(type: Report['type'], severity: Severity, isSelected: boolean) {
   // Runtime guard: Firestore may contain legacy/unknown type values

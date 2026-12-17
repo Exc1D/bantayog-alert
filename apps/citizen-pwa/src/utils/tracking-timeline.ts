@@ -1,7 +1,7 @@
 import type { MyReport } from '../components/MapTab/types.js'
 import type { MessageKey } from './translations.js'
 
-export const TRACKING_STAGE_IDS = [
+const TRACKING_STAGE_IDS = [
   'saved',
   'received',
   'being_reviewed',

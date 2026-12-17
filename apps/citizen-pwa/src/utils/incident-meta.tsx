@@ -32,7 +32,7 @@ export const INCIDENT_TYPES = [
   'other',
 ] as const
 
-export type IncidentType = (typeof INCIDENT_TYPES)[number]
+type IncidentType = (typeof INCIDENT_TYPES)[number]
 
 const ICON_MAP: Record<IncidentType, (size: number) => ReactNode> = {
   flood: (s) => <Waves size={s} />,

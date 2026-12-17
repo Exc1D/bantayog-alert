@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { doc, onSnapshot } from 'firebase/firestore'
 import { db } from '../app/firebase'
 
-export interface ResponderProfile {
+interface ResponderProfile {
   displayName: string
   responderType: string
   agencyId: string
