@@ -178,6 +178,28 @@ describe('ResponderWitnessReportPage', () => {
     })
   })
 
+  it('sends the photo as an upload ID the server can attach, not a URL', async () => {
+    mockUpload.mockResolvedValue('0f8fad5b-d9cb-469f-a165-70867728950e')
+    const { container } = renderPage()
+    await waitFor(() => screen.getByText(/location captured/i))
+
+    const user = userEvent.setup()
+    await user.selectOptions(screen.getByLabelText(/report type/i), 'fire')
+    await user.type(screen.getByLabelText(/description/i), 'Second floor burning')
+    await user.click(screen.getByRole('button', { name: /^high$/i }))
+    const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')
+    if (!fileInput) throw new Error('no file input')
+    await user.upload(fileInput, new File(['x'], 'scene.jpg', { type: 'image/jpeg' }))
+    await user.click(screen.getByRole('button', { name: /submit report/i }))
+
+    await waitFor(() => {
+      expect(mockSubmit).toHaveBeenCalledWith(
+        expect.objectContaining({ photoUploadId: '0f8fad5b-d9cb-469f-a165-70867728950e' }),
+      )
+    })
+    expect(mockSubmit.mock.calls[0]?.[0]).not.toHaveProperty('photoUrl')
+  })
+
   it('shows a file input for photo attachment', () => {
     renderPage()
     // File input is hidden but the label/button is visible

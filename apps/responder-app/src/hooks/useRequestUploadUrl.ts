@@ -51,7 +51,7 @@ export function useRequestUploadUrl() {
         sizeBytes: file.size,
         sha256,
       })
-      const { uploadUrl, storagePath } = result.data
+      const { uploadUrl, uploadId } = result.data
 
       const response = await fetch(uploadUrl, {
         method: 'PUT',
@@ -63,7 +63,7 @@ export function useRequestUploadUrl() {
         throw new Error(`Upload failed: ${String(response.status)} ${response.statusText}`)
       }
 
-      return storagePath
+      return uploadId
     } catch (err: unknown) {
       const normalized = err instanceof Error ? err : new Error(String(err))
       console.error('[useRequestUploadUrl] upload failed:', normalized)

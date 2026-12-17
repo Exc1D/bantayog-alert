@@ -8,7 +8,7 @@ interface SubmitResponderWitnessedReportRequest {
   description: string
   severity: string
   publicLocation: { lat: number; lng: number }
-  photoUrl?: string
+  photoUploadId?: string
   idempotencyKey: string
 }
 
@@ -22,24 +22,13 @@ export function useSubmitResponderWitnessedReport(dispatchId: string) {
     reportType: string
     description: string
     severity: string
-    photoUrl?: string
+    photoUploadId?: string
   }) {
     const normalizedDispatchId = dispatchId.trim()
     if (!normalizedDispatchId) {
       fail('dispatch_id_required')
     }
     const normalizedDescription = payload.description.trim()
-    const normalizedPhotoUrl = payload.photoUrl?.trim()
-    if (normalizedPhotoUrl) {
-      try {
-        const url = new URL(normalizedPhotoUrl)
-        if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-          throw new Error('invalid protocol')
-        }
-      } catch {
-        fail('photo_url_invalid')
-      }
-    }
     const allowedSeverity = new Set(['low', 'medium', 'high'])
     const allowedReportTypes = new Set([
       'flood',
@@ -78,7 +67,7 @@ export function useSubmitResponderWitnessedReport(dispatchId: string) {
         reportType: payload.reportType,
         description: normalizedDescription,
         severity: payload.severity,
-        ...(normalizedPhotoUrl ? { photoUrl: normalizedPhotoUrl } : {}),
+        ...(payload.photoUploadId ? { photoUploadId: payload.photoUploadId } : {}),
         publicLocation: { lat: position.coords.latitude, lng: position.coords.longitude },
         idempotencyKey,
       })
