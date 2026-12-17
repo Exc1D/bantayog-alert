@@ -1,6 +1,4 @@
 import { getFunctions, httpsCallable, connectFunctionsEmulator } from 'firebase/functions'
-import { getStorage, connectStorageEmulator } from 'firebase/storage'
-import type { FirebaseStorage } from 'firebase/storage'
 import type { Functions } from 'firebase/functions'
 import type { Auth } from 'firebase/auth'
 import type { Firestore } from 'firebase/firestore'
@@ -18,7 +16,6 @@ let _app: ReturnType<typeof createFirebaseWebApp> | null = null
 let _auth: Auth | null = null
 let _db: Firestore | null = null
 let _fns: Functions | null = null
-let _storage: FirebaseStorage | null = null
 let _firebaseEnv: ReturnType<typeof parseFirebaseWebEnv> | null | undefined = undefined
 let _firebaseEnvParseError: unknown = null
 
@@ -48,7 +45,7 @@ function requireFirebaseEnv(): ReturnType<typeof parseFirebaseWebEnv> {
   return env
 }
 
-export function getFirebaseApp() {
+function getFirebaseApp() {
   if (_app) return _app
   const env = requireFirebaseEnv()
   _app = createFirebaseWebApp(env)
@@ -82,15 +79,6 @@ export function fns(): Functions {
     connectFunctionsEmulator(_fns, '127.0.0.1', 5001)
   }
   return _fns
-}
-
-export function storage(): FirebaseStorage {
-  if (_storage) return _storage
-  _storage = getStorage(getFirebaseApp())
-  if (import.meta.env.VITE_USE_EMULATOR === 'true') {
-    connectStorageEmulator(_storage, '127.0.0.1', 9199)
-  }
-  return _storage
 }
 
 export async function ensureSignedIn(): Promise<string> {

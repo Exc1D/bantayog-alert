@@ -45,10 +45,6 @@
   background: var(--green-success);
 }
 
-.offlineDot {
-  background: var(--color-danger);
-}
-
 .visuallyHiddenSkip {
   position: absolute;
   top: -40px;

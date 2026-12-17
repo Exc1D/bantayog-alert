@@ -13,7 +13,7 @@ import {
   buildStaffClaims,
 } from './custom-claims.js'
 
-export const createResponderSchema = z
+const createResponderSchema = z
   .object({
     displayName: z.string().min(1).max(128),
     phone: z.string().regex(/^\+[1-9]\d{1,14}$/, 'phone must be E.164 format'),

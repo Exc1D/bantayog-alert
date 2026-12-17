@@ -22,9 +22,8 @@ export interface AuditStreamEvent {
   occurredAt: number
 }
 
-export const DEAD_LETTER_CATEGORY_AUDIT_STREAM = 'audit_stream'
-export const DEAD_LETTER_STATUS_FAILED = 'failed_to_stream'
-export const DEAD_LETTER_STATUS_STREAMED = 'streamed'
+const DEAD_LETTER_CATEGORY_AUDIT_STREAM = 'audit_stream'
+const DEAD_LETTER_STATUS_FAILED = 'failed_to_stream'
 
 const bq = new BigQuery()
 const table = bq.dataset('bantayog_audit').table('streaming_events')
@@ -34,7 +33,7 @@ function shouldSkipExternalAuditStream(): boolean {
 }
 
 /** Attempts to stream an audit event; throws on BigQuery failure (for callers that need to know). */
-export async function streamAuditEventOrThrow(event: AuditStreamEvent): Promise<void> {
+async function streamAuditEventOrThrow(event: AuditStreamEvent): Promise<void> {
   if (shouldSkipExternalAuditStream()) return
   await table.insert([event])
 }

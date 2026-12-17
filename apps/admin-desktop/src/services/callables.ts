@@ -14,7 +14,7 @@ export type CancelDispatchReason =
   | 'admin_error'
   | 'citizen_withdrew'
 
-export type AvailabilityStatus = 'available' | 'unavailable' | 'off_duty'
+type AvailabilityStatus = 'available' | 'unavailable' | 'off_duty'
 
 /** Build a callable wrapper: `callable<Payload, Return>('functionName')` */
 // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters -- P is the caller's contract

@@ -26,7 +26,7 @@ const submitCitizenPayloadSchema = inboxPayloadSchema.refine(
   },
 )
 
-export const submitCitizenReportSchema = z
+const submitCitizenReportSchema = z
   .object({
     clientCreatedAt: z.number().int(),
     idempotencyKey: z.string().min(1),

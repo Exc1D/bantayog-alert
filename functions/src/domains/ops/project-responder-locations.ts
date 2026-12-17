@@ -13,7 +13,7 @@ const TTL_MS = 90_000
 
 export type Freshness = 'fresh' | 'degraded' | 'stale' | 'offline'
 
-export interface ProjectionEntry {
+interface ProjectionEntry {
   lat: number
   lng: number
   freshness: Freshness

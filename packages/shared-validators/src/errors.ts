@@ -5,8 +5,8 @@
  * callables. Structured error codes (BantayogErrorCode) enable front-end
  * branch-on-error without string matching.
  */
-import type { ReportStatus, DispatchStatus } from '@bantayog/shared-types'
-export type { ReportStatus, DispatchStatus }
+import type { ReportStatus } from '@bantayog/shared-types'
+export type { ReportStatus }
 
 /**
  * Error codes used across all Bantayog Alert services.

@@ -16,7 +16,7 @@ const firebaseConfig = {
   appId: import.meta.env.VITE_FIREBASE_APP_ID,
 }
 
-export const firebaseApp = initializeApp(firebaseConfig)
+const firebaseApp = initializeApp(firebaseConfig)
 
 const recaptchaKey = import.meta.env.VITE_RECAPTCHA_SITE_KEY
 
@@ -51,7 +51,7 @@ export function getFirestoreInstance() {
 // Keep eager SDK initialization explicit: tests that import this module must mock it.
 export const auth = getAuth(firebaseApp)
 export const functions = getFunctions(firebaseApp, 'asia-southeast1')
-export const rtdb = getDatabase(firebaseApp)
+const rtdb = getDatabase(firebaseApp)
 
 if (useEmulator) {
   connectFirestoreEmulator(db, '127.0.0.1', 8081)

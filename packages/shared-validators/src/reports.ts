@@ -15,7 +15,7 @@ const reportOpsReportTypeSchema = z.enum([
   'other',
 ])
 
-export const locationConfidenceSchema = z.enum(['exact', 'approximate', 'manual'])
+const locationConfidenceSchema = z.enum(['exact', 'approximate', 'manual'])
 
 // People who cannot wade or walk out on their own; they change what a team brings.
 // 'child' includes infants.

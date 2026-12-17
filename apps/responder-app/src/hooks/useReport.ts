@@ -3,7 +3,7 @@ import { doc, onSnapshot } from 'firebase/firestore'
 import { db } from '../app/firebase'
 import { toMillis } from '../lib/to-millis'
 
-export interface ReportSummary {
+interface ReportSummary {
   reportType: string
   severity: 'low' | 'medium' | 'high'
   status: string

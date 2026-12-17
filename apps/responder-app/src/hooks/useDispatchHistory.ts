@@ -12,7 +12,7 @@ const TERMINAL_STATUSES: DispatchStatus[] = [
   'unable_to_complete',
 ]
 
-export interface DispatchHistoryRow {
+interface DispatchHistoryRow {
   dispatchId: string
   reportId: string
   status: DispatchStatus

@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest'
-import { REPORT_TYPE_LABEL, RESPONDER_TYPE_LABEL, getReportTypeLabel, getResponderTypeLabel } from './incident-labels'
+import {
+  REPORT_TYPE_LABEL,
+  RESPONDER_TYPE_LABEL,
+  getReportTypeLabel,
+  getResponderTypeLabel,
+} from './incident-labels'
 
 describe('incident-labels', () => {
   it('exposes a REPORT_TYPE_LABEL map covering all known disaster types', () => {

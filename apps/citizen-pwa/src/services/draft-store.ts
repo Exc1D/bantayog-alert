@@ -58,7 +58,7 @@ export interface Draft {
   updatedAt: number
 }
 
-export interface ExpiredDraftWithSmsFallback {
+interface ExpiredDraftWithSmsFallback {
   draft: Draft
   smsFallbackSentAt: number
 }

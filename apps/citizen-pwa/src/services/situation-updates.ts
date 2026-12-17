@@ -6,7 +6,7 @@ import { db, ensureSignedIn, fns } from './firebase.js'
 const COLLECTION = 'situation_updates'
 const FEED_LIMIT = 100
 
-export const SITUATION_HAZARD_TYPES = [
+const SITUATION_HAZARD_TYPES = [
   'typhoon',
   'flood',
   'storm_surge',
@@ -19,7 +19,7 @@ export const SITUATION_HAZARD_TYPES = [
   'other',
 ] as const
 
-export const SITUATION_CONDITIONS = [
+const SITUATION_CONDITIONS = [
   'safe',
   'light_rain',
   'heavy_rain',

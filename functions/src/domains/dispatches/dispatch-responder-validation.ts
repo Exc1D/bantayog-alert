@@ -34,7 +34,7 @@ interface AssertResponderOnShiftOptions {
   message?: string
 }
 
-export async function assertResponderOnShift({
+async function assertResponderOnShift({
   rtdb,
   municipalityId,
   responderUid,

@@ -24,12 +24,6 @@ const InputSchema = z
   })
   .strict()
 
-export interface VerifyReportInput {
-  reportId: string
-  scrubbedDescription?: string
-  idempotencyKey: string
-}
-
 export interface VerifyReportResult {
   status: ReportStatus
   reportId: string

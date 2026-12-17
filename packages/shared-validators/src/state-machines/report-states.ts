@@ -57,11 +57,9 @@ export const REPORT_TRANSITIONS: readonly [ReportStatus, ReportStatus][] = [
 
 // Spec §5.4 — dispatch lifecycle states.
 // Re-exported from dispatch-states.ts to keep a single source of truth.
-export { DISPATCH_STATES } from './dispatch-states.js'
 
 // Spec §5.4 — dispatch transitions.
 // Re-exported from dispatch-states.ts to keep a single source of truth.
-export { DISPATCH_TRANSITIONS } from './dispatch-states.js'
 
 export function isValidReportTransition(from: ReportStatus, to: ReportStatus): boolean {
   return (REPORT_TRANSITIONS as readonly [string, string][]).some(
