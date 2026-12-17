@@ -91,29 +91,12 @@ export async function rerunErasures(input: RerunErasuresInput): Promise<RerunEra
     failed: 0,
     requests: [],
   }
-
   for (const doc of pending) {
-    const citizenUid = doc.get('citizenUid') as string
-    const counts = await countLeftovers(input.db, citizenUid)
-    const hasLeftovers = counts.leftoverReports + counts.leftoverInboxCopies > 0
-    if (hasLeftovers) summary.withLeftovers++
-    const result: RerunRequestResult = { requestId: doc.id, ...counts, outcome: 'dry_run' }
-
-    if (doc.get('legalHold') === true) {
-      result.outcome = 'held'
-      summary.skippedHeld++
-    } else if (input.apply) {
-      try {
-        // Run even with no leftovers found: photos and staged uploads are not counted.
-        await rerunOne(input, doc.ref, citizenUid, doc.get('reportIds'))
-        result.outcome = hasLeftovers ? 'erased' : 'nothing_left'
-        summary.erased++
-      } catch (err: unknown) {
-        result.outcome = 'failed'
-        result.error = err instanceof Error ? err.message : String(err)
-        summary.failed++
-      }
-    }
+    const result = await handleRequest(input, doc)
+    if (result.leftoverReports + result.leftoverInboxCopies > 0) summary.withLeftovers++
+    if (result.outcome === 'held') summary.skippedHeld++
+    if (result.outcome === 'erased' || result.outcome === 'nothing_left') summary.erased++
+    if (result.outcome === 'failed') summary.failed++
     summary.requests.push(result)
     writeLine(JSON.stringify(result))
   }
@@ -122,6 +105,25 @@ export async function rerunErasures(input: RerunErasuresInput): Promise<RerunEra
     JSON.stringify({ ...summary, requests: undefined, mode: input.apply ? 'apply' : 'dry_run' }),
   )
   return summary
+}
+
+async function handleRequest(
+  input: RerunErasuresInput,
+  doc: FirebaseFirestore.QueryDocumentSnapshot,
+): Promise<RerunRequestResult> {
+  const citizenUid = doc.get('citizenUid') as string
+  const counts = await countLeftovers(input.db, citizenUid)
+  const result: RerunRequestResult = { requestId: doc.id, ...counts, outcome: 'dry_run' }
+  if (doc.get('legalHold') === true) return { ...result, outcome: 'held' }
+  if (!input.apply) return result
+  try {
+    // Run even with no leftovers found: photos and staged uploads are not counted.
+    await rerunOne(input, doc.ref, citizenUid, doc.get('reportIds'))
+    const hasLeftovers = counts.leftoverReports + counts.leftoverInboxCopies > 0
+    return { ...result, outcome: hasLeftovers ? 'erased' : 'nothing_left' }
+  } catch (err: unknown) {
+    return { ...result, outcome: 'failed', error: err instanceof Error ? err.message : String(err) }
+  }
 }
 
 function readFlag(args: string[], name: string): string | undefined {

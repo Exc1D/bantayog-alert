@@ -174,93 +174,105 @@ export async function eraseCitizenData(
   citizenUid: string,
   requestId: string,
 ): Promise<number> {
-  const db = input.db
-  const erasureRef = db.collection('erasure_requests').doc(requestId)
-
-  const checkpointSnap = await erasureRef.get()
-  const checkpointData = checkpointSnap.data()
-  const checkpoint = checkpointData?.checkpoint as string | undefined
+  const erasureRef = input.db.collection('erasure_requests').doc(requestId)
+  const saved = (await erasureRef.get()).data()
+  const checkpoint = saved?.checkpoint as string | undefined
 
   // Step 1: Collect report IDs once and save them, so a run resumed after a
   // crash or timeout erases exactly the same reports.
-  const savedReportIds = checkpointData?.reportIds as unknown
+  const savedReportIds = saved?.reportIds as unknown
   let reportIds: string[]
   if (Array.isArray(savedReportIds)) {
     reportIds = savedReportIds.filter((id): id is string => typeof id === 'string')
   } else {
-    reportIds = await findReportIdsOf(db, citizenUid)
+    reportIds = await findReportIdsOf(input.db, citizenUid)
     await erasureRef.update({ reportIds })
   }
 
-  // Step 2: Anonymize reports (batched, idempotent)
-
-  if (checkpoint !== 'reports_anonymized') {
-    const batchSize = 400 // Firestore batch limit is 500; leave headroom
-    for (let i = 0; i < reportIds.length; i += batchSize) {
-      const batch = db.batch()
-      const slice = reportIds.slice(i, i + batchSize)
-      for (const reportId of slice) {
-        const reportRef = db.collection('reports').doc(reportId)
-        batch.update(reportRef, { submittedBy: 'citizen_deleted', mediaRedacted: true })
-      }
-      await batch.commit()
-    }
-    await erasureRef.update({ checkpoint: 'reports_anonymized' })
-  }
-
-  // Step 3: Null report_private PII fields (batched, idempotent)
-  if (checkpoint !== 'private_nulled') {
-    const batchSize = 400
-    for (let i = 0; i < reportIds.length; i += batchSize) {
-      const batch = db.batch()
-      const slice = reportIds.slice(i, i + batchSize)
-      for (const reportId of slice) {
-        batch.update(db.collection('report_private').doc(reportId), {
-          citizenName: null,
-          rawPhone: null,
-          contactPhone: null,
-          gpsExact: null,
-          addressText: null,
-          exactLocation: null,
-        })
-      }
-      await batch.commit()
-    }
-    for (const reportId of reportIds) {
-      await eraseReporterDetails(db, reportId)
-    }
-    await deleteInboxCopies(db, citizenUid)
-    await erasureRef.update({ checkpoint: 'private_nulled' })
-  }
-
-  // Step 4: Null report_contacts content (idempotent)
-  if (checkpoint !== 'contacts_nulled') {
-    for (const reportId of reportIds) {
-      const contactSnap = await db.collection('report_contacts').doc(reportId).get()
-      if (contactSnap.exists) {
-        const nulled: Record<string, null> = {}
-        for (const key of Object.keys(contactSnap.data() ?? {})) {
-          if (key !== 'reportId') nulled[key] = null
-        }
-        await db.collection('report_contacts').doc(reportId).update(nulled)
-      }
-    }
-    await erasureRef.update({ checkpoint: 'contacts_nulled' })
-  }
-
-  // Step 5: Delete Storage blobs (idempotent — deleted files are skipped)
-  if (checkpoint !== 'storage_deleted') {
-    const bucket = input.storage.bucket()
-    for (const reportId of reportIds) {
-      await deleteReportPhotos(db, bucket, reportId)
-    }
-    // Photos that never reached a report (see media/core.ts and media/attach.ts)
-    await deleteFilesUnder(bucket, `pending/${citizenUid}/`)
-    await deleteFilesUnder(bucket, `staged/${citizenUid}/`)
-    await erasureRef.update({ checkpoint: 'storage_deleted' })
+  // Steps 2–5, each idempotent; the step named by the saved checkpoint is skipped.
+  const ctx: StepContext = { db: input.db, storage: input.storage, citizenUid, reportIds }
+  for (const step of ERASURE_STEPS) {
+    if (checkpoint === step.checkpoint) continue
+    await step.run(ctx)
+    await erasureRef.update({ checkpoint: step.checkpoint })
   }
   return reportIds.length
 }
+
+interface StepContext {
+  db: Firestore
+  storage: Storage
+  citizenUid: string
+  reportIds: string[]
+}
+
+const BATCH_SIZE = 400 // Firestore batch limit is 500; leave headroom
+
+async function updateInBatches(
+  db: Firestore,
+  refs: FirebaseFirestore.DocumentReference[],
+  data: Record<string, unknown>,
+): Promise<void> {
+  for (let i = 0; i < refs.length; i += BATCH_SIZE) {
+    const batch = db.batch()
+    for (const ref of refs.slice(i, i + BATCH_SIZE)) batch.update(ref, data)
+    await batch.commit()
+  }
+}
+
+// Step 2: Anonymize reports
+async function anonymizeReports({ db, reportIds }: StepContext): Promise<void> {
+  const refs = reportIds.map((id) => db.collection('reports').doc(id))
+  await updateInBatches(db, refs, { submittedBy: 'citizen_deleted', mediaRedacted: true })
+}
+
+// Step 3: Null report_private PII, the responder's copy, and the raw submissions
+async function nullPrivateDetails({ db, reportIds, citizenUid }: StepContext): Promise<void> {
+  const refs = reportIds.map((id) => db.collection('report_private').doc(id))
+  await updateInBatches(db, refs, {
+    citizenName: null,
+    rawPhone: null,
+    contactPhone: null,
+    gpsExact: null,
+    addressText: null,
+    exactLocation: null,
+  })
+  for (const reportId of reportIds) {
+    await eraseReporterDetails(db, reportId)
+  }
+  await deleteInboxCopies(db, citizenUid)
+}
+
+// Step 4: Null report_contacts content
+async function nullContacts({ db, reportIds }: StepContext): Promise<void> {
+  for (const reportId of reportIds) {
+    const contactSnap = await db.collection('report_contacts').doc(reportId).get()
+    if (!contactSnap.exists) continue
+    const nulled: Record<string, null> = {}
+    for (const key of Object.keys(contactSnap.data() ?? {})) {
+      if (key !== 'reportId') nulled[key] = null
+    }
+    await contactSnap.ref.update(nulled)
+  }
+}
+
+// Step 5: Delete Storage blobs (deleted files are skipped)
+async function deleteStoredPhotos({ db, storage, reportIds, citizenUid }: StepContext) {
+  const bucket = storage.bucket()
+  for (const reportId of reportIds) {
+    await deleteReportPhotos(db, bucket, reportId)
+  }
+  // Photos that never reached a report (see media/core.ts and media/attach.ts)
+  await deleteFilesUnder(bucket, `pending/${citizenUid}/`)
+  await deleteFilesUnder(bucket, `staged/${citizenUid}/`)
+}
+
+const ERASURE_STEPS: { checkpoint: string; run: (ctx: StepContext) => Promise<void> }[] = [
+  { checkpoint: 'reports_anonymized', run: anonymizeReports },
+  { checkpoint: 'private_nulled', run: nullPrivateDetails },
+  { checkpoint: 'contacts_nulled', run: nullContacts },
+  { checkpoint: 'storage_deleted', run: deleteStoredPhotos },
+]
 
 /** Only report_private records who filed a citizen report; the report itself does not. */
 async function findReportIdsOf(db: Firestore, citizenUid: string): Promise<string[]> {
