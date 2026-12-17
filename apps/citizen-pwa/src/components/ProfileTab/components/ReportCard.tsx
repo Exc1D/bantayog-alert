@@ -1,12 +1,9 @@
 import { MapPin } from 'lucide-react'
-import {
-  incidentIcon,
-  incidentLabel,
-  statusMeta,
-  severityDotColor,
-} from '../../../utils/incident-meta.js'
+import { incidentIcon, statusMeta, severityDotColor } from '../../../utils/incident-meta.js'
+import { getHazardTypePresentation } from '../../../utils/status-registry.js'
 import type { MyReport } from '../../MapTab/types.js'
-import { timeAgo } from '../../../lib/time-ago.js'
+import { compactTimeKey } from '../../../lib/time-ago.js'
+import { useLanguage } from '../../../hooks/useLanguage.js'
 
 interface ReportCardProps {
   report: MyReport
@@ -16,8 +13,10 @@ interface ReportCardProps {
 
 export function ReportCard({ report, onTap, onWithdraw }: ReportCardProps) {
   const icon = incidentIcon(report.reportType)
-  const label = incidentLabel(report.reportType)
-  const { label: statusLabel, bg, color } = statusMeta(report.status)
+  const { t } = useLanguage()
+  const label = t(getHazardTypePresentation(report.reportType).labelKey)
+  const { labelKey: statusLabelKey, bg, color } = statusMeta(report.status)
+  const submittedAgo = compactTimeKey(report.submittedAt)
   const dot = severityDotColor(report.severity)
 
   return (
@@ -37,7 +36,7 @@ export function ReportCard({ report, onTap, onWithdraw }: ReportCardProps) {
               <p className="m-0 font-bold text-[0.9375rem] text-surface-900">{label}</p>
             </div>
             <span className="shrink-0 text-[0.6875rem] text-surface-400">
-              {timeAgo(report.submittedAt)}
+              {t(submittedAgo.key, { count: submittedAgo.count })}
             </span>
           </div>
           {report.municipalityLabel ? (
@@ -49,9 +48,11 @@ export function ReportCard({ report, onTap, onWithdraw }: ReportCardProps) {
             <span
               className={`px-2 py-0.5 rounded-full text-xs font-bold tracking-wide ${bg} ${color}`}
             >
-              {statusLabel}
+              {t(statusLabelKey)}
             </span>
-            <span className="text-[0.6875rem] text-surface-400">Ref: {report.publicRef}</span>
+            <span className="text-[0.6875rem] text-surface-400">
+              {t('profile.card.ref', { ref: report.publicRef })}
+            </span>
           </div>
           <div className="mt-3 flex items-center gap-2">
             {onWithdraw && (
@@ -59,9 +60,9 @@ export function ReportCard({ report, onTap, onWithdraw }: ReportCardProps) {
                 type="button"
                 onClick={onWithdraw}
                 className="min-h-9 rounded-lg border border-danger-500/30 bg-danger-500/10 px-3 text-xs font-bold text-danger-600"
-                aria-label={`Withdraw report ${report.publicRef}`}
+                aria-label={t('profile.card.withdrawAria', { ref: report.publicRef })}
               >
-                Withdraw
+                {t('profile.card.withdraw')}
               </button>
             )}
             <button
@@ -69,7 +70,7 @@ export function ReportCard({ report, onTap, onWithdraw }: ReportCardProps) {
               onClick={onTap}
               className="ml-auto min-h-9 rounded-lg border border-brand-200 bg-brand-50 px-3 text-xs font-bold text-brand-600"
             >
-              Track
+              {t('profile.card.track')}
             </button>
           </div>
         </div>
