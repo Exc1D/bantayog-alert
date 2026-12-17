@@ -4,6 +4,7 @@ import L from 'leaflet'
 import { cancelReport } from '../../services/callables.js'
 import { deleteReport } from '../../services/localForageReports.js'
 import { useToast } from '../../hooks/useToast.js'
+import { useLanguage } from '../../hooks/useLanguage.js'
 import { usePublicIncidents } from '../../hooks/usePublicIncidents.js'
 import { useMyActiveReports } from '../../hooks/useMyActiveReports.js'
 import type { Filters } from './types.js'
@@ -41,6 +42,7 @@ export function useMapTab(mapElRef: React.RefObject<HTMLDivElement | null>) {
     error: myReportsError,
   } = useMyActiveReports()
   const { toast } = useToast()
+  const { t } = useLanguage()
 
   /* ── Map lifecycle ──────────────────────────────────────── */
 
@@ -151,9 +153,10 @@ export function useMapTab(mapElRef: React.RefObject<HTMLDivElement | null>) {
         if (reportId) {
           try {
             await cancelReport(reportId)
-            toast('Your report was withdrawn and is no longer active.', 'success')
-          } catch {
-            toast('Failed to withdraw report', 'error')
+            toast(t('withdraw.done'), 'success')
+          } catch (err: unknown) {
+            console.error('[map] withdrawing the report failed:', err)
+            toast(t('withdraw.failed'), 'error')
             return
           }
         }
@@ -169,7 +172,7 @@ export function useMapTab(mapElRef: React.RefObject<HTMLDivElement | null>) {
         }
       })()
     },
-    [toast],
+    [toast, t],
   )
 
   const handleRecenter = useCallback(() => {

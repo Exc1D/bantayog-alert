@@ -3,9 +3,10 @@ import { render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import type { MyReport } from '../MapTab/types.js'
 
-const { mockReports, mockHistory } = vi.hoisted(() => ({
+const { mockReports, mockHistory, mockError } = vi.hoisted(() => ({
   mockReports: { current: [] as MyReport[] },
   mockHistory: { current: [] as { status: string; at: number }[] },
+  mockError: { current: null as string | null },
 }))
 
 vi.mock('../../hooks/useMyActiveReports.js', () => ({
@@ -13,7 +14,7 @@ vi.mock('../../hooks/useMyActiveReports.js', () => ({
     reports: mockReports.current,
     loading: false,
     status: 'ready',
-    error: null,
+    error: mockError.current,
     retry: vi.fn(),
   }),
 }))
@@ -47,6 +48,7 @@ function renderThread() {
 beforeEach(() => {
   mockReports.current = [flood]
   mockHistory.current = []
+  mockError.current = null
 })
 
 describe('ResponseThread', () => {
@@ -126,5 +128,13 @@ describe('ResponseThread in Filipino', () => {
     renderThread()
 
     expect(screen.getByRole('heading', { name: 'Hindi makita ang ulat' })).toBeInTheDocument()
+  })
+
+  it('says reports could not load, in Filipino', () => {
+    mockReports.current = []
+    mockError.current = "We can't load your reports right now"
+    renderThread()
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Hindi makuha ang iyong mga ulat ngayon')
   })
 })

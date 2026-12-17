@@ -1,6 +1,7 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
+import { setLanguage } from '../hooks/useLanguage.js'
 
 const navigateSpy = vi.hoisted(() => vi.fn())
 vi.mock('react-router-dom', async (importActual) => {
@@ -84,5 +85,35 @@ describe('Onboarding', () => {
     // Click Not now button
     fireEvent.click(screen.getByRole('button', { name: /not now/i }))
     expect(dismissInstallPromptSpy).toHaveBeenCalledOnce()
+  })
+})
+
+describe('Onboarding language choice', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  afterEach(() => {
+    setLanguage('en')
+  })
+
+  it('lets a new citizen pick Filipino on the first screen', async () => {
+    setLanguage('en')
+    await renderOnboarding()
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Filipino' }))
+
+    expect(screen.getByRole('main')).toHaveAttribute('lang', 'fil')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
+      'Maligayang pagdating sa Bantayog',
+    )
+    expect(screen.getByRole('button', { name: 'Laktawan' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Magsimula' }))
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
+      'Tatlong hakbang para tumulong sa komunidad',
+    )
+    expect(screen.getByRole('button', { name: 'I-install ang Bantayog app' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Simulan ang Pag-uulat' })).toBeInTheDocument()
   })
 })

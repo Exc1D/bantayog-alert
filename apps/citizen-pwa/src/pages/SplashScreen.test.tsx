@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
+import { setLanguage } from '../hooks/useLanguage.js'
 
 // navigate spy — must be hoisted
 const navigateSpy = vi.hoisted(() => vi.fn())
@@ -51,5 +52,25 @@ describe('SplashScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Report emergency now' }))
     expect(reportNowSpy).toHaveBeenCalledOnce()
     expect(navigateSpy).not.toHaveBeenCalled()
+  })
+})
+
+describe('SplashScreen in Filipino', () => {
+  afterEach(() => {
+    setLanguage('en')
+  })
+
+  it('offers the emergency report in Filipino', async () => {
+    setLanguage('fil')
+    const { SplashScreen } = await import('./SplashScreen.js')
+    const { container } = render(
+      <MemoryRouter>
+        <SplashScreen onDone={navigateSpy} onReportNow={reportNowSpy} />
+      </MemoryRouter>,
+    )
+    expect(container.querySelector('[lang="fil"]')).not.toBeNull()
+    expect(screen.getByText('Inihahanda ang app para sa iyo...')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Mag-ulat ng emergency ngayon' }))
+    expect(reportNowSpy).toHaveBeenCalledOnce()
   })
 })
