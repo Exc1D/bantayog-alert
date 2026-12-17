@@ -7,6 +7,8 @@ import { registerCitizen } from '../services/callables.js'
 import { useToast } from '../hooks/useToast.js'
 import { Toast } from '../components/Toast.js'
 import { getStoredPhone, setStoredPhone } from '../services/phone-session-storage.js'
+import { useLanguage } from '../hooks/useLanguage.js'
+import { authErrorKey } from '../utils/auth-error-key.js'
 
 type Step = 'phone' | 'otp' | 'name' | 'consent'
 
@@ -16,6 +18,7 @@ export function RegisterPage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const { show, message, type, toast } = useToast()
+  const { language, t } = useLanguage()
   const isResume = searchParams.get('resume') === 'registration'
 
   const [step, setStep] = useState<Step>(isResume ? 'consent' : 'phone')
@@ -61,12 +64,12 @@ export function RegisterPage() {
     try {
       firebaseAuth = auth()
     } catch {
-      toast('Authentication unavailable', 'error')
+      toast(t('auth.unavailable'), 'error')
       return
     }
     const currentUser = firebaseAuth.currentUser
     if (!currentUser) {
-      toast('Not signed in', 'error')
+      toast(t('register.notSignedIn'), 'error')
       return
     }
     setLoading(true)
@@ -79,11 +82,12 @@ export function RegisterPage() {
       setConfirmationResult({ confirm: (code: string) => result.confirm(code) })
       setStep('otp')
     } catch (e: unknown) {
-      toast(e instanceof Error ? e.message : 'Failed to send verification code', 'error')
+      console.error('[register] sending the verification code failed:', e)
+      toast(t(authErrorKey(e, 'register.sendFailed')), 'error')
     } finally {
       setLoading(false)
     }
-  }, [phone, toast])
+  }, [phone, toast, t])
 
   const handleVerifyOtp = useCallback(async () => {
     if (!confirmationResult) return
@@ -92,23 +96,24 @@ export function RegisterPage() {
       await confirmationResult.confirm(otp)
       setStep('name')
     } catch (e: unknown) {
-      toast(e instanceof Error ? e.message : 'Invalid verification code', 'error')
+      console.error('[register] verifying the code failed:', e)
+      toast(t(authErrorKey(e, 'authError.invalidCode')), 'error')
     } finally {
       setLoading(false)
     }
-  }, [confirmationResult, otp, toast])
+  }, [confirmationResult, otp, toast, t])
 
   const handleSaveName = useCallback(async () => {
     let firebaseAuth
     try {
       firebaseAuth = auth()
     } catch {
-      toast('Authentication unavailable', 'error')
+      toast(t('auth.unavailable'), 'error')
       return
     }
     const currentUser = firebaseAuth.currentUser
     if (!currentUser) {
-      toast('Not signed in', 'error')
+      toast(t('register.notSignedIn'), 'error')
       return
     }
     setLoading(true)
@@ -116,11 +121,12 @@ export function RegisterPage() {
       await updateProfile(currentUser, { displayName })
       setStep('consent')
     } catch (e: unknown) {
-      toast(e instanceof Error ? e.message : 'Failed to save name', 'error')
+      console.error('[register] saving the name failed:', e)
+      toast(t(authErrorKey(e, 'register.saveNameFailed')), 'error')
     } finally {
       setLoading(false)
     }
-  }, [displayName, toast])
+  }, [displayName, toast, t])
 
   const handleConsent = useCallback(async () => {
     if (!consentGiven) return
@@ -128,29 +134,32 @@ export function RegisterPage() {
     try {
       await registerCitizen()
       sessionStorage.removeItem('bantayog_reg_phone')
-      toast('Welcome to Bantayog Alert', 'success')
+      toast(t('register.welcome'), 'success')
       void navigate('/', { replace: true })
     } catch (e: unknown) {
-      toast(e instanceof Error ? e.message : 'Registration failed', 'error')
+      console.error('[register] registerCitizen failed:', e)
+      toast(t(authErrorKey(e, 'register.failed')), 'error')
     } finally {
       setLoading(false)
     }
-  }, [consentGiven, navigate, toast])
+  }, [consentGiven, navigate, toast, t])
 
   return (
-    <div className="min-h-[100dvh] bg-white flex flex-col relative">
+    <div lang={language} className="min-h-[100dvh] bg-white flex flex-col relative">
       <button
         type="button"
         onClick={() => {
           void navigate(-1)
         }}
         className="absolute top-4 left-4 flex min-h-11 min-w-11 items-center justify-center rounded-full"
-        aria-label="Go back"
+        aria-label={t('common.back')}
       >
         <ArrowLeft size={20} className="text-surface-900" />
       </button>
 
-      <h1 className="text-center text-2xl font-bold text-surface-900 pt-14 pb-2">Register</h1>
+      <h1 className="text-center text-2xl font-bold text-surface-900 pt-14 pb-2">
+        {t('register.title')}
+      </h1>
 
       <div id="recaptcha-container" />
 
@@ -180,14 +189,13 @@ export function RegisterPage() {
               htmlFor="register-phone"
               className="mb-4 text-sm font-semibold text-surface-900 block"
             >
-              Enter your phone number
+              {t('register.phonePrompt')}
             </label>
             <input
               id="register-phone"
               name="phone"
               type="tel"
               autoComplete="tel"
-              aria-label="Phone number"
               value={phone}
               onChange={(e) => {
                 const raw = e.target.value
@@ -210,18 +218,24 @@ export function RegisterPage() {
               disabled={loading}
               className="w-full h-14 rounded-xl text-white font-semibold text-base disabled:opacity-70 bg-brand-600 hover:bg-brand-700 transition-colors"
             >
-              {loading ? 'Sending…' : 'Send verification code'}
+              {t(loading ? 'register.sending' : 'register.sendCode')}
             </button>
           </form>
         )}
 
         {step === 'otp' && (
           <div>
-            <p className="mb-4 text-[0.9375rem] font-semibold text-surface-900">
-              Enter the 6-digit code sent to {phone}
+            <p
+              id="register-otp-prompt"
+              className="mb-4 text-[0.9375rem] font-semibold text-surface-900"
+            >
+              {t('register.otpPrompt', { phone })}
             </p>
             <input
               type="text"
+              aria-labelledby="register-otp-prompt"
+              autoComplete="one-time-code"
+              inputMode="numeric"
               value={otp}
               onChange={(e) => {
                 setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))
@@ -237,23 +251,28 @@ export function RegisterPage() {
               disabled={loading || otp.length < 6}
               className="w-full h-14 rounded-xl text-white font-semibold text-base disabled:opacity-70 bg-brand-600 hover:bg-brand-700 transition-colors"
             >
-              {loading ? 'Verifying…' : 'Verify'}
+              {t(loading ? 'register.verifying' : 'register.verify')}
             </button>
           </div>
         )}
 
         {step === 'name' && (
           <div>
-            <p className="mb-4 text-[0.9375rem] font-semibold text-surface-900">
-              What should we call you?
+            <p
+              id="register-name-prompt"
+              className="mb-4 text-[0.9375rem] font-semibold text-surface-900"
+            >
+              {t('register.namePrompt')}
             </p>
             <input
               type="text"
+              aria-labelledby="register-name-prompt"
+              autoComplete="name"
               value={displayName}
               onChange={(e) => {
                 setDisplayName(e.target.value)
               }}
-              placeholder="Your name"
+              placeholder={t('register.namePlaceholder')}
               className="w-full h-14 rounded-xl border border-surface-200 px-4 text-base focus:border-brand-500 focus:outline-none mb-4"
             />
             <button
@@ -264,7 +283,7 @@ export function RegisterPage() {
               disabled={loading || !displayName.trim()}
               className="w-full h-14 rounded-xl text-white font-semibold text-base disabled:opacity-70 bg-brand-600 hover:bg-brand-700 transition-colors"
             >
-              {loading ? 'Saving…' : 'Complete Registration'}
+              {t(loading ? 'register.saving' : 'register.saveName')}
             </button>
           </div>
         )}
@@ -272,22 +291,26 @@ export function RegisterPage() {
         {step === 'consent' && (
           <div>
             <p className="mb-4 text-[0.9375rem] font-semibold text-surface-900">
-              Your previous reports are already linked to this account.
+              {t('register.linked')}
             </p>
-            <p className="mb-1 text-xs text-surface-500 italic">
-              Nakakonekta na ang iyong mga naunang ulat sa account na ito.
-            </p>
+            {language === 'en' ? (
+              <p lang="fil" className="mb-1 text-xs text-surface-500 italic">
+                Nakakonekta na ang iyong mga naunang ulat sa account na ito.
+              </p>
+            ) : null}
             <div className="my-4 p-3 rounded-xl bg-surface-100">
-              <p className="mb-2 text-xs font-semibold text-surface-900">Privacy Notice</p>
+              <p className="mb-2 text-xs font-semibold text-surface-900">
+                {t('register.privacyTitle')}
+              </p>
               <p className="text-xs text-surface-600 leading-relaxed">
-                Your data is processed under RA 10173 (Data Privacy Act of 2012). We collect only
-                what is necessary to process your reports and keep you informed. You may request
-                data deletion at any time.
+                {t('register.privacyBody')}
               </p>
-              <p className="mt-1 text-xs text-surface-500 italic">
-                Ang iyong datos ay pinoproseso ayon sa RA 10173. Kinokolekta lamang ang kailangan
-                para sa iyong mga ulat.
-              </p>
+              {language === 'en' ? (
+                <p lang="fil" className="mt-1 text-xs text-surface-500 italic">
+                  Ang iyong datos ay pinoproseso ayon sa RA 10173. Kinokolekta lamang ang kailangan
+                  para sa iyong mga ulat.
+                </p>
+              ) : null}
             </div>
             <label className="flex gap-2 items-start mb-4 cursor-pointer">
               <input
@@ -298,9 +321,7 @@ export function RegisterPage() {
                 }}
                 className="mt-0.5"
               />
-              <span className="text-xs text-surface-900">
-                I have read and agree to the Terms of Use and Privacy Notice
-              </span>
+              <span className="text-xs text-surface-900">{t('register.consent')}</span>
             </label>
             <button
               type="button"
@@ -310,7 +331,7 @@ export function RegisterPage() {
               disabled={!consentGiven}
               className="w-full h-14 rounded-xl text-white font-semibold text-base disabled:opacity-70 bg-brand-600 hover:bg-brand-700 transition-colors"
             >
-              Create Account
+              {t('register.create')}
             </button>
           </div>
         )}
