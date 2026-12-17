@@ -5,7 +5,9 @@ import { useAlerts } from '../hooks/useAlerts.js'
 import { useAlertReadState } from '../hooks/useAlertReadState.js'
 import { AlertDetailSheet } from './AlertDetailSheet.js'
 import { severityMeta } from '../utils/alertUtils.js'
-import { timeAgo } from '../lib/time-ago.js'
+import { compactTimeKey } from '../lib/time-ago.js'
+import { useLanguage } from '../hooks/useLanguage.js'
+import { getSeverityPresentation } from '../utils/status-registry.js'
 import type { AlertDoc } from '@bantayog/shared-types'
 
 const SEVERITY_ORDER: Record<string, number> = {
@@ -55,7 +57,10 @@ function AlertCard({
   isUnread: boolean
   style?: React.CSSProperties
 }) {
-  const { label, bg, color } = severityMeta(alert.severity)
+  const { t } = useLanguage()
+  const { bg, color } = severityMeta(alert.severity)
+  const label = t(getSeverityPresentation(alert.severity).labelKey)
+  const published = compactTimeKey(alert.publishedAt)
   const icon = severityIcon(alert.severity)
   const borderClass = severityBorderClass()
   const iconColor = severityIconColor(alert.severity)
@@ -87,14 +92,14 @@ function AlertCard({
           </span>
           <p className="font-semibold text-surface-900 text-sm flex-1">{alert.title}</p>
           <span className="text-xs text-surface-500 ml-2 flex-shrink-0">
-            {timeAgo(alert.publishedAt)}
+            {t(published.key, { count: published.count })}
           </span>
         </div>
         <p className="text-xs text-surface-700 mt-1 leading-relaxed">{alert.body}</p>
         {alert.issuedBy && (
           <p className="text-xs text-surface-500 mt-1 flex items-center gap-1">
             <Building2 size={12} aria-hidden="true" />
-            {`Issued by: ${alert.issuedBy}`}
+            {t('alerts.issuedBy', { issuer: alert.issuedBy })}
           </p>
         )}
         <p className="text-xs text-surface-500 mt-2">
@@ -136,6 +141,7 @@ function SkeletonCard() {
 
 export function AlertsTab() {
   const { alerts, loading, error } = useAlerts()
+  const { language, t } = useLanguage()
   const { markAsRead, isUnread, unreadCount } = useAlertReadState()
   const [selectedAlert, setSelectedAlert] = useState<(AlertDoc & { issuedBy?: string }) | null>(
     null,
@@ -157,13 +163,17 @@ export function AlertsTab() {
   }
 
   return (
-    <div className="h-full overflow-y-auto" style={{ WebkitOverflowScrolling: 'touch' }}>
+    <div
+      lang={language}
+      className="h-full overflow-y-auto"
+      style={{ WebkitOverflowScrolling: 'touch' }}
+    >
       {/* Sticky header */}
       <div className="sticky top-0 z-10 bg-white/95 px-4 py-4 border-b border-surface-200">
-        <h1 className="text-xl font-bold text-surface-900">Alerts</h1>
+        <h1 className="text-xl font-bold text-surface-900">{t('alerts.title')}</h1>
         {unread > 0 && (
           <p className="text-xs text-surface-500 mt-1">
-            {unread} unread alert{unread !== 1 ? 's' : ''}
+            {t(unread === 1 ? 'alerts.unreadOne' : 'alerts.unreadMany', { count: unread })}
           </p>
         )}
       </div>
@@ -172,9 +182,7 @@ export function AlertsTab() {
       {hasCritical && (
         <div className="bg-danger-600/10 border-b border-danger-600/20 px-4 py-2 flex items-center gap-2">
           <AlertTriangle size={16} className="text-danger-600 flex-shrink-0" />
-          <span className="text-sm font-bold text-danger-600">
-            Active emergency alert in effect
-          </span>
+          <span className="text-sm font-bold text-danger-600">{t('alerts.emergencyStrip')}</span>
         </div>
       )}
 
@@ -182,7 +190,7 @@ export function AlertsTab() {
       <div className="py-3 pb-6">
         {loading ? (
           <div role="status" aria-live="polite">
-            <span className="sr-only">Loading alerts</span>
+            <span className="sr-only">{t('alerts.loading')}</span>
             <SkeletonCard />
             <SkeletonCard />
           </div>
@@ -194,10 +202,8 @@ export function AlertsTab() {
             className="flex flex-col items-center justify-center min-h-[50vh] text-surface-500 px-4 text-center"
           >
             <AlertTriangle size={40} className="text-danger-600 mb-2" />
-            <p className="font-bold text-surface-900 text-sm mb-1">Could not load alerts</p>
-            <p className="text-xs">
-              {error instanceof Error ? error.message : 'Please try again later.'}
-            </p>
+            <p className="font-bold text-surface-900 text-sm mb-1">{t('alerts.error')}</p>
+            <p className="text-xs">{t('alerts.errorBody')}</p>
           </div>
         ) : sorted.length === 0 ? (
           <div
@@ -207,8 +213,8 @@ export function AlertsTab() {
             className="flex flex-col items-center justify-center min-h-[50vh] text-surface-500 px-4 text-center"
           >
             <Bell size={40} className="mb-2" />
-            <p className="font-bold text-surface-900 text-sm mb-1">No active alerts</p>
-            <p className="text-xs">You will be notified when new alerts are issued.</p>
+            <p className="font-bold text-surface-900 text-sm mb-1">{t('alerts.empty')}</p>
+            <p className="text-xs">{t('alerts.emptyBody')}</p>
           </div>
         ) : (
           sorted.map((alert, index) => (

@@ -3,6 +3,9 @@ import { Building2, Clock, X } from 'lucide-react'
 import type { AlertDoc } from '@bantayog/shared-types'
 import { useFocusTrap } from '../hooks/useFocusTrap.js'
 import { severityMeta } from '../utils/alertUtils.js'
+import { useLanguage } from '../hooks/useLanguage.js'
+import { getSeverityPresentation } from '../utils/status-registry.js'
+import type { Language } from '../utils/translations.js'
 
 interface AlertDetailSheetProps {
   alert: (AlertDoc & { issuedBy?: string }) | null
@@ -10,8 +13,8 @@ interface AlertDetailSheetProps {
   onClose: () => void
 }
 
-function formatTimestamp(ts: number): string {
-  return new Date(ts).toLocaleString('en-PH', {
+function formatTimestamp(ts: number, language: Language): string {
+  return new Date(ts).toLocaleString(language === 'fil' ? 'fil-PH' : 'en-PH', {
     dateStyle: 'long',
     timeStyle: 'short',
     timeZone: 'Asia/Manila',
@@ -20,19 +23,21 @@ function formatTimestamp(ts: number): string {
 
 export function AlertDetailSheet({ alert, open, onClose }: AlertDetailSheetProps) {
   const sheetRef = useRef<HTMLDivElement>(null)
+  const { language, t } = useLanguage()
   useFocusTrap(sheetRef, open)
 
   if (!open || !alert) return null
 
-  const { label, bg, color } = severityMeta(alert.severity)
+  const { bg, color } = severityMeta(alert.severity)
+  const label = t(getSeverityPresentation(alert.severity).labelKey)
 
   return (
-    <div className="fixed inset-0 z-50">
+    <div lang={language} className="fixed inset-0 z-50">
       {/* Backdrop */}
       <div
         className="absolute inset-0 bg-surface-900/60"
         role="button"
-        aria-label="Close"
+        aria-label={t('common.close')}
         tabIndex={0}
         onClick={onClose}
         onKeyDown={(e) => {
@@ -56,7 +61,7 @@ export function AlertDetailSheet({ alert, open, onClose }: AlertDetailSheetProps
             type="button"
             onClick={onClose}
             className="p-2.5 rounded-full hover:bg-surface-200 transition-colors"
-            aria-label="Close"
+            aria-label={t('common.close')}
           >
             <X size={20} className="text-surface-600" />
           </button>
@@ -88,13 +93,13 @@ export function AlertDetailSheet({ alert, open, onClose }: AlertDetailSheetProps
             <div className="flex items-center gap-2">
               <Clock size={16} aria-hidden="true" />
               <time dateTime={new Date(alert.publishedAt).toISOString()}>
-                {formatTimestamp(alert.publishedAt)}
+                {formatTimestamp(alert.publishedAt, language)}
               </time>
             </div>
             {alert.issuedBy && (
               <div className="flex items-center gap-2">
                 <Building2 size={16} aria-hidden="true" />
-                <span>Issued by: {alert.issuedBy}</span>
+                <span>{t('alerts.issuedBy', { issuer: alert.issuedBy })}</span>
               </div>
             )}
           </div>
