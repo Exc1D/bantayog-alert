@@ -183,41 +183,60 @@ export function createOutbox(deps: OutboxDeps) {
   const sentThisSession = new Map<string, string>()
 
   async function attempt(draftId: string): Promise<SendOutcome> {
-    let loaded: LoadedDraft | null
+    const loaded = await loadDraft(draftId)
+    if ('kind' in loaded) return loaded
+    const photoBlob = 'photoBlob' in loaded ? loaded.photoBlob : undefined
+    let draft = loaded.draft
+    if (!draft.photoPending) {
+      const sent = await sendReport(draft, photoBlob)
+      if ('kind' in sent) return sent
+      draft = sent
+    }
+    return finishWithPhoto(draft, photoBlob)
+  }
+
+  async function loadDraft(draftId: string): Promise<LoadedDraft | SendOutcome> {
     try {
-      loaded = await deps.store.load(draftId)
+      return (await deps.store.load(draftId)) ?? { kind: 'missing' }
     } catch (err: unknown) {
       // Storage hiccup, not a verdict on the report: keep it queued.
       console.warn(`[outbox] could not read draft ${draftId}`, err)
       return { kind: 'transient' }
     }
-    if (!loaded) return { kind: 'missing' }
-    let draft = loaded.draft
-    const photoBlob = 'photoBlob' in loaded ? loaded.photoBlob : undefined
+  }
 
-    if (!draft.photoPending) {
-      try {
-        await deps.ensureSignedIn()
-        if (photoBlob && !draft.uploadedMediaId) {
-          draft = { ...draft, uploadedMediaId: deps.newUploadId() }
-          await deps.store.save(draft)
-        }
-        await withTimeout(
-          deps.submitCitizenReport(buildSubmitInput(draft)),
-          deps.timeoutMs ?? SUBMIT_TIMEOUT_MS,
-        )
-      } catch (err: unknown) {
-        return recordFailure(draft, err)
+  /** Returns the sent draft, or the outcome to report when it is not done. */
+  async function sendReport(
+    draft: Draft,
+    photoBlob: Blob | undefined,
+  ): Promise<Draft | SendOutcome> {
+    let toSend = draft
+    try {
+      await deps.ensureSignedIn()
+      if (photoBlob && !toSend.uploadedMediaId) {
+        toSend = { ...toSend, uploadedMediaId: deps.newUploadId() }
+        await deps.store.save(toSend)
       }
-      if (!(await recordSent(draft))) return { kind: 'sent', publicRef: draft.publicRef }
+      await withTimeout(
+        deps.submitCitizenReport(buildSubmitInput(toSend)),
+        deps.timeoutMs ?? SUBMIT_TIMEOUT_MS,
+      )
+    } catch (err: unknown) {
+      return recordFailure(toSend, err)
     }
+    if (!(await recordSent(toSend))) return { kind: 'sent', publicRef: toSend.publicRef }
+    return toSend
+  }
+
+  async function finishWithPhoto(draft: Draft, photoBlob: Blob | undefined): Promise<SendOutcome> {
+    const sent: SendOutcome = { kind: 'sent', publicRef: draft.publicRef }
     if (photoBlob && draft.uploadedMediaId) {
       const photoLeft = await sendPhoto(draft, photoBlob, draft.uploadedMediaId)
-      if (photoLeft) return { kind: 'sent', publicRef: draft.publicRef }
+      if (photoLeft) return sent
     }
     sentThisSession.set(draft.id, draft.publicRef)
     await deps.store.clear(draft.id).catch(logStoreError)
-    return { kind: 'sent', publicRef: draft.publicRef }
+    return sent
   }
 
   /**
