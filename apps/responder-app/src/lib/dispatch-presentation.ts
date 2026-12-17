@@ -31,11 +31,11 @@ export function groupDispatchRows(rows: QueueDispatchRow[]) {
   }
 }
 
-export function getSingleActiveDispatchId(rows: Array<{ dispatchId: string; status: DispatchStatus }>) {
+export function getSingleActiveDispatchId(rows: { dispatchId: string; status: DispatchStatus }[]) {
   const active = rows.filter((row) =>
     ['accepted', 'acknowledged', 'en_route', 'on_scene'].includes(row.status),
   )
-  return active.length === 1 ? active[0]!.dispatchId : null
+  return active.length === 1 ? (active[0]?.dispatchId ?? null) : null
 }
 
 export function getTerminalSurface(statusOrCode: string): TerminalSurface {

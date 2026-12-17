@@ -12,7 +12,10 @@ export default tseslint.config(
   {
     ignores: [
       '**/dist/**',
-      '**/lib/**',
+      // Build output only: '**/lib/**' also skipped hand-written src/lib code.
+      'lib/**',
+      'functions/lib/**',
+      'packages/*/lib/**',
       '**/.turbo/**',
       '**/coverage/**',
       '**/node_modules/**',

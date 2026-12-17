@@ -32,16 +32,30 @@ export const useUIStore = create<UIState>((set) => ({
         })()
       : false,
 
-  hideBottomNav: () => set({ bottomNavHidden: true }),
-  showBottomNav: () => set({ bottomNavHidden: false }),
+  hideBottomNav: () => {
+    set({ bottomNavHidden: true })
+  },
+  showBottomNav: () => {
+    set({ bottomNavHidden: false })
+  },
 
-  openSheet: (sheet) => set({ currentSheet: sheet }),
-  closeSheet: () => set({ currentSheet: 'none' }),
+  openSheet: (sheet) => {
+    set({ currentSheet: sheet })
+  },
+  closeSheet: () => {
+    set({ currentSheet: 'none' })
+  },
 
-  setToast: (toast) => set({ toast }),
-  clearToast: () => set({ toast: null }),
+  setToast: (toast) => {
+    set({ toast })
+  },
+  clearToast: () => {
+    set({ toast: null })
+  },
 
-  setNavDirection: (navDirection) => set({ navDirection }),
+  setNavDirection: (navDirection) => {
+    set({ navDirection })
+  },
 
   setHasCompletedOnboarding: (completed) => {
     if (typeof window !== 'undefined') {

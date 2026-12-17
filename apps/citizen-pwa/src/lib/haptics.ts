@@ -8,56 +8,44 @@
 
 import { useReducedMotion } from '../hooks/useReducedMotion'
 
-const canVibrate = (): boolean =>
-  typeof navigator !== 'undefined' && typeof (navigator as Navigator).vibrate === 'function'
-
-/** Quick confirmation tick — after selecting a type, closing a panel */
-function hapticLight(): void {
-  if (!canVibrate()) return
-  navigator.vibrate?.(20)
+// iOS Safari has no navigator.vibrate even though the DOM types always declare it.
+function vibrate(pattern: number | number[]): void {
+  if (typeof navigator === 'undefined' || !('vibrate' in navigator)) return
+  navigator.vibrate(pattern)
 }
 
-/** Medium feedback — button presses, toggles, alerts opened */
-function hapticMedium(): void {
-  if (!canVibrate()) return
-  navigator.vibrate?.([30])
+const NO_HAPTICS = {
+  light: () => undefined,
+  medium: () => undefined,
+  heavy: () => undefined,
+  success: () => undefined,
+  queued: () => undefined,
 }
 
-/** Heavy / error pattern — network failure, blocked action, max out */
-function hapticHeavy(): void {
-  if (!canVibrate()) return
-  navigator.vibrate?.([30, 60, 30])
+const HAPTICS = {
+  /** Quick confirmation tick — after selecting a type, closing a panel */
+  light: () => {
+    vibrate(20)
+  },
+  /** Medium feedback — button presses, toggles, alerts opened */
+  medium: () => {
+    vibrate([30])
+  },
+  /** Heavy / error pattern — network failure, blocked action, max out */
+  heavy: () => {
+    vibrate([30, 60, 30])
+  },
+  /** Success pattern — report submitted, draft saved */
+  success: () => {
+    vibrate([15, 80, 25])
+  },
+  /** Queued pattern — a submit is being retried in background */
+  queued: () => {
+    vibrate([30])
+  },
 }
 
-/** Success pattern — report submitted, draft saved */
-function hapticSuccess(): void {
-  if (!canVibrate()) return
-  navigator.vibrate?.([15, 80, 25])
-}
-
-/** Queued pattern — a submit is being retried in background */
-function hapticQueued(): void {
-  if (!canVibrate()) return
-  navigator.vibrate?.([30])
-}
-
-/** Hook wrapper that checks `prefers-reduced-motion` before firing. */
+/** Haptics that stay silent when the user prefers reduced motion. */
 export function useHaptics() {
-  const reduced = useReducedMotion()
-  if (reduced) {
-    return {
-      light: () => void 0,
-      medium: () => void 0,
-      heavy: () => void 0,
-      success: () => void 0,
-      queued: () => void 0,
-    }
-  }
-  return {
-    light: hapticLight,
-    medium: hapticMedium,
-    heavy: hapticHeavy,
-    success: hapticSuccess,
-    queued: hapticQueued,
-  }
+  return useReducedMotion() ? NO_HAPTICS : HAPTICS
 }
