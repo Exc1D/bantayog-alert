@@ -1,4 +1,4 @@
-export type DispatchProgressStatus =
+type DispatchProgressStatus =
   | 'pending'
   | 'accepted'
   | 'acknowledged'
@@ -30,7 +30,7 @@ function normalizeStatus(status: string): DispatchProgressStatus {
 }
 
 export function getDispatchProgress(status: string): number {
-  return PROGRESS_BY_STATUS[normalizeStatus(status)] ?? 0
+  return PROGRESS_BY_STATUS[normalizeStatus(status)]
 }
 
 export function getNextActionLabel(status: string): string {

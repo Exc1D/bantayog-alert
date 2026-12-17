@@ -33,7 +33,6 @@ export const closeReportRequestSchema = z.object({
   idempotencyKey: z.string().uuid(),
   closureSummary: z.string().trim().min(1).max(2000).optional(),
 })
-export type CloseReportRequest = z.infer<typeof closeReportRequestSchema>
 
 export interface CloseReportResult {
   status: ReportStatus

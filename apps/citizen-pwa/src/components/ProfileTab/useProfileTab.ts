@@ -204,5 +204,4 @@ function useBadges(reports: MyReport[]): BadgeDef[] {
   )
 }
 
-export { useBadges }
 export type { BadgeDef }

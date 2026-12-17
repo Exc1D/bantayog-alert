@@ -9,7 +9,7 @@ import {
 } from '../lib/dispatch-presentation'
 import { toMillis } from '../lib/to-millis'
 
-export interface OwnDispatchRow {
+interface OwnDispatchRow {
   dispatchId: string
   reportId: string
   status: DispatchStatus

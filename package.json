@@ -31,7 +31,8 @@
     "format:check": "prettier --check \"**/*.{ts,tsx,js,json,md,yml,yaml,css}\"",
     "emulators": "firebase emulators:start",
     "load-test": "node e2e-tests/k6/run.cjs",
-    "prepare": "husky"
+    "prepare": "husky",
+    "postinstall": "turbo run build --filter=\"./packages/*\" --output-logs=errors-only"
   },
   "devDependencies": {
     "@bantayog/shared-validators": "workspace:*",

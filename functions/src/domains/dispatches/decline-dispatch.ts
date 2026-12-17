@@ -14,7 +14,7 @@ import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
 import { getResponderCallableCorsOrigins } from '../shared/callable-config.js'
 
-export const declineDispatchRequestSchema = z
+const declineDispatchRequestSchema = z
   .object({
     dispatchId: z.string().min(1).max(128),
     declineReason: z.string().trim().min(1).max(200),
@@ -157,7 +157,7 @@ export async function declineDispatchCore(
   return result
 }
 
-export async function declineDispatchHandler(request: CallableRequest<unknown>) {
+async function declineDispatchHandler(request: CallableRequest<unknown>) {
   const actor = requireAuth(request, ['responder'])
   if (actor.claims.accountStatus !== 'active') {
     throw new HttpsError('permission-denied', 'account is not active')

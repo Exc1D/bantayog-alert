@@ -9,7 +9,7 @@ import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
 import { readActiveAssignedDispatch } from '../dispatches/assigned-dispatch.js'
 
-export const requestBackupSchema = z
+const requestBackupSchema = z
   .object({
     dispatchId: z.string().min(1).max(128),
     reason: z.string().trim().min(1).max(500),

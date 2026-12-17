@@ -41,8 +41,6 @@ export const dispatchStatusSchema = z.enum([
   'escalated',
 ])
 
-export type DispatchStatus = z.infer<typeof dispatchStatusSchema>
-
 // Copied from report_ops.triage at dispatch time: responders cannot read
 // report_ops, and "people trapped" changes how a team approaches the scene.
 // Deliberately not .strict(), and the enum fields drop values they don't know:
