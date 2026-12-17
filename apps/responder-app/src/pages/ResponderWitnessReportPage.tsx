@@ -21,10 +21,9 @@ export function ResponderWitnessReportPage() {
   const [reportType, setReportType] = useState('')
   const [description, setDescription] = useState('')
   const [severity, setSeverity] = useState('')
-  const [photoFile, setPhotoFile] = useState<File | null>(null)
-  // Chosen with the photo, so a retry of the same report sends the same
-  // payload (the server replays it) and uploads to the same place.
-  const [photoUploadId, setPhotoUploadId] = useState<string | null>(null)
+  // The upload ID is chosen with the photo, so a retry of the same report sends
+  // the same payload (the server replays it) and uploads to the same place.
+  const [photo, setPhoto] = useState<{ file: File; uploadId: string } | null>(null)
   const [photoFailedAfterSend, setPhotoFailedAfterSend] = useState(false)
   const [validationError, setValidationError] = useState<string | null>(null)
   const [gps, setGps] = useState<GpsState>({ status: 'pending' })
@@ -51,6 +50,14 @@ export function ResponderWitnessReportPage() {
   const canSubmit =
     gpsReady && !!reportType && !!description.trim() && !!severity && !uploadingPhoto
 
+  /** Returns false when the photo did not upload; the report is in either way. */
+  async function uploadPhotoAfterReport(sent: { file: File; uploadId: string }): Promise<boolean> {
+    // useRequestUploadUrl has already logged the failure and shows it.
+    const uploaded = await uploadPhoto(sent.file, sent.uploadId).catch(() => undefined)
+    setPhotoFailedAfterSend(!uploaded)
+    return Boolean(uploaded)
+  }
+
   async function handleSubmit(e: React.SyntheticEvent<HTMLFormElement>) {
     e.preventDefault()
     const normalizedDescription = description.trim()
@@ -70,16 +77,9 @@ export function ResponderWitnessReportPage() {
         reportType,
         description: normalizedDescription,
         severity,
-        ...(photoFile && photoUploadId ? { photoUploadId } : {}),
+        ...(photo ? { photoUploadId: photo.uploadId } : {}),
       })
-      if (photoFile && photoUploadId) {
-        // useRequestUploadUrl has already logged the failure and shows it.
-        const uploaded = await uploadPhoto(photoFile, photoUploadId).catch(() => undefined)
-        if (!uploaded) {
-          setPhotoFailedAfterSend(true)
-          return
-        }
-      }
+      if (photo && !(await uploadPhotoAfterReport(photo))) return
       void navigate(`/dispatches/${dispatchId ?? ''}`)
     } catch (err: unknown) {
       console.error('[ResponderWitnessReportPage] submit failed:', err)
@@ -192,12 +192,11 @@ export function ResponderWitnessReportPage() {
               style={{ display: 'none' }}
               onChange={(e) => {
                 const file = e.target.files?.[0] ?? null
-                setPhotoFile(file)
-                setPhotoUploadId(file ? crypto.randomUUID() : null)
+                setPhoto(file ? { file, uploadId: crypto.randomUUID() } : null)
               }}
               aria-label="Photo attachment"
             />
-            {photoFile !== null && <span className={styles.statusTitle}>{photoFile.name}</span>}
+            {photo !== null && <span className={styles.statusTitle}>{photo.file.name}</span>}
           </div>
           {validationError !== null && (
             <p role="alert" className={styles.errorMsg}>
