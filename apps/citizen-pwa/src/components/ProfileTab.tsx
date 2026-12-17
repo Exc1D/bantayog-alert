@@ -69,6 +69,59 @@ function GuardianPitchCard({ onRegister }: { onRegister: () => void }) {
   )
 }
 
+/* ── Links shown both before and after sign-in ── */
+function CheckStatusLink() {
+  const navigate = useNavigate()
+  const { t } = useLanguage()
+  return (
+    <div className="mx-4 mt-4">
+      <button
+        type="button"
+        onClick={() => {
+          void navigate('/lookup')
+        }}
+        className="w-full flex items-center gap-3 px-4 py-3.5 bg-white rounded-xl border border-surface-200 shadow-sm active:bg-surface-50 transition-colors cursor-pointer"
+      >
+        <div className="w-8 h-8 rounded-full bg-surface-100 flex items-center justify-center shrink-0">
+          <Search size={16} className="text-surface-600" />
+        </div>
+        <div className="flex-1 text-left">
+          <p className="m-0 text-sm font-semibold text-surface-900">{t('profile.checkStatus')}</p>
+          <p className="m-0 text-xs text-surface-400">{t('profile.checkStatusHint')}</p>
+        </div>
+      </button>
+    </div>
+  )
+}
+
+function SettingsLink({ hintKey }: { hintKey: MessageKey }) {
+  const navigate = useNavigate()
+  const { t } = useLanguage()
+  return (
+    <div className="mx-4 mt-4 bg-white rounded-xl border border-surface-200 shadow-sm overflow-hidden">
+      <button
+        type="button"
+        onClick={() => {
+          void navigate('/settings')
+        }}
+        aria-label={t('profile.settings')}
+        className="w-full flex items-center justify-between px-4 py-3.5 bg-transparent border-none cursor-pointer text-left"
+      >
+        <div className="flex items-center gap-3">
+          <div className="w-8 h-8 rounded-full bg-surface-100 flex items-center justify-center">
+            <Settings size={16} className="text-surface-600" />
+          </div>
+          <div>
+            <p className="m-0 text-sm font-semibold text-surface-900">{t('profile.settings')}</p>
+            <p className="m-0 text-xs text-surface-400">{t(hintKey)}</p>
+          </div>
+        </div>
+        <ChevronRight size={16} className="text-surface-400" />
+      </button>
+    </div>
+  )
+}
+
 /* ── Skeleton card ── */
 function SkeletonCard() {
   return (
@@ -169,51 +222,10 @@ export function ProfileTab() {
           </div>
         </div>
 
-        {/* Track existing report */}
-        <div className="mx-4 mt-4">
-          <button
-            type="button"
-            onClick={() => {
-              void navigate('/lookup')
-            }}
-            className="w-full flex items-center gap-3 px-4 py-3.5 bg-white rounded-xl border border-surface-200 shadow-sm active:bg-surface-50 transition-colors cursor-pointer"
-          >
-            <div className="w-8 h-8 rounded-full bg-surface-100 flex items-center justify-center shrink-0">
-              <Search size={16} className="text-surface-600" />
-            </div>
-            <div className="flex-1 text-left">
-              <p className="m-0 text-sm font-semibold text-surface-900">
-                {t('profile.checkStatus')}
-              </p>
-              <p className="m-0 text-xs text-surface-400">{t('profile.checkStatusHint')}</p>
-            </div>
-          </button>
-        </div>
+        <CheckStatusLink />
 
-        {/* Settings — accessible before registration */}
-        <div className="mx-4 mt-4 bg-white rounded-xl border border-surface-200 shadow-sm overflow-hidden">
-          <button
-            type="button"
-            onClick={() => {
-              void navigate('/settings')
-            }}
-            aria-label={t('profile.settings')}
-            className="w-full flex items-center justify-between px-4 py-3.5 bg-transparent border-none cursor-pointer text-left"
-          >
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-full bg-surface-100 flex items-center justify-center">
-                <Settings size={16} className="text-surface-600" />
-              </div>
-              <div>
-                <p className="m-0 text-sm font-semibold text-surface-900">
-                  {t('profile.settings')}
-                </p>
-                <p className="m-0 text-xs text-surface-400">{t('profile.settingsHintGuest')}</p>
-              </div>
-            </div>
-            <ChevronRight size={16} className="text-surface-400" />
-          </button>
-        </div>
+        {/* Settings — reachable before registration */}
+        <SettingsLink hintKey="profile.settingsHintGuest" />
 
         <div className="h-8" />
       </div>
@@ -340,47 +352,9 @@ export function ProfileTab() {
         </div>
       )}
 
-      {/* Settings card */}
-      <div className="mx-4 mt-4 bg-white rounded-xl border border-surface-200 shadow-sm overflow-hidden">
-        <button
-          type="button"
-          onClick={() => {
-            void navigate('/settings')
-          }}
-          aria-label={t('profile.settings')}
-          className="w-full flex items-center justify-between px-4 py-3.5 bg-transparent border-none cursor-pointer text-left"
-        >
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-full bg-surface-100 flex items-center justify-center">
-              <Settings size={16} className="text-surface-600" />
-            </div>
-            <div>
-              <p className="m-0 text-sm font-semibold text-surface-900">{t('profile.settings')}</p>
-              <p className="m-0 text-xs text-surface-400">{t('profile.settingsHint')}</p>
-            </div>
-          </div>
-          <ChevronRight size={16} className="text-surface-400" />
-        </button>
-      </div>
+      <SettingsLink hintKey="profile.settingsHint" />
 
-      {/* Track existing report */}
-      <div className="mx-4 mt-4">
-        <button
-          type="button"
-          onClick={() => {
-            void navigate('/lookup')
-          }}
-          className="w-full flex items-center gap-3 px-4 py-3.5 bg-white rounded-xl border border-surface-200 shadow-sm active:bg-surface-50 transition-colors cursor-pointer"
-        >
-          <div className="w-8 h-8 rounded-full bg-surface-100 flex items-center justify-center shrink-0">
-            <Search size={16} className="text-surface-600" />
-          </div>
-          <div className="flex-1 text-left">
-            <p className="m-0 text-sm font-semibold text-surface-900">{t('profile.checkStatus')}</p>
-            <p className="m-0 text-xs text-surface-400">{t('profile.checkStatusHint')}</p>
-          </div>
-        </button>
-      </div>
+      <CheckStatusLink />
 
       {/* My Reports list */}
       <div className="px-4 pt-4">
