@@ -11,7 +11,7 @@ import {
 } from '@bantayog/shared-validators'
 import { reverseGeocodeToMunicipality } from '../shared/geocode.js'
 import { withIdempotency } from '../../idempotency/guard.js'
-import { isSafeId } from '../media/attach.js'
+import { canClaimPendingMedia, isSafeId } from '../media/attach.js'
 
 const log = logDimension('processInboxItem')
 
@@ -86,6 +86,18 @@ async function findReplay(
   }
 }
 
+/** Transactions read before they write, so this runs before the report is built. */
+async function findClaimableUploads(
+  tx: Transaction,
+  input: CitizenReportMaterializationInput,
+  uploadIds: readonly string[],
+): Promise<string[]> {
+  const snaps = await Promise.all(
+    uploadIds.map((id) => tx.get(input.db.collection('pending_media').doc(id))),
+  )
+  return uploadIds.filter((_, i) => canClaimPendingMedia(snaps[i]?.data(), input.reporterUid))
+}
+
 /**
  * The photo may still be in EXIF stripping. Add this report's half to
  * pending_media; attachPendingMedia moves the photo once both halves are in.
@@ -157,6 +169,7 @@ export async function materializeCitizenReportCore(
   return input.db.runTransaction(async (tx) => {
     const replay = await findReplay(tx, input)
     if (replay) return replay
+    const claimableIds = await findClaimableUploads(tx, input, pendingMediaIds)
 
     const reportId = randomUUID()
 
@@ -233,7 +246,7 @@ export async function materializeCitizenReportCore(
       schemaVersion: 1,
     })
 
-    claimPendingMedia(tx, input, pendingMediaIds, { reportId, claimedAt: createdAt })
+    claimPendingMedia(tx, input, claimableIds, { reportId, claimedAt: createdAt })
 
     return {
       materialized: true,

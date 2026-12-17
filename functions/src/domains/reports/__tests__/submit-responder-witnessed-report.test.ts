@@ -194,6 +194,48 @@ describe('submitResponderWitnessedReportCore', () => {
     })
   })
 
+  itif(available)('does not take a photo that another user uploaded', async () => {
+    await seedDispatchActive({
+      env: testEnv!,
+      dispatchId: 'dispatch-1',
+      reportId: 'report-1',
+      responderUid: 'r1',
+      status: 'on_scene',
+    })
+    await seedActiveAccount(testEnv!, {
+      uid: 'r1',
+      role: 'responder',
+      municipalityId: 'daet',
+    })
+    const photoUploadId = '1f8fad5b-d9cb-469f-a165-70867728950e'
+    const othersPhoto = {
+      ownerUid: 'someone-else',
+      bucket: 'demo-bucket',
+      storagePath: `staged/someone-else/${photoUploadId}`,
+      strippedAt: 1699999999000,
+      mimeType: 'image/jpeg',
+    }
+
+    await testEnv!.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore() as unknown as Firestore
+      await db.collection('pending_media').doc(photoUploadId).set(othersPhoto)
+      await submitResponderWitnessedReportCore(db, {
+        dispatchId: 'dispatch-1',
+        reportType: 'fire',
+        description: 'Second floor burning',
+        severity: 'high',
+        publicLocation: { lat: 14.1134, lng: 122.9554 },
+        photoUploadId,
+        idempotencyKey: crypto.randomUUID(),
+        actor: { uid: 'r1', claims: { role: 'responder', municipalityId: 'daet' } },
+        now: Timestamp.fromMillis(1700000000000),
+      })
+
+      const doc = (await db.collection('pending_media').doc(photoUploadId).get()).data()
+      expect(doc).toEqual(othersPhoto)
+    })
+  })
+
   itif(available)('rejects when dispatch is not active', async () => {
     await seedDispatchActive({
       env: testEnv!,
