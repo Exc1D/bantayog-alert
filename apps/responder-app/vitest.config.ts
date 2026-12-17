@@ -7,8 +7,12 @@ export default defineConfig({
   resolve: {
     alias: [
       {
-        find: /^@bantayog\/shared-ui/,
+        find: /^@bantayog\/shared-ui$/,
         replacement: path.resolve(__dirname, '../../packages/shared-ui/src/index.ts'),
+      },
+      {
+        find: /^@bantayog\/shared-ui\/image-compress$/,
+        replacement: path.resolve(__dirname, '../../packages/shared-ui/src/image-compress.ts'),
       },
       {
         find: /^@bantayog\/shared-types/,
