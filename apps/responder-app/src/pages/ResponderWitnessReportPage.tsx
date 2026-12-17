@@ -22,6 +22,10 @@ export function ResponderWitnessReportPage() {
   const [description, setDescription] = useState('')
   const [severity, setSeverity] = useState('')
   const [photoFile, setPhotoFile] = useState<File | null>(null)
+  // Chosen with the photo, so a retry of the same report sends the same
+  // payload (the server replays it) and uploads to the same place.
+  const [photoUploadId, setPhotoUploadId] = useState<string | null>(null)
+  const [photoFailedAfterSend, setPhotoFailedAfterSend] = useState(false)
   const [validationError, setValidationError] = useState<string | null>(null)
   const [gps, setGps] = useState<GpsState>({ status: 'pending' })
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -60,15 +64,22 @@ export function ResponderWitnessReportPage() {
     }
     setValidationError(null)
     try {
-      // The server attaches the photo to the report by its upload ID once the
-      // photo is stripped of EXIF; uploads are private, so there is no URL.
-      const photoUploadId = photoFile ? await uploadPhoto(photoFile) : undefined
+      // Report first: a slow or failed photo must not hold it back. The server
+      // attaches the photo by its upload ID whenever it lands.
       await submit({
         reportType,
         description: normalizedDescription,
         severity,
-        ...(photoUploadId ? { photoUploadId } : {}),
+        ...(photoFile && photoUploadId ? { photoUploadId } : {}),
       })
+      if (photoFile && photoUploadId) {
+        // useRequestUploadUrl has already logged the failure and shows it.
+        const uploaded = await uploadPhoto(photoFile, photoUploadId).catch(() => undefined)
+        if (!uploaded) {
+          setPhotoFailedAfterSend(true)
+          return
+        }
+      }
       void navigate(`/dispatches/${dispatchId ?? ''}`)
     } catch (err: unknown) {
       console.error('[ResponderWitnessReportPage] submit failed:', err)
@@ -182,6 +193,7 @@ export function ResponderWitnessReportPage() {
               onChange={(e) => {
                 const file = e.target.files?.[0] ?? null
                 setPhotoFile(file)
+                setPhotoUploadId(file ? crypto.randomUUID() : null)
               }}
               aria-label="Photo attachment"
             />
@@ -190,6 +202,11 @@ export function ResponderWitnessReportPage() {
           {validationError !== null && (
             <p role="alert" className={styles.errorMsg}>
               {validationError}
+            </p>
+          )}
+          {photoFailedAfterSend && (
+            <p role="alert" className={styles.errorMsg}>
+              Report sent, but the photo did not upload. Submit again to retry the photo.
             </p>
           )}
           {uploadError !== undefined && <p className={styles.errorMsg}>{uploadError.message}</p>}

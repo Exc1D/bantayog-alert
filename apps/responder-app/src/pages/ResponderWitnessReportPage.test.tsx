@@ -178,26 +178,64 @@ describe('ResponderWitnessReportPage', () => {
     })
   })
 
-  it('sends the photo as an upload ID the server can attach, not a URL', async () => {
-    mockUpload.mockResolvedValue('0f8fad5b-d9cb-469f-a165-70867728950e')
-    const { container } = renderPage()
+  async function fillAndAttachPhoto(container: HTMLElement) {
     await waitFor(() => screen.getByText(/location captured/i))
-
     const user = userEvent.setup()
     await user.selectOptions(screen.getByLabelText(/report type/i), 'fire')
     await user.type(screen.getByLabelText(/description/i), 'Second floor burning')
     await user.click(screen.getByRole('button', { name: /^high$/i }))
     const fileInput = container.querySelector<HTMLInputElement>('input[type="file"]')
     if (!fileInput) throw new Error('no file input')
-    await user.upload(fileInput, new File(['x'], 'scene.jpg', { type: 'image/jpeg' }))
+    const photo = new File(['x'], 'scene.jpg', { type: 'image/jpeg' })
+    await user.upload(fileInput, photo)
+    return { user, photo }
+  }
+
+  it('files the report first, then uploads the photo under the ID the report named', async () => {
+    const order: string[] = []
+    mockSubmit.mockImplementation(() => {
+      order.push('report')
+      return Promise.resolve()
+    })
+    mockUpload.mockImplementation((_file: File, uploadId: string) => {
+      order.push('photo')
+      return Promise.resolve(uploadId)
+    })
+    const { container } = renderPage()
+    const { user, photo } = await fillAndAttachPhoto(container)
+
     await user.click(screen.getByRole('button', { name: /submit report/i }))
 
     await waitFor(() => {
-      expect(mockSubmit).toHaveBeenCalledWith(
-        expect.objectContaining({ photoUploadId: '0f8fad5b-d9cb-469f-a165-70867728950e' }),
-      )
+      expect(order).toEqual(['report', 'photo'])
     })
-    expect(mockSubmit.mock.calls[0]?.[0]).not.toHaveProperty('photoUrl')
+    const sent = mockSubmit.mock.calls[0]?.[0] as { photoUploadId?: string }
+    expect(sent.photoUploadId).toMatch(/^[0-9a-f-]{36}$/)
+    expect(sent).not.toHaveProperty('photoUrl')
+    expect(mockUpload).toHaveBeenCalledWith(photo, sent.photoUploadId)
+  })
+
+  it('says the report went through when only the photo fails, and retries with the same ID', async () => {
+    mockUpload.mockRejectedValueOnce(new Error('Upload failed: 503'))
+    mockUpload.mockImplementation((_file: File, uploadId: string) => Promise.resolve(uploadId))
+    const { container } = renderPage()
+    const { user } = await fillAndAttachPhoto(container)
+
+    await user.click(screen.getByRole('button', { name: /submit report/i }))
+    expect(await screen.findByText(/report sent.*photo did not upload/i)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /submit report/i }))
+
+    await waitFor(() => {
+      expect(mockUpload).toHaveBeenCalledTimes(2)
+    })
+    const ids = mockSubmit.mock.calls.map(
+      (call) => (call[0] as { photoUploadId?: string }).photoUploadId,
+    )
+    // Same payload on the retry, so the server replays the filed report.
+    expect(ids[0]).toBeDefined()
+    expect(ids).toEqual([ids[0], ids[0]])
+    expect(mockUpload.mock.calls[1]?.[1]).toBe(ids[0])
   })
 
   it('shows a file input for photo attachment', () => {
