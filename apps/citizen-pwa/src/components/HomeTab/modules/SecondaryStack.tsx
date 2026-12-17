@@ -5,6 +5,8 @@ import {
   getSeverityPresentation,
 } from '../../../utils/status-registry.js'
 import type { MunicipalityContact } from '../../../hooks/useMunicipalityContact.js'
+import { useLanguage } from '../../../hooks/useLanguage.js'
+import type { MessageKey } from '../../../utils/translations.js'
 import type { MyReport, PublicIncident } from '../../MapTab/types.js'
 
 interface LocationPoint {
@@ -77,11 +79,11 @@ function distanceKm(from: LocationPoint, to: LocationPoint): number {
   return EARTH_RADIUS_KM * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
 }
 
-function distanceBand(km: number): string {
-  if (km < 1) return 'Within 1 km'
-  if (km < 5) return '1-5 km away'
-  if (km < 15) return '5-15 km away'
-  return '15+ km away'
+function distanceBandKey(km: number): MessageKey {
+  if (km < 1) return 'home.nearby.within1'
+  if (km < 5) return 'home.nearby.km1to5'
+  if (km < 15) return 'home.nearby.km5to15'
+  return 'home.nearby.km15plus'
 }
 
 function phoneHref(hotline: string): string | undefined {
@@ -117,6 +119,7 @@ function RetryButton({ label, onRetry }: { label: string; onRetry?: () => void }
 }
 
 export function YourReportCard({ error, loading = false, onRetry, reports }: YourReportCardProps) {
+  const { t } = useLanguage()
   if (loading) return <CardSkeleton label="Your report" minHeight="min-h-28" />
 
   if (error) {
@@ -126,12 +129,12 @@ export function YourReportCard({ error, loading = false, onRetry, reports }: You
         className="min-h-28 border-b border-surface-200 px-5 py-5"
       >
         <p className="m-0 text-xs font-bold uppercase tracking-[0.08em] text-surface-600">
-          Your report
+          {t('home.report.title')}
         </p>
         <p role="alert" className="mt-3 text-sm font-semibold text-danger-600">
-          Couldn&apos;t load your report
+          {t('home.report.error')}
         </p>
-        <RetryButton label="Retry report" {...(onRetry ? { onRetry } : {})} />
+        <RetryButton label={t('home.report.retry')} {...(onRetry ? { onRetry } : {})} />
       </section>
     )
   }
@@ -144,12 +147,10 @@ export function YourReportCard({ error, loading = false, onRetry, reports }: You
         className="min-h-28 border-b border-surface-200 px-5 py-5"
       >
         <p className="m-0 text-xs font-bold uppercase tracking-[0.08em] text-surface-600">
-          Your report
+          {t('home.report.title')}
         </p>
-        <p className="mt-3 text-base font-bold text-surface-900">No active report</p>
-        <p className="mt-1 text-sm text-surface-600">
-          Start a report when you need help, then track it here.
-        </p>
+        <p className="mt-3 text-base font-bold text-surface-900">{t('home.report.none')}</p>
+        <p className="mt-1 text-sm text-surface-600">{t('home.report.noneBody')}</p>
       </section>
     )
   }
@@ -157,6 +158,7 @@ export function YourReportCard({ error, loading = false, onRetry, reports }: You
   const stage = getOperationalStagePresentation(REPORT_STAGE_BY_STATUS[report.status])
   const StageIcon = stage.icon
   const hazard = getHazardTypePresentation(report.reportType)
+  const stageLabel = t(stage.labelKey)
 
   return (
     <section
@@ -166,43 +168,46 @@ export function YourReportCard({ error, loading = false, onRetry, reports }: You
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="m-0 text-xs font-bold uppercase tracking-[0.08em] text-surface-600">
-            Your report
+            {t('home.report.title')}
           </p>
-          <p className="mt-2 truncate text-base font-bold text-surface-900">{hazard.label}</p>
+          <p className="mt-2 truncate text-base font-bold text-surface-900">{t(hazard.labelKey)}</p>
           <p className="mt-1 text-xs font-semibold uppercase tracking-[0.08em] text-surface-500">
             {report.publicRef}
           </p>
         </div>
         <span
-          aria-label={`Report status: ${stage.label}`}
+          aria-label={t('home.report.status', { label: stageLabel })}
           className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-surface-100 px-3 py-1.5 text-xs font-bold"
           style={{ color: stage.colorToken }}
         >
           <StageIcon size={14} aria-hidden="true" />
-          {stage.label}
+          {stageLabel}
         </span>
       </div>
       <Link
         to={`/track/${encodeURIComponent(report.publicRef)}`}
         className="mt-4 inline-flex min-h-11 items-center rounded-full bg-surface-900 px-4 text-xs font-bold text-white active:bg-surface-700"
       >
-        View report
+        {t('common.viewReport')}
       </Link>
     </section>
   )
 }
 
 export function NearbyCard({ error, incidents, loading, onRetry, userLocation }: NearbyCardProps) {
+  const { t } = useLanguage()
   if (loading) return <CardSkeleton label="Nearby" minHeight="min-h-28" />
 
   if (error) {
     return (
       <section data-home-slot="Nearby" className="min-h-28 border-b border-surface-200 px-5 py-5">
-        <p className="m-0 text-xs font-bold uppercase tracking-[0.08em] text-surface-600">Nearby</p>
-        <p role="alert" className="mt-3 text-sm font-semibold text-danger-600">
-          Couldn&apos;t load nearby incidents
+        <p className="m-0 text-xs font-bold uppercase tracking-[0.08em] text-surface-600">
+          {t('home.nearby.title')}
         </p>
-        <RetryButton label="Retry nearby" {...(onRetry ? { onRetry } : {})} />
+        <p role="alert" className="mt-3 text-sm font-semibold text-danger-600">
+          {t('home.nearby.error')}
+        </p>
+        <RetryButton label={t('home.nearby.retry')} {...(onRetry ? { onRetry } : {})} />
       </section>
     )
   }
@@ -210,10 +215,10 @@ export function NearbyCard({ error, incidents, loading, onRetry, userLocation }:
   if (!isKnownLocation(userLocation)) {
     return (
       <section data-home-slot="Nearby" className="min-h-28 border-b border-surface-200 px-5 py-5">
-        <p className="m-0 text-xs font-bold uppercase tracking-[0.08em] text-surface-600">Nearby</p>
-        <p className="mt-3 text-sm text-surface-600">
-          Nearby incidents appear after Home has a known report location.
+        <p className="m-0 text-xs font-bold uppercase tracking-[0.08em] text-surface-600">
+          {t('home.nearby.title')}
         </p>
+        <p className="mt-3 text-sm text-surface-600">{t('home.nearby.unknown')}</p>
       </section>
     )
   }
@@ -227,19 +232,25 @@ export function NearbyCard({ error, incidents, loading, onRetry, userLocation }:
   if (nearby.length === 0) {
     return (
       <section data-home-slot="Nearby" className="min-h-28 border-b border-surface-200 px-5 py-5">
-        <p className="m-0 text-xs font-bold uppercase tracking-[0.08em] text-surface-600">Nearby</p>
-        <p className="mt-3 text-sm text-surface-600">No nearby public incidents right now.</p>
+        <p className="m-0 text-xs font-bold uppercase tracking-[0.08em] text-surface-600">
+          {t('home.nearby.title')}
+        </p>
+        <p className="mt-3 text-sm text-surface-600">{t('home.nearby.empty')}</p>
       </section>
     )
   }
 
   return (
     <section data-home-slot="Nearby" className="min-h-28 border-b border-surface-200 px-5 py-5">
-      <p className="m-0 text-xs font-bold uppercase tracking-[0.08em] text-surface-600">Nearby</p>
+      <p className="m-0 text-xs font-bold uppercase tracking-[0.08em] text-surface-600">
+        {t('home.nearby.title')}
+      </p>
       <ul className="mt-3 space-y-3">
         {nearby.map(({ incident, distance }) => {
           const hazard = getHazardTypePresentation(incident.reportType)
           const severity = getSeverityPresentation(incident.severity)
+          const hazardLabel = t(hazard.labelKey)
+          const severityLabel = t(severity.labelKey)
           const SeverityIcon = severity.icon
           const municipality = incident.municipalityLabel.trim()
           const mapHref =
@@ -248,22 +259,26 @@ export function NearbyCard({ error, incidents, loading, onRetry, userLocation }:
             <li key={incident.id}>
               <Link
                 to={mapHref}
-                aria-label={`View ${hazard.label} incidents${municipality === '' ? '' : ` in ${municipality}`} on map`}
+                aria-label={
+                  municipality === ''
+                    ? t('home.nearby.viewOnMap', { hazard: hazardLabel })
+                    : t('home.nearby.viewOnMapIn', { hazard: hazardLabel, place: municipality })
+                }
                 className="flex min-h-11 items-start justify-between gap-3 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
               >
                 <div className="min-w-0">
-                  <p className="m-0 text-sm font-bold text-surface-900">{hazard.label}</p>
+                  <p className="m-0 text-sm font-bold text-surface-900">{hazardLabel}</p>
                   <p className="mt-1 text-xs font-semibold text-surface-500">
-                    {distanceBand(distance)}
+                    {t(distanceBandKey(distance))}
                   </p>
                 </div>
                 <span
-                  aria-label={`Nearby severity: ${severity.label}`}
+                  aria-label={t('home.brief.nearbySeverity', { label: severityLabel })}
                   className="inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold"
                   style={{ backgroundColor: severity.bg, color: severity.fg }}
                 >
                   <SeverityIcon size={13} aria-hidden="true" />
-                  {severity.label}
+                  {severityLabel}
                 </span>
               </Link>
             </li>
@@ -275,12 +290,13 @@ export function NearbyCard({ error, incidents, loading, onRetry, userLocation }:
 }
 
 export function EmergencyContactsCard({ contact }: EmergencyContactsCardProps) {
+  const { t } = useLanguage()
   const href = phoneHref(contact.hotline)
 
   return (
     <section data-home-slot="Emergency contacts" className="min-h-24 px-5 py-5">
       <p className="m-0 text-xs font-bold uppercase tracking-[0.08em] text-surface-600">
-        Emergency contacts
+        {t('home.contacts.title')}
       </p>
       <div className="mt-3 flex items-start justify-between gap-3">
         <div className="min-w-0">
@@ -290,14 +306,14 @@ export function EmergencyContactsCard({ contact }: EmergencyContactsCardProps) {
         {href ? (
           <a
             href={href}
-            aria-label={`Call ${contact.label}`}
+            aria-label={t('home.contacts.callLabel', { label: contact.label })}
             className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full bg-brand-600 px-4 text-xs font-bold text-white active:bg-brand-700"
           >
-            Call
+            {t('home.contacts.call')}
           </a>
         ) : (
           <p role="alert" className="m-0 text-xs font-semibold text-danger-600">
-            Hotline unavailable
+            {t('home.contacts.unavailable')}
           </p>
         )}
       </div>

@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { OUTBOX_SENT_EVENT } from '../services/citizen-outbox'
 import { useToast } from '../hooks/useToast'
+import { useLanguage } from '../hooks/useLanguage'
 import { Toast } from './Toast'
 
 /**
@@ -9,21 +10,19 @@ import { Toast } from './Toast'
  */
 export function OutboxSentToast() {
   const { show, message, type, toast } = useToast()
+  const { t } = useLanguage()
 
   useEffect(() => {
     const onSent = (event: Event) => {
       if (window.location.pathname.startsWith('/report')) return
       const publicRef = event instanceof CustomEvent ? String(event.detail) : ''
-      toast(
-        `Your saved report ${publicRef.toUpperCase()} was delivered. Naipadala na ang ulat.`,
-        'success',
-      )
+      toast(t('toast.outboxSent', { ref: publicRef.toUpperCase() }), 'success')
     }
     window.addEventListener(OUTBOX_SENT_EVENT, onSent)
     return () => {
       window.removeEventListener(OUTBOX_SENT_EVENT, onSent)
     }
-  }, [toast])
+  }, [toast, t])
 
   return <Toast show={show} message={message} type={type} />
 }

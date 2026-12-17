@@ -8,6 +8,7 @@ import {
   getSeverityPresentation,
   type StatusIcon,
 } from '../../utils/status-registry.js'
+import { useLanguage } from '../../hooks/useLanguage.js'
 
 const SEVERITY_ORDER: Record<AlertDoc['severity'], number> = {
   critical: 0,
@@ -49,10 +50,6 @@ interface HeroCardProps {
   title: ReactNode
 }
 
-function pluralize(count: number, singular: string, plural: string): string {
-  return count === 1 ? singular : plural
-}
-
 function formatCaughtUpThrough(timestamp: number): string {
   return new Intl.DateTimeFormat('en-US', {
     hour: 'numeric',
@@ -60,9 +57,9 @@ function formatCaughtUpThrough(timestamp: number): string {
   }).format(new Date(timestamp))
 }
 
-function displayPlace(locationLabel: string | undefined): string {
+function displayPlace(locationLabel: string | undefined, fallback: string): string {
   const trimmed = locationLabel?.trim()
-  return trimmed && trimmed.length > 0 ? trimmed : 'This area'
+  return trimmed && trimmed.length > 0 ? trimmed : fallback
 }
 
 function selectHeroAlert(alerts: AlertDoc[]): AlertDoc | null {
@@ -92,6 +89,7 @@ function StatusBadge({ ariaLabel, background, color, Icon, label }: StatusBadgeP
 }
 
 function HomeHeroShell({ children }: { children: ReactNode }) {
+  const { t } = useLanguage()
   return (
     <section
       data-home-slot="Your local brief"
@@ -99,7 +97,7 @@ function HomeHeroShell({ children }: { children: ReactNode }) {
       className="min-h-40 border-b border-surface-200 px-5 py-5"
     >
       <p className="m-0 text-xs font-bold uppercase tracking-[0.08em] text-surface-600">
-        Your local brief
+        {t('home.brief.title')}
       </p>
       {children}
     </section>
@@ -128,74 +126,78 @@ function HeroCard({
 }
 
 function LoadingHero() {
+  const { t } = useLanguage()
   const freshness = getFreshnessPresentation('unavailable')
   return (
     <HeroCard
       badge={
         <StatusBadge
-          ariaLabel={`Local brief status: ${freshness.label}`}
+          ariaLabel={t('home.brief.status', { label: t(freshness.labelKey) })}
           color={freshness.colorToken}
           Icon={freshness.icon}
-          label={freshness.label}
+          label={t(freshness.labelKey)}
         />
       }
       className="border-surface-200 bg-white"
-      title="Loading local brief"
-      description="Checking official alerts and nearby reports before we call the area calm."
+      title={t('home.brief.loadingTitle')}
+      description={t('home.brief.loadingBody')}
     />
   )
 }
 
 function ErrorHero() {
+  const { t } = useLanguage()
   const freshness = getFreshnessPresentation('stale')
   return (
     <HeroCard
       badge={
         <StatusBadge
-          ariaLabel={`Local brief status: ${freshness.label}`}
+          ariaLabel={t('home.brief.status', { label: t(freshness.labelKey) })}
           background="var(--warning-400)"
           color="var(--surface-900)"
           Icon={freshness.icon}
-          label={freshness.label}
+          label={t(freshness.labelKey)}
         />
       }
       className="border-warning-400/30 bg-white"
-      title="Couldn't refresh your local brief"
-      description="We will not label the area calm until alert and incident sources respond."
+      title={t('home.brief.errorTitle')}
+      description={t('home.brief.errorBody')}
     />
   )
 }
 
 function UnknownAreaHero() {
+  const { t } = useLanguage()
   const freshness = getFreshnessPresentation('unavailable')
   return (
     <HeroCard
       badge={
         <StatusBadge
-          ariaLabel={`Local brief status: ${freshness.label}`}
+          ariaLabel={t('home.brief.status', { label: t(freshness.labelKey) })}
           color={freshness.colorToken}
           Icon={freshness.icon}
-          label={freshness.label}
+          label={t(freshness.labelKey)}
         />
       }
       className="border-surface-200 bg-white"
-      title="Local brief needs a known area"
-      description="Your report card below unlocks nearby context once a report has a confirmed location."
+      title={t('home.brief.unknownTitle')}
+      description={t('home.brief.unknownBody')}
     />
   )
 }
 
 function AlertHero({ alert }: { alert: AlertDoc }) {
+  const { t } = useLanguage()
   const severity = getSeverityPresentation(alert.severity)
   return (
     <HeroCard
       badge={
         <StatusBadge
-          ariaLabel={`Official alert severity: ${severity.label}`}
+          ariaLabel={t('home.brief.alertSeverity', { label: t(severity.labelKey) })}
           background={severity.bg}
           color={severity.fg}
           Icon={severity.icon}
-          label={severity.label}
+          label={t(severity.labelKey)}
         />
       }
       bodyClassName="text-surface-700"
@@ -211,75 +213,78 @@ function AlertHero({ alert }: { alert: AlertDoc }) {
         to="/alerts"
         className="mt-4 inline-flex rounded-full bg-surface-900 px-4 py-2 text-sm font-bold text-white active:bg-surface-700"
       >
-        View official alert
+        {t('home.brief.viewAlert')}
       </Link>
     </HeroCard>
   )
 }
 
 function IncidentHero({ incidents }: { incidents: PublicIncident[] }) {
+  const { t } = useLanguage()
   const primary = selectPrimaryIncident(incidents)
   if (!primary) return null
 
   const hazard = getHazardTypePresentation(primary.reportType)
   const severity = getSeverityPresentation(primary.severity)
   const count = incidents.length
+  const hazardLabel = t(hazard.labelKey)
+  const severityLabel = t(severity.labelKey)
 
   return (
     <HeroCard
       badge={
         <div className="flex flex-wrap gap-2">
           <StatusBadge
-            ariaLabel={`Nearby hazard: ${hazard.label}`}
+            ariaLabel={t('home.brief.nearbyHazard', { label: hazardLabel })}
             color={hazard.colorToken}
             Icon={hazard.icon}
-            label={hazard.label}
+            label={hazardLabel}
           />
           <StatusBadge
-            ariaLabel={`Nearby severity: ${severity.label}`}
+            ariaLabel={t('home.brief.nearbySeverity', { label: severityLabel })}
             background={severity.bg}
             color={severity.fg}
             Icon={severity.icon}
-            label={severity.label}
+            label={severityLabel}
           />
         </div>
       }
       bodyClassName="text-surface-700"
       className="border-brand-600/20 bg-brand-50 shadow-sm"
-      description={`Latest: ${hazard.label} in ${primary.municipalityLabel}. Check the map before you move.`}
-      title={
-        <>
-          {count} {pluralize(count, 'incident', 'incidents')} reported nearby
-        </>
-      }
+      description={t('home.brief.latest', {
+        hazard: hazardLabel,
+        place: primary.municipalityLabel,
+      })}
+      title={t(count === 1 ? 'home.brief.incidentsOne' : 'home.brief.incidentsMany', { count })}
     >
       <Link
         to="/map"
         className="mt-4 inline-flex rounded-full bg-brand-600 px-4 py-2 text-sm font-bold text-white active:bg-brand-700"
       >
-        Open map
+        {t('home.brief.openMap')}
       </Link>
     </HeroCard>
   )
 }
 
 function CalmHero({ locationLabel, updatedAt }: { locationLabel?: string; updatedAt: number }) {
+  const { t } = useLanguage()
   const freshness = getFreshnessPresentation('empty_confirmed')
-  const place = displayPlace(locationLabel)
+  const place = displayPlace(locationLabel, t('home.brief.thisArea'))
   return (
     <HeroCard
       badge={
         <StatusBadge
-          ariaLabel={`Local brief status: ${freshness.label}`}
+          ariaLabel={t('home.brief.status', { label: t(freshness.labelKey) })}
           background="var(--brand-50)"
           color={freshness.colorToken}
           Icon={freshness.icon}
-          label={freshness.label}
+          label={t(freshness.labelKey)}
         />
       }
       className="border-brand-600/15 bg-white shadow-sm"
-      title={`${place} is calm today`}
-      description={`You're caught up through ${formatCaughtUpThrough(updatedAt)}`}
+      title={t('home.brief.calmTitle', { place })}
+      description={t('home.brief.caughtUp', { time: formatCaughtUpThrough(updatedAt) })}
     />
   )
 }

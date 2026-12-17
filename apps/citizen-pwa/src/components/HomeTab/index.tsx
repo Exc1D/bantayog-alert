@@ -11,6 +11,7 @@ import { MUNI_LABELS_SORTED } from '../SubmitReportForm/location-constants.js'
 import { HomeHeader } from './HomeHeader.js'
 import { HomeHero } from './HomeHero.js'
 import { useHomeData } from './HomeDataContext.js'
+import { useLanguage } from '../../hooks/useLanguage.js'
 import { EmergencyContactsCard, NearbyCard, YourReportCard } from './modules/SecondaryStack.js'
 
 interface LocationPoint {
@@ -204,6 +205,7 @@ function HomeBriefModules(props: HomeBriefModulesProps) {
 
 export function HomeTab() {
   const navigate = useNavigate()
+  const { language, t } = useLanguage()
   const [now, setNow] = useState(() => Date.now())
   const prefersReducedMotion = useReducedMotion()
   const {
@@ -246,7 +248,7 @@ export function HomeTab() {
   }, [])
 
   return (
-    <div data-testid="home-tab" className="h-full overflow-y-auto bg-surface-50">
+    <div data-testid="home-tab" lang={language} className="h-full overflow-y-auto bg-surface-50">
       <div className="mx-auto w-full max-w-lg">
         <HomeHeader
           isEmergency={isEmergency}
@@ -279,9 +281,9 @@ export function HomeTab() {
           {...secondaryMotionProps(prefersReducedMotion, isEmergency, 0.26)}
         >
           <p className="m-0 text-xs font-bold uppercase tracking-[0.08em] text-surface-600">
-            Today&apos;s weather
+            {t('home.weather.title')}
           </p>
-          <p className="mt-3 text-sm text-surface-600">Weather unavailable.</p>
+          <p className="mt-3 text-sm text-surface-600">{t('home.weather.unavailable')}</p>
         </motion.section>
 
         <motion.div

@@ -13,18 +13,25 @@ import { useReducedMotion } from '../hooks/useReducedMotion.js'
 import { wizardSnapshot } from '../services/wizard-snapshot.js'
 import { hasEmergencyAlert } from '../utils/emergency.js'
 import { HomeDataProvider } from './HomeTab/HomeDataContext.js'
+import { useLanguage } from '../hooks/useLanguage.js'
+import type { MessageKey } from '../utils/translations.js'
 import '../styles/design-tokens.css'
 
 const TAB_PATHS = ['/', '/map', '/report', '/feed', '/profile'] as const
 type TabPath = (typeof TAB_PATHS)[number]
 
-const TABS = [
-  { label: 'Home', path: '/', Icon: House, isCenter: false },
-  { label: 'Map', path: '/map', Icon: Map, isCenter: false },
-  { label: 'Report', path: '/report', Icon: CirclePlus, isCenter: true },
-  { label: 'Feed', path: '/feed', Icon: Rss, isCenter: false },
-  { label: 'Profile', path: '/profile', Icon: User, isCenter: false },
-] as const
+const TABS: readonly {
+  labelKey: MessageKey
+  path: TabPath
+  Icon: typeof House
+  isCenter: boolean
+}[] = [
+  { labelKey: 'shell.tab.home', path: '/', Icon: House, isCenter: false },
+  { labelKey: 'shell.tab.map', path: '/map', Icon: Map, isCenter: false },
+  { labelKey: 'shell.tab.report', path: '/report', Icon: CirclePlus, isCenter: true },
+  { labelKey: 'shell.tab.feed', path: '/feed', Icon: Rss, isCenter: false },
+  { labelKey: 'shell.tab.profile', path: '/profile', Icon: User, isCenter: false },
+]
 
 const PAGE_VARIANTS = {
   initial: (dir: 'forward' | 'backward') => ({ x: dir === 'forward' ? '10%' : '-10%', opacity: 0 }),
@@ -70,6 +77,7 @@ function reportFabGestureProps(prefersReducedMotion: boolean, isHomeEmergency: b
 export function CitizenShell({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
   const { pathname } = useLocation()
+  const { language, t } = useLanguage()
   const { isOnline, queueCount } = useOfflineQueueCount()
   const { alerts, loading: alertsLoading, error: alertsError } = useAlerts()
   const { reports, loading: reportsLoading, error: reportsError } = useMyActiveReports()
@@ -191,9 +199,10 @@ export function CitizenShell({ children }: { children: ReactNode }) {
       {/* Skip to main content link - visible on focus */}
       <a
         href="#main-content"
+        lang={language}
         className="sr-only focus-visible:not-sr-only focus-visible:absolute focus-visible:top-4 focus-visible:left-4 focus-visible:z-[9999] focus-visible:px-4 focus-visible:py-2 focus-visible:rounded-lg focus-visible:font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-surface-900 focus-visible:ring-2 focus-visible:ring-white"
       >
-        Skip to main content
+        {t('shell.skipToMain')}
       </a>
 
       {/* h-[100dvh] flex-col gives every child a definite height so absolute
@@ -209,6 +218,7 @@ export function CitizenShell({ children }: { children: ReactNode }) {
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="foreground-alert-title"
+                lang={language}
                 className="absolute left-1/2 top-1/2 w-[min(92vw,24rem)] -translate-x-1/2 -translate-y-1/2 rounded-2xl bg-white p-5 shadow-2xl"
               >
                 <div className="mb-3 flex items-start gap-3">
@@ -228,7 +238,7 @@ export function CitizenShell({ children }: { children: ReactNode }) {
                   </div>
                   <button
                     type="button"
-                    aria-label="Dismiss alert notification"
+                    aria-label={t('shell.alert.dismiss')}
                     className="rounded-full p-2 text-surface-500 active:bg-surface-100"
                     onClick={() => {
                       markAsRead(modalAlert.id)
@@ -247,7 +257,7 @@ export function CitizenShell({ children }: { children: ReactNode }) {
                     handleNav('/alerts')
                   }}
                 >
-                  View alert
+                  {t('shell.alert.view')}
                 </button>
               </div>
             </div>
@@ -262,12 +272,15 @@ export function CitizenShell({ children }: { children: ReactNode }) {
                 role="status"
                 aria-live="polite"
                 aria-atomic="true"
+                lang={language}
               >
                 <WifiOff size={16} className="text-warning-500" />
                 <span className="text-sm font-medium text-warning-500">
                   {queueCount > 0
-                    ? `Offline. ${String(queueCount)} report${queueCount !== 1 ? 's' : ''} queued`
-                    : "You're offline. Reports saved on device."}
+                    ? t(queueCount === 1 ? 'shell.offline.queuedOne' : 'shell.offline.queuedMany', {
+                        count: queueCount,
+                      })
+                    : t('shell.offline.saved')}
                 </span>
               </motion.div>
             )}
@@ -281,20 +294,29 @@ export function CitizenShell({ children }: { children: ReactNode }) {
                 {...bannerMotion}
                 className="shrink-0 z-toast bg-brand-50 border-b border-brand-200 px-4 py-2 flex flex-wrap items-center gap-2"
                 role="status"
-                aria-label="Draft report available"
+                aria-label={t('shell.draft.label')}
                 aria-live="polite"
                 aria-atomic="true"
+                lang={language}
               >
                 <FileText size={16} className="text-brand-600 shrink-0" aria-hidden="true" />
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium text-surface-900 m-0">
-                    {isConfirmingDiscard
-                      ? 'Discard this unfinished report?'
-                      : 'Resume unfinished report'}
+                    {t(
+                      isConfirmingDiscard ? 'shell.draft.discardTitle' : 'shell.draft.resumeTitle',
+                    )}
                   </p>
-                  <p className="text-xs text-surface-600 italic m-0">
-                    {isConfirmingDiscard ? 'This cannot be undone.' : 'Hindi pa natapos ang ulat'}
-                  </p>
+                  {isConfirmingDiscard ? (
+                    <p className="text-xs text-surface-600 italic m-0">
+                      {t('shell.draft.cannotUndo')}
+                    </p>
+                  ) : language === 'en' ? (
+                    // The Filipino gloss for English readers; Filipino readers
+                    // already have it in the line above.
+                    <p lang="fil" className="text-xs text-surface-600 italic m-0">
+                      Hindi pa natapos ang ulat
+                    </p>
+                  ) : null}
                 </div>
                 {isConfirmingDiscard ? (
                   <div className="basis-full flex justify-end gap-2">
@@ -305,14 +327,14 @@ export function CitizenShell({ children }: { children: ReactNode }) {
                       }}
                       className="text-xs font-semibold text-brand-700 px-2 py-1.5 rounded-md min-h-11"
                     >
-                      Keep report
+                      {t('shell.draft.keep')}
                     </button>
                     <button
                       type="button"
                       onClick={handleDiscardDraft}
                       className="text-xs font-semibold text-white bg-danger-600 px-3 py-1.5 rounded-md min-h-11"
                     >
-                      Discard report
+                      {t('shell.draft.discardReport')}
                     </button>
                   </div>
                 ) : (
@@ -322,7 +344,7 @@ export function CitizenShell({ children }: { children: ReactNode }) {
                       onClick={handleResumeDraft}
                       className="text-xs font-semibold text-white bg-brand-600 px-3 py-1.5 rounded-md min-h-11"
                     >
-                      Resume
+                      {t('shell.draft.resume')}
                     </button>
                     <button
                       type="button"
@@ -330,9 +352,9 @@ export function CitizenShell({ children }: { children: ReactNode }) {
                         setIsConfirmingDiscard(true)
                       }}
                       className="text-xs font-medium text-surface-600 px-2 py-1.5 rounded-md min-h-11"
-                      aria-label="Discard draft"
+                      aria-label={t('shell.draft.discardLabel')}
                     >
-                      Discard
+                      {t('shell.draft.discard')}
                     </button>
                   </>
                 )}
@@ -376,12 +398,14 @@ export function CitizenShell({ children }: { children: ReactNode }) {
           The FAB's -mt-6 intentionally overlaps into main; that's fine since
           main has no overflow:hidden. */}
           <nav
-            aria-label="Main navigation"
+            aria-label={t('shell.nav')}
+            lang={language}
             className="shrink-0 z-nav bg-surface-50 border-t border-surface-200"
             style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
           >
             <div className="flex items-center justify-around h-16 max-w-lg mx-auto relative">
-              {TABS.map(({ path, label, Icon, isCenter }) => {
+              {TABS.map(({ path, labelKey, Icon, isCenter }) => {
+                const label = t(labelKey)
                 const isActive = pathname === path
 
                 if (isCenter) {

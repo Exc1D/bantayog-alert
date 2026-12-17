@@ -1,6 +1,8 @@
 import { Bell, MapPin } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { getFreshnessPresentation } from '../../utils/status-registry.js'
+import { useLanguage } from '../../hooks/useLanguage.js'
+import type { MessageKey } from '../../utils/translations.js'
 
 const MINUTE_MS = 60_000
 const HOUR_MS = 60 * MINUTE_MS
@@ -33,25 +35,27 @@ function headerMotionProps(prefersReducedMotion: boolean, delay: number) {
   }
 }
 
-function greeting(now: number): string {
+function greetingKey(now: number): MessageKey {
   const hour = new Date(now).getHours()
-  if (hour < 12) return 'Good morning'
-  if (hour < 18) return 'Good afternoon'
-  return 'Good evening'
+  if (hour < 12) return 'home.greeting.morning'
+  if (hour < 18) return 'home.greeting.afternoon'
+  return 'home.greeting.evening'
 }
 
-function timeAgo(timestamp: number, now: number): string {
-  const elapsed = Math.max(0, now - timestamp)
-  if (elapsed < MINUTE_MS) return 'just now'
+type Translate = ReturnType<typeof useLanguage>['t']
 
-  const unit =
+function timeAgo(timestamp: number, now: number, t: Translate): string {
+  const elapsed = Math.max(0, now - timestamp)
+  if (elapsed < MINUTE_MS) return t('home.ago.justNow')
+
+  const unit: { divisor: number; one: MessageKey; many: MessageKey } =
     elapsed < HOUR_MS
-      ? { divisor: MINUTE_MS, label: 'minute' }
+      ? { divisor: MINUTE_MS, one: 'home.ago.minuteOne', many: 'home.ago.minuteMany' }
       : elapsed < DAY_MS
-        ? { divisor: HOUR_MS, label: 'hour' }
-        : { divisor: DAY_MS, label: 'day' }
-  const value = Math.floor(elapsed / unit.divisor)
-  return `${String(value)} ${unit.label}${value === 1 ? '' : 's'} ago`
+        ? { divisor: HOUR_MS, one: 'home.ago.hourOne', many: 'home.ago.hourMany' }
+        : { divisor: DAY_MS, one: 'home.ago.dayOne', many: 'home.ago.dayMany' }
+  const count = Math.floor(elapsed / unit.divisor)
+  return t(count === 1 ? unit.one : unit.many, { count })
 }
 
 export function HomeHeader({
@@ -63,15 +67,18 @@ export function HomeHeader({
   unreadAlertCount,
   updatedAt,
 }: HomeHeaderProps) {
+  const { t } = useLanguage()
   const hasUnread = unreadAlertCount > 0
   const badgeColor = getFreshnessPresentation('current').colorToken
-  const bellLabel = hasUnread ? `Open alerts, ${String(unreadAlertCount)} unread` : 'Open alerts'
+  const bellLabel = hasUnread ? t('home.bellUnread', { count: unreadAlertCount }) : t('home.bell')
 
   return (
     <header className="border-b border-surface-200 px-5 pb-5 pt-6">
       <div className="flex min-h-[2.75rem] items-start justify-between gap-4">
         <div className="min-w-0">
-          <p className="m-0 text-xl font-bold leading-tight text-surface-900">{greeting(now)}</p>
+          <p className="m-0 text-xl font-bold leading-tight text-surface-900">
+            {t(greetingKey(now))}
+          </p>
           {locationLabel ? (
             <motion.p
               className="mt-2 flex items-center gap-1.5 text-sm font-medium text-surface-700"
@@ -86,7 +93,7 @@ export function HomeHeader({
               className="mt-1 text-xs font-medium text-surface-500"
               {...headerMotionProps(prefersReducedMotion, 0.36)}
             >
-              Updated {timeAgo(updatedAt, now)}
+              {t('home.updated', { time: timeAgo(updatedAt, now, t) })}
             </motion.p>
           ) : null}
         </div>

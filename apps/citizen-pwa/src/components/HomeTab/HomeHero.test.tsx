@@ -1,11 +1,12 @@
 import '@testing-library/jest-dom/vitest'
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AlertDoc } from '@bantayog/shared-types'
 import type { PublicIncident, MyReport } from '../MapTab/types.js'
 import { HomeDataProvider, type HomeDataContextValue } from './HomeDataContext.js'
 import { HomeTab } from './index.js'
+import { setLanguage } from '../../hooks/useLanguage.js'
 
 const usePublicIncidentsMock = vi.hoisted(() => vi.fn())
 
@@ -135,5 +136,45 @@ describe('HomeHero', () => {
     expect(usePublicIncidentsMock).not.toHaveBeenCalled()
     expect(screen.getByText('Local brief needs a known area')).toBeInTheDocument()
     expect(screen.queryByText(/incident reported nearby/i)).not.toBeInTheDocument()
+  })
+})
+
+describe('Home in Filipino', () => {
+  beforeEach(() => {
+    usePublicIncidentsMock.mockReset()
+    setLanguage('fil')
+  })
+  afterEach(() => {
+    setLanguage('en')
+  })
+
+  it('reads the calm brief, report card and contacts in Filipino', () => {
+    renderHome()
+
+    expect(screen.getByTestId('home-tab')).toHaveAttribute('lang', 'fil')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Kalmado ang Daet ngayon')
+    expect(screen.getByText('Buod ng inyong lugar')).toBeInTheDocument()
+    expect(screen.getByText('Ang iyong ulat')).toBeInTheDocument()
+    expect(screen.getByText('Baha')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Tingnan ang ulat' })).toBeInTheDocument()
+    expect(screen.getByText('Mga numero sa emergency')).toBeInTheDocument()
+    expect(screen.getByText('Panahon ngayon')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Buksan ang mga alerto' })).toBeInTheDocument()
+  })
+
+  it('counts nearby incidents in Filipino', () => {
+    renderHome({ incidentResult: { incidents: [nearbyIncident] } })
+
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
+      '1 insidente ang naiulat sa malapit',
+    )
+    expect(screen.getByRole('link', { name: 'Buksan ang mapa' })).toBeInTheDocument()
+    expect(screen.getByText('Malapit sa iyo')).toBeInTheDocument()
+  })
+
+  it('withholds the calm brief in Filipino while sources load', () => {
+    renderHome({ homeData: { alertsLoading: true } })
+
+    expect(screen.getByText('Kinukuha ang buod ng lugar')).toBeInTheDocument()
   })
 })
