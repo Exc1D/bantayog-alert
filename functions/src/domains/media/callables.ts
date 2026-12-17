@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { BantayogError, BantayogErrorCode } from '@bantayog/shared-validators'
 import { bantayogErrorToHttps } from '../shared/https-error.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
-import { adminDb } from '../../admin-init.js'
+import { adminDb, getDefaultBucketName } from '../../admin-init.js'
 import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
 import { getCitizenCallableCorsOrigins } from '../shared/callable-config.js'
 
@@ -122,7 +122,7 @@ export const requestUploadUrl = onCall(
       return await requestUploadUrlImpl({
         auth: request.auth,
         data: request.data,
-        bucket: process.env.STORAGE_BUCKET ?? 'bantayog-alert.appspot.com',
+        bucket: getDefaultBucketName(),
       })
     } catch (err: unknown) {
       if (err instanceof BantayogError) {
