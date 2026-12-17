@@ -105,6 +105,41 @@ function claimPendingMedia(
   }
 }
 
+function reportOpsDoc(
+  input: CitizenReportMaterializationInput,
+  triage: InboxPayload['triage'],
+  reportId: string,
+  createdAt: number,
+): Record<string, unknown> {
+  const exactLocation = input.payload.exactLocation
+  return {
+    reportId,
+    municipalityId: input.municipalityId,
+    status: 'new',
+    severity: input.payload.severity,
+    createdAt,
+    agencyIds: [],
+    activeResponderCount: 0,
+    // A reporter calling for someone elsewhere sends their own GPS, so the pin
+    // is not where the people are: the admin must confirm the location.
+    ...(triage
+      ? {
+          requiresLocationFollowUp:
+            triage.locationConfidence !== 'exact' || triage.reporterOnScene === false,
+        }
+      : {}),
+    reportType: input.payload.reportType,
+    ...(triage ? { triage } : {}),
+    ...(input.payload.nearestLandmark ? { nearestLandmark: input.payload.nearestLandmark } : {}),
+    ...(exactLocation
+      ? { locationGeohash: ngeohash.encode(exactLocation.lat, exactLocation.lng, 6) }
+      : {}),
+    visibility: { scope: 'municipality', sharedWith: [] },
+    updatedAt: createdAt,
+    schemaVersion: 1,
+  }
+}
+
 export async function materializeCitizenReportCore(
   input: CitizenReportMaterializationInput,
 ): Promise<CitizenReportMaterializationResult> {
@@ -157,32 +192,10 @@ export async function materializeCitizenReportCore(
       ...(exactLocation != null ? { exactLocation } : {}),
     })
 
-    tx.set(input.db.collection('report_ops').doc(reportId), {
-      reportId,
-      municipalityId: input.municipalityId,
-      status: 'new',
-      severity: input.payload.severity,
-      createdAt,
-      agencyIds: [],
-      activeResponderCount: 0,
-      // A reporter calling for someone elsewhere sends their own GPS, so the pin
-      // is not where the people are: the admin must confirm the location.
-      ...(triage
-        ? {
-            requiresLocationFollowUp:
-              triage.locationConfidence !== 'exact' || triage.reporterOnScene === false,
-          }
-        : {}),
-      reportType: input.payload.reportType,
-      ...(triage ? { triage } : {}),
-      ...(input.payload.nearestLandmark ? { nearestLandmark: input.payload.nearestLandmark } : {}),
-      ...(exactLocation
-        ? { locationGeohash: ngeohash.encode(exactLocation.lat, exactLocation.lng, 6) }
-        : {}),
-      visibility: { scope: 'municipality', sharedWith: [] },
-      updatedAt: createdAt,
-      schemaVersion: 1,
-    })
+    tx.set(
+      input.db.collection('report_ops').doc(reportId),
+      reportOpsDoc(input, triage, reportId, createdAt),
+    )
 
     tx.set(input.db.collection('reports').doc(reportId).collection('status_log').doc(), {
       from: 'draft_inbox',
