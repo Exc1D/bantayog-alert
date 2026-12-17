@@ -3,7 +3,7 @@
  * Staging Callable Lifecycle Proof (2F-03)
  *
  * Proves the full MVP incident loop through the DEPLOYED HTTPS callables on
- * `bantayog-alert-staging` — not emulators:
+ * `bantayogalert-staging` — not emulators:
  *   submit → verify → verify → dispatch → accept →
  *   advance(acknowledged → en_route → on_scene → resolved)
  *
@@ -42,9 +42,9 @@ import {
 } from './staging-callable-client'
 import { assertStagingAllowed } from './staging-seed'
 
-const STAGING_PROJECT_ID = 'bantayog-alert-staging'
+const STAGING_PROJECT_ID = 'bantayogalert-staging'
 const DATABASE_URL =
-  'https://bantayog-alert-staging-default-rtdb.asia-southeast1.firebasedatabase.app'
+  'https://bantayogalert-staging-default-rtdb.asia-southeast1.firebasedatabase.app'
 const MUNICIPALITY_ID = 'daet'
 const ADMIN_UID = 'daet-admin-test-01'
 const RESPONDER_UID = 'bfp-responder-test-01'

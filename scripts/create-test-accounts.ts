@@ -13,7 +13,7 @@ function getProjectId(): string {
     process.env.VITE_FIREBASE_PROJECT_ID?.trim() ||
     process.env.GCLOUD_PROJECT?.trim() ||
     process.env.FIREBASE_PROJECT_ID?.trim() ||
-    'bantayog-alert-staging'
+    'bantayogalert-staging'
   )
 }
 

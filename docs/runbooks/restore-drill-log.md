@@ -22,7 +22,7 @@ Target RTO: ≤ 4 hours (Arch Spec §13.2)
 
   ```
   gcloud firestore export gs://bantayog-tf-state-staging/restore-drill-YYYYMMDD \
-    --project=bantayog-alert-staging
+    --project=bantayogalert-staging
   ```
 
   Completed at: **\*\*\*\***\_\_\_**\*\*\*\***
@@ -36,7 +36,7 @@ Target RTO: ≤ 4 hours (Arch Spec §13.2)
 
   ```
   gcloud firestore import gs://bantayog-tf-state-staging/restore-drill-YYYYMMDD \
-    --project=bantayog-alert-staging
+    --project=bantayogalert-staging
   ```
 
   Completed at: **\*\*\*\***\_\_\_**\*\*\*\***
@@ -45,7 +45,7 @@ Target RTO: ≤ 4 hours (Arch Spec §13.2)
 
   ```
   git checkout v1.0.0-pilot
-  firebase deploy --project bantayog-alert-staging \
+  firebase deploy --project bantayogalert-staging \
     --only "firestore:rules,firestore:indexes,database,storage,functions,hosting"
   ```
 
@@ -54,7 +54,7 @@ Target RTO: ≤ 4 hours (Arch Spec §13.2)
 - [ ] Step 5: Re-seed system_config
 
   ```
-  npx tsx functions/scripts/bootstrap-phase1.ts --project bantayog-alert-staging
+  npx tsx functions/scripts/bootstrap-phase1.ts --project bantayogalert-staging
   ```
 
   Completed at: **\*\*\*\***\_\_\_**\*\*\*\***
@@ -62,7 +62,7 @@ Target RTO: ≤ 4 hours (Arch Spec §13.2)
 - [ ] Step 6: Run smoke test
 
   ```
-  npx tsx functions/scripts/smoke-test-prod.ts bantayog-alert-staging
+  npx tsx functions/scripts/smoke-test-prod.ts bantayogalert-staging
   ```
 
   Exit code: **\_\_\_** Completed at: **\*\*\*\***\_\_\_**\*\*\*\***

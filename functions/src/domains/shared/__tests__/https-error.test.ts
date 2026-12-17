@@ -242,7 +242,7 @@ describe('requireMfaAuth', () => {
   it('requires MFA in staging when ALLOW_MFA_BYPASS is not set', () => {
     const prevProject = process.env.GCLOUD_PROJECT
     const prevBypass = process.env.ALLOW_MFA_BYPASS
-    process.env.GCLOUD_PROJECT = 'bantayog-alert-staging'
+    process.env.GCLOUD_PROJECT = 'bantayogalert-staging'
     process.env.ALLOW_MFA_BYPASS = 'false'
     expect(() => {
       requireMfaAuth({
