@@ -3,6 +3,8 @@ import type { ReactElement } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DetailSheet } from './DetailSheet.js'
+import { setLanguage } from '../../hooks/useLanguage.js'
+import { translate } from '../../utils/translations.js'
 
 const publicProps = {
   mode: 'public' as const,
@@ -146,5 +148,55 @@ describe('DetailSheet own-report peek', () => {
       vi.advanceTimersByTime(2000)
     })
     expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument()
+  })
+})
+
+describe('DetailSheet in Filipino', () => {
+  beforeEach(() => {
+    setLanguage('fil')
+  })
+  afterEach(() => {
+    setLanguage('en')
+  })
+
+  it('reads a public incident in Filipino', () => {
+    renderSheet(
+      <DetailSheet
+        sheetPhase="expanded"
+        onClose={vi.fn()}
+        onCollapse={vi.fn()}
+        onReportSimilar={vi.fn()}
+        {...publicProps}
+      />,
+    )
+    expect(screen.getByRole('dialog')).toHaveAttribute('lang', 'fil')
+    expect(screen.getByText('Baha')).toBeInTheDocument()
+    expect(screen.getByText('MATAAS')).toBeInTheDocument()
+    expect(screen.getByText('Beripikado')).toBeInTheDocument()
+    expect(screen.getByText('Iniulat 12 minuto na ang nakalipas')).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: 'Tingnan ang detalye ng insidente' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Mag-ulat ng katulad na insidente sa malapit' }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Isara' })).toBeInTheDocument()
+  })
+
+  it('reads your own report in Filipino', () => {
+    renderSheet(
+      <DetailSheet
+        sheetPhase="expanded"
+        onClose={vi.fn()}
+        onCollapse={vi.fn()}
+        {...myReportProps}
+      />,
+    )
+    expect(screen.getByText('Ang iyong ulat ng Baha')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(
+      translate('fil', 'track.head.received'),
+    )
+    expect(screen.getByRole('button', { name: 'Kopyahin' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Tingnan ang buong tugon' })).toBeInTheDocument()
   })
 })

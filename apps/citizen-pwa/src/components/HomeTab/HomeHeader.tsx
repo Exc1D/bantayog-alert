@@ -2,11 +2,8 @@ import { Bell, MapPin } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { getFreshnessPresentation } from '../../utils/status-registry.js'
 import { useLanguage } from '../../hooks/useLanguage.js'
+import { relativeTimeKey } from '../../lib/time-ago.js'
 import type { MessageKey } from '../../utils/translations.js'
-
-const MINUTE_MS = 60_000
-const HOUR_MS = 60 * MINUTE_MS
-const DAY_MS = 24 * HOUR_MS
 
 interface HomeHeaderProps {
   isEmergency?: boolean
@@ -42,22 +39,6 @@ function greetingKey(now: number): MessageKey {
   return 'home.greeting.evening'
 }
 
-type Translate = ReturnType<typeof useLanguage>['t']
-
-function timeAgo(timestamp: number, now: number, t: Translate): string {
-  const elapsed = Math.max(0, now - timestamp)
-  if (elapsed < MINUTE_MS) return t('home.ago.justNow')
-
-  const unit: { divisor: number; one: MessageKey; many: MessageKey } =
-    elapsed < HOUR_MS
-      ? { divisor: MINUTE_MS, one: 'home.ago.minuteOne', many: 'home.ago.minuteMany' }
-      : elapsed < DAY_MS
-        ? { divisor: HOUR_MS, one: 'home.ago.hourOne', many: 'home.ago.hourMany' }
-        : { divisor: DAY_MS, one: 'home.ago.dayOne', many: 'home.ago.dayMany' }
-  const count = Math.floor(elapsed / unit.divisor)
-  return t(count === 1 ? unit.one : unit.many, { count })
-}
-
 export function HomeHeader({
   isEmergency = false,
   locationLabel,
@@ -68,6 +49,10 @@ export function HomeHeader({
   updatedAt,
 }: HomeHeaderProps) {
   const { t } = useLanguage()
+  const relativeTime = (ts: number, at: number) => {
+    const { key, count } = relativeTimeKey(ts, at)
+    return t(key, { count })
+  }
   const hasUnread = unreadAlertCount > 0
   const badgeColor = getFreshnessPresentation('current').colorToken
   const bellLabel = hasUnread ? t('home.bellUnread', { count: unreadAlertCount }) : t('home.bell')
@@ -93,7 +78,7 @@ export function HomeHeader({
               className="mt-1 text-xs font-medium text-surface-500"
               {...headerMotionProps(prefersReducedMotion, 0.36)}
             >
-              {t('home.updated', { time: timeAgo(updatedAt, now, t) })}
+              {t('home.updated', { time: relativeTime(updatedAt, now) })}
             </motion.p>
           ) : null}
         </div>

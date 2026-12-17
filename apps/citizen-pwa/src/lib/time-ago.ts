@@ -1,3 +1,5 @@
+import type { MessageKey } from '../utils/translations.js'
+
 /** Compact relative time for cards and rows: "just now", "5m ago", "3h ago", "2d ago". */
 export function timeAgo(ts: number, now = Date.now()): string {
   // fallow-ignore-next-line code-duplication
@@ -9,13 +11,17 @@ export function timeAgo(ts: number, now = Date.now()): string {
   return `${String(Math.floor(hours / 24))}d ago`
 }
 
-/** Spelled-out relative time for detail surfaces: "5 minutes ago", "1 hour ago". */
-export function timeAgoLong(ts: number, now = Date.now()): string {
+/**
+ * Spelled-out relative time for detail surfaces, as a message key and count:
+ * render with t(key, { count }) -> "5 minutes ago" / "5 minuto na ang nakalipas".
+ */
+export function relativeTimeKey(ts: number, now = Date.now()): { key: MessageKey; count: number } {
   const minutes = Math.floor((now - ts) / 60000)
-  if (minutes < 1) return 'just now'
-  if (minutes < 60) return `${String(minutes)} minute${minutes === 1 ? '' : 's'} ago`
+  if (minutes < 1) return { key: 'ago.justNow', count: 0 }
+  if (minutes < 60)
+    return { key: minutes === 1 ? 'ago.minuteOne' : 'ago.minuteMany', count: minutes }
   const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `${String(hours)} hour${hours === 1 ? '' : 's'} ago`
+  if (hours < 24) return { key: hours === 1 ? 'ago.hourOne' : 'ago.hourMany', count: hours }
   const days = Math.floor(hours / 24)
-  return `${String(days)} day${days === 1 ? '' : 's'} ago`
+  return { key: days === 1 ? 'ago.dayOne' : 'ago.dayMany', count: days }
 }

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { getSeverityStyle } from './useSeverityStyle.js'
+import { translate, type MessageKey } from './translations.js'
 
 export const INCIDENT_TYPES = [
   'fire',
@@ -75,38 +76,87 @@ export function incidentLabel(type: string): string {
   return type.replace(/_/g, ' ')
 }
 
-export function statusMeta(status: string): { label: string; bg: string; color: string } {
-  switch (status) {
-    case 'queued':
-    case 'draft_inbox':
-      return { label: 'Sending…', bg: 'bg-surface-200', color: 'text-surface-600' }
-    case 'new':
-      return { label: 'Received', bg: 'bg-brand-100', color: 'text-brand-600' }
-    case 'awaiting_verify':
-      return { label: 'Under review', bg: 'bg-warning-400/20', color: 'text-warning-500' }
-    case 'verified':
-      return { label: 'Verified', bg: 'bg-brand-100', color: 'text-brand-600' }
-    case 'assigned':
-    case 'acknowledged':
-      return { label: 'Help on the way', bg: 'bg-success-400/20', color: 'text-success-500' }
-    case 'en_route':
-      return { label: 'Responder en route', bg: 'bg-success-400/20', color: 'text-success-500' }
-    case 'on_scene':
-      return { label: 'On scene', bg: 'bg-success-400/20', color: 'text-success-500' }
-    case 'resolved':
-    case 'closed':
-      return { label: 'Resolved', bg: 'bg-success-400/20', color: 'text-success-500' }
-    case 'reopened':
-      return { label: 'Re-opened', bg: 'bg-brand-100', color: 'text-brand-600' }
-    case 'rejected':
-      return { label: 'Not accepted', bg: 'bg-danger-400/20', color: 'text-danger-500' }
-    case 'cancelled':
-    case 'cancelled_false_report':
-      return { label: 'Cancelled', bg: 'bg-surface-200', color: 'text-surface-600' }
-    case 'merged_as_duplicate':
-      return { label: 'Merged', bg: 'bg-surface-200', color: 'text-surface-600' }
-    default:
-      return { label: status.replace(/_/g, ' '), bg: 'bg-surface-200', color: 'text-surface-600' }
+const STATUS_META: Record<string, { labelKey: MessageKey; bg: string; color: string }> = {
+  queued: { labelKey: 'reportStatus.sending', bg: 'bg-surface-200', color: 'text-surface-600' },
+  draft_inbox: {
+    labelKey: 'reportStatus.sending',
+    bg: 'bg-surface-200',
+    color: 'text-surface-600',
+  },
+  new: { labelKey: 'reportStatus.received', bg: 'bg-brand-100', color: 'text-brand-600' },
+  awaiting_verify: {
+    labelKey: 'reportStatus.underReview',
+    bg: 'bg-warning-400/20',
+    color: 'text-warning-500',
+  },
+  verified: { labelKey: 'reportStatus.verified', bg: 'bg-brand-100', color: 'text-brand-600' },
+  assigned: {
+    labelKey: 'reportStatus.helpOnTheWay',
+    bg: 'bg-success-400/20',
+    color: 'text-success-500',
+  },
+  acknowledged: {
+    labelKey: 'reportStatus.helpOnTheWay',
+    bg: 'bg-success-400/20',
+    color: 'text-success-500',
+  },
+  en_route: {
+    labelKey: 'reportStatus.enRoute',
+    bg: 'bg-success-400/20',
+    color: 'text-success-500',
+  },
+  on_scene: {
+    labelKey: 'reportStatus.onScene',
+    bg: 'bg-success-400/20',
+    color: 'text-success-500',
+  },
+  resolved: {
+    labelKey: 'reportStatus.resolved',
+    bg: 'bg-success-400/20',
+    color: 'text-success-500',
+  },
+  closed: { labelKey: 'reportStatus.resolved', bg: 'bg-success-400/20', color: 'text-success-500' },
+  reopened: { labelKey: 'reportStatus.reopened', bg: 'bg-brand-100', color: 'text-brand-600' },
+  rejected: {
+    labelKey: 'reportStatus.notAccepted',
+    bg: 'bg-danger-400/20',
+    color: 'text-danger-500',
+  },
+  cancelled: {
+    labelKey: 'reportStatus.cancelled',
+    bg: 'bg-surface-200',
+    color: 'text-surface-600',
+  },
+  cancelled_false_report: {
+    labelKey: 'reportStatus.cancelled',
+    bg: 'bg-surface-200',
+    color: 'text-surface-600',
+  },
+  merged_as_duplicate: {
+    labelKey: 'reportStatus.merged',
+    bg: 'bg-surface-200',
+    color: 'text-surface-600',
+  },
+}
+
+/**
+ * Public status chip. labelKey is for translated screens; label is the
+ * English text for screens not translated yet. An unknown status has no
+ * key: it falls back to 'status.unavailable', with its raw name as label.
+ */
+export function statusMeta(status: string): {
+  label: string
+  labelKey: MessageKey
+  bg: string
+  color: string
+} {
+  const meta = STATUS_META[status]
+  if (meta) return { ...meta, label: translate('en', meta.labelKey) }
+  return {
+    label: status.replace(/_/g, ' '),
+    labelKey: 'status.unavailable',
+    bg: 'bg-surface-200',
+    color: 'text-surface-600',
   }
 }
 

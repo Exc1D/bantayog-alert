@@ -1,5 +1,6 @@
 import { CAMARINES_NORTE_MUNICIPALITIES } from '@bantayog/shared-validators'
 import type { Filters } from './types.js'
+import { useLanguage } from '../../hooks/useLanguage.js'
 
 interface Props {
   filters: Filters
@@ -7,29 +8,30 @@ interface Props {
   disabled?: boolean
 }
 
-const MUNICIPALITY_OPTIONS: { value: string; label: string }[] = [
-  { value: '', label: 'All' },
-  ...[...CAMARINES_NORTE_MUNICIPALITIES]
-    .sort((a, b) => a.label.localeCompare(b.label))
-    .map((m) => ({ value: m.label, label: m.label })),
-]
+// Municipality names are proper nouns and stay as they are in both languages.
+const MUNICIPALITY_OPTIONS: { value: string; label: string }[] = [...CAMARINES_NORTE_MUNICIPALITIES]
+  .sort((a, b) => a.label.localeCompare(b.label))
+  .map((m) => ({ value: m.label, label: m.label }))
 
 export function FilterBar({ filters, onChange, disabled }: Props) {
+  const { language, t } = useLanguage()
+  const options = [{ value: '', label: t('map.filter.all') }, ...MUNICIPALITY_OPTIONS]
   return (
     <div
-      aria-label="Map filters"
+      lang={language}
+      aria-label={t('map.filters')}
       className="absolute top-3 left-3 right-3 z-40 px-3 py-2.5 rounded-2xl bg-white/90 shadow-lg"
     >
       <p className="text-xs font-semibold text-surface-500 uppercase tracking-wider mb-2">
-        Municipality
+        {t('map.filter.municipality')}
       </p>
       <div
         role="group"
-        aria-label="Filter by municipality"
+        aria-label={t('map.filter.byMunicipality')}
         className="overflow-x-auto no-scrollbar -mx-1 px-1"
       >
         <div className="flex gap-1 min-w-max pb-0.5">
-          {MUNICIPALITY_OPTIONS.map(({ value, label }) => (
+          {options.map(({ value, label }) => (
             <button
               key={value}
               type="button"

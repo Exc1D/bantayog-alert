@@ -1,6 +1,7 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { PeekSheet } from './PeekSheet.js'
+import { setLanguage } from '../../hooks/useLanguage.js'
 
 const pin = { id: 'r1', type: 'incident' as const, label: 'Flood · High · Brgy San Jose, Daet' }
 
@@ -91,5 +92,29 @@ describe('PeekSheet', () => {
   it('does not show Delete button for incident pins', () => {
     render(<PeekSheet sheetPhase="peek" pin={pin} onExpand={vi.fn()} onDismiss={vi.fn()} />)
     expect(screen.queryByRole('button', { name: /withdraw/i })).toBeNull()
+  })
+})
+
+describe('PeekSheet in Filipino', () => {
+  afterEach(() => {
+    setLanguage('en')
+  })
+
+  it('names the track and withdraw actions in Filipino', () => {
+    setLanguage('fil')
+    render(
+      <PeekSheet
+        sheetPhase="peek"
+        pin={{ ...pin, type: 'myReport' }}
+        onExpand={vi.fn()}
+        onDismiss={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    )
+    expect(screen.getByRole('button', { name: 'Subaybayan ang insidente' })).toHaveTextContent(
+      'Subaybayan',
+    )
+    expect(screen.getByRole('button', { name: 'Bawiin ang ulat' })).toHaveTextContent('Bawiin')
+    expect(screen.getByTestId('peek-sheet')).toHaveAttribute('lang', 'fil')
   })
 })

@@ -21,11 +21,16 @@ import {
 } from '../../utils/status-registry.js'
 import { buildTrackingTimeline } from '../../utils/tracking-timeline.js'
 
+type Translate = ReturnType<typeof useLanguage>['t']
+
 interface LookupNavigationState {
   selectedReportPublicRef?: unknown
 }
 
-function buildIncidentPin(incident: PublicIncident): {
+function buildIncidentPin(
+  incident: PublicIncident,
+  t: Translate,
+): {
   id: string
   type: 'incident'
   label: string
@@ -37,17 +42,20 @@ function buildIncidentPin(incident: PublicIncident): {
     id: incident.id,
     type: 'incident',
     severity: incident.severity,
-    label: `${hazard.label} · ${severity.label} · ${incident.barangayId}, ${incident.municipalityLabel}`,
+    label: `${t(hazard.labelKey)} · ${t(severity.labelKey)} · ${incident.barangayId}, ${incident.municipalityLabel}`,
   }
 }
 
-function buildMyReportPin(report: MyReport): { id: string; type: 'myReport'; label: string } {
+function buildMyReportPin(
+  report: MyReport,
+  t: Translate,
+): { id: string; type: 'myReport'; label: string } {
   const hazard = getHazardTypePresentation(report.reportType)
   const stage = getOperationalStagePresentation(buildTrackingTimeline(report).currentStage)
   return {
     id: report.publicRef,
     type: 'myReport',
-    label: `Your report: ${hazard.label} · ${stage.label}`,
+    label: t('map.pin.myReport', { hazard: t(hazard.labelKey), stage: t(stage.labelKey) }),
   }
 }
 
@@ -72,7 +80,7 @@ export function MapTab() {
 
   // Translated here, not carried in route state: a link from a notification
   // has no state, and the language can change after the lookup.
-  const { t } = useLanguage()
+  const { language, t } = useLanguage()
   const lookupMessage = t('lookup.found')
 
   const {
@@ -125,7 +133,7 @@ export function MapTab() {
     trimmedFilterMunicipality.length > 0
       ? trimmedFilterMunicipality
       : (selectedIncident?.municipalityLabel ?? selectedMyReport?.municipalityLabel ?? 'Daet')
-  const situationalHeadline =
+  const headline =
     isOffline ||
     alertsLoading ||
     alertsError ||
@@ -139,13 +147,14 @@ export function MapTab() {
           incidentCount: visibleIncidents.length + myReports.length,
           municipalityLabel: headlinePlace,
         })
+  const situationalHeadline = headline ? t(headline.key, headline.vars) : null
   const headlineTopClass = lookupSuccessMessage ? 'top-[8.25rem]' : 'top-[4.75rem]'
 
   // Auto-select and expand the looked-up report when it appears in myReports.
   useEffect(() => {
     if (!lookupMatchedReport) return undefined
     const selectTimeout = window.setTimeout(() => {
-      setSelectedPin(buildMyReportPin(lookupMatchedReport))
+      setSelectedPin(buildMyReportPin(lookupMatchedReport, t))
       setSheetPhase('expanded')
     }, 0)
     const clearStateTimeout = window.setTimeout(() => {
@@ -171,20 +180,21 @@ export function MapTab() {
     navigate,
     setSelectedPin,
     setSheetPhase,
+    t,
   ])
 
   const handleIncidentTap = (incident: PublicIncident) => {
-    setSelectedPin(buildIncidentPin(incident))
+    setSelectedPin(buildIncidentPin(incident, t))
     setSheetPhase('peek')
   }
 
   const handleMyReportTap = (report: MyReport) => {
-    setSelectedPin(buildMyReportPin(report))
+    setSelectedPin(buildMyReportPin(report, t))
     setSheetPhase('peek')
   }
 
   return (
-    <div className="absolute inset-0 isolate">
+    <div lang={language} className="absolute inset-0 isolate">
       <div ref={mapElRef} className="w-full h-full" />
 
       {lookupSuccessMessage ? (
@@ -240,7 +250,7 @@ export function MapTab() {
         type="button"
         onClick={handleRecenter}
         className={`absolute z-[800] w-11 h-11 rounded-full bg-white shadow-lg flex items-center justify-center text-surface-900 active:scale-95 transition-transform ${sheetPhase === 'hidden' ? 'bottom-4 right-3' : 'bottom-[10rem] right-3'}`}
-        aria-label="Recenter map"
+        aria-label={t('map.recenter')}
       >
         <Crosshair size={20} />
       </button>
@@ -252,8 +262,8 @@ export function MapTab() {
         >
           <p className="m-0 text-surface-600 text-sm">
             {filters.municipality
-              ? `No reported incidents in ${filters.municipality} in the last 30 days. Try selecting All.`
-              : `No reported incidents in this area in the last 30 days.`}
+              ? t('map.emptyIn', { place: filters.municipality })
+              : t('map.empty')}
           </p>
         </div>
       ) : null}
@@ -263,7 +273,7 @@ export function MapTab() {
           role="alert"
           className="absolute left-0 right-0 bottom-0 z-[800] px-4 py-2 bg-surface-900/90 text-white text-center text-[0.8rem]"
         >
-          Offline. Map data may be outdated
+          {t('map.offline')}
         </div>
       ) : null}
 
@@ -304,7 +314,7 @@ export function MapTab() {
         open={deleteSheetOpen}
         publicRef={selectedMyReport?.publicRef ?? ''}
         reportType={
-          selectedMyReport ? getHazardTypePresentation(selectedMyReport.reportType).label : ''
+          selectedMyReport ? t(getHazardTypePresentation(selectedMyReport.reportType).labelKey) : ''
         }
         onConfirm={handleDeleteConfirm}
         onCancel={handleDeleteCancel}

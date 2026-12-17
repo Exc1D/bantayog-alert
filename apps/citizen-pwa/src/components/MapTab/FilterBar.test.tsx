@@ -1,7 +1,8 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { FilterBar } from './FilterBar.js'
 import type { Filters } from './types.js'
+import { setLanguage } from '../../hooks/useLanguage.js'
 
 const defaultFilters: Filters = { municipality: '' }
 
@@ -40,5 +41,19 @@ describe('FilterBar', () => {
     expect(screen.getByRole('button', { name: /^Daet$/i })).toBeDisabled()
     fireEvent.click(screen.getByRole('button', { name: /^Daet$/i }))
     expect(onChange).not.toHaveBeenCalled()
+  })
+})
+
+describe('FilterBar in Filipino', () => {
+  afterEach(() => {
+    setLanguage('en')
+  })
+
+  it('labels the filter and the All chip in Filipino', () => {
+    setLanguage('fil')
+    render(<FilterBar filters={defaultFilters} onChange={vi.fn()} />)
+    expect(screen.getByRole('group', { name: 'I-filter ayon sa bayan' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Lahat' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText('Bayan')).toBeInTheDocument()
   })
 })

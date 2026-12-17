@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildSituationalHeadline } from './situational-headline.js'
+import { translate, type Language } from '../../utils/translations.js'
+import { buildSituationalHeadline as buildHeadline } from './situational-headline.js'
+
+type HeadlineInput = Parameters<typeof buildHeadline>[0]
+
+function headlineIn(language: Language, input: HeadlineInput): string {
+  const { key, vars } = buildHeadline(input)
+  return translate(language, key, vars)
+}
+
+const buildSituationalHeadline = (input: HeadlineInput) => headlineIn('en', input)
 
 describe('buildSituationalHeadline', () => {
   it('shows a calm headline when no alerts or incidents are active', () => {
@@ -81,5 +91,22 @@ describe('buildSituationalHeadline', () => {
         municipalityLabel: 'Daet',
       }),
     ).toBe('2 active alerts. Tap Alerts to view.')
+  })
+})
+
+describe('buildSituationalHeadline in Filipino', () => {
+  it('reads alerts, incidents and calm in Filipino', () => {
+    expect(headlineIn('fil', { alertCount: 2, incidentCount: 0 })).toBe(
+      '2 aktibong alerto. I-tap ang Mga Alerto para makita.',
+    )
+    expect(headlineIn('fil', { alertCount: 0, incidentCount: 1 })).toBe(
+      '1 insidente ang naiulat sa malapit.',
+    )
+    expect(headlineIn('fil', { alertCount: 0, incidentCount: 0, municipalityLabel: 'Daet' })).toBe(
+      'Kalmado ang Daet. Walang aktibong alerto.',
+    )
+    expect(headlineIn('fil', { alertCount: 0, incidentCount: 0 })).toBe(
+      'Kalmado ang lugar na ito. Walang aktibong alerto.',
+    )
   })
 })
