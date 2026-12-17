@@ -146,7 +146,11 @@ export function RegisterPage() {
   }, [consentGiven, navigate, toast, t])
 
   return (
-    <div lang={language} className="min-h-[100dvh] bg-white flex flex-col relative">
+    <main
+      id="main-content"
+      lang={language}
+      className="min-h-[100dvh] bg-white flex flex-col relative"
+    >
       <button
         type="button"
         onClick={() => {
@@ -339,6 +343,6 @@ export function RegisterPage() {
       </div>
 
       <Toast show={show} message={message} type={type} />
-    </div>
+    </main>
   )
 }

@@ -115,7 +115,7 @@ export function LoginPage() {
   }
 
   return (
-    <div lang={language} className="min-h-[100dvh] bg-surface-100">
+    <main id="main-content" lang={language} className="min-h-[100dvh] bg-surface-100">
       {/* Back header */}
       <div className="flex items-center gap-3 px-4 py-4 border-b bg-white border-surface-200">
         <button
@@ -230,6 +230,6 @@ export function LoginPage() {
       </div>
 
       <Toast show={show} message={message} type={type} />
-    </div>
+    </main>
   )
 }
