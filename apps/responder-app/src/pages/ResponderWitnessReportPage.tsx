@@ -21,7 +21,10 @@ export function ResponderWitnessReportPage() {
   const [reportType, setReportType] = useState('')
   const [description, setDescription] = useState('')
   const [severity, setSeverity] = useState('')
-  const [photoFile, setPhotoFile] = useState<File | null>(null)
+  // The upload ID is chosen with the photo, so a retry of the same report sends
+  // the same payload (the server replays it) and uploads to the same place.
+  const [photo, setPhoto] = useState<{ file: File; uploadId: string } | null>(null)
+  const [photoFailedAfterSend, setPhotoFailedAfterSend] = useState(false)
   const [validationError, setValidationError] = useState<string | null>(null)
   const [gps, setGps] = useState<GpsState>({ status: 'pending' })
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -47,28 +50,37 @@ export function ResponderWitnessReportPage() {
   const canSubmit =
     gpsReady && !!reportType && !!description.trim() && !!severity && !uploadingPhoto
 
+  function missingField(normalizedDescription: string): string | null {
+    if (!reportType || !normalizedDescription || !severity) {
+      return 'Report type, description, and severity are required.'
+    }
+    return gpsReady ? null : 'GPS location is required.'
+  }
+
+  /** Returns false when the photo did not upload; the report is in either way. */
+  async function uploadPhotoAfterReport(sent: { file: File; uploadId: string }): Promise<boolean> {
+    // useRequestUploadUrl has already logged the failure and shows it.
+    const uploaded = await uploadPhoto(sent.file, sent.uploadId).catch(() => undefined)
+    setPhotoFailedAfterSend(!uploaded)
+    return Boolean(uploaded)
+  }
+
   async function handleSubmit(e: React.SyntheticEvent<HTMLFormElement>) {
     e.preventDefault()
     const normalizedDescription = description.trim()
-    if (!reportType || !normalizedDescription || !severity) {
-      setValidationError('Report type, description, and severity are required.')
-      return
-    }
-    if (!gpsReady) {
-      setValidationError('GPS location is required.')
-      return
-    }
-    setValidationError(null)
+    const problem = missingField(normalizedDescription)
+    setValidationError(problem)
+    if (problem) return
     try {
-      // The server attaches the photo to the report by its upload ID once the
-      // photo is stripped of EXIF; uploads are private, so there is no URL.
-      const photoUploadId = photoFile ? await uploadPhoto(photoFile) : undefined
+      // Report first: a slow or failed photo must not hold it back. The server
+      // attaches the photo by its upload ID whenever it lands.
       await submit({
         reportType,
         description: normalizedDescription,
         severity,
-        ...(photoUploadId ? { photoUploadId } : {}),
+        ...(photo ? { photoUploadId: photo.uploadId } : {}),
       })
+      if (photo && !(await uploadPhotoAfterReport(photo))) return
       void navigate(`/dispatches/${dispatchId ?? ''}`)
     } catch (err: unknown) {
       console.error('[ResponderWitnessReportPage] submit failed:', err)
@@ -181,15 +193,20 @@ export function ResponderWitnessReportPage() {
               style={{ display: 'none' }}
               onChange={(e) => {
                 const file = e.target.files?.[0] ?? null
-                setPhotoFile(file)
+                setPhoto(file ? { file, uploadId: crypto.randomUUID() } : null)
               }}
               aria-label="Photo attachment"
             />
-            {photoFile !== null && <span className={styles.statusTitle}>{photoFile.name}</span>}
+            {photo !== null && <span className={styles.statusTitle}>{photo.file.name}</span>}
           </div>
           {validationError !== null && (
             <p role="alert" className={styles.errorMsg}>
               {validationError}
+            </p>
+          )}
+          {photoFailedAfterSend && (
+            <p role="alert" className={styles.errorMsg}>
+              Report sent, but the photo did not upload. Submit again to retry the photo.
             </p>
           )}
           {uploadError !== undefined && <p className={styles.errorMsg}>{uploadError.message}</p>}
