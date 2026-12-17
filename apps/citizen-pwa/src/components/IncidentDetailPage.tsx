@@ -16,21 +16,10 @@ import {
 } from 'lucide-react'
 import { useIncident } from '../hooks/useIncident.js'
 import { getSeverityStyle } from '../utils/useSeverityStyle.js'
-import { timeAgoLong as timeAgo } from '../lib/time-ago.js'
-
-const INCIDENT_LABELS: Record<string, string> = {
-  flood: 'Flood',
-  fire: 'Fire',
-  earthquake: 'Earthquake',
-  typhoon: 'Typhoon',
-  landslide: 'Landslide',
-  storm_surge: 'Storm Surge',
-  medical: 'Medical',
-  accident: 'Accident',
-  structural: 'Structural',
-  security: 'Security',
-  other: 'Other',
-}
+import { relativeTimeKey } from '../lib/time-ago.js'
+import { useLanguage } from '../hooks/useLanguage.js'
+import { statusMeta } from '../utils/incident-meta.js'
+import { getHazardTypePresentation, getSeverityPresentation } from '../utils/status-registry.js'
 
 const INCIDENT_ICONS: Record<string, ReactNode> = {
   flood: <Waves size={36} className="text-blue-600" />,
@@ -50,45 +39,56 @@ export function IncidentDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const { incident, loading, error } = useIncident(id ?? '')
+  const { language, t } = useLanguage()
+  const timeAgo = (ts: number) => {
+    const { key, count } = relativeTimeKey(ts)
+    return t(key, { count })
+  }
 
   return (
-    <div className="page-container">
+    <div lang={language} className="page-container">
       <div className="page-header">
         <button
           type="button"
           className="back-btn"
-          aria-label="Go back"
+          aria-label={t('common.back')}
           onClick={() => {
             void navigate(-1)
           }}
         >
           <ArrowLeft size={16} />
         </button>
-        <span className="step-indicator">Incident Details</span>
+        <span className="step-indicator">{t('incidentPage.title')}</span>
       </div>
 
       {loading ? (
         <div style={{ padding: '48px 0', textAlign: 'center' }}>
           <div className="location-loading-spinner" style={{ margin: '0 auto 12px' }} />
           <p className="text-sm text-surface-500">
-            Loading incident...
-            <span className="block italic text-xs mt-1">Kinukuha ang ulat...</span>
+            {t('incidentPage.loading')}
+            {language === 'en' ? (
+              <span lang="fil" className="block italic text-xs mt-1">
+                Kinukuha ang ulat...
+              </span>
+            ) : null}
           </p>
         </div>
       ) : error ? (
         <div role="alert" className="card bg-danger-100 text-danger-700">
-          <p className="mb-1 font-bold">Could not load incident</p>
-          <p className="m-0 text-xs">Hindi makuha ang ulat na ito.</p>
+          <p className="mb-1 font-bold">{t('incidentPage.error')}</p>
+          {language === 'en' ? (
+            <p lang="fil" className="m-0 text-xs">
+              Hindi makuha ang ulat na ito.
+            </p>
+          ) : null}
         </div>
       ) : !incident ? (
         <div role="status" className="text-center py-12">
           <p className="mb-2">
             <SearchX size={40} className="text-surface-300 mx-auto" />
           </p>
-          <p className="font-bold text-surface-900 mb-1.5">Incident not found</p>
-          <p className="text-xs text-surface-600 m-0">
-            This report may have been removed or is no longer public.
-          </p>
+          <p className="font-bold text-surface-900 mb-1.5">{t('incidentPage.notFound')}</p>
+          <p className="text-xs text-surface-600 m-0">{t('incidentPage.notFoundBody')}</p>
         </div>
       ) : (
         <>
@@ -102,7 +102,7 @@ export function IncidentDetailPage() {
               </span>
               <div className="flex-1">
                 <h2 className="m-0 text-[1.375rem] font-extrabold text-surface-900 leading-tight">
-                  {INCIDENT_LABELS[incident.reportType] ?? incident.reportType}
+                  {t(getHazardTypePresentation(incident.reportType).labelKey)}
                 </h2>
                 {(() => {
                   const s = getSeverityStyle(incident.severity)
@@ -111,7 +111,7 @@ export function IncidentDetailPage() {
                       className="inline-block mt-2 px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wider"
                       style={{ background: s.bg, color: s.fg }}
                     >
-                      {s.label}
+                      {t(getSeverityPresentation(incident.severity).labelKey)}
                     </span>
                   )
                 })()}
@@ -122,25 +122,23 @@ export function IncidentDetailPage() {
           {/* Detail rows */}
           <div className="card" style={{ marginBottom: '0.75rem' }}>
             <div className="card-row">
-              <span className="card-label">Location</span>
+              <span className="card-label">{t('incidentPage.location')}</span>
               <span className="card-value">
                 {incident.barangayId ? `${incident.barangayId}, ` : ''}
                 {incident.municipalityLabel}
               </span>
             </div>
             <div className="card-row">
-              <span className="card-label">Reported</span>
+              <span className="card-label">{t('incidentPage.reported')}</span>
               <span className="card-value">{timeAgo(incident.submittedAt)}</span>
             </div>
             <div className="card-row" style={{ marginBottom: 0 }}>
-              <span className="card-label">Status</span>
-              <span className="card-value" style={{ textTransform: 'capitalize' }}>
-                {incident.status.replace(/_/g, ' ')}
-              </span>
+              <span className="card-label">{t('incidentPage.status')}</span>
+              <span className="card-value">{t(statusMeta(incident.status).labelKey)}</span>
             </div>
             {incident.verifiedAt ? (
               <div className="card-row" style={{ marginBottom: 0 }}>
-                <span className="card-label">Verified</span>
+                <span className="card-label">{t('incidentPage.verified')}</span>
                 <span className="card-value">{timeAgo(incident.verifiedAt)}</span>
               </div>
             ) : null}
@@ -154,7 +152,7 @@ export function IncidentDetailPage() {
               void navigate('/report')
             }}
           >
-            <Zap size={14} className="inline" aria-hidden="true" /> Report similar incident nearby
+            <Zap size={14} className="inline" aria-hidden="true" /> {t('map.detail.reportSimilar')}
           </button>
         </>
       )}

@@ -303,6 +303,28 @@ describe('Citizen Delete Report Flow', () => {
     expect(screen.queryByText(/active alerts/i)).not.toBeInTheDocument()
   })
 
+  it('reads the map chrome in Filipino', () => {
+    mockReports = []
+    setLanguage('fil')
+    try {
+      render(
+        <MemoryRouter>
+          <MapTab />
+        </MemoryRouter>,
+      )
+      expect(screen.getByText('Kalmado ang Daet. Walang aktibong alerto.')).toBeInTheDocument()
+      expect(
+        screen.getByRole('button', { name: 'Ibalik ang mapa sa iyong lokasyon' }),
+      ).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Lahat' })).toBeInTheDocument()
+      expect(
+        screen.getByText('Walang naiulat na insidente sa lugar na ito sa nakaraang 30 araw.'),
+      ).toBeInTheDocument()
+    } finally {
+      setLanguage('en')
+    }
+  })
+
   it('shows the tracking banner in the chosen language when opened from a link', () => {
     setLanguage('fil')
     try {

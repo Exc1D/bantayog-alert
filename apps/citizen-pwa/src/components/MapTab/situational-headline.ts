@@ -1,31 +1,37 @@
+import type { MessageKey } from '../../utils/translations.js'
+
 interface SituationalHeadlineInput {
   alertCount: number
   incidentCount: number
   municipalityLabel?: string
 }
 
-function pluralize(count: number, singular: string, plural: string): string {
-  return count === 1 ? singular : plural
+export interface SituationalHeadline {
+  key: MessageKey
+  vars: Record<string, string | number>
 }
 
 export function buildSituationalHeadline({
   alertCount,
   incidentCount,
   municipalityLabel,
-}: SituationalHeadlineInput): string {
-  const trimmedMunicipality = municipalityLabel?.trim()
-  const place =
-    trimmedMunicipality !== undefined && trimmedMunicipality.length > 0
-      ? trimmedMunicipality
-      : 'This area'
-
+}: SituationalHeadlineInput): SituationalHeadline {
   if (alertCount > 0) {
-    return `${String(alertCount)} active ${pluralize(alertCount, 'alert', 'alerts')}. Tap Alerts to view.`
+    return {
+      key: alertCount === 1 ? 'map.headline.alertsOne' : 'map.headline.alertsMany',
+      vars: { count: alertCount },
+    }
   }
 
   if (incidentCount > 0) {
-    return `${String(incidentCount)} ${pluralize(incidentCount, 'incident', 'incidents')} reported nearby.`
+    return {
+      key: incidentCount === 1 ? 'map.headline.incidentsOne' : 'map.headline.incidentsMany',
+      vars: { count: incidentCount },
+    }
   }
 
-  return `${place} is calm. No active alerts.`
+  const place = municipalityLabel?.trim() ?? ''
+  return place.length > 0
+    ? { key: 'map.headline.calm', vars: { place } }
+    : { key: 'map.headline.calmThisArea', vars: {} }
 }

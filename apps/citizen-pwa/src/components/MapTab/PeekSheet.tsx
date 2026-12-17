@@ -1,6 +1,7 @@
 import { useRef, type TouchEvent } from 'react'
 import { MapPin } from 'lucide-react'
 import { getSeverityStyle } from '../../utils/useSeverityStyle.js'
+import { useLanguage } from '../../hooks/useLanguage.js'
 
 interface SelectedPin {
   id: string
@@ -21,6 +22,7 @@ const SWIPE_THRESHOLD = 50
 
 export function PeekSheet({ sheetPhase, pin, onExpand, onDismiss, onDelete }: Props) {
   const startY = useRef<number | null>(null)
+  const { language, t } = useLanguage()
   if (sheetPhase !== 'peek' || !pin) return null
 
   const parts = pin.label.split(' · ')
@@ -52,6 +54,7 @@ export function PeekSheet({ sheetPhase, pin, onExpand, onDismiss, onDelete }: Pr
       aria-modal="false"
       tabIndex={-1}
       data-testid="peek-sheet"
+      lang={language}
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
       onKeyDown={(e) => {
@@ -84,20 +87,20 @@ export function PeekSheet({ sheetPhase, pin, onExpand, onDismiss, onDelete }: Pr
           {pin.type === 'myReport' && onDelete ? (
             <button
               type="button"
-              aria-label="Withdraw report"
+              aria-label={t('map.peek.withdrawLabel')}
               onClick={onDelete}
               className="text-danger-500 text-sm font-medium"
             >
-              Withdraw
+              {t('map.peek.withdraw')}
             </button>
           ) : null}
           <button
             type="button"
-            aria-label="Track incident"
+            aria-label={t('map.peek.trackLabel')}
             onClick={onExpand}
             className="text-brand-500 text-sm font-medium ml-auto"
           >
-            Track
+            {t('map.peek.track')}
           </button>
         </div>
       </div>
