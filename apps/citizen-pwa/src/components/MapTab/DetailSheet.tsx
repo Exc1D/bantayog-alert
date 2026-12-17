@@ -9,6 +9,7 @@ import {
 import { buildTrackingTimeline } from '../../utils/tracking-timeline.js'
 import { getSeverityStyle } from '../../utils/useSeverityStyle.js'
 import { timeAgoLong as timeAgo } from '../../lib/time-ago.js'
+import { useLanguage } from '../../hooks/useLanguage.js'
 import type { MyReport, PublicIncident } from './types.js'
 
 type Props =
@@ -31,6 +32,7 @@ type Props =
 // This compact peek intentionally mirrors the public detail card's scan order.
 // fallow-ignore-next-line code-duplication
 export function DetailSheet(props: Props) {
+  const { t } = useLanguage()
   const [copied, setCopied] = useState(false)
   const timer = useRef<number | null>(null)
   const startY = useRef<number | null>(null)
@@ -190,8 +192,8 @@ export function DetailSheet(props: Props) {
           <StatusIcon size={18} aria-hidden="true" />
           <span>{status.label}</span>
         </div>
-        <h2 className="mt-2 text-xl font-extrabold text-surface-900">{timeline.headline}</h2>
-        <p className="mt-1 text-sm leading-relaxed text-surface-700">{timeline.explanation}</p>
+        <h2 className="mt-2 text-xl font-extrabold text-surface-900">{t(timeline.headline)}</h2>
+        <p className="mt-1 text-sm leading-relaxed text-surface-700">{t(timeline.explanation)}</p>
       </div>
       <div className="mb-4 mt-4 flex items-center justify-between rounded-lg bg-surface-100 px-4 py-3">
         <div>
