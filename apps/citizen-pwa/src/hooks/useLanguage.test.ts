@@ -55,9 +55,15 @@ describe('useLanguage', () => {
     expect(second.result.current.language).toBe('fil')
     expect(second.result.current.t('settings.title')).toBe('Mga Setting')
     expect(localStorage.getItem(STORAGE_KEY)).toBe('fil')
-    // Most screens are still English: the page as a whole stays lang="en" and
-    // each translated screen marks its own language.
-    expect(document.documentElement.lang).toBe('en')
+    // Every screen follows the choice, so the page as a whole says so too:
+    // screen readers pick their Filipino voice from <html lang>.
+    expect(document.documentElement.lang).toBe('fil')
+  })
+
+  it('marks the page in the language it starts in', async () => {
+    preferLanguages(['tl-PH', 'en-US'])
+    await loadFresh()
+    expect(document.documentElement.lang).toBe('fil')
   })
 
   it('follows a choice made in another tab', async () => {
@@ -71,6 +77,7 @@ describe('useLanguage', () => {
     })
 
     expect(result.current.language).toBe('fil')
+    expect(document.documentElement.lang).toBe('fil')
   })
 
   it('translates late replies into the language chosen since the request began', async () => {
