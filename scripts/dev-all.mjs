@@ -146,7 +146,8 @@ const emulators = start(
   'pnpm',
   [
     'dlx',
-    'firebase-tools',
+    // Pinned with FIREBASE_TOOLS in .github/workflows/ci.yml: 16.x needs Java 25.
+    'firebase-tools@15.40.0',
     'emulators:start',
     '--only',
     'auth,firestore,database,storage,functions',
