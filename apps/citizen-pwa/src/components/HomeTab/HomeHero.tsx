@@ -9,6 +9,7 @@ import {
   type StatusIcon,
 } from '../../utils/status-registry.js'
 import { useLanguage } from '../../hooks/useLanguage.js'
+import type { MessageKey } from '../../utils/translations.js'
 
 const SEVERITY_ORDER: Record<AlertDoc['severity'], number> = {
   critical: 0,
@@ -125,63 +126,44 @@ function HeroCard({
   )
 }
 
-function LoadingHero() {
-  const { t } = useLanguage()
-  const freshness = getFreshnessPresentation('unavailable')
-  return (
-    <HeroCard
-      badge={
-        <StatusBadge
-          ariaLabel={t('home.brief.status', { label: t(freshness.labelKey) })}
-          color={freshness.colorToken}
-          Icon={freshness.icon}
-          label={t(freshness.labelKey)}
-        />
-      }
-      className="border-surface-200 bg-white"
-      title={t('home.brief.loadingTitle')}
-      description={t('home.brief.loadingBody')}
-    />
-  )
-}
+// The three "no verdict yet" heroes: still loading, a source failed, or no
+// known area. None of them may say the area is calm.
+const BRIEF_STATUS_HEROES = {
+  loading: {
+    freshness: 'unavailable',
+    titleKey: 'home.brief.loadingTitle',
+    bodyKey: 'home.brief.loadingBody',
+  },
+  error: { freshness: 'stale', titleKey: 'home.brief.errorTitle', bodyKey: 'home.brief.errorBody' },
+  unknownArea: {
+    freshness: 'unavailable',
+    titleKey: 'home.brief.unknownTitle',
+    bodyKey: 'home.brief.unknownBody',
+  },
+} as const satisfies Record<
+  string,
+  { freshness: 'unavailable' | 'stale'; titleKey: MessageKey; bodyKey: MessageKey }
+>
 
-function ErrorHero() {
+function BriefStatusHero({ state }: { state: keyof typeof BRIEF_STATUS_HEROES }) {
   const { t } = useLanguage()
-  const freshness = getFreshnessPresentation('stale')
+  const { freshness: freshnessState, titleKey, bodyKey } = BRIEF_STATUS_HEROES[state]
+  const freshness = getFreshnessPresentation(freshnessState)
+  const isStale = freshnessState === 'stale'
   return (
     <HeroCard
       badge={
         <StatusBadge
           ariaLabel={t('home.brief.status', { label: t(freshness.labelKey) })}
-          background="var(--warning-400)"
-          color="var(--surface-900)"
+          {...(isStale ? { background: 'var(--warning-400)' } : {})}
+          color={isStale ? 'var(--surface-900)' : freshness.colorToken}
           Icon={freshness.icon}
           label={t(freshness.labelKey)}
         />
       }
-      className="border-warning-400/30 bg-white"
-      title={t('home.brief.errorTitle')}
-      description={t('home.brief.errorBody')}
-    />
-  )
-}
-
-function UnknownAreaHero() {
-  const { t } = useLanguage()
-  const freshness = getFreshnessPresentation('unavailable')
-  return (
-    <HeroCard
-      badge={
-        <StatusBadge
-          ariaLabel={t('home.brief.status', { label: t(freshness.labelKey) })}
-          color={freshness.colorToken}
-          Icon={freshness.icon}
-          label={t(freshness.labelKey)}
-        />
-      }
-      className="border-surface-200 bg-white"
-      title={t('home.brief.unknownTitle')}
-      description={t('home.brief.unknownBody')}
+      className={isStale ? 'border-warning-400/30 bg-white' : 'border-surface-200 bg-white'}
+      title={t(titleKey)}
+      description={t(bodyKey)}
     />
   )
 }
@@ -302,15 +284,15 @@ export function HomeHero({
   reportsLoading,
   updatedAt,
 }: HomeHeroProps) {
-  if (alertsLoading) return <LoadingHero />
-  if (alertsError) return <ErrorHero />
+  if (alertsLoading) return <BriefStatusHero state="loading" />
+  if (alertsError) return <BriefStatusHero state="error" />
 
   const alert = selectHeroAlert(alerts)
   if (alert) return <AlertHero alert={alert} />
 
-  if (reportsLoading || incidentsLoading) return <LoadingHero />
-  if (reportsError || incidentsError) return <ErrorHero />
-  if (!hasKnownLocation) return <UnknownAreaHero />
+  if (reportsLoading || incidentsLoading) return <BriefStatusHero state="loading" />
+  if (reportsError || incidentsError) return <BriefStatusHero state="error" />
+  if (!hasKnownLocation) return <BriefStatusHero state="unknownArea" />
   if (incidents.length > 0) return <IncidentHero incidents={incidents} />
 
   return <CalmHero {...(locationLabel ? { locationLabel } : {})} updatedAt={updatedAt} />
