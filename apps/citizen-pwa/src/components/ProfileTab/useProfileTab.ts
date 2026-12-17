@@ -9,7 +9,8 @@ import { deleteReport } from '../../services/localForageReports'
 import { useToast } from '../../hooks/useToast'
 import { auth, hasFirebaseConfig } from '../../services/firebase'
 import type { MyReport } from '../MapTab/types.js'
-import { timeAgo } from '../../lib/time-ago.js'
+import { useLanguage } from '../../hooks/useLanguage.js'
+import type { MessageKey } from '../../utils/translations.js'
 
 export interface ProfileTabState {
   user: User | null
@@ -28,7 +29,6 @@ export interface ProfileTabState {
   resolvedCount: number
   uniqueAreas: number
   badges: ReturnType<typeof useBadges>
-  timeAgo: (ts: number) => string
   setWithdrawReport: (report: MyReport | null) => void
   handleSignOut: () => Promise<void>
   handleShare: () => Promise<void>
@@ -39,6 +39,7 @@ export function useProfileTab(): ProfileTabState {
   const navigate = useNavigate()
   const { reports, loading, error: reportsError, retry: retryReports } = useMyActiveReports()
   const { toast } = useToast()
+  const { t } = useLanguage()
   const [user, setUser] = useState<User | null>(null)
   const [authLoading, setAuthLoading] = useState(() => hasFirebaseConfig())
   const [withdrawReport, setWithdrawReport] = useState<MyReport | null>(null)
@@ -90,7 +91,9 @@ export function useProfileTab(): ProfileTabState {
   }
 
   const handleShare = async () => {
-    const text = `I've helped keep my community safe by filing ${String(reports.length)} ${reports.length === 1 ? 'report' : 'reports'} on Bantayog Alert.`
+    const text = t(reports.length === 1 ? 'profile.share.textOne' : 'profile.share.textMany', {
+      count: reports.length,
+    })
     try {
       if (typeof navigator.share === 'function') {
         await navigator.share({ text, url: window.location.origin })
@@ -106,9 +109,9 @@ export function useProfileTab(): ProfileTabState {
     if (report.id) {
       try {
         await cancelReport(report.id)
-        toast('Your report was withdrawn and is no longer active.', 'success')
+        toast(t('profile.withdrawn'), 'success')
       } catch {
-        toast('Failed to withdraw report', 'error')
+        toast(t('profile.withdrawFailed'), 'error')
         return
       }
     }
@@ -137,7 +140,6 @@ export function useProfileTab(): ProfileTabState {
     resolvedCount,
     uniqueAreas,
     badges,
-    timeAgo,
     setWithdrawReport,
     handleSignOut,
     handleShare,
@@ -148,8 +150,8 @@ export function useProfileTab(): ProfileTabState {
 /* ── Badge system ── */
 interface BadgeDef {
   id: string
-  label: string
-  description: string
+  labelKey: MessageKey
+  descriptionKey: MessageKey
   Icon: React.ComponentType<{ size?: number; className?: string }>
   earned: boolean
 }
@@ -157,26 +159,26 @@ interface BadgeDef {
 const BADGE_DEFS: Omit<BadgeDef, 'earned'>[] = [
   {
     id: 'first-report',
-    label: 'First Report',
-    description: 'You started helping your community',
+    labelKey: 'profile.badges.firstReport',
+    descriptionKey: 'profile.badges.firstReportBody',
     Icon: Award,
   },
   {
     id: 'verified-reporter',
-    label: 'Verified Reporter',
-    description: 'A report you filed was verified',
+    labelKey: 'profile.badges.verified',
+    descriptionKey: 'profile.badges.verifiedBody',
     Icon: ShieldCheck,
   },
   {
     id: 'community-helper',
-    label: 'Community Helper',
-    description: 'Reports added community context',
+    labelKey: 'profile.badges.helper',
+    descriptionKey: 'profile.badges.helperBody',
     Icon: HeartHandshake,
   },
   {
     id: 'active-citizen',
-    label: 'Local Signal',
-    description: 'Reports helped map local risk',
+    labelKey: 'profile.badges.localSignal',
+    descriptionKey: 'profile.badges.localSignalBody',
     Icon: MapPin,
   },
 ]

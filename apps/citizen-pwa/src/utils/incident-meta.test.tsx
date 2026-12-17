@@ -1,12 +1,7 @@
 import '@testing-library/jest-dom/vitest'
 import { describe, it, expect } from 'vitest'
-import {
-  incidentIcon,
-  incidentLabel,
-  statusMeta,
-  severityDotColor,
-  INCIDENT_TYPES,
-} from './incident-meta'
+import { incidentIcon, statusMeta, severityDotColor, INCIDENT_TYPES } from './incident-meta'
+import { getHazardTypePresentation } from './status-registry'
 
 describe('incident-meta', () => {
   it('incidentIcon returns non-null for all known types', () => {
@@ -22,23 +17,10 @@ describe('incident-meta', () => {
     expect(icon).toBeDefined()
   })
 
-  it('incidentLabel returns non-empty string for all known types', () => {
+  it('every incident type has its own label in the status registry', () => {
     for (const type of INCIDENT_TYPES) {
-      const label = incidentLabel(type)
-      expect(label).toBeTruthy()
-      expect(label.length).toBeGreaterThan(0)
+      expect(getHazardTypePresentation(type).labelKey).toBe(`hazardType.${type}`)
     }
-  })
-
-  it('incidentLabel returns formatted fallback for unknown type', () => {
-    expect(incidentLabel('some_new_type')).toBe('some new type')
-  })
-
-  it('incidentLabel returns correct labels for key types', () => {
-    expect(incidentLabel('fire')).toBe('Fire')
-    expect(incidentLabel('flood')).toBe('Flood')
-    expect(incidentLabel('power_outage')).toBe('Power Outage')
-    expect(incidentLabel('storm_surge')).toBe('Storm Surge')
   })
 })
 

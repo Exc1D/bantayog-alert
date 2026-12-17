@@ -1,17 +1,18 @@
 import { Award } from 'lucide-react'
 import type { BadgeDef } from '../useProfileTab'
+import { useLanguage } from '../../../hooks/useLanguage.js'
 
 interface BadgeListProps {
   badges: BadgeDef[]
-  title?: string
 }
 
-export function BadgeList({ badges, title = 'Guardian Skills' }: BadgeListProps) {
+export function BadgeList({ badges }: BadgeListProps) {
+  const { t } = useLanguage()
   return (
     <div className="mx-4 mt-4">
       <div className="flex items-center gap-2 mb-3">
         <Award size={16} className="text-brand-500" />
-        <h2 className="text-sm font-semibold text-surface-700">{title}</h2>
+        <h2 className="text-sm font-semibold text-surface-700">{t('profile.badges.title')}</h2>
       </div>
       <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
         {badges.map((badge) => (
@@ -37,9 +38,9 @@ export function BadgeList({ badges, title = 'Guardian Skills' }: BadgeListProps)
               <p
                 className={`text-xs font-semibold ${badge.earned ? 'text-surface-900' : 'text-surface-400'}`}
               >
-                {badge.label}
+                {t(badge.labelKey)}
               </p>
-              <p className="text-[10px] text-surface-400">{badge.description}</p>
+              <p className="text-[10px] text-surface-400">{t(badge.descriptionKey)}</p>
             </div>
           </div>
         ))}

@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-empty-function */
 import '@testing-library/jest-dom/vitest'
-import { beforeEach, describe, it, expect, vi } from 'vitest'
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 
@@ -51,6 +51,7 @@ vi.mock('./DeleteAccountFlow.js', () => ({
 }))
 
 import { ProfileTab } from './ProfileTab'
+import { setLanguage } from '../hooks/useLanguage.js'
 
 function renderProfileTab() {
   return render(
@@ -240,5 +241,73 @@ describe('ProfileTab', () => {
     setupRegisteredUser()
     renderProfileTab()
     expect(screen.getByText('Sign out')).toBeInTheDocument()
+  })
+})
+
+describe('ProfileTab in Filipino', () => {
+  beforeEach(() => {
+    mockOnAuthStateChanged.mockReset()
+    mockUseMyActiveReports.mockReset()
+    mockToast.mockReset()
+    setLanguage('fil')
+  })
+
+  afterEach(() => {
+    setLanguage('en')
+  })
+
+  it('shows the signed-out profile in Filipino', () => {
+    mockOnAuthStateChanged.mockImplementation((_auth: unknown, cb: (u: unknown) => void) => {
+      cb(null)
+      return () => {}
+    })
+    mockUseMyActiveReports.mockReturnValue({ reports: [], loading: false })
+    const { container } = renderProfileTab()
+
+    expect(container.querySelector('[lang="fil"]')).not.toBeNull()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Bantay ng Komunidad')
+    expect(screen.getByRole('heading', { name: 'Maging Bantay' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Gumawa ng account' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Mga Setting' })).toBeInTheDocument()
+  })
+
+  it('shows reports, impact and badges in Filipino', async () => {
+    setupRegisteredUser()
+    mockUseMyActiveReports.mockReturnValue({
+      loading: false,
+      reports: [{ ...activeReport, submittedAt: Date.now() }],
+    })
+    renderProfileTab()
+
+    expect(screen.getByText('Daan ng Ambag')).toBeInTheDocument()
+    expect(screen.getByText('2/4 senyales')).toBeInTheDocument()
+    expect(screen.getByText('Mga Ulat na Naipadala')).toBeInTheDocument()
+    expect(screen.getByText('Unang Ulat')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Aking mga Ulat' })).toBeInTheDocument()
+    expect(screen.getByText('Baha')).toBeInTheDocument()
+    expect(screen.getByText('ngayon lang')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Subaybayan' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Mag-sign out' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bawiin ang ulat ref-1' }))
+    await waitFor(() => {
+      expect(screen.getByRole('alertdialog')).toBeInTheDocument()
+    })
+    // The confirm sheet names the report type in Filipino too.
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Baha')
+  })
+
+  it('says a failed report load in Filipino', () => {
+    setupRegisteredUser()
+    mockUseMyActiveReports.mockReturnValue({
+      reports: [],
+      loading: false,
+      error: "We can't load your reports right now",
+      retry: vi.fn(),
+    })
+    renderProfileTab()
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Hindi makuha ang iyong mga ulat ngayon')
+    expect(screen.getByRole('button', { name: 'Subukan ulit' })).toBeInTheDocument()
   })
 })

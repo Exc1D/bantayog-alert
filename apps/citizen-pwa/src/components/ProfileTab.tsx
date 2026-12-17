@@ -8,9 +8,12 @@ import {
   ShieldCheck,
   ChevronRight,
   LogOut,
+  CheckCircle,
 } from 'lucide-react'
 import { DeleteSheet } from './DeleteSheet.js'
-import { incidentLabel } from '../utils/incident-meta.js'
+import { getHazardTypePresentation } from '../utils/status-registry.js'
+import { useLanguage } from '../hooks/useLanguage.js'
+import type { MessageKey } from '../utils/translations.js'
 import type { ReportStatus } from '@bantayog/shared-types'
 import { useProfileTab } from './ProfileTab/useProfileTab.js'
 import { MilestoneTracker } from './ProfileTab/components/MilestoneTracker.js'
@@ -24,29 +27,34 @@ export const WITHDRAWABLE_STATUSES = new Set<ReportStatus | 'queued'>([
 ])
 
 /* ── Guardian pitch card ── */
+const PITCH_PERKS: MessageKey[] = [
+  'profile.pitch.perkDevices',
+  'profile.pitch.perkSkill',
+  'profile.pitch.perkUpdates',
+]
+
 function GuardianPitchCard({ onRegister }: { onRegister: () => void }) {
+  const { t } = useLanguage()
   return (
     <div className="mx-4 mt-4 bg-brand-600 rounded-2xl p-5 shadow-lg">
       <div className="flex items-center gap-2 mb-2">
         <ShieldCheck size={16} className="text-white/90" />
         <span className="text-white/90 text-xs font-bold uppercase tracking-wider">
-          Guardian Network
+          {t('profile.pitch.eyebrow')}
         </span>
       </div>
-      <h2 className="m-0 text-white text-xl font-bold leading-tight mb-1">Become a Guardian</h2>
+      <h2 className="m-0 text-white text-xl font-bold leading-tight mb-1">
+        {t('profile.pitch.title')}
+      </h2>
       <p className="m-0 text-white/90 text-sm mb-4 leading-relaxed">
-        Samahan mo kaming magbantay. Register to keep report history, track verified impact, and
-        help your community when it matters most.
+        {/* The network's motto: Filipino in every language. */}
+        <span lang="fil">Samahan mo kaming magbantay.</span> {t('profile.pitch.body')}
       </p>
       <div className="flex flex-col gap-2 mb-4">
-        {[
-          'Track your reports across devices',
-          'Build real reporting skill',
-          'Share useful status updates',
-        ].map((item) => (
-          <div key={item} className="flex items-center gap-2">
+        {PITCH_PERKS.map((key) => (
+          <div key={key} className="flex items-center gap-2">
             <CheckCircle size={14} className="text-white/80 shrink-0" />
-            <span className="text-white/90 text-xs">{item}</span>
+            <span className="text-white/90 text-xs">{t(key)}</span>
           </div>
         ))}
       </div>
@@ -55,7 +63,7 @@ function GuardianPitchCard({ onRegister }: { onRegister: () => void }) {
         onClick={onRegister}
         className="w-full py-3 rounded-xl bg-white text-brand-600 font-bold text-sm active:bg-brand-50 transition-colors cursor-pointer border-none"
       >
-        Create account
+        {t('profile.pitch.cta')}
       </button>
     </div>
   )
@@ -77,11 +85,10 @@ function SkeletonCard() {
   )
 }
 
-import { CheckCircle } from 'lucide-react'
-
 /* ── Main component ── */
 export function ProfileTab() {
   const navigate = useNavigate()
+  const { language, t } = useLanguage()
   const {
     user,
     authLoading,
@@ -107,7 +114,11 @@ export function ProfileTab() {
 
   if (authLoading) {
     return (
-      <div className="h-full overflow-y-auto" style={{ WebkitOverflowScrolling: 'touch' }}>
+      <div
+        lang={language}
+        className="h-full overflow-y-auto"
+        style={{ WebkitOverflowScrolling: 'touch' }}
+      >
         <div className="px-4 py-12 text-center">
           <SkeletonCard />
         </div>
@@ -118,6 +129,7 @@ export function ProfileTab() {
   if (!user) {
     return (
       <div
+        lang={language}
         className="h-full overflow-y-auto bg-surface-100"
         style={{ WebkitOverflowScrolling: 'touch' }}
       >
@@ -128,8 +140,8 @@ export function ProfileTab() {
               <ShieldCheck size={32} className="text-white/70" />
             </div>
             <div className="text-center">
-              <h1 className="m-0 text-lg font-bold text-white">Community Guardian</h1>
-              <p className="m-0 text-sm text-white/90 mt-0.5">Not yet registered</p>
+              <h1 className="m-0 text-lg font-bold text-white">{t('profile.guest.title')}</h1>
+              <p className="m-0 text-sm text-white/90 mt-0.5">{t('profile.guest.subtitle')}</p>
             </div>
           </div>
         </div>
@@ -145,8 +157,12 @@ export function ProfileTab() {
         <div className="mx-4 mt-5">
           <div className="flex items-center gap-2 mb-3">
             <Award size={16} className="text-surface-400" />
-            <h2 className="m-0 text-sm font-semibold text-surface-500">Guardian Skills</h2>
-            <span className="text-[10px] text-surface-400 ml-auto">Register to track</span>
+            <h2 className="m-0 text-sm font-semibold text-surface-500">
+              {t('profile.badges.title')}
+            </h2>
+            <span className="text-[10px] text-surface-400 ml-auto">
+              {t('profile.guest.skillsHint')}
+            </span>
           </div>
           <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
             {/* Badge previews locked */}
@@ -166,8 +182,10 @@ export function ProfileTab() {
               <Search size={16} className="text-surface-600" />
             </div>
             <div className="flex-1 text-left">
-              <p className="m-0 text-sm font-semibold text-surface-900">Check report status</p>
-              <p className="m-0 text-xs text-surface-400">Enter reference &amp; secret code</p>
+              <p className="m-0 text-sm font-semibold text-surface-900">
+                {t('profile.checkStatus')}
+              </p>
+              <p className="m-0 text-xs text-surface-400">{t('profile.checkStatusHint')}</p>
             </div>
           </button>
         </div>
@@ -179,7 +197,7 @@ export function ProfileTab() {
             onClick={() => {
               void navigate('/settings')
             }}
-            aria-label="Settings"
+            aria-label={t('profile.settings')}
             className="w-full flex items-center justify-between px-4 py-3.5 bg-transparent border-none cursor-pointer text-left"
           >
             <div className="flex items-center gap-3">
@@ -187,8 +205,10 @@ export function ProfileTab() {
                 <Settings size={16} className="text-surface-600" />
               </div>
               <div>
-                <p className="m-0 text-sm font-semibold text-surface-900">Settings</p>
-                <p className="m-0 text-xs text-surface-400">Notifications, privacy, storage</p>
+                <p className="m-0 text-sm font-semibold text-surface-900">
+                  {t('profile.settings')}
+                </p>
+                <p className="m-0 text-xs text-surface-400">{t('profile.settingsHintGuest')}</p>
               </div>
             </div>
             <ChevronRight size={16} className="text-surface-400" />
@@ -202,6 +222,7 @@ export function ProfileTab() {
 
   return (
     <div
+      lang={language}
       className="h-full overflow-y-auto bg-surface-100"
       style={{ WebkitOverflowScrolling: 'touch' }}
     >
@@ -217,19 +238,23 @@ export function ProfileTab() {
           </div>
           <div className="text-center">
             <h1 className="m-0 text-lg font-bold text-white">
-              {isRegistered ? (user.displayName ?? 'My Reports') : 'Anonymous Reporter'}
+              {isRegistered
+                ? (user.displayName ?? t('profile.myReportsTitle'))
+                : t('profile.anonymous')}
             </h1>
             <p className="m-0 text-sm text-white/90 mt-0.5">
-              {isRegistered ? 'Registered reporter' : 'Guest reporter'}
+              {t(isRegistered ? 'profile.registered' : 'profile.guest')}
             </p>
           </div>
           <div className="flex gap-2 flex-wrap justify-center">
             <span className="bg-white/20 text-white text-xs font-semibold px-3 py-1 rounded-full">
-              {reports.length} {reports.length === 1 ? 'report' : 'reports'} submitted
+              {t(reports.length === 1 ? 'profile.submittedOne' : 'profile.submittedMany', {
+                count: reports.length,
+              })}
             </span>
             {daysAsGuardian > 0 && (
               <span className="bg-white/20 text-white text-xs font-semibold px-3 py-1 rounded-full">
-                {daysAsGuardian}d as guardian
+                {t('profile.daysAsGuardian', { count: daysAsGuardian })}
               </span>
             )}
           </div>
@@ -255,7 +280,7 @@ export function ProfileTab() {
             }}
             className="inline-block w-full px-4 py-2 h-11 bg-brand-600 text-white text-sm font-medium rounded-lg hover:bg-brand-700 transition-colors border-none cursor-pointer"
           >
-            Already have an account? Sign In
+            {t('profile.signIn')}
           </button>
         </div>
       )}
@@ -267,21 +292,21 @@ export function ProfileTab() {
       <div className="grid grid-cols-2 gap-3 mx-4 mt-4">
         <div className="bg-white rounded-xl p-4 border border-surface-200 shadow-sm">
           <p className="m-0 text-2xl font-bold text-surface-900">{reports.length}</p>
-          <p className="m-0 text-xs text-surface-500 mt-0.5">Reports Submitted</p>
+          <p className="m-0 text-xs text-surface-500 mt-0.5">{t('profile.stats.submitted')}</p>
         </div>
         <div className="bg-white rounded-xl p-4 border border-surface-200 shadow-sm">
           <p className="m-0 text-2xl font-bold text-brand-500">{verifiedCount}</p>
-          <p className="m-0 text-xs text-surface-500 mt-0.5">Verified</p>
+          <p className="m-0 text-xs text-surface-500 mt-0.5">{t('profile.stats.verified')}</p>
         </div>
         <div className="bg-white rounded-xl p-4 border border-surface-200 shadow-sm">
           <p className="m-0 text-2xl font-bold text-success-500">{resolvedCount}</p>
-          <p className="m-0 text-xs text-surface-500 mt-0.5">Resolved</p>
+          <p className="m-0 text-xs text-surface-500 mt-0.5">{t('profile.stats.resolved')}</p>
         </div>
         <div className="bg-white rounded-xl p-4 border border-surface-200 shadow-sm">
           <p className="m-0 text-2xl font-bold text-surface-900">
-            {uniqueAreas > 0 ? uniqueAreas : 'N/A'}
+            {uniqueAreas > 0 ? uniqueAreas : t('profile.stats.none')}
           </p>
-          <p className="m-0 text-xs text-surface-500 mt-0.5">Areas Helped</p>
+          <p className="m-0 text-xs text-surface-500 mt-0.5">{t('profile.stats.areas')}</p>
         </div>
       </div>
 
@@ -292,18 +317,25 @@ export function ProfileTab() {
       {reports.length > 0 && (
         <div className="mx-4 mt-4 bg-brand-50 rounded-xl border border-brand-200 p-4">
           <p className="m-0 text-sm font-semibold text-surface-900 mb-1">
-            You&apos;ve helped your community {reports.length}{' '}
-            {reports.length === 1 ? 'time' : 'times'}
+            {t(reports.length === 1 ? 'profile.share.titleOne' : 'profile.share.titleMany', {
+              count: reports.length,
+            })}
           </p>
           <p className="m-0 text-xs text-surface-500 mb-3">
-            Share that you&apos;re making a difference. Ibahin ang iyong kontribusyon.
+            {t('profile.share.body')}
+            {language === 'en' ? (
+              <>
+                {' '}
+                <span lang="fil">Ibahagi ang iyong kontribusyon.</span>
+              </>
+            ) : null}
           </p>
           <button
             type="button"
             onClick={() => void handleShare()}
             className="text-xs font-semibold text-brand-500 border border-brand-300 bg-white rounded-lg px-3 py-2 active:bg-brand-50 transition-colors cursor-pointer"
           >
-            Share your impact
+            {t('profile.share.cta')}
           </button>
         </div>
       )}
@@ -315,7 +347,7 @@ export function ProfileTab() {
           onClick={() => {
             void navigate('/settings')
           }}
-          aria-label="Settings"
+          aria-label={t('profile.settings')}
           className="w-full flex items-center justify-between px-4 py-3.5 bg-transparent border-none cursor-pointer text-left"
         >
           <div className="flex items-center gap-3">
@@ -323,8 +355,8 @@ export function ProfileTab() {
               <Settings size={16} className="text-surface-600" />
             </div>
             <div>
-              <p className="m-0 text-sm font-semibold text-surface-900">Settings</p>
-              <p className="m-0 text-xs text-surface-400">Account, notifications, privacy</p>
+              <p className="m-0 text-sm font-semibold text-surface-900">{t('profile.settings')}</p>
+              <p className="m-0 text-xs text-surface-400">{t('profile.settingsHint')}</p>
             </div>
           </div>
           <ChevronRight size={16} className="text-surface-400" />
@@ -344,15 +376,17 @@ export function ProfileTab() {
             <Search size={16} className="text-surface-600" />
           </div>
           <div className="flex-1 text-left">
-            <p className="m-0 text-sm font-semibold text-surface-900">Check report status</p>
-            <p className="m-0 text-xs text-surface-400">Enter reference &amp; secret code</p>
+            <p className="m-0 text-sm font-semibold text-surface-900">{t('profile.checkStatus')}</p>
+            <p className="m-0 text-xs text-surface-400">{t('profile.checkStatusHint')}</p>
           </div>
         </button>
       </div>
 
       {/* My Reports list */}
       <div className="px-4 pt-4">
-        <h2 className="text-sm font-semibold text-surface-700 mb-3">My Reports</h2>
+        <h2 className="text-sm font-semibold text-surface-700 mb-3">
+          {t('profile.myReportsTitle')}
+        </h2>
         {loading && reports.length === 0 ? (
           <>
             <SkeletonCard />
@@ -366,12 +400,14 @@ export function ProfileTab() {
             <div className="mb-2 flex justify-center">
               <ClipboardList size={40} className="text-danger-500" />
             </div>
-            <p className="m-0 mb-1.5 font-bold text-surface-900 text-[0.9375rem]">{reportsError}</p>
+            <p className="m-0 mb-1.5 font-bold text-surface-900 text-[0.9375rem]">
+              {t('profile.reportsError')}
+            </p>
             <p className="m-0 mb-4 text-[0.8125rem] text-surface-500">
-              Your saved reports are still on this device. Try again when the connection settles.
+              {t('profile.reportsErrorBody')}
             </p>
             <button type="button" className="btn btn--primary" onClick={retryReports}>
-              Retry
+              {t('profile.retry')}
             </button>
           </div>
         ) : reports.length === 0 ? (
@@ -379,12 +415,16 @@ export function ProfileTab() {
             <div className="mb-2 flex justify-center">
               <ClipboardList size={40} className="text-surface-400" />
             </div>
-            <p className="m-0 mb-1.5 font-bold text-surface-900 text-[0.9375rem]">No reports yet</p>
+            <p className="m-0 mb-1.5 font-bold text-surface-900 text-[0.9375rem]">
+              {t('profile.empty')}
+            </p>
             <p className="m-0 mb-5 text-[0.8125rem] text-surface-500">
-              Your submitted reports will appear here.
-              <span className="block text-[0.6875rem] text-surface-400 mt-1 italic">
-                Ang iyong mga ulat ay makikita dito.
-              </span>
+              {t('profile.emptyBody')}
+              {language === 'en' ? (
+                <span lang="fil" className="block text-[0.6875rem] text-surface-400 mt-1 italic">
+                  Ang iyong mga ulat ay makikita dito.
+                </span>
+              ) : null}
             </p>
             <button
               type="button"
@@ -393,7 +433,7 @@ export function ProfileTab() {
                 void navigate('/report')
               }}
             >
-              Submit a report
+              {t('profile.emptyCta')}
             </button>
           </div>
         ) : (
@@ -403,16 +443,16 @@ export function ProfileTab() {
                 role="status"
                 className="mb-3 rounded-xl border border-warning-200 bg-warning-50 px-3.5 py-3"
               >
-                <p className="m-0 text-sm font-semibold text-surface-900">Showing saved reports</p>
-                <p className="m-0 mt-1 text-xs text-surface-600">
-                  We can&apos;t refresh your report status right now.
+                <p className="m-0 text-sm font-semibold text-surface-900">
+                  {t('profile.staleTitle')}
                 </p>
+                <p className="m-0 mt-1 text-xs text-surface-600">{t('profile.staleBody')}</p>
                 <button
                   type="button"
                   className="mt-3 text-xs font-semibold text-brand-600 border border-brand-300 bg-white rounded-lg px-3 py-2 active:bg-brand-50 transition-colors cursor-pointer"
                   onClick={retryReports}
                 >
-                  Retry
+                  {t('profile.retry')}
                 </button>
               </div>
             )}
@@ -439,7 +479,9 @@ export function ProfileTab() {
       <DeleteSheet
         open={withdrawReport !== null}
         publicRef={withdrawReport?.publicRef ?? ''}
-        reportType={withdrawReport ? incidentLabel(withdrawReport.reportType) : ''}
+        reportType={
+          withdrawReport ? t(getHazardTypePresentation(withdrawReport.reportType).labelKey) : ''
+        }
         onConfirm={() => {
           if (withdrawReport) void handleWithdrawReport(withdrawReport)
         }}
@@ -452,7 +494,7 @@ export function ProfileTab() {
       <div className="mx-4 mt-5 pt-5 border-t border-surface-200 pb-2 flex justify-center">
         {signOutError && (
           <p role="alert" className="m-0 mb-2 text-xs text-danger-500">
-            Sign out failed. Please try again.
+            {t('profile.signOutFailed')}
           </p>
         )}
         <button
@@ -463,7 +505,7 @@ export function ProfileTab() {
           className="flex items-center gap-2 text-sm font-medium text-danger-500 bg-transparent border-none cursor-pointer p-0"
         >
           <LogOut size={16} />
-          Sign out
+          {t('profile.signOut')}
         </button>
       </div>
 
