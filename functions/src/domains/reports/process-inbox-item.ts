@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { Firestore } from 'firebase-admin/firestore'
+import type { Firestore, Transaction } from 'firebase-admin/firestore'
 import ngeohash from 'ngeohash'
 import {
   BantayogError,
@@ -11,6 +11,7 @@ import {
 } from '@bantayog/shared-validators'
 import { reverseGeocodeToMunicipality } from '../shared/geocode.js'
 import { withIdempotency } from '../../idempotency/guard.js'
+import { isSafeId } from '../media/attach.js'
 
 const log = logDimension('processInboxItem')
 
@@ -43,6 +44,102 @@ export interface CitizenReportMaterializationInput {
 
 export type CitizenReportMaterializationResult = ProcessInboxItemCoreResult
 
+/**
+ * Upload IDs come from the client. One that is not a plain ID would make
+ * pending_media.doc() throw and lose the whole report, so drop it instead.
+ */
+function keepSafeUploadIds(uploadIds: readonly string[], publicRef: string): string[] {
+  const safe = uploadIds.filter(isSafeId)
+  if (safe.length < uploadIds.length) {
+    log({
+      severity: 'WARNING',
+      code: 'INBOX_MEDIA_ID_REJECTED',
+      message: `dropped ${String(uploadIds.length - safe.length)} malformed upload id(s) (public ref ${publicRef})`,
+      data: { publicRef },
+    })
+  }
+  return safe
+}
+
+/**
+ * A resubmission of an already-materialized report (same publicRef and secret)
+ * returns the existing report; a publicRef taken by another secret is refused.
+ */
+async function findReplay(
+  tx: Transaction,
+  input: CitizenReportMaterializationInput,
+): Promise<CitizenReportMaterializationResult | null> {
+  const lookupSnap = await tx.get(input.db.collection('report_lookup').doc(input.publicRef))
+  if (!lookupSnap.exists) return null
+  const lookup = lookupSnap.data() as { reportId?: unknown; tokenHash?: unknown } | undefined
+  if (lookup?.tokenHash !== input.secretHash) {
+    throw new BantayogError(BantayogErrorCode.CONFLICT, 'publicRef already exists')
+  }
+  if (typeof lookup.reportId !== 'string' || lookup.reportId.length === 0) {
+    throw new BantayogError(BantayogErrorCode.CONFLICT, 'publicRef lookup is malformed')
+  }
+  return {
+    materialized: true,
+    replayed: true,
+    reportId: lookup.reportId,
+    publicRef: input.publicRef,
+  }
+}
+
+/**
+ * The photo may still be in EXIF stripping. Add this report's half to
+ * pending_media; attachPendingMedia moves the photo once both halves are in.
+ */
+function claimPendingMedia(
+  tx: Transaction,
+  input: CitizenReportMaterializationInput,
+  uploadIds: readonly string[],
+  claim: { reportId: string; claimedAt: number },
+): void {
+  for (const uploadId of uploadIds) {
+    tx.set(
+      input.db.collection('pending_media').doc(uploadId),
+      { ...claim, municipalityId: input.municipalityId, reporterUid: input.reporterUid },
+      { merge: true },
+    )
+  }
+}
+
+function reportOpsDoc(
+  input: CitizenReportMaterializationInput,
+  triage: InboxPayload['triage'],
+  reportId: string,
+  createdAt: number,
+): Record<string, unknown> {
+  const exactLocation = input.payload.exactLocation
+  return {
+    reportId,
+    municipalityId: input.municipalityId,
+    status: 'new',
+    severity: input.payload.severity,
+    createdAt,
+    agencyIds: [],
+    activeResponderCount: 0,
+    // A reporter calling for someone elsewhere sends their own GPS, so the pin
+    // is not where the people are: the admin must confirm the location.
+    ...(triage
+      ? {
+          requiresLocationFollowUp:
+            triage.locationConfidence !== 'exact' || triage.reporterOnScene === false,
+        }
+      : {}),
+    reportType: input.payload.reportType,
+    ...(triage ? { triage } : {}),
+    ...(input.payload.nearestLandmark ? { nearestLandmark: input.payload.nearestLandmark } : {}),
+    ...(exactLocation
+      ? { locationGeohash: ngeohash.encode(exactLocation.lat, exactLocation.lng, 6) }
+      : {}),
+    visibility: { scope: 'municipality', sharedWith: [] },
+    updatedAt: createdAt,
+    schemaVersion: 1,
+  }
+}
+
 export async function materializeCitizenReportCore(
   input: CitizenReportMaterializationInput,
 ): Promise<CitizenReportMaterializationResult> {
@@ -55,47 +152,11 @@ export async function materializeCitizenReportCore(
   const triage = sentTriage?.vulnerableGroups
     ? { ...sentTriage, vulnerableGroups: [...new Set(sentTriage.vulnerableGroups)] }
     : sentTriage
-  const pendingMediaIds = input.payload.pendingMediaIds ?? []
-  const pendingMediaDocs = new Map<
-    string,
-    { storagePath: string; mimeType: string; strippedAt: number }
-  >()
-
-  for (const uploadId of pendingMediaIds) {
-    const pendingSnap = await input.db.collection('pending_media').doc(uploadId).get()
-    if (pendingSnap.exists) {
-      pendingMediaDocs.set(
-        uploadId,
-        pendingSnap.data() as { storagePath: string; mimeType: string; strippedAt: number },
-      )
-    } else {
-      log({
-        severity: 'WARNING',
-        code: 'INBOX_PENDING_MEDIA_MISSING',
-        message: `pending_media doc not found: ${uploadId} (public ref ${input.publicRef})`,
-        data: { publicRef: input.publicRef, uploadId },
-      })
-    }
-  }
+  const pendingMediaIds = keepSafeUploadIds(input.payload.pendingMediaIds ?? [], input.publicRef)
 
   return input.db.runTransaction(async (tx) => {
-    const lookupRef = input.db.collection('report_lookup').doc(input.publicRef)
-    const lookupSnap = await tx.get(lookupRef)
-    if (lookupSnap.exists) {
-      const lookup = lookupSnap.data() as { reportId?: unknown; tokenHash?: unknown } | undefined
-      if (lookup?.tokenHash !== input.secretHash) {
-        throw new BantayogError(BantayogErrorCode.CONFLICT, 'publicRef already exists')
-      }
-      if (typeof lookup.reportId !== 'string' || lookup.reportId.length === 0) {
-        throw new BantayogError(BantayogErrorCode.CONFLICT, 'publicRef lookup is malformed')
-      }
-      return {
-        materialized: true,
-        replayed: true,
-        reportId: lookup.reportId,
-        publicRef: input.publicRef,
-      }
-    }
+    const replay = await findReplay(tx, input)
+    if (replay) return replay
 
     const reportId = randomUUID()
 
@@ -131,32 +192,10 @@ export async function materializeCitizenReportCore(
       ...(exactLocation != null ? { exactLocation } : {}),
     })
 
-    tx.set(input.db.collection('report_ops').doc(reportId), {
-      reportId,
-      municipalityId: input.municipalityId,
-      status: 'new',
-      severity: input.payload.severity,
-      createdAt,
-      agencyIds: [],
-      activeResponderCount: 0,
-      // A reporter calling for someone elsewhere sends their own GPS, so the pin
-      // is not where the people are: the admin must confirm the location.
-      ...(triage
-        ? {
-            requiresLocationFollowUp:
-              triage.locationConfidence !== 'exact' || triage.reporterOnScene === false,
-          }
-        : {}),
-      reportType: input.payload.reportType,
-      ...(triage ? { triage } : {}),
-      ...(input.payload.nearestLandmark ? { nearestLandmark: input.payload.nearestLandmark } : {}),
-      ...(exactLocation
-        ? { locationGeohash: ngeohash.encode(exactLocation.lat, exactLocation.lng, 6) }
-        : {}),
-      visibility: { scope: 'municipality', sharedWith: [] },
-      updatedAt: createdAt,
-      schemaVersion: 1,
-    })
+    tx.set(
+      input.db.collection('report_ops').doc(reportId),
+      reportOpsDoc(input, triage, reportId, createdAt),
+    )
 
     tx.set(input.db.collection('reports').doc(reportId).collection('status_log').doc(), {
       from: 'draft_inbox',
@@ -194,19 +233,7 @@ export async function materializeCitizenReportCore(
       schemaVersion: 1,
     })
 
-    for (const uploadId of pendingMediaIds) {
-      const data = pendingMediaDocs.get(uploadId)
-      if (!data) continue
-      tx.set(input.db.collection('reports').doc(reportId).collection('media').doc(uploadId), {
-        uploadId,
-        storagePath: data.storagePath,
-        mimeType: data.mimeType,
-        strippedAt: data.strippedAt,
-        addedAt: createdAt,
-        schemaVersion: 1,
-      })
-      tx.delete(input.db.collection('pending_media').doc(uploadId))
-    }
+    claimPendingMedia(tx, input, pendingMediaIds, { reportId, claimedAt: createdAt })
 
     return {
       materialized: true,

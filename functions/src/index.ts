@@ -42,10 +42,11 @@ export { unsubscribeFromAlerts } from './domains/alerts/unsubscribe-to-alerts.js
 // onMediaFinalize is lazily instantiated to avoid triggering Firebase Functions v2
 // storage import-time env checks (FIREBASE_CONFIG) during unit testing.
 import { onObjectFinalized } from 'firebase-functions/v2/storage'
-import { onDocumentCreated } from 'firebase-functions/v2/firestore'
+import { onDocumentCreated, onDocumentWritten } from 'firebase-functions/v2/firestore'
 import { getStorage } from 'firebase-admin/storage'
 import { getFirestore } from 'firebase-admin/firestore'
 import { onMediaFinalizeCore, type FileHandle } from './domains/media/core.js'
+import { attachPendingMediaCore } from './domains/media/attach.js'
 import { processInboxItemCore } from './domains/reports/process-inbox-item.js'
 import { BantayogError, logDimension } from '@bantayog/shared-validators'
 
@@ -91,10 +92,12 @@ export const onMediaFinalize = onObjectFinalized(
     try {
       await onMediaFinalizeCore({
         bucket: bucket as unknown as { file(name: string): FileHandle },
+        bucketName: event.data.bucket,
         objectName: event.data.name,
         now: () => Date.now(),
         writePending: async (payload) => {
-          await db.collection('pending_media').doc(payload.uploadId).set(payload)
+          // merge: the report may already have written its half.
+          await db.collection('pending_media').doc(payload.uploadId).set(payload, { merge: true })
         },
       })
     } catch (err: unknown) {
@@ -113,6 +116,25 @@ export const onMediaFinalize = onObjectFinalized(
       })
       throw err
     }
+  },
+)
+
+// Completes a photo attach once both the photo and its report have written
+// their half of pending_media/{uploadId}; see domains/media/attach.ts.
+export const attachPendingMedia = onDocumentWritten(
+  {
+    document: 'pending_media/{uploadId}',
+    region: 'asia-southeast1',
+    maxInstances: 50,
+    timeoutSeconds: 60,
+  },
+  async (event) => {
+    if (!event.data?.after.exists) return
+    await attachPendingMediaCore({
+      db: getFirestore(),
+      bucketFor: (name) => getStorage().bucket(name),
+      uploadId: event.params.uploadId,
+    })
   },
 )
 
