@@ -1,8 +1,9 @@
 import '@testing-library/jest-dom/vitest'
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { FeedTab } from './FeedTab'
+import { setLanguage } from '../hooks/useLanguage.js'
 
 const {
   mockUseSituationUpdates,
@@ -431,5 +432,113 @@ describe('FeedTab', () => {
     await waitFor(() => {
       expect(mockReportSituationUpdate).toHaveBeenCalledWith('sit-1', 'Needs review')
     })
+  })
+})
+
+describe('FeedTab in Filipino', () => {
+  const sample = {
+    id: 'sit-1',
+    authorUid: 'citizen-1',
+    createdAt: Date.now(),
+    municipalityLabel: 'Daet',
+    barangayLabel: 'San Jose',
+    hazardType: 'typhoon',
+    condition: 'heavy_rain',
+    body: 'Strong rain and ankle-deep water near the market.',
+    visibility: 'public',
+    reportedCount: 0,
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    localStorage.clear()
+    mockHasFirebaseConfig.mockReturnValue(true)
+    mockUseOnlineStatus.mockReturnValue({ isOnline: true, navigatorOnline: true })
+    mockReportSituationUpdate.mockResolvedValue(undefined)
+    setLanguage('fil')
+  })
+
+  afterEach(() => {
+    setLanguage('en')
+  })
+
+  it('shows the feed, pulse and cards in Filipino', async () => {
+    mockUseSituationUpdates.mockReturnValue({
+      updates: [sample],
+      loading: false,
+      error: null,
+      lastUpdatedAt: Date.now(),
+      retry: vi.fn(),
+    })
+    const { container } = renderFeedTab()
+
+    expect(container.querySelector('[lang="fil"]')).not.toBeNull()
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Mga Update sa Sitwasyon' }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Lahat', pressed: true })).toBeInTheDocument()
+    expect(screen.getByText('Na-update ngayon lang')).toBeInTheDocument()
+    expect(screen.getByText('Pulso ng Komunidad')).toBeInTheDocument()
+    expect(screen.getByText('0 humihingi ng tulong')).toBeInTheDocument()
+    expect(screen.getByText('1 lugar')).toBeInTheDocument()
+    const feed = screen.getByRole('feed', { name: 'Feed ng sitwasyon sa komunidad' })
+    const card = within(feed).getByRole('article', { name: 'Bagyo: update mula sa San Jose, Daet' })
+    expect(within(card).getByText('Update ng mamamayan')).toBeInTheDocument()
+    expect(within(card).getByText('Malakas na ulan')).toBeInTheDocument()
+    expect(within(card).getByText('Hindi pa beripikado')).toBeInTheDocument()
+
+    fireEvent.click(
+      within(card).getByRole('button', {
+        name: 'I-report ang post: Bagyo: update mula sa San Jose, Daet',
+      }),
+    )
+    // The reason goes to moderators, so it stays in English.
+    await waitFor(() => {
+      expect(mockReportSituationUpdate).toHaveBeenCalledWith('sit-1', 'Needs review')
+    })
+    expect(await screen.findByText('Naiulat ang post para suriin')).toBeInTheDocument()
+  })
+
+  it('guides the composer in Filipino', () => {
+    mockUseSituationUpdates.mockReturnValue({
+      updates: [],
+      loading: false,
+      error: null,
+      lastUpdatedAt: null,
+      retry: vi.fn(),
+    })
+    renderFeedTab()
+
+    expect(screen.getByText('Wala pang update')).toBeInTheDocument()
+    fireEvent.click(
+      screen.getByRole('button', { name: /Ano ang nangyayari\? Magbahagi ng update/ }),
+    )
+    expect(screen.getByText(/Para sa komunidad lang/)).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Uri ng sitwasyon' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'Bagyo' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'Kailangan ng tulong' })).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Para mag-post, idagdag ang munisipyo, uri ng sitwasyon, kalagayan, at update na may 3+ titik.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'I-post ang update' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Isara' })).toBeInTheDocument()
+  })
+
+  it('reports a failed load in Filipino without the English gloss', () => {
+    mockUseSituationUpdates.mockReturnValue({
+      updates: [],
+      loading: false,
+      error: new Error('boom'),
+      lastUpdatedAt: null,
+      retry: vi.fn(),
+    })
+    renderFeedTab()
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Hindi makuha ang mga update')
+    expect(screen.getByText('Hindi nag-a-update ang feed')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Subukan ulit' })).toBeInTheDocument()
+    expect(screen.queryByText(/Could not load/)).not.toBeInTheDocument()
   })
 })

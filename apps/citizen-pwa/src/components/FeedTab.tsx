@@ -14,7 +14,9 @@ import { CAMARINES_NORTE_MUNICIPALITIES } from '@bantayog/shared-validators'
 import { useSituationUpdates } from '../hooks/useSituationUpdates.js'
 import { useOnlineStatus } from '../hooks/useOnlineStatus.js'
 import { hasFirebaseConfig } from '../services/firebase.js'
-import { timeAgo } from '../lib/time-ago.js'
+import { compactTimeKey } from '../lib/time-ago.js'
+import { useLanguage } from '../hooks/useLanguage.js'
+import type { Language, MessageKey } from '../utils/translations.js'
 import {
   createSituationUpdate,
   reportSituationUpdate,
@@ -32,10 +34,6 @@ function humanize(value: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
-function plural(count: number, singular: string, pluralLabel: string): string {
-  return `${String(count)} ${count === 1 ? singular : pluralLabel}`
-}
-
 function feedStatusLabel({
   loading,
   error,
@@ -48,12 +46,12 @@ function feedStatusLabel({
   isOnline: boolean
   lastUpdatedAt: number | null
   now: number
-}): string {
-  if (loading) return 'Connecting to feed'
-  if (error) return 'Feed not updating'
-  if (!isOnline) return 'Offline. Showing saved feed view.'
-  if (lastUpdatedAt) return `Updated ${timeAgo(lastUpdatedAt, now)}`
-  return 'Waiting for live updates'
+}): { key: MessageKey; time?: { key: MessageKey; count: number } } {
+  if (loading) return { key: 'feed.status.connecting' }
+  if (error) return { key: 'feed.status.stale' }
+  if (!isOnline) return { key: 'feed.status.offline' }
+  if (lastUpdatedAt) return { key: 'feed.status.updated', time: compactTimeKey(lastUpdatedAt, now) }
+  return { key: 'feed.status.waiting' }
 }
 
 function missingComposerFields({
@@ -66,44 +64,55 @@ function missingComposerFields({
   hazardType: SituationHazardType | ''
   condition: SituationCondition | ''
   body: string
-}): string[] {
-  const missing: string[] = []
-  if (!municipalityLabel) missing.push('municipality')
-  if (!hazardType) missing.push('situation type')
-  if (!condition) missing.push('condition')
-  if (body.trim().length < 3) missing.push('a 3+ character update')
+}): MessageKey[] {
+  const missing: MessageKey[] = []
+  if (!municipalityLabel) missing.push('feed.composer.missingMunicipality')
+  if (!hazardType) missing.push('feed.composer.missingHazard')
+  if (!condition) missing.push('feed.composer.missingCondition')
+  if (body.trim().length < 3) missing.push('feed.composer.missingBody')
   return missing
 }
 
-function sentenceList(items: string[]): string {
-  if (items.length <= 1) return items[0] ?? ''
-  return `${items.slice(0, -1).join(', ')}, and ${items.at(-1) ?? ''}`
+// "a, b, and c" / "a, b, at c": the platform knows each language's list rules.
+function sentenceList(items: string[], language: Language): string {
+  return new Intl.ListFormat(language, { style: 'long', type: 'conjunction' }).format(items)
 }
 
-const HAZARD_OPTIONS: { value: SituationHazardType; label: string }[] = [
-  { value: 'typhoon', label: 'Typhoon' },
-  { value: 'flood', label: 'Flood' },
-  { value: 'storm_surge', label: 'Storm surge' },
-  { value: 'landslide', label: 'Landslide' },
-  { value: 'earthquake', label: 'Earthquake' },
-  { value: 'fire', label: 'Fire' },
-  { value: 'medical', label: 'Medical' },
-  { value: 'power_outage', label: 'Power outage' },
-  { value: 'road_blocked', label: 'Road blocked' },
-  { value: 'other', label: 'Other' },
+const HAZARD_OPTIONS: { value: SituationHazardType; labelKey: MessageKey }[] = [
+  { value: 'typhoon', labelKey: 'hazardType.typhoon' },
+  { value: 'flood', labelKey: 'hazardType.flood' },
+  { value: 'storm_surge', labelKey: 'hazardType.storm_surge' },
+  { value: 'landslide', labelKey: 'hazardType.landslide' },
+  { value: 'earthquake', labelKey: 'hazardType.earthquake' },
+  { value: 'fire', labelKey: 'hazardType.fire' },
+  { value: 'medical', labelKey: 'hazardType.medical' },
+  { value: 'power_outage', labelKey: 'hazardType.power_outage' },
+  { value: 'road_blocked', labelKey: 'hazardType.road_blocked' },
+  { value: 'other', labelKey: 'hazardType.other' },
 ]
 
-const CONDITION_OPTIONS: { value: SituationCondition; label: string }[] = [
-  { value: 'safe', label: 'Safe' },
-  { value: 'light_rain', label: 'Light rain' },
-  { value: 'heavy_rain', label: 'Heavy rain' },
-  { value: 'flooding', label: 'Flooding' },
-  { value: 'strong_wind', label: 'Strong wind' },
-  { value: 'needs_help', label: 'Needs help' },
-  { value: 'blocked_road', label: 'Blocked road' },
-  { value: 'power_outage', label: 'Power outage' },
-  { value: 'other', label: 'Other' },
+const CONDITION_OPTIONS: { value: SituationCondition; labelKey: MessageKey }[] = [
+  { value: 'safe', labelKey: 'condition.safe' },
+  { value: 'light_rain', labelKey: 'condition.light_rain' },
+  { value: 'heavy_rain', labelKey: 'condition.heavy_rain' },
+  { value: 'flooding', labelKey: 'condition.flooding' },
+  { value: 'strong_wind', labelKey: 'condition.strong_wind' },
+  { value: 'needs_help', labelKey: 'condition.needs_help' },
+  { value: 'blocked_road', labelKey: 'condition.blocked_road' },
+  { value: 'power_outage', labelKey: 'condition.power_outage' },
+  { value: 'other', labelKey: 'condition.other' },
 ]
+
+// A post written by a newer app version can carry a value this one does not
+// know yet: show it readable rather than blank.
+function optionLabel(
+  options: readonly { value: string; labelKey: MessageKey }[],
+  value: string,
+  t: (key: MessageKey) => string,
+): string {
+  const option = options.find((candidate) => candidate.value === value)
+  return option ? t(option.labelKey) : humanize(value)
+}
 
 const SITUATION_DRAFT_KEY = 'bantayog_situation_update_draft'
 
@@ -169,14 +178,10 @@ function initialMunicipality(draft: SituationDraft | null, selectedMunicipality:
   return draft.municipalityLabel
 }
 
-const MUNICIPALITY_OPTIONS: { value: string; label: string }[] = [
-  { value: '', label: 'All' },
-  ...[...CAMARINES_NORTE_MUNICIPALITIES]
-    .sort((a, b) => a.label.localeCompare(b.label))
-    .map((m) => ({ value: m.label, label: m.label })),
-]
-
-const POST_MUNICIPALITY_OPTIONS = MUNICIPALITY_OPTIONS.filter((option) => option.value)
+// Place names are proper nouns and stay as they are in every language.
+const MUNICIPALITY_NAMES: string[] = CAMARINES_NORTE_MUNICIPALITIES.map((m) => m.label).sort(
+  (a, b) => a.localeCompare(b),
+)
 const PUBLIC_REPORT_FEED_WINDOW_MS = 24 * 60 * 60 * 1000
 const MUNICIPALITY_LABEL_TO_ID = Object.fromEntries(
   CAMARINES_NORTE_MUNICIPALITIES.map((municipality) => [municipality.label, municipality.id]),
@@ -185,10 +190,11 @@ const MUNICIPALITY_LABEL_TO_ID = Object.fromEntries(
 function CommunityPulse({ updates }: { updates: SituationUpdate[] }) {
   const needsHelpCount = updates.filter((update) => update.condition === 'needs_help').length
   const areaCount = new Set(updates.map((update) => update.municipalityLabel)).size
+  const { t } = useLanguage()
 
   return (
     <section
-      aria-label="Community pulse"
+      aria-label={t('feed.pulse.aria')}
       className="mx-3 mb-2 rounded-xl border border-surface-200 bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.05)]"
     >
       <div className="flex items-start gap-3">
@@ -197,30 +203,36 @@ function CommunityPulse({ updates }: { updates: SituationUpdate[] }) {
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="m-0 text-sm font-bold text-surface-900">Community Pulse</h2>
-            <span className="text-[11px] font-semibold text-success-600">Live sharing</span>
+            <h2 className="m-0 text-sm font-bold text-surface-900">{t('feed.pulse.title')}</h2>
+            <span className="text-[11px] font-semibold text-success-600">
+              {t('feed.pulse.live')}
+            </span>
           </div>
           <p className="m-0 mt-1 text-xs leading-relaxed text-surface-500">
-            Situation updates from citizens across the selected area.
+            {t('feed.pulse.body')}
           </p>
           <div className="mt-3 grid grid-cols-3 gap-2">
             <div>
               <p className="m-0 text-base font-bold text-surface-900">
-                {plural(updates.length, 'update', 'updates')}
+                {t(updates.length === 1 ? 'feed.pulse.updatesOne' : 'feed.pulse.updatesMany', {
+                  count: updates.length,
+                })}
               </p>
-              <p className="m-0 text-[10px] text-surface-500">shared</p>
+              <p className="m-0 text-[10px] text-surface-500">{t('feed.pulse.shared')}</p>
             </div>
             <div>
               <p className="m-0 text-base font-bold text-danger-600">
-                {plural(needsHelpCount, 'needs help', 'needs help')}
+                {t('feed.pulse.needsHelp', { count: needsHelpCount })}
               </p>
-              <p className="m-0 text-[10px] text-surface-500">needs attention</p>
+              <p className="m-0 text-[10px] text-surface-500">{t('feed.pulse.needsAttention')}</p>
             </div>
             <div>
               <p className="m-0 text-base font-bold text-brand-600">
-                {plural(areaCount, 'area', 'areas')}
+                {t(areaCount === 1 ? 'feed.pulse.areasOne' : 'feed.pulse.areasMany', {
+                  count: areaCount,
+                })}
               </p>
-              <p className="m-0 text-[10px] text-surface-500">active</p>
+              <p className="m-0 text-[10px] text-surface-500">{t('feed.pulse.active')}</p>
             </div>
           </div>
         </div>
@@ -244,7 +256,12 @@ function FeedStatus({
   now: number
   onRetry: () => void
 }) {
-  const label = feedStatusLabel({ loading, error, isOnline, lastUpdatedAt, now })
+  const { t } = useLanguage()
+  const status = feedStatusLabel({ loading, error, isOnline, lastUpdatedAt, now })
+  const label = t(
+    status.key,
+    status.time ? { time: t(status.time.key, { count: status.time.count }) } : undefined,
+  )
   return (
     <div
       role="status"
@@ -258,7 +275,7 @@ function FeedStatus({
           onClick={onRetry}
           className="min-h-11 rounded-full border border-surface-200 bg-white px-3 text-xs font-bold text-surface-800"
         >
-          Try again
+          {t('common.tryAgain')}
         </button>
       ) : null}
     </div>
@@ -275,9 +292,10 @@ function SituationComposer({
   firebaseConfigured: boolean
   isOnline: boolean
   selectedMunicipality: string
-  onPosted: (message: string) => void
+  onPosted: (message: MessageKey) => void
   onClose: () => void
 }) {
+  const { language, t } = useLanguage()
   const [savedDraft] = useState(loadSituationDraft)
   const [municipalityLabel, setMunicipalityLabel] = useState(
     initialMunicipality(savedDraft, selectedMunicipality),
@@ -321,11 +339,11 @@ function SituationComposer({
       setBody('')
       setBarangayLabel('')
       setSubmitState('posted')
-      onPosted('Update posted')
+      onPosted('feed.notice.posted')
     } catch (err: unknown) {
       console.error('Failed to post situation update', err)
       setSubmitState('error')
-      onPosted('Could not post update')
+      onPosted('feed.notice.postFailed')
     }
   }
 
@@ -341,16 +359,14 @@ function SituationComposer({
           <MapPin size={18} />
         </div>
         <div className="min-w-0 flex-1">
-          <h2 className="m-0 text-sm font-bold text-surface-900">Share a quick local update</h2>
-          <p className="m-0 mt-1 text-xs text-surface-500">
-            Help neighbors compare conditions during disasters.
-          </p>
+          <h2 className="m-0 text-sm font-bold text-surface-900">{t('feed.composer.title')}</h2>
+          <p className="m-0 mt-1 text-xs text-surface-500">{t('feed.composer.subtitle')}</p>
           <div className="m-0 mt-2 flex flex-wrap gap-2">
             <span className="inline-flex items-center gap-1 rounded-md bg-brand-50 px-2 py-1 text-[11px] font-medium text-brand-700">
-              <Info size={12} /> Community only — not for emergencies
+              <Info size={12} /> {t('feed.composer.communityOnly')}
             </span>
             <span className="inline-flex items-center gap-1 rounded-md bg-surface-100 px-2 py-1 text-[11px] font-medium text-surface-600">
-              <ShieldCheck size={12} /> Public — no personal info
+              <ShieldCheck size={12} /> {t('feed.composer.public')}
             </span>
           </div>
         </div>
@@ -358,32 +374,32 @@ function SituationComposer({
 
       <div className="mt-3 grid grid-cols-2 gap-2">
         <label className="text-[11px] font-semibold text-surface-600">
-          Municipality
+          {t('feed.composer.municipality')}
           <select
-            aria-label="Municipality"
+            aria-label={t('feed.composer.municipality')}
             value={municipalityLabel}
             onChange={(event) => {
               setMunicipalityLabel(event.target.value)
             }}
             className="mt-1 h-11 w-full rounded-lg border border-surface-200 bg-white px-2 text-sm text-surface-900"
           >
-            <option value="">Select municipality</option>
-            {POST_MUNICIPALITY_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
+            <option value="">{t('feed.composer.selectMunicipality')}</option>
+            {MUNICIPALITY_NAMES.map((name) => (
+              <option key={name} value={name}>
+                {name}
               </option>
             ))}
           </select>
         </label>
         <label className="text-[11px] font-semibold text-surface-600">
-          Barangay
+          {t('feed.composer.barangay')}
           <input
-            aria-label="Barangay (optional)"
+            aria-label={t('feed.composer.barangayAria')}
             value={barangayLabel}
             onChange={(event) => {
               setBarangayLabel(event.target.value)
             }}
-            placeholder="Optional"
+            placeholder={t('feed.composer.optional')}
             maxLength={80}
             className="mt-1 h-11 w-full rounded-lg border border-surface-200 bg-white px-3 text-sm text-surface-900"
           />
@@ -392,37 +408,37 @@ function SituationComposer({
 
       <div className="mt-2 grid grid-cols-2 gap-2">
         <label className="text-[11px] font-semibold text-surface-600">
-          Situation type
+          {t('feed.composer.hazard')}
           <select
-            aria-label="Situation type"
+            aria-label={t('feed.composer.hazard')}
             value={hazardType}
             onChange={(event) => {
               setHazardType(event.target.value as SituationHazardType)
             }}
             className="mt-1 h-11 w-full rounded-lg border border-surface-200 bg-white px-2 text-sm text-surface-900"
           >
-            <option value="">Select type</option>
+            <option value="">{t('feed.composer.selectHazard')}</option>
             {HAZARD_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>
-                {option.label}
+                {t(option.labelKey)}
               </option>
             ))}
           </select>
         </label>
         <label className="text-[11px] font-semibold text-surface-600">
-          Current condition
+          {t('feed.composer.condition')}
           <select
-            aria-label="Current condition"
+            aria-label={t('feed.composer.condition')}
             value={condition}
             onChange={(event) => {
               setCondition(event.target.value as SituationCondition)
             }}
             className="mt-1 h-11 w-full rounded-lg border border-surface-200 bg-white px-2 text-sm text-surface-900"
           >
-            <option value="">Select condition</option>
+            <option value="">{t('feed.composer.selectCondition')}</option>
             {CONDITION_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>
-                {option.label}
+                {t(option.labelKey)}
               </option>
             ))}
           </select>
@@ -430,15 +446,15 @@ function SituationComposer({
       </div>
 
       <label className="mt-3 block text-[11px] font-semibold text-surface-600">
-        Update
+        {t('feed.composer.update')}
         <textarea
-          aria-label="Share situation update"
+          aria-label={t('feed.composer.updateAria')}
           value={body}
           onChange={(event) => {
             setBody(event.target.value.slice(0, 500))
             if (submitState !== 'posting') setSubmitState('idle')
           }}
-          placeholder="Roads clear in Labo, light rain only..."
+          placeholder={t('feed.composer.placeholder')}
           rows={3}
           className="mt-1 w-full resize-none rounded-lg border border-surface-200 bg-white px-3 py-2 text-sm leading-relaxed text-surface-900"
         />
@@ -448,18 +464,25 @@ function SituationComposer({
         <span className="text-[11px] text-surface-500">{String(trimmedBody.length)}/500</span>
         {!isOnline ? (
           <span className="text-[11px] font-medium text-warning-600">
-            Reconnect to post. Saved on this phone until posted.
+            {t('feed.composer.offline')}
           </span>
         ) : missingFields.length > 0 ? (
           <span className="text-[11px] font-medium text-surface-500">
-            To post, add {sentenceList(missingFields)}.
+            {t('feed.composer.missing', {
+              list: sentenceList(
+                missingFields.map((key) => t(key)),
+                language,
+              ),
+            })}
           </span>
         ) : (
-          <span className="text-[11px] font-medium text-success-600">Ready to post publicly.</span>
+          <span className="text-[11px] font-medium text-success-600">
+            {t('feed.composer.ready')}
+          </span>
         )}
         {!firebaseConfigured && (
           <span className="text-[11px] font-medium text-warning-600">
-            Live sharing unavailable here.
+            {t('feed.composer.unavailable')}
           </span>
         )}
         <button
@@ -467,7 +490,7 @@ function SituationComposer({
           onClick={onClose}
           className="ml-auto min-h-11 rounded-full border-none bg-transparent px-3 text-sm font-semibold text-surface-600"
         >
-          Close
+          {t('common.close')}
         </button>
         <button
           type="submit"
@@ -475,7 +498,7 @@ function SituationComposer({
           className="inline-flex min-h-11 items-center gap-2 rounded-full border-none bg-brand-600 px-4 text-sm font-bold text-white disabled:bg-surface-200 disabled:text-surface-500"
         >
           <Send size={15} />
-          {submitState === 'posting' ? 'Posting' : 'Post update'}
+          {t(submitState === 'posting' ? 'feed.composer.posting' : 'feed.composer.post')}
         </button>
       </div>
     </form>
@@ -495,9 +518,12 @@ function FeedCard({
   position: number
   setSize: number
 }) {
-  const hazardLabel = humanize(update.hazardType)
-  const conditionLabel = humanize(update.condition)
+  const { t } = useLanguage()
+  const hazardLabel = optionLabel(HAZARD_OPTIONS, update.hazardType, t)
+  const conditionLabel = optionLabel(CONDITION_OPTIONS, update.condition, t)
   const location = locationLabel(update)
+  const heading = t('feed.card.heading', { hazard: hazardLabel, location })
+  const createdAgo = compactTimeKey(update.createdAt)
   const headingId = `feed-post-${update.id}`
   const needsHelp = update.condition === 'needs_help'
 
@@ -519,23 +545,25 @@ function FeedCard({
           <div className="flex justify-between items-start gap-2">
             <div className="min-w-0">
               <p className="m-0 font-semibold text-surface-900 text-sm leading-snug">
-                Citizen update
+                {t('feed.card.citizen')}
               </p>
               <p className="mt-0.5 mb-0 text-xs text-surface-500 flex items-center gap-1">
-                <span>{timeAgo(update.createdAt)}</span>
+                <span>{t(createdAgo.key, { count: createdAgo.count })}</span>
                 <span aria-hidden="true">·</span>
                 <MapPin size={11} className="inline flex-shrink-0" />
                 <span className="truncate">{location}</span>
               </p>
             </div>
-            <span className="flex-shrink-0 text-xs text-surface-500">Unverified</span>
+            <span className="flex-shrink-0 text-xs text-surface-500">
+              {t('feed.card.unverified')}
+            </span>
           </div>
         </div>
       </div>
 
       <div className="px-4 pb-3">
         <h2 id={headingId} className="m-0 text-base font-bold leading-snug text-surface-900">
-          {hazardLabel} update in {location}
+          {heading}
         </h2>
         <p className="m-0 mt-2 whitespace-pre-wrap text-sm leading-relaxed text-surface-700">
           {update.body}
@@ -561,17 +589,17 @@ function FeedCard({
       <div className="grid grid-cols-2 border-t border-surface-100">
         <div className="flex min-h-11 items-center justify-center gap-1 text-xs font-semibold text-surface-500">
           <Info size={14} />
-          Area context
+          {t('feed.card.areaContext')}
         </div>
         <button
           type="button"
           onClick={onReport}
           disabled={reporting}
-          aria-label={`Report post ${hazardLabel} update in ${location}`}
+          aria-label={t('feed.card.reportAria', { title: heading })}
           className="inline-flex min-h-11 items-center justify-center gap-1 bg-white border-none border-l border-surface-100 text-sm font-semibold text-surface-600 active:bg-surface-50 cursor-pointer disabled:text-surface-400"
         >
           <Flag size={14} />
-          {reporting ? 'Reporting' : 'Report post'}
+          {t(reporting ? 'feed.card.reporting' : 'feed.card.report')}
         </button>
       </div>
     </article>
@@ -595,7 +623,9 @@ function SkeletonCard() {
 
 export function FeedTab() {
   const [filters, setFilters] = useState({ municipality: '' })
-  const [notice, setNotice] = useState<string | null>(null)
+  const { language, t } = useLanguage()
+  // A key, not text: a notice still on screen follows a language switch.
+  const [notice, setNotice] = useState<MessageKey | null>(null)
   const [reportingId, setReportingId] = useState<string | null>(null)
   const [isComposerOpen, setIsComposerOpen] = useState(false)
   const [feedClock, setFeedClock] = useState(() => Date.now())
@@ -624,28 +654,33 @@ export function FeedTab() {
     if (reportingId) return
     setReportingId(updateId)
     try {
+      // The reason is read by moderators, not the citizen: keep it in English.
       await reportSituationUpdate(updateId, 'Needs review')
-      setNotice('Post reported for review')
+      setNotice('feed.notice.reported')
     } catch (err: unknown) {
       console.error('Failed to report situation update', err)
-      setNotice('Could not report post')
+      setNotice('feed.notice.reportFailed')
     } finally {
       setReportingId(null)
     }
   }
 
   return (
-    <div className="h-full overflow-y-auto" style={{ WebkitOverflowScrolling: 'touch' }}>
+    <div
+      lang={language}
+      className="h-full overflow-y-auto"
+      style={{ WebkitOverflowScrolling: 'touch' }}
+    >
       <div className="sticky top-0 z-20 bg-surface-50/90 px-4 py-3 flex flex-col border-b border-surface-200">
         <div className="flex items-center justify-between">
-          <h1 className="text-[20px] font-bold text-surface-900 m-0">Situation Feed</h1>
+          <h1 className="text-[20px] font-bold text-surface-900 m-0">{t('feed.title')}</h1>
         </div>
         <div
           role="group"
-          aria-label="Filter by municipality"
+          aria-label={t('feed.filterAria')}
           className="flex gap-2 overflow-x-auto pb-1 mt-3 no-scrollbar"
         >
-          {MUNICIPALITY_OPTIONS.map(({ value, label }) => (
+          {['', ...MUNICIPALITY_NAMES].map((value) => (
             <button
               key={value}
               type="button"
@@ -659,7 +694,7 @@ export function FeedTab() {
                   : 'bg-surface-100 text-surface-600 rounded-full px-3 py-1.5 min-h-11 min-w-11 text-xs font-medium flex-shrink-0 border-none cursor-pointer whitespace-nowrap'
               }
             >
-              {label}
+              {value || t('feed.filterAll')}
             </button>
           ))}
         </div>
@@ -686,9 +721,7 @@ export function FeedTab() {
               <User size={18} className="text-brand-600" />
             </div>
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-semibold text-surface-900 m-0">
-                What&apos;s happening? Share an update
-              </p>
+              <p className="text-sm font-semibold text-surface-900 m-0">{t('feed.compose')}</p>
             </div>
             <ChevronRight size={18} className="text-surface-400 shrink-0" />
           </button>
@@ -712,13 +745,13 @@ export function FeedTab() {
             role="status"
             className="mx-3 mb-2 rounded-xl border border-brand-100 bg-brand-50 px-4 py-3 text-sm font-semibold text-brand-700"
           >
-            {notice}
+            {t(notice)}
           </div>
         )}
 
         {loading ? (
           <div role="status" aria-live="polite">
-            <span className="sr-only">Loading situation updates</span>
+            <span className="sr-only">{t('feed.loading')}</span>
             <SkeletonCard />
             <SkeletonCard />
             <SkeletonCard />
@@ -728,8 +761,12 @@ export function FeedTab() {
             role="alert"
             className="mx-3 mt-2 p-4 rounded-xl bg-red-100 text-red-800 text-center text-sm"
           >
-            <p className="m-0 mb-1 font-bold">Could not load situation updates</p>
-            <p className="m-0 text-xs">Hindi makuha ang mga update. Subukan ulit.</p>
+            <p className="m-0 mb-1 font-bold">{t('feed.error')}</p>
+            {language === 'en' ? (
+              <p lang="fil" className="m-0 text-xs">
+                Hindi makuha ang mga update. Subukan ulit.
+              </p>
+            ) : null}
           </div>
         ) : visibleUpdates.length === 0 ? (
           <div
@@ -741,20 +778,22 @@ export function FeedTab() {
             <span className="text-surface-400 mb-3">
               <Info size={40} />
             </span>
-            <p className="m-0 mb-1 font-bold text-surface-900 text-[15px]">No situation updates</p>
+            <p className="m-0 mb-1 font-bold text-surface-900 text-[15px]">{t('feed.empty')}</p>
             <p className="m-0 text-[13px] text-surface-600 text-center">
               {filters.municipality
-                ? `No posts for ${filters.municipality} yet. Share what conditions are like there if it is safe.`
-                : 'Be the first to share what conditions are like in your area.'}
-              <span className="block text-xs text-surface-500 mt-1 italic">
-                Magbahagi ng maikling update kung ligtas gawin.
-              </span>
+                ? t('feed.emptyMunicipality', { municipality: filters.municipality })
+                : t('feed.emptyAll')}
+              {language === 'en' ? (
+                <span lang="fil" className="block text-xs text-surface-500 mt-1 italic">
+                  Magbahagi ng maikling update kung ligtas gawin.
+                </span>
+              ) : null}
             </p>
           </div>
         ) : (
           <>
             <CommunityPulse updates={visibleUpdates} />
-            <div role="feed" aria-label="Community situation feed">
+            <div role="feed" aria-label={t('feed.feedAria')}>
               {visibleUpdates.map((update, index) => (
                 <FeedCard
                   key={update.id}
