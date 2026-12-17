@@ -19,6 +19,13 @@ const payloadSchema = z
     mimeType: z.string(),
     sizeBytes: z.number().int().positive(),
     sha256: z.string().regex(/^[a-fA-F0-9]{64}$/),
+    // The citizen app names the upload in its report before the photo is
+    // sent, and re-signs the same ID when a retry outlives the URL. Always a
+    // UUID, and the path stays under the caller's own uid.
+    uploadId: z
+      .string()
+      .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)
+      .optional(),
   })
   .strict()
 
@@ -73,7 +80,7 @@ export async function requestUploadUrlImpl(
   }
 
   const storage = getStorage()
-  const uploadId = randomUUID()
+  const uploadId = parsed.data.uploadId ?? randomUUID()
   // Bind upload path to user UID to prevent cross-user access
   const storagePath = `pending/${input.auth.uid}/${uploadId}`
   const bucket = storage.bucket(input.bucket)

@@ -17,6 +17,10 @@ import { pickRescueDetails } from './rescue-details'
  * photo uploadId is persisted on the draft so every retry sends a
  * byte-identical payload (a fresh uploadId would trip the server's
  * ALREADY_EXISTS_DIFFERENT_PAYLOAD guard).
+ *
+ * The report goes first, the photo after: on a weak signal a photo can take
+ * minutes, and someone who is trapped should not wait on it. The report names
+ * the photo's upload ID; the server attaches the photo whenever it lands.
  */
 
 /** Server rejections (not network failures) allowed before we stop retrying. */
@@ -74,7 +78,9 @@ export function classifySubmitError(err: unknown): SubmitErrorClass {
   if (
     lower.includes('failed to fetch') ||
     lower.includes('networkerror') ||
-    lower.includes('load failed') || // Safari's fetch failure message
+    // Safari's whole fetch-failure message. Exact, because "photo upload
+    // failed: 403" contains it too and must count as a refusal.
+    lower === 'load failed' ||
     lower.includes('net::') ||
     lower === 'timeout'
   ) {
@@ -94,7 +100,10 @@ export interface OutboxDeps {
   }
   ensureSignedIn(): Promise<string>
   submitCitizenReport(input: SubmitCitizenReportInput): Promise<SubmitCitizenReportResult>
-  uploadPhoto(blob: Blob): Promise<string>
+  /** A fresh upload ID for a photo (crypto.randomUUID in the app). */
+  newUploadId(): string
+  /** Uploads the photo under an upload ID the report already named. */
+  uploadPhoto(blob: Blob, uploadId: string): Promise<void>
   saveReport(report: Omit<StoredReport, 'reportId'>): Promise<void>
   onSent?(publicRef: string): void
   timeoutMs?: number
@@ -161,7 +170,10 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 }
 
 function isPending(draft: Draft): boolean {
-  return draft.syncState !== 'synced' && draft.retryCount < MAX_REJECTIONS
+  return (
+    (draft.syncState !== 'synced' || draft.photoPending === true) &&
+    draft.retryCount < MAX_REJECTIONS
+  )
 }
 
 export function createOutbox(deps: OutboxDeps) {
@@ -183,21 +195,48 @@ export function createOutbox(deps: OutboxDeps) {
     let draft = loaded.draft
     const photoBlob = 'photoBlob' in loaded ? loaded.photoBlob : undefined
 
-    try {
-      await deps.ensureSignedIn()
-      if (photoBlob && !draft.uploadedMediaId) {
-        const uploadedMediaId = await deps.uploadPhoto(photoBlob)
-        draft = { ...draft, uploadedMediaId }
-        await deps.store.save(draft)
+    if (!draft.photoPending) {
+      try {
+        await deps.ensureSignedIn()
+        if (photoBlob && !draft.uploadedMediaId) {
+          draft = { ...draft, uploadedMediaId: deps.newUploadId() }
+          await deps.store.save(draft)
+        }
+        await withTimeout(
+          deps.submitCitizenReport(buildSubmitInput(draft)),
+          deps.timeoutMs ?? SUBMIT_TIMEOUT_MS,
+        )
+      } catch (err: unknown) {
+        return recordFailure(draft, err)
       }
-      const result = await withTimeout(
-        deps.submitCitizenReport(buildSubmitInput(draft)),
-        deps.timeoutMs ?? SUBMIT_TIMEOUT_MS,
-      )
-      await recordSent(draft)
-      return { kind: 'sent', publicRef: result.publicRef }
+      if (!(await recordSent(draft))) return { kind: 'sent', publicRef: draft.publicRef }
+    }
+    if (photoBlob && draft.uploadedMediaId) {
+      const photoLeft = await sendPhoto(draft, photoBlob, draft.uploadedMediaId)
+      if (photoLeft) return { kind: 'sent', publicRef: draft.publicRef }
+    }
+    sentThisSession.set(draft.id, draft.publicRef)
+    await deps.store.clear(draft.id).catch(logStoreError)
+    return { kind: 'sent', publicRef: draft.publicRef }
+  }
+
+  /**
+   * The report is already in, so a photo failure never undoes that. Returns
+   * true when the photo should be tried again on a later drain.
+   */
+  async function sendPhoto(draft: Draft, photo: Blob, uploadId: string): Promise<boolean> {
+    try {
+      await deps.uploadPhoto(photo, uploadId)
+      return false
     } catch (err: unknown) {
-      return recordFailure(draft, err)
+      if (classifySubmitError(err) !== 'transient') {
+        console.warn(`[outbox] photo for ${draft.publicRef} refused; report kept without it`, err)
+        return false
+      }
+      await deps.store
+        .save({ ...draft, syncState: 'synced', photoPending: true })
+        .catch(logStoreError)
+      return true
     }
   }
 
@@ -215,8 +254,12 @@ export function createOutbox(deps: OutboxDeps) {
     return errorClass === 'fatal' ? { kind: 'fatal' } : { kind: 'rejected', retryCount }
   }
 
-  async function recordSent(draft: Draft): Promise<void> {
-    sentThisSession.set(draft.id, draft.publicRef)
+  /**
+   * Saves the tracking entry and announces the send. Returns false when the
+   * entry could not be saved: the draft is then kept as it is, so a later drain
+   * resends it (the server replays the same result) and tries again.
+   */
+  async function recordSent(draft: Draft): Promise<boolean> {
     // Tracking needs the secret; without it the citizen cannot follow up.
     if (draft.secret && draft.location) {
       try {
@@ -231,16 +274,14 @@ export function createOutbox(deps: OutboxDeps) {
           ...(draft.municipalityLabel ? { municipalityLabel: draft.municipalityLabel } : {}),
         })
       } catch (err: unknown) {
-        // Keep the draft: a later drain resends it, the server replays the
-        // same result (idempotent key, identical payload), and the tracking
-        // entry gets another chance. Clearing it now would lose My Reports.
         console.error('[outbox] failed to save report locally; keeping draft', err)
+        sentThisSession.set(draft.id, draft.publicRef)
         deps.onSent?.(draft.publicRef)
-        return
+        return false
       }
     }
-    await deps.store.clear(draft.id).catch(logStoreError)
     deps.onSent?.(draft.publicRef)
+    return true
   }
 
   function sendDraft(draftId: string): Promise<SendOutcome> {

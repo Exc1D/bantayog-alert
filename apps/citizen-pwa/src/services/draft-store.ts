@@ -35,8 +35,14 @@ export interface Draft {
    * still be saved to "My reports" with a working tracking code.
    */
   secret?: string
-  /** Set once the photo upload succeeds so retries reuse the same uploadId. */
+  /**
+   * The photo's upload ID, chosen before the first send and named in the
+   * report, so every retry sends the same payload and the server can pair the
+   * photo with the report whichever arrives first.
+   */
   uploadedMediaId?: string
+  /** The report reached the server; only its photo is still to upload. */
+  photoPending?: true
   municipalityLabel?: string
   /** UUID for end-to-end tracing */
   correlationId: string
