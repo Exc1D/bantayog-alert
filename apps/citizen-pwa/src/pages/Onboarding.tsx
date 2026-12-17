@@ -191,7 +191,22 @@ function InstallPromptPanel() {
 }
 
 /* ── Main ── */
-const BUTTON_LABEL_KEYS: MessageKey[] = ['onboarding.getStarted', 'onboarding.startReporting']
+// Step 0 leads on; the last step finishes onboarding.
+function NextButton({ step, onClick }: { step: number; onClick: () => void }) {
+  const { t } = useLanguage()
+  const isLast = step === 1
+  return (
+    <motion.button
+      type="button"
+      onClick={onClick}
+      className={`w-full rounded-xl font-semibold text-base text-white flex items-center justify-center gap-2 bg-gradient-to-br from-brand-500 to-brand-600 active:scale-[0.98] transition-transform ${isLast ? 'h-16' : 'h-14'}`}
+      whileTap={{ scale: 0.98 }}
+    >
+      {t(isLast ? 'onboarding.startReporting' : 'onboarding.getStarted')}
+      {isLast && <ArrowRight size={20} />}
+    </motion.button>
+  )
+}
 
 export function Onboarding() {
   const navigate = useNavigate()
@@ -301,15 +316,7 @@ export function Onboarding() {
           ))}
         </div>
 
-        <motion.button
-          type="button"
-          onClick={goNext}
-          className={`w-full rounded-xl font-semibold text-base text-white flex items-center justify-center gap-2 bg-gradient-to-br from-brand-500 to-brand-600 active:scale-[0.98] transition-transform ${step === 1 ? 'h-16' : 'h-14'}`}
-          whileTap={{ scale: 0.98 }}
-        >
-          {t(BUTTON_LABEL_KEYS[step] ?? 'onboarding.startReporting')}
-          {step === 1 && <ArrowRight size={20} />}
-        </motion.button>
+        <NextButton step={step} onClick={goNext} />
       </div>
     </main>
   )

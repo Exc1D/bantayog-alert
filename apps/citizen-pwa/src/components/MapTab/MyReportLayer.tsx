@@ -3,23 +3,13 @@ import L from 'leaflet'
 import type { Map as LeafletMap } from 'leaflet'
 import type { MyReport } from './types.js'
 import { getSeverityStyle } from '../../utils/useSeverityStyle.js'
+import { isValidCoordinate } from './coordinates.js'
 import { useLanguage } from '../../hooks/useLanguage.js'
 
 interface Props {
   map: LeafletMap | null
   reports: MyReport[]
   onPinTap: (report: MyReport) => void
-}
-
-function isValidCoordinate(lat: number, lng: number): boolean {
-  return (
-    Number.isFinite(lat) &&
-    Number.isFinite(lng) &&
-    lat >= -90 &&
-    lat <= 90 &&
-    lng >= -180 &&
-    lng <= 180
-  )
 }
 
 // queuedLabel is our own message text, never user input, so it is safe in HTML.

@@ -3,23 +3,13 @@ import L from 'leaflet'
 import type { Map as LeafletMap } from 'leaflet'
 import type { PublicIncident } from './types.js'
 import { getSeverityStyle } from '../../utils/useSeverityStyle.js'
+import { isValidCoordinate } from './coordinates.js'
 
 interface Props {
   map: LeafletMap | null
   incidents: PublicIncident[]
   suppressedIds: Set<string>
   onPinTap: (incident: PublicIncident) => void
-}
-
-function isValidCoordinate(lat: number, lng: number): boolean {
-  return (
-    Number.isFinite(lat) &&
-    Number.isFinite(lng) &&
-    lat >= -90 &&
-    lat <= 90 &&
-    lng >= -180 &&
-    lng <= 180
-  )
 }
 
 function makeIcon(color: string, pulse: boolean): L.DivIcon {
