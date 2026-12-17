@@ -6,8 +6,8 @@ import { randomUUID } from 'node:crypto'
 import { requireAuth } from '../shared/https-error.js'
 import { streamAuditEvent } from '../ops/audit-stream.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
+import { getDefaultBucketName } from '../../admin-init.js'
 
-const STORAGE_BUCKET = process.env.STORAGE_BUCKET ?? 'bantayog-alert.appspot.com'
 const SIGNED_URL_TTL_MS = 60 * 60 * 1000 // 1 hour
 const RATE_LIMIT_MS = 60 * 1000 // 1 per minute
 
@@ -71,6 +71,7 @@ async function requestDataExportImpl(
   actor: { uid: string },
 ): Promise<{ downloadUrl: string; expiresAt: number; reportCount: number; mediaCount: number }> {
   const now = Date.now()
+  const bucketName = getDefaultBucketName()
 
   // Atomic rate limit: use a transaction to reserve a pending slot.
   const limiterRef = db.collection('data_export_limiters').doc(actor.uid)
@@ -154,11 +155,7 @@ async function requestDataExportImpl(
         }
         // Add signed download URL.
         try {
-          const { url, expiresAt } = await getSignedStorageUrl(
-            storage,
-            STORAGE_BUCKET,
-            m.storagePath,
-          )
+          const { url, expiresAt } = await getSignedStorageUrl(storage, bucketName, m.storagePath)
           item.downloadUrl = url
           item.expiresAt = expiresAt
         } catch (err: unknown) {
@@ -185,7 +182,7 @@ async function requestDataExportImpl(
   const envelopeBuffer = Buffer.from(JSON.stringify(envelope), 'utf-8')
 
   await storage
-    .bucket(STORAGE_BUCKET)
+    .bucket(bucketName)
     .file(storagePath)
     .save(envelopeBuffer, {
       contentType: 'application/json',
@@ -195,7 +192,7 @@ async function requestDataExportImpl(
   // Generate signed URL for the envelope itself.
   const expiresAt = Date.now() + SIGNED_URL_TTL_MS
   const [downloadUrl] = await storage
-    .bucket(STORAGE_BUCKET)
+    .bucket(bucketName)
     .file(storagePath)
     .getSignedUrl({ version: 'v4', action: 'read', expires: expiresAt })
 
