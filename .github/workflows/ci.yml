@@ -16,6 +16,10 @@ permissions:
 env:
   TURBO_TELEMETRY_DISABLED: 1
   PNPM_VERSION: 9.12.0
+  # Pinned: firebase-tools 16 requires Java 25, and these jobs run Java 21.
+  # Keep in step with scripts/dev-all.mjs. Upgrading means bumping
+  # java-version in every setup-java step below as well.
+  FIREBASE_TOOLS: firebase-tools@15.40.0
 
 jobs:
   setup:
@@ -143,7 +147,7 @@ jobs:
       - run: corepack prepare pnpm@${PNPM_VERSION} --activate
       - run: pnpm install --frozen-lockfile
       - name: Run functions tests with Firestore + RTDB + Storage emulators
-        run: pnpm dlx firebase-tools emulators:exec --only firestore,database,storage 'cd functions && npx vitest run' --project demo-bantayog-alert
+        run: pnpm dlx ${FIREBASE_TOOLS} emulators:exec --only firestore,database,storage 'cd functions && npx vitest run' --project demo-bantayog-alert
 
   rule-coverage:
     name: Rule Coverage Check
@@ -242,7 +246,7 @@ jobs:
       - run: corepack prepare pnpm@${PNPM_VERSION} --activate
       - run: pnpm install --frozen-lockfile
       - name: Validate Firestore rules load
-        run: pnpm dlx firebase-tools emulators:exec --only firestore 'exit 0' --project demo-bantayog-alert
+        run: pnpm dlx ${FIREBASE_TOOLS} emulators:exec --only firestore 'exit 0' --project demo-bantayog-alert
 
   terraform-validate:
     name: Terraform Validate
