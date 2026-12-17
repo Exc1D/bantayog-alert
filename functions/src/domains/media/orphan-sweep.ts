@@ -30,13 +30,14 @@ export interface SweepOrphanedMediaResult {
 type Action = 'retry_attach' | 'delete' | 'keep'
 
 function decide(p: PendingMedia, now: number): Action {
-  const hasPhoto = p.strippedAt !== undefined
-  const hasReport = p.reportId !== undefined
-  if (hasPhoto && hasReport && p.ownerUid === p.reporterUid) return 'retry_attach'
+  if (p.strippedAt === undefined) {
+    // Only the report's claim: the photo is still coming, or never will
+    const abandoned = p.claimedAt !== undefined && p.claimedAt < now - PHOTO_ABANDONED_AFTER_MS
+    return abandoned ? 'delete' : 'keep'
+  }
+  if (p.reportId !== undefined && p.ownerUid === p.reporterUid) return 'retry_attach'
   // A photo alone, or named in someone else's report (see MEDIA_OWNER_MISMATCH)
-  if (hasPhoto && (p.strippedAt ?? now) < now - PHOTO_ORPHANED_AFTER_MS) return 'delete'
-  if (!hasPhoto && (p.claimedAt ?? now) < now - PHOTO_ABANDONED_AFTER_MS) return 'delete'
-  return 'keep'
+  return p.strippedAt < now - PHOTO_ORPHANED_AFTER_MS ? 'delete' : 'keep'
 }
 
 /**
