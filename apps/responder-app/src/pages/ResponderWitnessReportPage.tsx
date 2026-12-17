@@ -50,6 +50,13 @@ export function ResponderWitnessReportPage() {
   const canSubmit =
     gpsReady && !!reportType && !!description.trim() && !!severity && !uploadingPhoto
 
+  function missingField(normalizedDescription: string): string | null {
+    if (!reportType || !normalizedDescription || !severity) {
+      return 'Report type, description, and severity are required.'
+    }
+    return gpsReady ? null : 'GPS location is required.'
+  }
+
   /** Returns false when the photo did not upload; the report is in either way. */
   async function uploadPhotoAfterReport(sent: { file: File; uploadId: string }): Promise<boolean> {
     // useRequestUploadUrl has already logged the failure and shows it.
@@ -61,15 +68,9 @@ export function ResponderWitnessReportPage() {
   async function handleSubmit(e: React.SyntheticEvent<HTMLFormElement>) {
     e.preventDefault()
     const normalizedDescription = description.trim()
-    if (!reportType || !normalizedDescription || !severity) {
-      setValidationError('Report type, description, and severity are required.')
-      return
-    }
-    if (!gpsReady) {
-      setValidationError('GPS location is required.')
-      return
-    }
-    setValidationError(null)
+    const problem = missingField(normalizedDescription)
+    setValidationError(problem)
+    if (problem) return
     try {
       // Report first: a slow or failed photo must not hold it back. The server
       // attaches the photo by its upload ID whenever it lands.
