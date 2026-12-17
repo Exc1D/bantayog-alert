@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { ReportType } from '@bantayog/shared-types'
 import { normalizeMsisdn } from '@bantayog/shared-validators'
+import { compressImage } from '@bantayog/shared-ui/image-compress'
 
-import { compressImage } from '../../lib/imageCompress.js'
 import type { Draft, LocationConfidence } from '../../services/draft-store.js'
 import { deriveReportSeverity } from '../../services/report-severity.js'
 import { createDraft, type CreateDraftInput } from '../../services/submit-report.js'

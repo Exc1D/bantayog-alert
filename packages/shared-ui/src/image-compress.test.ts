@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest'
-import { compressImage, InvalidImageTypeError } from '../imageCompress.js'
+import { describe, it, expect, vi } from 'vitest'
+import { compressImage, InvalidImageTypeError } from './image-compress.js'
 
 describe('compressImage', () => {
   it('passes through files smaller than 200KB without compression', async () => {
@@ -45,10 +45,29 @@ describe('compressImage', () => {
     await expect(compressImage(svgFile)).rejects.toThrow(InvalidImageTypeError)
   })
 
+  it('never passes a HEIC photo through, because the server refuses HEIC', async () => {
+    // Like Chrome, this browser cannot decode HEIC: every image load errors.
+    vi.stubGlobal(
+      'Image',
+      class {
+        onerror: (() => void) | null = null
+        set src(_url: string) {
+          queueMicrotask(() => this.onerror?.())
+        }
+      },
+    )
+    try {
+      const heic = new File(['tiny'], 'IMG_0001.heic', { type: 'image/heic' })
+      await expect(compressImage(heic)).rejects.toThrow(InvalidImageTypeError)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('accepts allowed MIME types', async () => {
     const allowedTypes = ['image/jpeg', 'image/png', 'image/webp']
     for (const type of allowedTypes) {
-      const file = new File(['tiny'], `test.${type.split('/')[1]}`, { type })
+      const file = new File(['tiny'], `test.${type.split('/')[1] ?? 'img'}`, { type })
       const result = await compressImage(file)
       expect(result).toBe(file)
     }

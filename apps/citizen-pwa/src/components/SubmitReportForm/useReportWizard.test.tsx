@@ -22,7 +22,7 @@ vi.mock('../../services/submit-report', () => ({
   createDraft: createDraftMock,
 }))
 
-vi.mock('../../lib/imageCompress', () => ({
+vi.mock('@bantayog/shared-ui/image-compress', () => ({
   compressImage: vi.fn(),
 }))
 
