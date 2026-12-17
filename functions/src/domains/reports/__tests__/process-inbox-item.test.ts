@@ -255,44 +255,94 @@ describe('processInboxItemCore', () => {
     },
   )
 
-  itif(available)('moves pending_media references into reports/{id}/media', async () => {
+  itif(available)(
+    'claims pending_media for the report so the photo attaches whichever arrives first',
+    async () => {
+      await env!.withSecurityRulesDisabled(async (ctx) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const db = ctx.firestore() as any
+        // The photo was already stripped and staged before the report arrived.
+        await setDoc(doc(ctx.firestore(), 'pending_media', 'upload-x'), {
+          uploadId: 'upload-x',
+          ownerUid: 'citizen-1',
+          bucket: 'demo-bucket',
+          storagePath: 'staged/citizen-1/upload-x',
+          strippedAt: 1713350400000,
+          mimeType: 'image/jpeg',
+        })
+        await setDoc(doc(ctx.firestore(), 'report_inbox', 'ibx-3'), {
+          reporterUid: 'citizen-1',
+          clientCreatedAt: 1713350400000,
+          idempotencyKey: 'idem-3',
+          publicRef: 'd4e5f607',
+          secretHash: 'c'.repeat(64),
+          correlationId: '44444444-4444-4444-8444-444444444444',
+          payload: {
+            reportType: 'flood',
+            description: 'x',
+            severity: 'low',
+            source: 'web',
+            publicLocation: { lat: 14.11, lng: 122.95 },
+            pendingMediaIds: ['upload-x'],
+          },
+        })
+        const result = await processInboxItemCore({
+          db,
+          inboxId: 'ibx-3',
+          now: () => 1713350401000,
+        })
+
+        // attachPendingMedia (a pending_media trigger) moves the photo; the
+        // report only adds its half, keeping the photo's half intact.
+        const pendingSnap = await getDoc(doc(ctx.firestore(), 'pending_media', 'upload-x'))
+        expect(pendingSnap.data()).toEqual({
+          uploadId: 'upload-x',
+          ownerUid: 'citizen-1',
+          bucket: 'demo-bucket',
+          storagePath: 'staged/citizen-1/upload-x',
+          strippedAt: 1713350400000,
+          mimeType: 'image/jpeg',
+          reportId: result.reportId,
+          municipalityId: 'daet',
+          reporterUid: 'citizen-1',
+          claimedAt: 1713350401000,
+        })
+        const reportSnap = await getDoc(doc(ctx.firestore(), 'reports', result.reportId))
+        expect(reportSnap.data()?.mediaRefs).toEqual(['upload-x'])
+      })
+    },
+  )
+
+  itif(available)('still files the report when an upload ID is not a plain ID', async () => {
     await env!.withSecurityRulesDisabled(async (ctx) => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const db = ctx.firestore() as any
-      await setDoc(doc(ctx.firestore(), 'pending_media', 'upload-x'), {
-        uploadId: 'upload-x',
-        storagePath: 'pending/upload-x',
-        strippedAt: 1713350400000,
-        mimeType: 'image/jpeg',
-      })
-      await setDoc(doc(ctx.firestore(), 'report_inbox', 'ibx-3'), {
+      await setDoc(doc(ctx.firestore(), 'report_inbox', 'ibx-badmedia'), {
         reporterUid: 'citizen-1',
         clientCreatedAt: 1713350400000,
-        idempotencyKey: 'idem-3',
-        publicRef: 'd4e5f607',
-        secretHash: 'c'.repeat(64),
-        correlationId: '44444444-4444-4444-8444-444444444444',
+        idempotencyKey: 'idem-badmedia',
+        publicRef: 'badmed12',
+        secretHash: 'e'.repeat(64),
+        correlationId: '55555555-5555-4555-8555-555555555555',
         payload: {
           reportType: 'flood',
           description: 'x',
           severity: 'low',
           source: 'web',
           publicLocation: { lat: 14.11, lng: 122.95 },
-          pendingMediaIds: ['upload-x'],
+          pendingMediaIds: ['other-user/upload-y', 'upload-z'],
         },
       })
       const result = await processInboxItemCore({
         db,
-        inboxId: 'ibx-3',
+        inboxId: 'ibx-badmedia',
         now: () => 1713350401000,
       })
-      const mediaSnap = await getDoc(
-        doc(ctx.firestore(), 'reports', result.reportId, 'media', 'upload-x'),
-      )
-      expect(mediaSnap.exists()).toBe(true)
-      expect(mediaSnap.data()?.storagePath).toBe('pending/upload-x')
-      const pendingSnap = await getDoc(doc(ctx.firestore(), 'pending_media', 'upload-x'))
-      expect(pendingSnap.exists()).toBe(false)
+      expect(result.materialized).toBe(true)
+      const reportSnap = await getDoc(doc(ctx.firestore(), 'reports', result.reportId))
+      expect(reportSnap.data()?.mediaRefs).toEqual(['upload-z'])
+      const claim = await getDoc(doc(ctx.firestore(), 'pending_media', 'upload-z'))
+      expect(claim.data()?.reportId).toBe(result.reportId)
     })
   })
 

@@ -1,34 +1,60 @@
 import sharp from 'sharp'
 import { fileTypeFromBuffer } from 'file-type'
 import { logDimension } from '@bantayog/shared-validators'
+import { isSafeId, stagedMediaPath } from './attach.js'
 
 const log = logDimension('onMediaFinalize')
 
 const ALLOWED = new Set(['image/jpeg', 'image/png', 'image/webp'])
 
+export interface StagedMedia {
+  uploadId: string
+  ownerUid: string
+  bucket: string
+  storagePath: string
+  strippedAt: number
+  mimeType: string
+}
+
 export interface OnMediaFinalizeInput {
   bucket: { file(name: string): FileHandle }
+  bucketName: string
   objectName: string
   now?: () => number
-  writePending: (doc: {
-    uploadId: string
-    storagePath: string
-    strippedAt: number
-    mimeType: string
-  }) => Promise<void>
+  writePending: (doc: StagedMedia) => Promise<void>
 }
 
 export interface OnMediaFinalizeResult {
-  status: 'accepted' | 'rejected_mime'
+  status: 'accepted' | 'ignored' | 'rejected_mime' | 'rejected_path'
+}
+
+/** requestUploadUrl signs pending/{uid}/{uploadId}; anything else is not ours. */
+function parseUploadPath(objectName: string): { ownerUid: string; uploadId: string } | null {
+  const [prefix, ownerUid, uploadId, ...rest] = objectName.split('/')
+  if (prefix !== 'pending' || rest.length > 0) return null
+  if (!ownerUid || !uploadId || !isSafeId(ownerUid) || !isSafeId(uploadId)) return null
+  return { ownerUid, uploadId }
 }
 
 export async function onMediaFinalizeCore(
   input: OnMediaFinalizeInput,
 ): Promise<OnMediaFinalizeResult> {
+  // Only fresh uploads. The cleaned copy is written to staged/, so writing it
+  // does not fire this trigger into a loop.
   if (!input.objectName.startsWith('pending/')) {
-    return { status: 'accepted' }
+    return { status: 'ignored' }
   }
   const file = input.bucket.file(input.objectName)
+  const upload = parseUploadPath(input.objectName)
+  if (!upload) {
+    await file.delete()
+    log({
+      severity: 'WARNING',
+      code: 'MEDIA_REJECTED_PATH',
+      message: `Deleted upload at an unexpected path: ${input.objectName}`,
+    })
+    return { status: 'rejected_path' }
+  }
   // download() without options returns [Buffer] per FileHandle contract
   const downloadResult = await file.download()
   if (!downloadResult) throw new Error('download returned undefined')
@@ -73,17 +99,20 @@ export async function onMediaFinalizeCore(
     })
     return { status: 'rejected_mime' }
   }
-  await file.save(cleaned, {
+  const storagePath = stagedMediaPath(upload.ownerUid, upload.uploadId)
+  await input.bucket.file(storagePath).save(cleaned, {
     resumable: false,
     contentType: ft.mime,
     metadata: { cacheControl: 'private, no-transform' },
   })
-  const uploadId = input.objectName.slice('pending/'.length)
-  const strippedAt = input.now ? input.now() : Date.now()
+  // The original still carries EXIF, GPS included.
+  await file.delete()
   await input.writePending({
-    uploadId,
-    storagePath: input.objectName,
-    strippedAt,
+    uploadId: upload.uploadId,
+    ownerUid: upload.ownerUid,
+    bucket: input.bucketName,
+    storagePath,
+    strippedAt: input.now ? input.now() : Date.now(),
     mimeType: ft.mime,
   })
   return { status: 'accepted' }

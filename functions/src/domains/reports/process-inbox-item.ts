@@ -11,6 +11,7 @@ import {
 } from '@bantayog/shared-validators'
 import { reverseGeocodeToMunicipality } from '../shared/geocode.js'
 import { withIdempotency } from '../../idempotency/guard.js'
+import { isSafeId } from '../media/attach.js'
 
 const log = logDimension('processInboxItem')
 
@@ -43,6 +44,23 @@ export interface CitizenReportMaterializationInput {
 
 export type CitizenReportMaterializationResult = ProcessInboxItemCoreResult
 
+/**
+ * Upload IDs come from the client. One that is not a plain ID would make
+ * pending_media.doc() throw and lose the whole report, so drop it instead.
+ */
+function keepSafeUploadIds(uploadIds: readonly string[], publicRef: string): string[] {
+  const safe = uploadIds.filter(isSafeId)
+  if (safe.length < uploadIds.length) {
+    log({
+      severity: 'WARNING',
+      code: 'INBOX_MEDIA_ID_REJECTED',
+      message: `dropped ${String(uploadIds.length - safe.length)} malformed upload id(s) (public ref ${publicRef})`,
+      data: { publicRef },
+    })
+  }
+  return safe
+}
+
 export async function materializeCitizenReportCore(
   input: CitizenReportMaterializationInput,
 ): Promise<CitizenReportMaterializationResult> {
@@ -55,28 +73,7 @@ export async function materializeCitizenReportCore(
   const triage = sentTriage?.vulnerableGroups
     ? { ...sentTriage, vulnerableGroups: [...new Set(sentTriage.vulnerableGroups)] }
     : sentTriage
-  const pendingMediaIds = input.payload.pendingMediaIds ?? []
-  const pendingMediaDocs = new Map<
-    string,
-    { storagePath: string; mimeType: string; strippedAt: number }
-  >()
-
-  for (const uploadId of pendingMediaIds) {
-    const pendingSnap = await input.db.collection('pending_media').doc(uploadId).get()
-    if (pendingSnap.exists) {
-      pendingMediaDocs.set(
-        uploadId,
-        pendingSnap.data() as { storagePath: string; mimeType: string; strippedAt: number },
-      )
-    } else {
-      log({
-        severity: 'WARNING',
-        code: 'INBOX_PENDING_MEDIA_MISSING',
-        message: `pending_media doc not found: ${uploadId} (public ref ${input.publicRef})`,
-        data: { publicRef: input.publicRef, uploadId },
-      })
-    }
-  }
+  const pendingMediaIds = keepSafeUploadIds(input.payload.pendingMediaIds ?? [], input.publicRef)
 
   return input.db.runTransaction(async (tx) => {
     const lookupRef = input.db.collection('report_lookup').doc(input.publicRef)
@@ -194,18 +191,19 @@ export async function materializeCitizenReportCore(
       schemaVersion: 1,
     })
 
+    // The photo may still be in EXIF stripping. Add this report's half to
+    // pending_media; attachPendingMedia moves the photo once both halves are in.
     for (const uploadId of pendingMediaIds) {
-      const data = pendingMediaDocs.get(uploadId)
-      if (!data) continue
-      tx.set(input.db.collection('reports').doc(reportId).collection('media').doc(uploadId), {
-        uploadId,
-        storagePath: data.storagePath,
-        mimeType: data.mimeType,
-        strippedAt: data.strippedAt,
-        addedAt: createdAt,
-        schemaVersion: 1,
-      })
-      tx.delete(input.db.collection('pending_media').doc(uploadId))
+      tx.set(
+        input.db.collection('pending_media').doc(uploadId),
+        {
+          reportId,
+          municipalityId: input.municipalityId,
+          reporterUid: input.reporterUid,
+          claimedAt: createdAt,
+        },
+        { merge: true },
+      )
     }
 
     return {
