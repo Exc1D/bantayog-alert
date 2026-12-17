@@ -105,6 +105,30 @@ export default tseslint.config(
     },
   },
 
+  // Deployed functions run as real Node ESM, where `import * as x from 'cjs-pkg'`
+  // hides module.exports behind x.default. Vitest's interop masks it, so a
+  // namespace import of a CommonJS package passes every test and then throws
+  // "x.fn is not a function" in production (this broke duplicate clustering).
+  {
+    files: ['functions/src/**/*.ts'],
+    ignores: ['functions/src/**/__tests__/**', 'functions/src/**/*.test.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "CallExpression[callee.property.name='doc'] TemplateLiteral",
+          message:
+            "Don't build Firestore paths with template literals. Use doc() with validated IDs.",
+        },
+        {
+          selector: 'ImportDeclaration[source.value=/^[^.]/] > ImportNamespaceSpecifier',
+          message:
+            "Don't namespace-import a package: CommonJS packages lose their exports under Node ESM. Use a default or named import.",
+        },
+      ],
+    },
+  },
+
   // Test files — allow console, relax return types
   {
     files: ['**/*.test.ts', '**/*.test.tsx', '**/test/**/*.ts', 'e2e-tests/**/*.ts'],

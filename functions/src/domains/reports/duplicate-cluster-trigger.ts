@@ -1,5 +1,5 @@
 import { onDocumentCreated } from 'firebase-functions/v2/firestore'
-import * as ngeohash from 'ngeohash'
+import ngeohash from 'ngeohash'
 import { point } from '@turf/helpers'
 import { distance } from '@turf/distance'
 import type { QueryDocumentSnapshot } from 'firebase-admin/firestore'
