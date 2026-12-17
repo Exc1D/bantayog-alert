@@ -71,12 +71,10 @@ export async function submitResponderWitnessedReportCore(
     severity,
     publicLocation,
     photoUrl,
-    photoUploadId,
     idempotencyKey,
     actor,
     now,
   } = deps
-  const mediaRef = photoUploadId ?? photoUrl
 
   const { now: _now, ...idempotentPayload } = deps
 
@@ -103,6 +101,8 @@ export async function submitResponderWitnessedReportCore(
         const nowMs = now.toMillis()
         const municipalityId = dispatch.assignedTo.municipalityId
         const correlationId = crypto.randomUUID()
+        const { photoUploadId } = deps
+        const mediaRef = photoUploadId ?? photoUrl
 
         tx.set(db.collection('reports').doc(reportId), {
           reportId,
