@@ -9,6 +9,7 @@ import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
 import { randomBytes, createHash, randomInt } from 'node:crypto'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
 import { readActiveAssignedDispatch } from '../dispatches/assigned-dispatch.js'
+import { canClaimPendingMedia } from '../media/attach.js'
 
 export const submitResponderWitnessedReportSchema = z
   .object({
@@ -95,13 +96,16 @@ export async function submitResponderWitnessedReportCore(
 
       return db.runTransaction(async (tx) => {
         const dispatch = await readActiveAssignedDispatch(db, tx, dispatchId, actor.uid)
+        const { photoUploadId } = deps
+        const photoRef = photoUploadId ? db.collection('pending_media').doc(photoUploadId) : null
+        const photoSnap = photoRef ? await tx.get(photoRef) : null
+        const claimPhoto = photoRef !== null && canClaimPendingMedia(photoSnap?.data(), actor.uid)
 
         const reportId = db.collection('reports').doc().id
         const publicRef = generatePublicRef()
         const nowMs = now.toMillis()
         const municipalityId = dispatch.assignedTo.municipalityId
         const correlationId = crypto.randomUUID()
-        const { photoUploadId } = deps
         const mediaRef = photoUploadId ?? photoUrl
 
         tx.set(db.collection('reports').doc(reportId), {
@@ -181,10 +185,10 @@ export async function submitResponderWitnessedReportCore(
           schemaVersion: 1,
         })
 
-        if (photoUploadId) {
+        if (photoRef && claimPhoto) {
           // The report's half of pending_media; see domains/media/attach.ts.
           tx.set(
-            db.collection('pending_media').doc(photoUploadId),
+            photoRef,
             { reportId, municipalityId, reporterUid: actor.uid, claimedAt: nowMs },
             { merge: true },
           )

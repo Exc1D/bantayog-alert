@@ -55,6 +55,20 @@ export interface PendingMedia {
   claimedAt?: number
 }
 
+/**
+ * Whether a report filed by `reporterUid` may add its half to this pending_media
+ * doc. First claim wins: an upload ID that a second report reuses (leaked or
+ * replayed) must not redirect the photo, or the owner's own report never gets it.
+ */
+export function canClaimPendingMedia(
+  existing: PendingMedia | undefined,
+  reporterUid: string,
+): boolean {
+  if (!existing) return true
+  if (existing.reportId !== undefined) return false
+  return existing.ownerUid === undefined || existing.ownerUid === reporterUid
+}
+
 export type AttachOutcome = 'attached' | 'waiting' | 'owner_mismatch' | 'gone'
 
 export interface AttachPendingMediaInput {
