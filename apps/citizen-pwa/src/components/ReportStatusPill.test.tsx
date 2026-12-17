@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest'
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 
@@ -14,15 +14,12 @@ vi.mock('../hooks/useMyActiveReports.js', () => ({
   useMyActiveReports: () => mockUseMyActiveReports(),
 }))
 
-vi.mock('../utils/incident-meta.js', () => ({
-  incidentLabel: (type: string) => type,
-}))
-
 vi.mock('../hooks/useReducedMotion.js', () => ({
   useReducedMotion: () => false,
 }))
 
 import { ReportStatusPill } from './ReportStatusPill'
+import { setLanguage } from '../hooks/useLanguage.js'
 
 function renderPill() {
   return render(
@@ -149,5 +146,28 @@ describe('ReportStatusPill', () => {
     renderPill()
     // Collapsed state shows +3 badge
     expect(screen.getByText('3')).toBeInTheDocument()
+  })
+})
+
+describe('ReportStatusPill in Filipino', () => {
+  beforeEach(() => {
+    setLanguage('fil')
+  })
+  afterEach(() => {
+    setLanguage('en')
+  })
+
+  it('names the report and its stage in Filipino', () => {
+    mockUseMyActiveReports.mockReturnValue({ reports: [baseReport], loading: false })
+    renderPill()
+    const btn = screen.getByRole('button', {
+      name: 'May 1 kang aktibong ulat. I-tap para tingnan.',
+    })
+    fireEvent.click(btn)
+    expect(screen.getByText('Baha · Daet')).toBeInTheDocument()
+    expect(screen.getByText('Sinusuri')).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Tingnan ang iyong aktibong ulat: Baha' }),
+    ).toBeInTheDocument()
   })
 })

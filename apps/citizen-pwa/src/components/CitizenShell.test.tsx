@@ -1,9 +1,10 @@
 import '@testing-library/jest-dom/vitest'
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createMemoryRouter, Outlet, RouterProvider } from 'react-router-dom'
 import { CitizenShell } from './CitizenShell.js'
 import { HomeTab } from './HomeTab/index.js'
+import { setLanguage } from '../hooks/useLanguage.js'
 
 const mockUseOfflineQueueCount = vi.fn()
 const mockUseUIStore = vi.fn()
@@ -311,5 +312,50 @@ describe('CitizenShell', () => {
     const dialog = screen.getByRole('dialog', { name: /flood alert/i })
     expect(dialog).toHaveTextContent('Responders are on their way')
     expect(dialog.className).toContain('top-1/2')
+  })
+})
+
+describe('CitizenShell in Filipino', () => {
+  beforeEach(() => {
+    setLanguage('fil')
+  })
+  afterEach(() => {
+    setLanguage('en')
+  })
+
+  it('labels the bottom navigation in Filipino', () => {
+    renderShell('/')
+    const nav = screen.getByRole('navigation', { name: 'Pangunahing nabigasyon' })
+    expect(nav).toHaveAttribute('lang', 'fil')
+    expect(screen.getByRole('button', { name: /tahanan/i })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('button', { name: 'Mag-ulat' })).toBeInTheDocument()
+    expect(screen.getByText('Mapa')).toBeInTheDocument()
+    expect(screen.getByText('Lumaktaw sa pangunahing nilalaman')).toBeInTheDocument()
+  })
+
+  it('shows the offline banner in Filipino', () => {
+    renderShell('/', { offline: true, queueCount: 3 })
+    expect(screen.getByText('Offline. 3 ulat ang naghihintay maipadala')).toBeInTheDocument()
+  })
+
+  it('tells the responder notice in Filipino', () => {
+    renderShell('/', {
+      activeReports: [
+        {
+          publicRef: 'a1b2c3d4',
+          reportType: 'flood',
+          severity: 'high',
+          lat: 14.11,
+          lng: 122.95,
+          submittedAt: 1713350400000,
+          status: 'assigned',
+          municipalityLabel: 'Daet',
+        },
+      ],
+    })
+
+    const dialog = screen.getByRole('dialog', { name: 'Papunta na ang mga responder' })
+    expect(dialog).toHaveTextContent('Naitalaga na sa mga responder ang Baha sa Daet.')
+    expect(screen.getByRole('button', { name: 'Tingnan ang ulat' })).toBeInTheDocument()
   })
 })

@@ -2,8 +2,11 @@ import { useNavigate } from 'react-router-dom'
 import { ChevronRight, Bell, X, Siren } from 'lucide-react'
 import { ACTIVE_REPORT_STATUSES } from '@bantayog/shared-types'
 import { useMyActiveReports } from '../hooks/useMyActiveReports.js'
-import { incidentLabel } from '../utils/incident-meta.js'
-import { getOperationalStagePresentation } from '../utils/status-registry.js'
+import {
+  getHazardTypePresentation,
+  getOperationalStagePresentation,
+} from '../utils/status-registry.js'
+import { useLanguage } from '../hooks/useLanguage.js'
 import { buildTrackingTimeline } from '../utils/tracking-timeline.js'
 import { useState, useRef, useCallback, useMemo } from 'react'
 import { useOptionalHomeData } from './HomeTab/HomeDataContext.js'
@@ -50,6 +53,7 @@ function ReportStatusPillView({
   suppressResponderNotice = false,
 }: ReportStatusPillProps & { reports: MyReport[] }) {
   const navigate = useNavigate()
+  const { language, t } = useLanguage()
   const [isExpanded, setIsExpanded] = useState(false)
   const [showPulse, setShowPulse] = useState(() => {
     try {
@@ -146,6 +150,8 @@ function ReportStatusPillView({
   const extraCount = sorted.length - 1
   const stage = getOperationalStagePresentation(buildTrackingTimeline(primary).currentStage)
   const StageIcon = stage.icon
+  const hazardLabel = (reportType: string) => t(getHazardTypePresentation(reportType).labelKey)
+  const primaryHazard = hazardLabel(primary.reportType)
 
   return (
     <>
@@ -155,6 +161,7 @@ function ReportStatusPillView({
             role="dialog"
             aria-modal="true"
             aria-labelledby="responder-notice-title"
+            lang={language}
             className="absolute left-1/2 top-1/2 w-[min(92vw,24rem)] -translate-x-1/2 -translate-y-1/2 rounded-2xl bg-white p-5 shadow-2xl"
           >
             <div className="mb-3 flex items-start gap-3">
@@ -163,19 +170,20 @@ function ReportStatusPillView({
               </div>
               <div className="min-w-0 flex-1">
                 <h2 id="responder-notice-title" className="m-0 text-lg font-bold text-surface-900">
-                  Responders are on their way
+                  {t('pill.respondersTitle')}
                 </h2>
                 <p className="mt-1 text-sm leading-relaxed text-surface-700">
-                  {incidentLabel(responderNotice.reportType)}
                   {responderNotice.municipalityLabel
-                    ? ` in ${responderNotice.municipalityLabel}`
-                    : ''}{' '}
-                  has been assigned to responders.
+                    ? t('pill.assignedIn', {
+                        hazard: hazardLabel(responderNotice.reportType),
+                        place: responderNotice.municipalityLabel,
+                      })
+                    : t('pill.assigned', { hazard: hazardLabel(responderNotice.reportType) })}
                 </p>
               </div>
               <button
                 type="button"
-                aria-label="Dismiss responder notification"
+                aria-label={t('pill.dismiss')}
                 className="rounded-full p-2 text-surface-500 active:bg-surface-100"
                 onClick={() => {
                   setDismissedResponderNoticeKey(responderNoticeKey)
@@ -192,13 +200,14 @@ function ReportStatusPillView({
                 void navigate(`/track/${encodeURIComponent(responderNotice.publicRef)}`)
               }}
             >
-              View report
+              {t('common.viewReport')}
             </button>
           </div>
         </div>
       )}
       <div
         ref={wrapperRef}
+        lang={language}
         className="report-status-pill fixed z-toast touch-none select-none right-4 top-1/2 -translate-y-1/2"
       >
         <button
@@ -212,14 +221,16 @@ function ReportStatusPillView({
           } ${isExpanded ? 'bg-surface-900/90 px-4 py-2.5 gap-2' : 'w-12 h-12 bg-brand-600'}`}
           aria-label={
             isExpanded
-              ? `View your active report: ${incidentLabel(primary.reportType)}`
-              : `You have ${String(activeReports.length)} active report${activeReports.length > 1 ? 's' : ''}. Tap to view.`
+              ? t('pill.viewActive', { hazard: primaryHazard })
+              : t(activeReports.length === 1 ? 'pill.countOne' : 'pill.countMany', {
+                  count: activeReports.length,
+                })
           }
         >
           {isExpanded ? (
             <>
               <span className="text-white text-sm font-medium whitespace-nowrap">
-                {incidentLabel(primary.reportType)}
+                {primaryHazard}
                 {primary.municipalityLabel ? ` · ${primary.municipalityLabel}` : ''}
               </span>
               <span
@@ -227,7 +238,7 @@ function ReportStatusPillView({
                 style={{ color: stage.colorToken }}
               >
                 <StageIcon size={13} aria-hidden="true" />
-                {stage.label}
+                {t(stage.labelKey)}
               </span>
               {extraCount > 0 && (
                 <span className="text-xs font-bold text-surface-300">+{String(extraCount)}</span>
