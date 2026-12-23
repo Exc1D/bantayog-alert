@@ -15,6 +15,7 @@ import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
 import { bantayogErrorToHttps, requireAuth } from '../shared/https-error.js'
 // fallow-ignore-next-line code-duplication
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
+import { warmInstances } from '../shared/warm-instances.js'
 
 const log = logDimension('responderRoster')
 
@@ -183,7 +184,7 @@ function createResponderStatusCallable(
       enforceAppCheck: shouldEnforceAppCheck(),
       maxInstances: 10,
       timeoutSeconds: 10,
-      minInstances: 1,
+      minInstances: warmInstances(1),
     },
     async (request: CallableRequest<unknown>) => {
       const actor = requireAuth(request, ['agency_admin'])
@@ -328,7 +329,7 @@ export const bulkAvailabilityOverride = onCall(
     enforceAppCheck: shouldEnforceAppCheck(),
     maxInstances: 10,
     timeoutSeconds: 10,
-    minInstances: 1,
+    minInstances: warmInstances(1),
   },
   async (request: CallableRequest<unknown>) => {
     const actor = requireAuth(request, ['agency_admin'])

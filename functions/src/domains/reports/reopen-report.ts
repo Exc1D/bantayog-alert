@@ -13,6 +13,7 @@ import { withIdempotency } from '../../idempotency/guard.js'
 import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
 import { bantayogErrorToHttps, requireAuth } from '../shared/https-error.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
+import { warmInstances } from '../shared/warm-instances.js'
 
 const reopenReportSchema = z
   .object({
@@ -171,7 +172,7 @@ export const reopenReport = onCall(
     enforceAppCheck: shouldEnforceAppCheck(),
     maxInstances: 10,
     timeoutSeconds: 10,
-    minInstances: 1,
+    minInstances: warmInstances(1),
   },
   async (request: CallableRequest<unknown>) => {
     const actor = requireAuth(request, ['municipal_admin', 'provincial_superadmin'])

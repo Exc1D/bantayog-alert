@@ -2,6 +2,7 @@ import { onSchedule } from 'firebase-functions/v2/scheduler'
 import { adminDb } from '../../admin-init.js'
 import { sendFcmToResponder } from '../ops/fcm-send.js'
 import { logDimension } from '@bantayog/shared-validators'
+import { warmInstances } from '../shared/warm-instances.js'
 
 const log = logDimension('retryFcmDelivery')
 
@@ -23,7 +24,7 @@ export const retryFcmDelivery = onSchedule(
   {
     schedule: 'every 30 seconds',
     region: 'asia-southeast1',
-    minInstances: 1,
+    minInstances: warmInstances(1),
     maxInstances: 1,
     timeoutSeconds: 120,
   },

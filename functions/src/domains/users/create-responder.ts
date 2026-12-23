@@ -7,6 +7,7 @@ import { withIdempotency } from '../../idempotency/guard.js'
 import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
 import { bantayogErrorToHttps, requireAuth } from '../shared/https-error.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
+import { warmInstances } from '../shared/warm-instances.js'
 import {
   buildActiveAccountDoc,
   buildClaimRevocationDoc,
@@ -215,7 +216,7 @@ export const createResponder = onCall(
     maxInstances: 10,
     timeoutSeconds: 15,
     memory: '512MiB',
-    minInstances: 1,
+    minInstances: warmInstances(1),
   },
   async (request: CallableRequest<unknown>) => {
     const actor = requireAuth(request, ['agency_admin'])

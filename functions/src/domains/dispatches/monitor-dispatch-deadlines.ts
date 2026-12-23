@@ -3,6 +3,7 @@ import { Transaction } from 'firebase-admin/firestore'
 import { adminDb } from '../../admin-init.js'
 import { getMonitorConfig, LEASE_EXPIRY_MS } from './monitor-config.js'
 import { logDimension } from '@bantayog/shared-validators'
+import { warmInstances } from '../shared/warm-instances.js'
 
 const log = logDimension('monitorDispatchDeadlines')
 const RESPONDER_CAP = 200
@@ -375,7 +376,7 @@ export const monitorDispatchDeadlines = onSchedule(
   {
     schedule: 'every 1 minutes',
     region: 'asia-southeast1',
-    minInstances: 1,
+    minInstances: warmInstances(1),
     maxInstances: 1,
     timeoutSeconds: 120,
   },

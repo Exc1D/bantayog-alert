@@ -12,6 +12,7 @@ import { withIdempotency } from '../../idempotency/guard.js'
 import { bantayogErrorToHttps } from '../shared/https-error.js'
 import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
+import { warmInstances } from '../shared/warm-instances.js'
 import { isAccountActive } from '../ops/admin-auth.js'
 import { getResponderCallableCorsOrigins } from '../shared/callable-config.js'
 import { mirrorDispatchStatusToReportInTransaction } from '../reports/dispatch-report-mirror.js'
@@ -158,7 +159,7 @@ export const acceptDispatch = onCall(
     enforceAppCheck: shouldEnforceAppCheck(),
     maxInstances: 10,
     timeoutSeconds: 10,
-    minInstances: 1,
+    minInstances: warmInstances(1),
     cors: getResponderCallableCorsOrigins(),
   },
   async (request: CallableRequest<unknown>) => {

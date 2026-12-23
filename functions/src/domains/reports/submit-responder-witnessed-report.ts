@@ -8,6 +8,7 @@ import { bantayogErrorToHttps, requireAuth } from '../shared/https-error.js'
 import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
 import { randomBytes, createHash, randomInt } from 'node:crypto'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
+import { warmInstances } from '../shared/warm-instances.js'
 import { readActiveAssignedDispatch } from '../dispatches/assigned-dispatch.js'
 import { canClaimPendingMedia } from '../media/attach.js'
 
@@ -208,7 +209,7 @@ export const submitResponderWitnessedReport = onCall(
     enforceAppCheck: shouldEnforceAppCheck(),
     maxInstances: 10,
     timeoutSeconds: 10,
-    minInstances: 1,
+    minInstances: warmInstances(1),
   },
   async (request: CallableRequest<unknown>) => {
     const actor = requireAuth(request, ['responder'])

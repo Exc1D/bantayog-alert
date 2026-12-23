@@ -49,6 +49,7 @@ import { onMediaFinalizeCore, type FileHandle } from './domains/media/core.js'
 import { attachPendingMediaCore } from './domains/media/attach.js'
 import { processInboxItemCore } from './domains/reports/process-inbox-item.js'
 import { BantayogError, logDimension } from '@bantayog/shared-validators'
+import { warmInstances } from './domains/shared/warm-instances.js'
 
 const log = logDimension('index')
 
@@ -56,7 +57,7 @@ export const processInboxItem = onDocumentCreated(
   {
     document: 'report_inbox/{inboxId}',
     region: 'asia-southeast1',
-    minInstances: 3,
+    minInstances: warmInstances(3),
     maxInstances: 100,
     timeoutSeconds: 30,
     memory: '512MiB',
@@ -81,7 +82,7 @@ export const processInboxItem = onDocumentCreated(
 export const onMediaFinalize = onObjectFinalized(
   {
     region: 'asia-southeast1',
-    minInstances: 1,
+    minInstances: warmInstances(1),
     maxInstances: 50,
     timeoutSeconds: 60,
     memory: '1GiB',

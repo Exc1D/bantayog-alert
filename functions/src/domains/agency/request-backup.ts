@@ -7,6 +7,7 @@ import { withIdempotency } from '../../idempotency/guard.js'
 import { bantayogErrorToHttps, requireAuth } from '../shared/https-error.js'
 import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
+import { warmInstances } from '../shared/warm-instances.js'
 import { readActiveAssignedDispatch } from '../dispatches/assigned-dispatch.js'
 
 const requestBackupSchema = z
@@ -94,7 +95,7 @@ export const requestBackup = onCall(
     enforceAppCheck: shouldEnforceAppCheck(),
     maxInstances: 10,
     timeoutSeconds: 10,
-    minInstances: 1,
+    minInstances: warmInstances(1),
   },
   async (request: CallableRequest<unknown>) => {
     const actor = requireAuth(request, ['responder'])

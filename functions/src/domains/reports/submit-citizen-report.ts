@@ -10,6 +10,7 @@ import {
 import { adminDb } from '../../admin-init.js'
 import { withIdempotency } from '../../idempotency/guard.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
+import { warmInstances } from '../shared/warm-instances.js'
 import { bantayogErrorToHttps } from '../shared/https-error.js'
 import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
 import { reverseGeocodeToMunicipality } from '../shared/geocode.js'
@@ -133,7 +134,7 @@ export const submitCitizenReport = onCall(
     enforceAppCheck: shouldEnforceAppCheck(),
     maxInstances: 50,
     timeoutSeconds: 15,
-    minInstances: 1,
+    minInstances: warmInstances(1),
   },
   async (request: CallableRequest<unknown>) => {
     if (!request.auth) throw new HttpsError('unauthenticated', 'sign-in required')
