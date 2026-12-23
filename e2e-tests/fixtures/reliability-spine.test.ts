@@ -10,8 +10,8 @@ import {
 
 const stagingEnv: ProofEnvironment = {
   target: 'staging',
-  projectId: 'bantayogalert-staging',
-  citizenBaseUrl: 'https://bantayog-citizen-staging.web.app',
+  projectId: 'bantayogalert-stg',
+  citizenBaseUrl: 'https://bantayogalert-stg-citizen.web.app',
   adminBaseUrl: 'https://admin.example.test',
   responderBaseUrl: 'https://responder.example.test',
 }
@@ -71,10 +71,10 @@ describe('getProofDatabaseURL', () => {
     expect(
       getProofDatabaseURL({
         target: 'local',
-        projectId: 'bantayogalert-staging',
+        projectId: 'bantayogalert-stg',
         databaseHost: '127.0.0.1:9000',
       }),
-    ).toBe('http://127.0.0.1:9000?ns=bantayogalert-staging')
+    ).toBe('http://127.0.0.1:9000?ns=bantayogalert-stg')
   })
 })
 

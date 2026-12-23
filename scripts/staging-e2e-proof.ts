@@ -20,7 +20,7 @@ import { getFirestore } from 'firebase-admin/firestore'
  * Requires GOOGLE_APPLICATION_CREDENTIALS or gcloud ADC.
  */
 
-const STAGING_PROJECT_ID = 'bantayogalert-staging'
+const STAGING_PROJECT_ID = 'bantayogalert-stg'
 const PRODUCTION_PROJECT_ID = 'bantayog-alert'
 
 function getDb() {
@@ -139,7 +139,7 @@ async function validateFunctionDeployment(): Promise<void> {
     const regions = ['asia-southeast1', 'us-central1']
     for (const region of regions) {
       const output = execSync(
-        `gcloud run services list --project=bantayogalert-staging --region=${region} --format="value(metadata.name)"`,
+        `gcloud run services list --project=bantayogalert-stg --region=${region} --format="value(metadata.name)"`,
         { encoding: 'utf-8', timeout: 15000 },
       )
       output

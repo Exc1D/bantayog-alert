@@ -9,22 +9,19 @@ function corsOrigins(devOrigin: string, hosted: string[]): string[] {
 
 export const getAdminCallableCorsOrigins = (): string[] =>
   corsOrigins('http://localhost:5175', [
-    'https://bantayog-alert-staging.web.app',
-    'https://bantayogalert-staging.web.app',
+    'https://bantayogalert-stg.web.app',
     'https://bantayog-alert.web.app',
   ])
 
 export const getCitizenCallableCorsOrigins = (): string[] =>
   corsOrigins('http://localhost:5173', [
-    'https://bantayog-citizen-staging.web.app',
-    'https://bantayogalert-citizen-stg.web.app',
+    'https://bantayogalert-stg-citizen.web.app',
     'https://bantayog-citizen-dev.web.app',
     'https://bantayog-citizen.web.app',
   ])
 
 export const getResponderCallableCorsOrigins = (): string[] =>
   corsOrigins('http://localhost:5174', [
-    'https://bantayog-responder-staging.web.app',
-    'https://bantayogalert-responder-stg.web.app',
+    'https://bantayogalert-stg-responder.web.app',
     'https://bantayog-responder.web.app',
   ])

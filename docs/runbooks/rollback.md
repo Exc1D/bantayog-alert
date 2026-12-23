@@ -149,7 +149,7 @@ Before any deploy to staging or production, verify:
 - [ ] `pnpm proof:mvp-loop` passes (or `pnpm proof:local` for browser proof).
 - [ ] `pnpm lint` is clean.
 - [ ] Branch name is not `main` (deploys should come from release tags or deployment branches).
-- [ ] The target project is correct (`--project bantayogalert-staging` or `bantayog-alert`).
+- [ ] The target project is correct (`--project bantayogalert-stg` or `bantayog-alert`).
 - [ ] The rollback tag exists (`git tag deploy-<date>` on last known good commit).
 - [ ] Team has been notified of the deploy window.
 

@@ -10,7 +10,7 @@
  * (2F-03), which composes these helpers with firebase-admin.
  */
 
-const STAGING_PROJECT_ID = 'bantayogalert-staging'
+const STAGING_PROJECT_ID = 'bantayogalert-stg'
 const PRODUCTION_PROJECT_ID = 'bantayog-alert'
 const CALLABLE_REGION = 'asia-southeast1'
 

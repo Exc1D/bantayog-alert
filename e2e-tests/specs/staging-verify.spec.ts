@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 
-const BASE = 'https://bantayog-citizen-staging.web.app'
+const BASE = 'https://bantayogalert-stg-citizen.web.app'
 
 test('verify report type and severity across views', async ({ page }) => {
   // Set mobile viewport

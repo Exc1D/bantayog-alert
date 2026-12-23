@@ -10,7 +10,7 @@ export default defineConfig({
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : [['list']],
 
   use: {
-    baseURL: process.env.BASE_URL ?? 'https://bantayogalert-staging.web.app',
+    baseURL: process.env.BASE_URL ?? 'https://bantayogalert-stg.web.app',
     trace: 'on-first-retry',
     ignoreHTTPSErrors: true,
   },

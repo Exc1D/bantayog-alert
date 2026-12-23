@@ -31,7 +31,7 @@ function htmlResponse(status: number): Response {
 describe('buildCallableUrl', () => {
   it('targets the staging project in asia-southeast1', () => {
     expect(buildCallableUrl('submitCitizenReport')).toBe(
-      'https://asia-southeast1-bantayogalert-staging.cloudfunctions.net/submitCitizenReport',
+      'https://asia-southeast1-bantayogalert-stg.cloudfunctions.net/submitCitizenReport',
     )
   })
 })
@@ -51,7 +51,7 @@ describe('assertStagingCallableAllowed', () => {
 
   it('allows a clean staging environment', () => {
     expect(() =>
-      assertStagingCallableAllowed({ GCLOUD_PROJECT: 'bantayogalert-staging' }),
+      assertStagingCallableAllowed({ GCLOUD_PROJECT: 'bantayogalert-stg' }),
     ).not.toThrow()
   })
 })
@@ -106,7 +106,7 @@ describe('exchangeAppCheckDebugToken', () => {
     expect(token).toBe('app-check-token-1')
     const [url, init] = fetchImpl.mock.calls[0] as [string, RequestInit]
     expect(url).toBe(
-      'https://firebaseappcheck.googleapis.com/v1/projects/bantayogalert-staging/apps/1:123:web:abc:exchangeDebugToken?key=staging-key',
+      'https://firebaseappcheck.googleapis.com/v1/projects/bantayogalert-stg/apps/1:123:web:abc:exchangeDebugToken?key=staging-key',
     )
     expect(JSON.parse(String(init.body))).toEqual({ debugToken: 'debug-token-1' })
   })
@@ -142,7 +142,7 @@ describe('callStagingCallable', () => {
     expect(result).toEqual({ reportId: 'r-1' })
     const [url, init] = fetchImpl.mock.calls[0] as [string, RequestInit]
     expect(url).toBe(
-      'https://asia-southeast1-bantayogalert-staging.cloudfunctions.net/submitCitizenReport',
+      'https://asia-southeast1-bantayogalert-stg.cloudfunctions.net/submitCitizenReport',
     )
     expect(init.headers).toMatchObject({
       Authorization: 'Bearer id-token-1',

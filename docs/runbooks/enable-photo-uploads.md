@@ -17,7 +17,7 @@ first, check, then prod.
 ## 1. Set the project
 
 ```bash
-PROJECT=bantayogalert-staging   # or bantayog-alert for prod
+PROJECT=bantayogalert-stg   # or bantayog-alert for prod
 PN=$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')
 SA="${PN}-compute@developer.gserviceaccount.com"
 ```
@@ -57,7 +57,7 @@ The binding is on the account itself, so it can sign only as itself.
 # The default bucket ends in .firebasestorage.app (newer projects) or .appspot.com.
 gcloud storage buckets list --project="$PROJECT" --format='value(name)' \
   | grep -E '\.(firebasestorage\.app|appspot\.com)$'
-BUCKET=bantayogalert-staging.firebasestorage.app   # paste the name printed above
+BUCKET=bantayogalert-stg.firebasestorage.app   # paste the name printed above
 gcloud storage buckets update "gs://$BUCKET" --cors-file=infra/firebase/storage-cors.json
 gcloud storage buckets describe "gs://$BUCKET" --format='default(cors_config)'
 ```

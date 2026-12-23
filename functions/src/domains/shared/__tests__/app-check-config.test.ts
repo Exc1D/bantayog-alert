@@ -13,18 +13,18 @@ describe('shouldEnforceAppCheck', () => {
   })
 
   it('returns true for staging project', () => {
-    process.env.GCLOUD_PROJECT = 'bantayogalert-staging'
+    process.env.GCLOUD_PROJECT = 'bantayogalert-stg'
     expect(shouldEnforceAppCheck()).toBe(true)
   })
 
   it('returns false for local emulator runs', () => {
-    process.env.GCLOUD_PROJECT = 'bantayogalert-staging'
+    process.env.GCLOUD_PROJECT = 'bantayogalert-stg'
     process.env.FUNCTIONS_EMULATOR = 'true'
     expect(shouldEnforceAppCheck()).toBe(false)
   })
 
   it('returns true for local emulator runs when explicitly enforced', () => {
-    process.env.GCLOUD_PROJECT = 'bantayogalert-staging'
+    process.env.GCLOUD_PROJECT = 'bantayogalert-stg'
     process.env.FUNCTIONS_EMULATOR = 'true'
     process.env.ENFORCE_APP_CHECK = 'true'
     expect(shouldEnforceAppCheck()).toBe(true)

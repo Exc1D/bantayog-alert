@@ -22,7 +22,7 @@ Rotate VAPID keys when:
 
 ## Prerequisites
 
-1. **Firebase Project:** `bantayogalert-staging` or `bantayog-alert`
+1. **Firebase Project:** `bantayogalert-stg` or `bantayog-alert`
 2. **Google Cloud SDK:** `gcloud` CLI installed and authenticated
 3. **Project Access:** Owner or Secret Manager Admin role
 
@@ -48,7 +48,7 @@ npx web-push generate-vapid-keys
 ```bash
 # For staging
 gcloud secrets create fcm-vapid-private-key \
-  --project=bantayogalert-staging \
+  --project=bantayogalert-stg \
   --data-file=<(echo "YOUR_PRIVATE_KEY_HERE") \
   --labels=env=staging,purpose=fcm-vapid
 
@@ -64,13 +64,13 @@ gcloud secrets create fcm-vapid-private-key \
 ```bash
 # Add new version
 gcloud secrets versions add fcm-vapid-private-key \
-  --project=bantayogalert-staging \
+  --project=bantayogalert-stg \
   --data-file=<(echo "YOUR_NEW_PRIVATE_KEY_HERE")
 
 # Set as latest (automatic)
 # Optionally disable old version after verification
 gcloud secrets versions disable VERSION_ID \
-  --project=bantayogalert-staging \
+  --project=bantayogalert-stg \
   --secret=fcm-vapid-private-key
 ```
 
@@ -80,7 +80,7 @@ gcloud secrets versions disable VERSION_ID \
 
 ```bash
 # Get the default Compute Service Account for the project
-PROJECT_ID="bantayogalert-staging"
+PROJECT_ID="bantayogalert-stg"
 SA_EMAIL="${PROJECT_ID}@appspot.gserviceaccount.com"
 
 # Grant Secret Manager Viewer access
@@ -122,7 +122,7 @@ Or use `firebase functions:config:set`:
 
 ```bash
 firebase functions:config:set fcm.vapid_public_key="BCxxxxxxxxxxxxxxxxx" \
-  --project=bantayogalert-staging
+  --project=bantayogalert-stg
 ```
 
 ---
@@ -131,10 +131,10 @@ firebase functions:config:set fcm.vapid_public_key="BCxxxxxxxxxxxxxxxxx" \
 
 ```bash
 # Deploy hosting config with new env vars
-firebase deploy --only hosting --project=bantayogalert-staging
+firebase deploy --only hosting --project=bantayogalert-stg
 
 # If using Cloud Functions environment
-firebase deploy --only functions --project=bantayogalert-staging
+firebase deploy --only functions --project=bantayogalert-stg
 ```
 
 ---
@@ -163,18 +163,18 @@ If issues occur after rotation:
 
    ```bash
    gcloud secrets versions enable OLD_VERSION_ID \
-     --project=bantayogalert-staging \
+     --project=bantayogalert-stg \
      --secret=fcm-vapid-private-key
 
    gcloud secrets versions disable NEW_VERSION_ID \
-     --project=bantayogalert-staging \
+     --project=bantayogalert-stg \
      --secret=fcm-vapid-private-key
    ```
 
 2. **Redeploy Cloud Functions** (if using config):
 
    ```bash
-   firebase deploy --only functions --project=bantayogalert-staging
+   firebase deploy --only functions --project=bantayogalert-stg
    ```
 
 3. **Verify notifications resume**

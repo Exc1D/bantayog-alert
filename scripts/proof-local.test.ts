@@ -46,16 +46,16 @@ describe('local proof runner', () => {
     expect(plan.prepare.args).toContain('scripts/prepare-functions-deploy.ts')
     expect(plan.stack.args).toEqual(['dev:all'])
     expect(plan.stack.env).toMatchObject({
-      BANTAYOG_FIREBASE_PROJECT_ID: 'bantayogalert-staging',
-      VITE_FIREBASE_PROJECT_ID: 'bantayogalert-staging',
+      BANTAYOG_FIREBASE_PROJECT_ID: 'bantayogalert-stg',
+      VITE_FIREBASE_PROJECT_ID: 'bantayogalert-stg',
     })
     expect(plan.functionsProbe.url).toBe(
-      'http://127.0.0.1:5001/bantayogalert-staging/asia-southeast1/getOpsMetrics',
+      'http://127.0.0.1:5001/bantayogalert-stg/asia-southeast1/getOpsMetrics',
     )
     expect(plan.proof.args).toEqual(['--dir', 'e2e-tests', 'proof:local'])
     expect(plan.proof.env).toMatchObject({
       CI: 'true',
-      BANTAYOG_FIREBASE_PROJECT_ID: 'bantayogalert-staging',
+      BANTAYOG_FIREBASE_PROJECT_ID: 'bantayogalert-stg',
     })
     expect(plan.appRouteProbes).toEqual([
       { label: 'citizen-pwa route', url: 'http://localhost:5173/' },

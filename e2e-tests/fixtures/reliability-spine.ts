@@ -124,7 +124,7 @@ export function getProofEnvironment(): ProofEnvironment {
   }
 
   const citizenBaseUrl =
-    process.env.BANTAYOG_CITIZEN_URL ?? 'https://bantayog-citizen-staging.web.app'
+    process.env.BANTAYOG_CITIZEN_URL ?? 'https://bantayogalert-stg-citizen.web.app'
   const adminBaseUrl = process.env.BANTAYOG_ADMIN_URL
   const responderBaseUrl = process.env.BANTAYOG_RESPONDER_URL
 
