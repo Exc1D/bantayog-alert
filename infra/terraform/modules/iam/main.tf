@@ -111,3 +111,11 @@ resource "google_service_account_iam_member" "functions_runtime_sign_blob" {
   role               = "roles/iam.serviceAccountTokenCreator"
   member             = "serviceAccount:${local.functions_runtime_sa}"
 }
+
+# auditExportHealthCheck runs queries. jobUser can only be granted on a project
+# (or folder/org), not on a dataset; dataset access is in modules/bigquery.
+resource "google_project_iam_member" "functions_runtime_bigquery_job_user" {
+  project = var.project_id
+  role    = "roles/bigquery.jobUser"
+  member  = "serviceAccount:${local.functions_runtime_sa}"
+}

@@ -4,7 +4,7 @@ import { BigQuery } from '@google-cloud/bigquery'
 const bq = new BigQuery()
 
 export async function auditExportBatchCore(opts: {
-  bqTable: { insert(rows: unknown[]): Promise<unknown> }
+  bqTable: { insert(rows: unknown[], options: { raw: true }): Promise<unknown> }
   loggingLog: {
     getEntries(options: {
       pageSize: number
@@ -33,13 +33,17 @@ export async function auditExportBatchCore(opts: {
   }
   const rows = (entries as LogEntry[]).map((e, i) => ({
     insertId: e.metadata?.insertId ?? `${e.metadata?.timestamp ?? String(Date.now())}-${String(i)}`,
-    logName: e.metadata?.logName,
-    resource: JSON.stringify(e.metadata?.resource),
-    payload: JSON.stringify(e.data),
-    timestamp: e.metadata?.timestamp,
+    json: {
+      log_name: e.metadata?.logName,
+      resource: JSON.stringify(e.metadata?.resource),
+      payload: JSON.stringify(e.data),
+      timestamp: e.metadata?.timestamp,
+    },
   }))
   try {
-    await opts.bqTable.insert(rows)
+    // raw: insertId is BigQuery's dedup key, not a column. Without raw it is sent
+    // as an unknown field and the whole insert is rejected.
+    await opts.bqTable.insert(rows, { raw: true })
   } catch (err: unknown) {
     console.warn('[audit-export-batch] insert failed', err)
     throw err instanceof Error

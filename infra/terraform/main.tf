@@ -27,9 +27,10 @@ module "pubsub" {
 }
 
 module "bigquery" {
-  source     = "./modules/bigquery"
-  project_id = var.project_id
-  location   = "asia-southeast1"
+  source                     = "./modules/bigquery"
+  project_id                 = var.project_id
+  location                   = "asia-southeast1"
+  functions_runtime_sa_email = module.iam.functions_runtime_sa_email
 
   depends_on = [module.firebase_project]
 }
