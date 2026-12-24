@@ -16,6 +16,7 @@ import { streamAuditEvent } from '../ops/audit-stream.js'
 
 export const setStaffClaims = onCall(
   {
+    region: 'asia-southeast1',
     cors: getAdminCallableCorsOrigins(),
     enforceAppCheck: shouldEnforceAppCheck(),
     maxInstances: 10,
@@ -60,6 +61,7 @@ export const setStaffClaims = onCall(
 
 export const suspendStaffAccount = onCall(
   {
+    region: 'asia-southeast1',
     cors: getAdminCallableCorsOrigins(),
     enforceAppCheck: shouldEnforceAppCheck(),
     maxInstances: 10,
