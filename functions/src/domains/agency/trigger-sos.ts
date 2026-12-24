@@ -6,7 +6,6 @@ import { adminDb } from '../../admin-init.js'
 import { bantayogErrorToHttps, requireAuth } from '../shared/https-error.js'
 import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
-import { warmInstances } from '../shared/warm-instances.js'
 
 const triggerSosSchema = z
   .object({
@@ -93,7 +92,6 @@ export const triggerSOS = onCall(
     enforceAppCheck: shouldEnforceAppCheck(),
     maxInstances: 10,
     timeoutSeconds: 10,
-    minInstances: warmInstances(1),
   },
   async (request: CallableRequest<unknown>) => {
     const actor = requireAuth(request, ['responder'])

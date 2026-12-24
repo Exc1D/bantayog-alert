@@ -12,7 +12,6 @@ import { IdempotencyMismatchError, withIdempotency } from '../../idempotency/gua
 import { bantayogErrorToHttps, requireAuth } from '../shared/https-error.js'
 import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
-import { warmInstances } from '../shared/warm-instances.js'
 import { getResponderCallableCorsOrigins } from '../shared/callable-config.js'
 
 const declineDispatchRequestSchema = z
@@ -195,7 +194,6 @@ export const declineDispatch = onCall(
     maxInstances: 10,
     cors: getResponderCallableCorsOrigins(),
     timeoutSeconds: 10,
-    minInstances: warmInstances(1),
   },
   declineDispatchHandler,
 )

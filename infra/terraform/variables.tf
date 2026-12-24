@@ -37,9 +37,9 @@ variable "state_bucket" {
 }
 
 variable "surge_min_instances" {
-  description = "minInstances for hot-path Cloud Functions during TCWS surge. Default: 3. Set to 20 during TCWS signal level >= 2 per the pre-warm runbook at infra/runbooks/surge-prewarm.md."
+  description = "minInstances for hot-path Cloud Functions during TCWS surge. Default: 0 (always-on instances bill even when idle). Set to 20 during TCWS signal level >= 2 per the pre-warm runbook at infra/runbooks/surge-prewarm.md."
   type        = number
-  default     = 3
+  default     = 0
   validation {
     condition     = var.surge_min_instances >= 0
     error_message = "surge_min_instances must be >= 0"
