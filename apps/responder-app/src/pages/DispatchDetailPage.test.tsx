@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 
 const detailState = vi.hoisted(() => ({
+  reporterPhone: null as string | null,
   dispatch: {
     dispatchId: 'd-1',
     reportId: 'report-1',
@@ -57,6 +58,12 @@ vi.mock('../hooks/useDispatch', () => ({
     error: detailState.error,
     refresh: vi.fn(),
   }),
+}))
+
+vi.mock('../hooks/useReporterPhone', () => ({
+  // Like the real hook: no dispatch ID means nothing is loaded.
+  useReporterPhone: (dispatchId: string | undefined) =>
+    dispatchId === undefined ? null : detailState.reporterPhone,
 }))
 
 vi.mock('../hooks/useReport', () => ({
@@ -160,8 +167,8 @@ describe('DispatchDetailPage responder brief', () => {
       ...detailState.dispatch,
       status: 'accepted',
       uiStatus: 'accepted',
-      reporterContactPhone: '+639171234567',
-    } as typeof detailState.dispatch
+    }
+    detailState.reporterPhone = '+639171234567'
     renderPage()
 
     expect(screen.getByRole('link', { name: /call reporter/i })).toHaveAttribute(
@@ -170,13 +177,21 @@ describe('DispatchDetailPage responder brief', () => {
     )
   })
 
+  it('does not load the number before the responder accepts', () => {
+    detailState.dispatch = { ...detailState.dispatch, status: 'pending', uiStatus: 'pending' }
+    detailState.reporterPhone = '+639171234567'
+    renderPage()
+
+    expect(screen.queryByRole('link', { name: /call reporter/i })).not.toBeInTheDocument()
+  })
+
   it('shows no reporter call action when the number was erased', () => {
     detailState.dispatch = {
       ...detailState.dispatch,
       status: 'accepted',
       uiStatus: 'accepted',
-      reporterContactPhone: null,
-    } as typeof detailState.dispatch
+    }
+    detailState.reporterPhone = null
     renderPage()
 
     expect(screen.queryByRole('link', { name: /call reporter/i })).not.toBeInTheDocument()

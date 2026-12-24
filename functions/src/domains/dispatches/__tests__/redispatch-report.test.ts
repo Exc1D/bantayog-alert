@@ -88,7 +88,14 @@ describe('redispatchReportCore (emulator)', () => {
         ).data() as Record<string, unknown>
         const parsed = parseLikeResponderApp(newDispatch)
         expect(parsed.error?.issues ?? []).toEqual([])
-        expect(newDispatch.reporterContactPhone).toBe('+639171234567')
+        // Agency admins can read the dispatch, so the number must not be on it.
+        expect(JSON.stringify(newDispatch)).not.toContain('+639171234567')
+        const contact = await db.collection('dispatch_contacts').doc(result.newDispatchId).get()
+        expect(contact.data()).toMatchObject({
+          reportId,
+          responderUid: 'r2',
+          phone: '+639171234567',
+        })
         expect(newDispatch.lifeSafety).toEqual({ trapped: false, injured: true })
         const old = (await db.collection('dispatches').doc(oldDispatchId).get()).data()
         expect(old.status).toBe('superseded')

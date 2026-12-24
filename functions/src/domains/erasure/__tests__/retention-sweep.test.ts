@@ -96,10 +96,18 @@ describe('retentionSweepCore', () => {
           reporterContactPhone: '+639171234567',
         })
 
+        await db.collection('dispatch_contacts').doc('r-old_r1').set({
+          reportId: 'r-old',
+          responderUid: 'r1',
+          phone: '+639171234567',
+        })
+
         const result = await retentionSweepCore({ db, storage: getStorage() })
         expect(result.anonymized).toBe(1)
         const dispatchSnap = await db.collection('dispatches').doc('r-old_r1').get()
         expect(dispatchSnap.data().reporterContactPhone).toBeNull()
+        const contactCopy = await db.collection('dispatch_contacts').doc('r-old_r1').get()
+        expect(contactCopy.data().phone).toBeNull()
         // Free text and health status go; what the incident record needs stays.
         const opsSnap = await db.collection('report_ops').doc('r-old').get()
         expect(opsSnap.data().triage).toEqual({

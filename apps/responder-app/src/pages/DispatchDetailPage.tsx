@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { useDispatch } from '../hooks/useDispatch'
 import { useReport } from '../hooks/useReport'
+import { useReporterPhone } from '../hooks/useReporterPhone'
 import { useAcceptDispatch } from '../hooks/useAcceptDispatch'
 import { useAdvanceDispatch } from '../hooks/useAdvanceDispatch'
 import { useDeclineDispatch } from '../hooks/useDeclineDispatch'
@@ -595,7 +596,7 @@ function ActiveDispatchActions({
 }: {
   dispatchId?: string | undefined
   contactPhone?: string | undefined
-  reporterPhone?: string | null | undefined
+  reporterPhone: string | null
   showUnable: boolean
   unableReason: string
   markingUnable: boolean
@@ -879,6 +880,9 @@ export function DispatchDetailPage() {
   const navigate = useNavigate()
   const { dispatch, loading, error, refresh } = useDispatch(dispatchId)
   const { report } = useReport(dispatch?.reportId)
+  const reporterPhone = useReporterPhone(
+    dispatch && isActiveStatus(dispatch.status) ? dispatch.dispatchId : undefined,
+  )
 
   const { accept, loading: accepting, error: acceptError } = useAcceptDispatch(dispatchId ?? '')
   const { decline, loading: declining, error: declineError } = useDeclineDispatch(dispatchId ?? '')
@@ -1005,7 +1009,7 @@ export function DispatchDetailPage() {
           isActive={isActive}
           dispatchId={dispatchId}
           contactPhone={report?.contactPhone}
-          reporterPhone={dispatch.reporterContactPhone}
+          reporterPhone={reporterPhone}
           showUnable={showUnable}
           unableReason={unableReason}
           markingUnable={markingUnable}

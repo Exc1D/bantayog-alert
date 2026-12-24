@@ -8,6 +8,7 @@ import {
   limit,
   orderBy,
   query,
+  setDoc,
   where,
   updateDoc,
 } from 'firebase/firestore'
@@ -50,6 +51,13 @@ beforeAll(async () => {
     status: 'accepted',
     dispatchedAt: ts,
     assignedTo: { uid: 'resp-1', agencyId: 'bfp', municipalityId: 'daet' },
+  })
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'dispatch_contacts/dispatch-1'), {
+      reportId: 'report-1',
+      responderUid: 'resp-1',
+      phone: '+639171234567',
+    })
   })
   await seedDispatchRT(env, 'dispatch-2', {
     municipalityId: 'mercedes',
@@ -190,5 +198,47 @@ describe('dispatches rules', () => {
     await assertFails(
       updateDoc(doc(db, 'dispatches/dispatch-1'), { status: 'resolved', updatedAt: ts }),
     )
+  })
+})
+
+describe('dispatch_contacts rules (the reporter phone number)', () => {
+  const contactPath = 'dispatch_contacts/dispatch-1'
+  const bfp = { municipalityId: 'daet', agencyId: 'bfp' }
+
+  itif(!!env)('the assigned responder can read the number', async () => {
+    const db = authed(env, 'resp-1', staffClaims({ role: 'responder', ...bfp }))
+    await assertSucceeds(getDoc(doc(db, contactPath)))
+  })
+
+  itif(!!env)('another responder of the same agency cannot', async () => {
+    await seedActiveAccount(env!, { uid: 'resp-3', role: 'responder', ...bfp })
+    const db = authed(env, 'resp-3', staffClaims({ role: 'responder', ...bfp }))
+    await assertFails(getDoc(doc(db, contactPath)))
+  })
+
+  itif(!!env)('the agency admin can read the dispatch but not the number', async () => {
+    const db = authed(env, 'bfp-admin', staffClaims({ role: 'agency_admin', ...bfp }))
+    await assertSucceeds(getDoc(doc(db, 'dispatches/dispatch-1')))
+    await assertFails(getDoc(doc(db, contactPath)))
+    await assertFails(
+      getDocs(query(collection(db, 'dispatch_contacts'), where('reportId', '==', 'report-1'))),
+    )
+  })
+
+  itif(!!env)('a responder whose account is not active cannot', async () => {
+    await env!.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'dispatch_contacts/dispatch-inactive'), {
+        reportId: 'report-1',
+        responderUid: 'resp-inactive',
+        phone: '+639171234567',
+      })
+    })
+    const db = authed(env, 'resp-inactive', staffClaims({ role: 'responder', ...bfp }))
+    await assertFails(getDoc(doc(db, 'dispatch_contacts/dispatch-inactive')))
+  })
+
+  itif(!!env)('nobody can write it from an app', async () => {
+    const db = authed(env, 'resp-1', staffClaims({ role: 'responder', ...bfp }))
+    await assertFails(updateDoc(doc(db, contactPath), { phone: '+639170000000' }))
   })
 })
