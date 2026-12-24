@@ -67,7 +67,7 @@ describe('redispatchReportCore (emulator)', () => {
             reportId,
             status: 'declined',
             municipalityId: 'daet',
-            assignedTo: { uid: 'r1', agencyId: 'bfp-daet', municipalityId: 'daet' },
+            assignedTo: { uid: 'r1', agencyId: 'pnp-daet', municipalityId: 'daet' },
             schemaVersion: 1,
           })
 
@@ -92,6 +92,37 @@ describe('redispatchReportCore (emulator)', () => {
         expect(newDispatch.lifeSafety).toEqual({ trapped: false, injured: true })
         const old = (await db.collection('dispatches').doc(oldDispatchId).get()).data()
         expect(old.status).toBe('superseded')
+
+        const events = await db
+          .collection('dispatch_events')
+          .where('reportId', '==', reportId)
+          .get()
+        const statusEvents = events.docs.map((d: any) => d.data())
+        const scope = {
+          type: 'status_changed',
+          municipalityId: 'daet',
+          at: expect.any(Number),
+        }
+        expect(statusEvents).toHaveLength(2)
+        // Each event belongs to the agency of the responder on that dispatch.
+        expect(statusEvents).toContainEqual(
+          expect.objectContaining({
+            ...scope,
+            agencyId: 'bfp-daet',
+            dispatchId: result.newDispatchId,
+            from: null,
+            to: 'pending',
+          }),
+        )
+        expect(statusEvents).toContainEqual(
+          expect.objectContaining({
+            ...scope,
+            agencyId: 'pnp-daet',
+            dispatchId: oldDispatchId,
+            from: 'declined',
+            to: 'superseded',
+          }),
+        )
       })
     },
   )

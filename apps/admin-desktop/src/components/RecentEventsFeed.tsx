@@ -1,13 +1,6 @@
 import { useMemo } from 'react'
 import type { DispatchLifecycleRow, DispatchEvent } from '../hooks/useDispatchLifecycle'
-
-const EVENT_LABELS: Record<string, string> = {
-  notification_attempted: 'FCM Sent',
-  notification_delivered: 'Responder Notified',
-  deadline_exceeded: 'Deadline Passed',
-  escalation_attempted: 'Re-assigned',
-  lease_stolen: 'Lease Override',
-}
+import { dispatchEventLabel } from '../utils/dispatch-event-label'
 
 interface Props {
   rows: DispatchLifecycleRow[]
@@ -63,7 +56,7 @@ export function RecentEventsFeed({ rows, maxEvents = 20 }: Props) {
             {/* eslint-disable-next-line jsx-a11y/no-redundant-roles -- Safari/VoiceOver requires explicit role when CSS removes list-style */}
             <ul className="space-y-2" role="list">
               {events.map((event) => {
-                const label = EVENT_LABELS[event.type] ?? event.type
+                const label = dispatchEventLabel(event)
                 const { color, shape } = getEventIndicator(event.type)
                 const relativeTime = formatRelativeTime(event.at)
                 return (

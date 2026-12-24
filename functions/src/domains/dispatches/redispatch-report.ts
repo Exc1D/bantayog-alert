@@ -23,6 +23,7 @@ import {
   getRedispatchDeadlineMs,
 } from './redispatch-policy.js'
 import { readResponderBrief } from './responder-brief.js'
+import { writeDispatchStatusEvent } from './dispatch-status-event.js'
 
 const redispatchIdSchema = z.string().min(1).max(128)
 const redispatchReasonSchema = z.string().trim().min(1).max(500)
@@ -176,33 +177,28 @@ export async function redispatchReportCore(
           schemaVersion: 1,
         })
 
-        const dispatchEvRef = db.collection('dispatch_events').doc()
-        tx.set(dispatchEvRef, {
-          eventId: dispatchEvRef.id,
+        writeDispatchStatusEvent(tx, db, {
           dispatchId: newDispatchId,
           reportId: oldDispatch.reportId,
+          assignedTo: responder,
           from: null,
           to: 'pending',
-          actor: deps.actor.uid,
+          actorUid: deps.actor.uid,
           actorRole: deps.actor.claims.role ?? 'municipal_admin',
           at: deps.now.toMillis(),
           correlationId,
-          schemaVersion: 1,
         })
-
-        const supersededEvRef = db.collection('dispatch_events').doc()
-        tx.set(supersededEvRef, {
-          eventId: supersededEvRef.id,
+        writeDispatchStatusEvent(tx, db, {
           dispatchId: deps.oldDispatchId,
           reportId: oldDispatch.reportId,
+          assignedTo: oldDispatch.assignedTo ?? responder,
           from: oldDispatch.status,
           to: 'superseded',
-          actor: deps.actor.uid,
+          actorUid: deps.actor.uid,
           actorRole: deps.actor.claims.role ?? 'municipal_admin',
           reason: deps.reason,
           at: deps.now.toMillis(),
           correlationId,
-          schemaVersion: 1,
         })
 
         log({

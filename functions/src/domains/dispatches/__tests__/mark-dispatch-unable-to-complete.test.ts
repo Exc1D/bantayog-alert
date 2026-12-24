@@ -227,6 +227,15 @@ describe('markDispatchUnableToCompleteCore', () => {
         .where('dispatchId', '==', 'dispatch-3')
         .get()
       expect(dispatches.docs).toHaveLength(1)
+      expect(dispatches.docs[0]?.data()).toMatchObject({
+        type: 'status_changed',
+        municipalityId: 'daet',
+        agencyId: 'bfp-daet',
+        at: expect.any(Number) as number,
+        from: 'en_route',
+        to: 'unable_to_complete',
+        reason: 'Road blocked',
+      })
     })
   })
 

@@ -51,6 +51,12 @@ describe('RecentEventsFeed', () => {
     expect(items[2]).toHaveTextContent('Responder Notified')
   })
 
+  it('names the status a dispatch moved to', () => {
+    const arrived = { ...event('e1', 'status_changed', 1000), to: 'on_scene' }
+    render(<RecentEventsFeed rows={[row('d1', [arrived])]} />)
+    expect(screen.getByText('On Scene')).toBeInTheDocument()
+  })
+
   it('limits to maxEvents prop', () => {
     const timeline = Array.from({ length: 30 }, (_, i) => ({
       id: `e${String(i)}`,
