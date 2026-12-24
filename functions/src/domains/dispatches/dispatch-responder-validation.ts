@@ -26,6 +26,17 @@ function getActorMunicipalityIds(deps: DispatchResponderCoreDeps): string[] {
   return []
 }
 
+// The responder sets this in their own app. Read inside the transaction, so
+// someone who just went off duty is not dispatched from a stale admin screen.
+function assertResponderAvailable(responder: Record<string, unknown>, responderUid: string): void {
+  if (responder.availabilityStatus === 'available') return
+  throw new BantayogError(
+    BantayogErrorCode.INVALID_STATUS_TRANSITION,
+    'Responder is not available',
+    { responderUid },
+  )
+}
+
 interface ValidateDispatchTransactionArgs {
   tx: Transaction
   deps: DispatchResponderCoreDeps
@@ -78,15 +89,7 @@ export async function validateDispatchTransaction({
     throw new BantayogError(BantayogErrorCode.INVALID_ARGUMENT, 'Responder missing agencyId')
   }
 
-  // The responder sets this in their own app. Read inside the transaction, so
-  // someone who just went off duty is not dispatched from a stale admin screen.
-  if (responder.availabilityStatus !== 'available') {
-    throw new BantayogError(
-      BantayogErrorCode.INVALID_STATUS_TRANSITION,
-      'Responder is not available',
-      { responderUid: deps.responderUid },
-    )
-  }
+  assertResponderAvailable(responder, deps.responderUid)
 
   const rawStatus = report.status
   if (typeof rawStatus !== 'string') {
