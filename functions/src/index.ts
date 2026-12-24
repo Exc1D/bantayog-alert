@@ -137,9 +137,6 @@ export const attachPendingMedia = onDocumentWritten(
 )
 
 export { dispatchMirrorToReport } from './domains/reports/dispatch-mirror-to-report.js'
-// auditExportBatch and auditExportHealthCheck are not deployed: they fail on every
-// run until the BigQuery audit tables exist and match their columns. To turn them
-// on, call them from a group in scheduled.ts; exporting them adds paid schedules.
 export { everyMinuteJobs, everyFiveMinutesJobs, dailyJobs } from './scheduled.js'
 export { situationFlagCounter } from './domains/ops/situation-flag-counter.js'
 export { createSituationUpdate } from './domains/ops/create-situation-update.js'
