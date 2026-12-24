@@ -191,7 +191,7 @@ async function chooseResponderAndDispatch(page: Page, responderUid: string): Pro
     timeout: 10_000,
   })
   await page.getByRole('button', { name: /dispatch responder/i }).click()
-  await page.getByLabel(/select agency/i).selectOption('BFP')
+  await page.getByLabel(/select agency/i).selectOption('bfp-daet')
   await page.getByLabel(/select responder/i).selectOption(responderUid)
   const holdButton = page.getByRole('button', { name: /hold to dispatch responder/i })
   await holdButton.focus()

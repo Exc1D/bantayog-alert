@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { fireEvent, render, screen, act, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, act, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ComponentProps } from 'react'
 import { TriagePanel } from '../components/TriagePanel'
@@ -27,9 +27,9 @@ const acknowledgedReport = { ...mockReport, status: 'acknowledged' as const }
 const verifiedReport2 = { ...mockReport, id: 'r2', status: 'verified' as const }
 
 const mockResponders = [
-  { uid: 'u1', displayName: 'Alice', agency: 'BFP' },
-  { uid: 'u2', displayName: 'Bob', agency: 'PNP' },
-  { uid: 'u3', displayName: 'Charlie', agency: 'BFP' },
+  { uid: 'u1', displayName: 'Alice', agencyId: 'bfp-daet' },
+  { uid: 'u2', displayName: 'Bob', agencyId: 'pnp-daet' },
+  { uid: 'u3', displayName: 'Charlie', agencyId: 'bfp-daet' },
 ]
 
 type PanelProps = ComponentProps<typeof TriagePanel>
@@ -111,17 +111,14 @@ describe('TriagePanel', () => {
     expect(screen.getByTestId('triage-panel-r1')).toBeInTheDocument()
   })
 
-  it('shows agency allowlist in dispatch form', async () => {
+  it('lists each agency that has a responder once', async () => {
     const user = userEvent.setup()
     renderPanel({ responders: mockResponders })
     await user.click(screen.getByRole('button', { name: 'Dispatch Responder' }))
-    const agencySelect = screen.getByRole('combobox', { name: 'Select Agency' })
-    expect(agencySelect).toBeInTheDocument()
-    // Agency options should include the allowlist
-    expect(screen.getByText('BFP')).toBeInTheDocument()
-    expect(screen.getByText('PNP')).toBeInTheDocument()
-    expect(screen.getByText('MDRRMO')).toBeInTheDocument()
-    expect(screen.getByText('Coast Guard')).toBeInTheDocument()
+    const options = within(screen.getByRole('combobox', { name: 'Select Agency' })).getAllByRole(
+      'option',
+    )
+    expect(options.map((o) => o.textContent)).toEqual(['Select Agency', 'bfp-daet', 'pnp-daet'])
   })
 
   it.each([
@@ -141,7 +138,7 @@ describe('TriagePanel', () => {
     renderPanel({ responders: mockResponders })
     await user.click(screen.getByRole('button', { name: 'Dispatch Responder' }))
     const agencySelect = screen.getByRole('combobox', { name: 'Select Agency' })
-    await user.selectOptions(agencySelect, 'BFP')
+    await user.selectOptions(agencySelect, 'bfp-daet')
     // Responder dropdown should appear with BFP responders
     const responderOptions = screen.getAllByRole('option')
     const responderTexts = responderOptions.map((o) => o.textContent)
@@ -150,13 +147,13 @@ describe('TriagePanel', () => {
     expect(responderTexts).not.toContain('Bob')
   })
 
-  it('shows "No responders available" when agency has no responders', async () => {
+  it('says so when no responder is available', async () => {
     const user = userEvent.setup()
-    renderPanel({ responders: mockResponders })
+    renderPanel({ responders: [] })
     await user.click(screen.getByRole('button', { name: 'Dispatch Responder' }))
-    const agencySelect = screen.getByRole('combobox', { name: 'Select Agency' })
-    await user.selectOptions(agencySelect, 'MDRRMO')
-    expect(screen.getByText('No responders available')).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Select Agency' })).toHaveDisplayValue(
+      'No responders available',
+    )
   })
 
   it('clears responder selection when agency changes', async () => {
@@ -164,14 +161,14 @@ describe('TriagePanel', () => {
     renderPanel({ responders: mockResponders })
     await user.click(screen.getByRole('button', { name: 'Dispatch Responder' }))
     const agencySelect = screen.getByRole('combobox', { name: 'Select Agency' })
-    await user.selectOptions(agencySelect, 'BFP')
+    await user.selectOptions(agencySelect, 'bfp-daet')
     // Select a responder
     const allComboboxes = screen.getAllByRole('combobox')
     const responderSelect = allComboboxes[1]
     if (!responderSelect) throw new Error('Responder select not found')
     await user.selectOptions(responderSelect, 'u1')
     // Change agency
-    await user.selectOptions(agencySelect, 'PNP')
+    await user.selectOptions(agencySelect, 'pnp-daet')
     // Responder dropdown should now show PNP options only
     const responderOptions = screen.getAllByRole('option')
     const responderTexts = responderOptions.map((o) => o.textContent)
@@ -186,7 +183,7 @@ describe('TriagePanel', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /dispatch responder/i }))
     const agencySelect = screen.getByRole('combobox', { name: /select agency/i })
-    fireEvent.change(agencySelect, { target: { value: 'BFP' } })
+    fireEvent.change(agencySelect, { target: { value: 'bfp-daet' } })
     // Re-query after agency selection renders responder dropdown
     const responderSelect = screen.getByRole('combobox', { name: /select responder/i })
     fireEvent.change(responderSelect, { target: { value: 'u1' } })
@@ -199,7 +196,7 @@ describe('TriagePanel', () => {
     })
     fireEvent.keyUp(holdButton, { key: ' ' })
 
-    expect(onDispatch).toHaveBeenCalledWith(verifiedReport.id, 'BFP', 'u1')
+    expect(onDispatch).toHaveBeenCalledWith(verifiedReport.id, 'bfp-daet', 'u1')
     vi.useRealTimers()
   })
 
@@ -209,7 +206,7 @@ describe('TriagePanel', () => {
     renderPanel({ responders: mockResponders, onDispatch })
     fireEvent.click(screen.getByRole('button', { name: /dispatch responder/i }))
     const agencySelect2 = screen.getByRole('combobox', { name: /select agency/i })
-    fireEvent.change(agencySelect2, { target: { value: 'BFP' } })
+    fireEvent.change(agencySelect2, { target: { value: 'bfp-daet' } })
     const responderSelect2 = screen.getByRole('combobox', { name: /select responder/i })
     fireEvent.change(responderSelect2, { target: { value: 'u1' } })
 
