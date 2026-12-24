@@ -22,7 +22,7 @@ export interface AuditStreamEvent {
   occurredAt: number
 }
 
-const DEAD_LETTER_CATEGORY_AUDIT_STREAM = 'audit_stream'
+export const DEAD_LETTER_CATEGORY_AUDIT_STREAM = 'audit_stream'
 const DEAD_LETTER_STATUS_FAILED = 'failed_to_stream'
 
 const bq = new BigQuery()
