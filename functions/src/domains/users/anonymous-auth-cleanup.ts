@@ -1,4 +1,3 @@
-import { onSchedule } from 'firebase-functions/v2/scheduler'
 import { getAuth, type Auth, type UserRecord } from 'firebase-admin/auth'
 import { logDimension } from '@bantayog/shared-validators'
 
@@ -122,20 +121,12 @@ export async function anonymousAuthCleanupCore(
   return result
 }
 
-export const anonymousAuthCleanup = onSchedule(
-  {
-    schedule: 'every 24 hours',
-    region: 'asia-southeast1',
-    timeoutSeconds: 540,
-    memory: '256MiB',
-  },
-  async () => {
-    const result = await anonymousAuthCleanupCore({ auth: getAuth() })
-    log({
-      severity: result.failed > 0 || result.hasMore ? 'WARNING' : 'INFO',
-      code: 'ANONYMOUS_AUTH_CLEANUP',
-      message: `anonymous auth cleanup scanned ${String(result.scanned)} users and deleted ${String(result.deleted)}`,
-      data: result as unknown as Record<string, unknown>,
-    })
-  },
-)
+export async function anonymousAuthCleanup(): Promise<void> {
+  const result = await anonymousAuthCleanupCore({ auth: getAuth() })
+  log({
+    severity: result.failed > 0 || result.hasMore ? 'WARNING' : 'INFO',
+    code: 'ANONYMOUS_AUTH_CLEANUP',
+    message: `anonymous auth cleanup scanned ${String(result.scanned)} users and deleted ${String(result.deleted)}`,
+    data: result as unknown as Record<string, unknown>,
+  })
+}

@@ -136,12 +136,11 @@ export const attachPendingMedia = onDocumentWritten(
   },
 )
 
-export { inboxReconciliationSweep } from './domains/reports/inbox-reconciliation-sweep.js'
 export { dispatchMirrorToReport } from './domains/reports/dispatch-mirror-to-report.js'
-export { adminOperationsSweep } from './domains/ops/admin-operations-sweep.js'
-export { projectResponderLocations } from './domains/ops/project-responder-locations.js'
-export { auditExportBatch } from './domains/ops/audit-export-batch.js'
-export { auditExportHealthCheck } from './domains/ops/audit-export-health-check.js'
+// auditExportBatch and auditExportHealthCheck are not deployed: they fail on every
+// run until the BigQuery audit tables exist and match their columns. To turn them
+// on, call them from a group in scheduled.ts; exporting them adds paid schedules.
+export { everyMinuteJobs, everyFiveMinutesJobs, dailyJobs } from './scheduled.js'
 export { situationFlagCounter } from './domains/ops/situation-flag-counter.js'
 export { createSituationUpdate } from './domains/ops/create-situation-update.js'
 export { declareAlert } from './domains/alerts/callables.js'
@@ -150,15 +149,9 @@ export { approveErasureRequest } from './domains/erasure/approve-erasure-request
 export { requestDataErasure } from './domains/erasure/request-data-erasure.js'
 export { requestDataExport } from './domains/erasure/request-data-export.js'
 export { setErasureLegalHold } from './domains/erasure/set-erasure-legal-hold.js'
-export { erasureSweep } from './domains/erasure/erasure-sweep.js'
-export { retentionSweep } from './domains/erasure/retention-sweep.js'
-export { sweepOrphanedMedia } from './domains/media/orphan-sweep.js'
 export { createUser } from './domains/users/create-user.js'
 export { createResponder } from './domains/users/create-responder.js'
 export { redispatchReport } from './domains/dispatches/redispatch-report.js'
 export { reopenReport } from './domains/reports/reopen-report.js'
-export { monitorDispatchDeadlines } from './domains/dispatches/monitor-dispatch-deadlines.js'
-export { retryFcmDelivery } from './domains/dispatches/retry-fcm-delivery.js'
 export { suspendUser, revokeUser, resetUserTotp } from './domains/users/user-management.js'
-export { anonymousAuthCleanup } from './domains/users/anonymous-auth-cleanup.js'
 export { deleteOwnAnonymousAccount } from './domains/users/delete-own-anonymous-account.js'
