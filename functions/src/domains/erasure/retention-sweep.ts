@@ -1,4 +1,3 @@
-import { onSchedule } from 'firebase-functions/v2/scheduler'
 import { getFirestore, type Firestore } from 'firebase-admin/firestore'
 import { getStorage, type Storage } from 'firebase-admin/storage'
 import { logDimension } from '@bantayog/shared-validators'
@@ -150,9 +149,6 @@ export async function retentionSweepCore(
   return result
 }
 
-export const retentionSweep = onSchedule(
-  { schedule: 'every 24 hours', region: 'asia-southeast1' },
-  async () => {
-    await retentionSweepCore({ db: getFirestore(), storage: getStorage() })
-  },
-)
+export async function retentionSweep(): Promise<void> {
+  await retentionSweepCore({ db: getFirestore(), storage: getStorage() })
+}

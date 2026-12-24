@@ -1,4 +1,3 @@
-import { onSchedule } from 'firebase-functions/v2/scheduler'
 import { getFirestore, type Firestore } from 'firebase-admin/firestore'
 import { getStorage } from 'firebase-admin/storage'
 import { logDimension } from '@bantayog/shared-validators'
@@ -88,18 +87,15 @@ export async function sweepOrphanedMediaCore(
   return result
 }
 
-export const sweepOrphanedMedia = onSchedule(
-  { schedule: 'every 24 hours', region: 'asia-southeast1' },
-  async () => {
-    const result = await sweepOrphanedMediaCore({
-      db: getFirestore(),
-      bucketFor: (name) => getStorage().bucket(name),
-    })
-    log({
-      severity: 'INFO',
-      code: 'MEDIA_ORPHAN_SWEEP_DONE',
-      message: `orphan sweep attached ${String(result.attached)}, deleted ${String(result.deleted)}`,
-      data: { ...result },
-    })
-  },
-)
+export async function sweepOrphanedMedia(): Promise<void> {
+  const result = await sweepOrphanedMediaCore({
+    db: getFirestore(),
+    bucketFor: (name) => getStorage().bucket(name),
+  })
+  log({
+    severity: 'INFO',
+    code: 'MEDIA_ORPHAN_SWEEP_DONE',
+    message: `orphan sweep attached ${String(result.attached)}, deleted ${String(result.deleted)}`,
+    data: { ...result },
+  })
+}

@@ -1,4 +1,3 @@
-import { onSchedule } from 'firebase-functions/v2/scheduler'
 import { HttpsError } from 'firebase-functions/v2/https'
 import { getFirestore, type Firestore } from 'firebase-admin/firestore'
 import { getAuth, type Auth } from 'firebase-admin/auth'
@@ -315,9 +314,6 @@ async function deleteReportPhotos(db: Firestore, bucket: Bucket, reportId: strin
   }
 }
 
-export const erasureSweep = onSchedule(
-  { schedule: 'every 15 minutes', region: 'asia-southeast1' },
-  async () => {
-    await erasureSweepCore({ db: getFirestore(), auth: getAuth(), storage: getStorage() })
-  },
-)
+export async function erasureSweep(): Promise<void> {
+  await erasureSweepCore({ db: getFirestore(), auth: getAuth(), storage: getStorage() })
+}
