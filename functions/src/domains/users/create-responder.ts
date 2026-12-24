@@ -217,7 +217,6 @@ export const createResponder = onCall(
     maxInstances: 10,
     timeoutSeconds: 15,
     memory: '512MiB',
-    minInstances: 1,
   },
   async (request: CallableRequest<unknown>) => {
     const actor = requireAuth(request, ['agency_admin'])

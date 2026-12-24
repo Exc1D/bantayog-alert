@@ -56,7 +56,6 @@ export const processInboxItem = onDocumentCreated(
   {
     document: 'report_inbox/{inboxId}',
     region: 'asia-southeast1',
-    minInstances: 3,
     maxInstances: 100,
     timeoutSeconds: 30,
     memory: '512MiB',
@@ -81,7 +80,6 @@ export const processInboxItem = onDocumentCreated(
 export const onMediaFinalize = onObjectFinalized(
   {
     region: 'asia-southeast1',
-    minInstances: 1,
     maxInstances: 50,
     timeoutSeconds: 60,
     memory: '1GiB',

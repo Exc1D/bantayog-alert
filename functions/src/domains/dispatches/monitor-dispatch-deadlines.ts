@@ -375,7 +375,6 @@ export const monitorDispatchDeadlines = onSchedule(
   {
     schedule: 'every 1 minutes',
     region: 'asia-southeast1',
-    minInstances: 1,
     maxInstances: 1,
     timeoutSeconds: 120,
   },

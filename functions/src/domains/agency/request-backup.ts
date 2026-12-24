@@ -94,7 +94,6 @@ export const requestBackup = onCall(
     enforceAppCheck: shouldEnforceAppCheck(),
     maxInstances: 10,
     timeoutSeconds: 10,
-    minInstances: 1,
   },
   async (request: CallableRequest<unknown>) => {
     const actor = requireAuth(request, ['responder'])
