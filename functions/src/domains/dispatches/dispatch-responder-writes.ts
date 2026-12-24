@@ -54,6 +54,8 @@ export function writeDispatchDocs(args: WriteDispatchDocsArgs): void {
     statusUpdatedAt: nowMillis,
     lastStatusAt: nowMillis,
     acknowledgementDeadlineAt: nowMillis + deadlineMs,
+    // The deadline monitor skips documents without this field; 0 means never checked.
+    monitorLeaseAt: 0,
     correlationId,
     idempotencyKey: deps.idempotencyKey,
     idempotencyPayloadHash,
