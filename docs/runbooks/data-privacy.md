@@ -91,6 +91,7 @@ It covers the Bantayog Alert system as of the MVP pilot. Any schema change requi
 | `report_events` / `dispatch_events`   | 1 year                                    | Audit and compliance trail.                           |
 | `report_lookup` entries               | Same as parent report                     | Deleted when parent report is deleted.                |
 | Admin notes / moderation incidents    | 1 year                                    | Compliance and oversight.                             |
+| BigQuery audit log (`bantayog_audit`) | 1 year                                    | Audit trail. Rows keep the citizen UID after erasure. |
 | User profiles (`users/{uid}`)         | Indefinite (until user requests deletion) | Account continuity across pilots.                     |
 
 ## Erasure Procedures
