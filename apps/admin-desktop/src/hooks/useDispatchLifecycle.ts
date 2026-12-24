@@ -140,7 +140,10 @@ export function useDispatchLifecycle(db: Firestore) {
 
     // dispatches listener
     const dispatchesRef = query(
-      scopeQuery(collection(db, 'dispatches'), role, municipalityId, agencyId),
+      scopeQuery(collection(db, 'dispatches'), role, municipalityId, agencyId, {
+        municipal: 'municipalityId',
+        agency: 'assignedTo.agencyId',
+      }),
       where('status', 'in', ALLOWED_STATUSES),
       orderBy('dispatchedAt', 'desc'),
       limit(100),
