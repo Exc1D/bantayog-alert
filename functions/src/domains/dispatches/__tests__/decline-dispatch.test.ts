@@ -476,7 +476,6 @@ describe('declineDispatch callable', () => {
           region: 'asia-southeast1',
           enforceAppCheck: shouldEnforce,
           timeoutSeconds: 10,
-          minInstances: 1,
         }),
         expect.any(Function),
       )

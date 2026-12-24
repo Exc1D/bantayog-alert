@@ -194,7 +194,6 @@ export const declineDispatch = onCall(
     maxInstances: 10,
     cors: getResponderCallableCorsOrigins(),
     timeoutSeconds: 10,
-    minInstances: 1,
   },
   declineDispatchHandler,
 )

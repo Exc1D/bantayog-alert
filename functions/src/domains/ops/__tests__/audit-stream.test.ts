@@ -61,7 +61,7 @@ describe('streamAuditEvent', () => {
       occurredAt: 1713350400000,
     })
     expect(mockInsert).toHaveBeenCalledWith([
-      expect.objectContaining({ eventType: 'test_event', actorUid: 'uid-1' }),
+      { event_type: 'test_event', actor_uid: 'uid-1', occurred_at: 1713350400000 },
     ])
   })
 
@@ -77,7 +77,7 @@ describe('streamAuditEvent', () => {
   })
 
   // Gap 9: Full AuditStreamEvent contract
-  it('forwards all event fields to BigQuery', async () => {
+  it('maps all event fields to the streaming_events columns', async () => {
     mockInsert.mockResolvedValueOnce(undefined)
     await streamAuditEvent({
       eventType: 'erasure_completed',
@@ -90,15 +90,15 @@ describe('streamAuditEvent', () => {
     })
 
     expect(mockInsert).toHaveBeenCalledWith([
-      expect.objectContaining({
-        eventType: 'erasure_completed',
-        actorUid: 'system',
-        sessionId: 'sess-1',
-        targetCollection: 'reports',
-        targetDocumentId: 'doc-1',
-        metadata: { reason: 'test' },
-        occurredAt: 1713350400000,
-      }),
+      {
+        event_type: 'erasure_completed',
+        actor_uid: 'system',
+        session_id: 'sess-1',
+        target_collection: 'reports',
+        target_document_id: 'doc-1',
+        metadata: JSON.stringify({ reason: 'test' }),
+        occurred_at: 1713350400000,
+      },
     ])
   })
 

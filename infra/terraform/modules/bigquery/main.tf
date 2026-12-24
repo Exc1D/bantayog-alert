@@ -4,21 +4,20 @@ resource "google_bigquery_dataset" "audit" {
   location                   = var.location
   delete_contents_on_destroy = false
 
-  # Explicit access control — restricts dataset to service accounts that
-  # actually need it. Without this block, the dataset inherits project-level
-  # permissions which may grant broader access than intended.
+  # Listing access explicitly drops BigQuery's default entries, which let every
+  # project viewer read the audit log. Project-level IAM grants still apply.
+  access {
+    role          = "OWNER"
+    special_group = "projectOwners"
+  }
+
   access {
     role          = "roles/bigquery.dataEditor"
-    user_by_email = "${var.project_id}@appspot.gserviceaccount.com"
+    user_by_email = var.functions_runtime_sa_email
   }
 
-  access {
-    role          = "roles/bigquery.jobUser"
-    user_by_email = "${var.project_id}@appspot.gserviceaccount.com"
-  }
-
-  # Prevent public access — default access includes project viewers
-  default_table_expiration_ms = 3600000
+  # Do not set default_table_expiration_ms: it deletes whole tables, not old
+  # rows, and deletion_protection does not stop it.
 }
 
 resource "google_bigquery_table" "streaming_events" {

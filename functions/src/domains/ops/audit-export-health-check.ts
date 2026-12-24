@@ -5,14 +5,17 @@ import { BigQuery } from '@google-cloud/bigquery'
 
 const bq = new BigQuery()
 
+// BigQuery returns INTEGER columns (occurred_at) as numbers and TIMESTAMP
+// columns as { value: string }.
 interface LastAtRow {
-  lastAt: { value: string }
+  lastAt: number | { value: string }
 }
 
 function isLastAtRow(row: unknown): row is LastAtRow {
   if (typeof row !== 'object' || row === null) return false
   const candidate = row as Record<string, unknown>
   const lastAt = candidate.lastAt
+  if (typeof lastAt === 'number') return true
   if (typeof lastAt !== 'object' || lastAt === null) return false
   const lastAtRecord = lastAt as Record<string, unknown>
   return typeof lastAtRecord.value === 'string'
@@ -21,8 +24,7 @@ function isLastAtRow(row: unknown): row is LastAtRow {
 function extractTimestampMs(rows: readonly unknown[]): number {
   const row = rows[0]
   if (!isLastAtRow(row)) return 0
-  const numeric = Number(row.lastAt.value)
-  if (!Number.isNaN(numeric)) return numeric
+  if (typeof row.lastAt === 'number') return row.lastAt
   const dateMs = new Date(row.lastAt.value).getTime()
   return Number.isNaN(dateMs) ? 0 : dateMs
 }
@@ -44,7 +46,7 @@ export async function auditExportHealthCheckCore(
   const now = opts.now()
 
   const [streamRows] = await opts.query(
-    'SELECT MAX(occurredAt) as lastAt FROM bantayog_audit.streaming_events',
+    'SELECT MAX(occurred_at) as lastAt FROM bantayog_audit.streaming_events',
     { timeoutMs: 30000 },
   )
   const lastStreamMs = extractTimestampMs(streamRows)
