@@ -27,9 +27,9 @@ const acknowledgedReport = { ...mockReport, status: 'acknowledged' as const }
 const verifiedReport2 = { ...mockReport, id: 'r2', status: 'verified' as const }
 
 const mockResponders = [
-  { uid: 'u1', displayName: 'Alice', agencyId: 'bfp-daet' },
-  { uid: 'u2', displayName: 'Bob', agencyId: 'pnp-daet' },
-  { uid: 'u3', displayName: 'Charlie', agencyId: 'bfp-daet' },
+  { uid: 'u1', displayName: 'Alice', agencyId: 'bfp-daet', canReceiveAlerts: true },
+  { uid: 'u2', displayName: 'Bob', agencyId: 'pnp-daet', canReceiveAlerts: true },
+  { uid: 'u3', displayName: 'Charlie', agencyId: 'bfp-daet', canReceiveAlerts: true },
 ]
 
 type PanelProps = ComponentProps<typeof TriagePanel>

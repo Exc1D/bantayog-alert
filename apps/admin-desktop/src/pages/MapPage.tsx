@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ProvincialMap } from '../components/ProvincialMap'
-import { TriagePanel } from '../components/TriagePanel'
+import { TriagePanel, type ResponderEntry } from '../components/TriagePanel'
 import { OfflineBanner } from '../components/OfflineBanner'
 import { MapOverlayControls } from '../components/MapOverlayControls'
 import { MunicipalDrillDown } from '../components/MunicipalDrillDown'
@@ -34,11 +34,7 @@ import type { Report, MunicipalPerformance } from '../types'
 const REJECT_NOTE_MAX_LENGTH = 500
 
 // Only responders marked available: dispatchResponder refuses everyone else.
-function availableResponders(responders: [string, unknown][]): {
-  uid: string
-  displayName?: string
-  agencyId?: string
-}[] {
+function availableResponders(responders: [string, unknown][]): ResponderEntry[] {
   return responders
     .filter(
       ([, data]) =>
@@ -46,7 +42,10 @@ function availableResponders(responders: [string, unknown][]): {
     )
     .map(([uid, data]) => {
       const d = data as Record<string, unknown> | undefined
-      const entry: { uid: string; displayName?: string; agencyId?: string } = { uid }
+      const entry: ResponderEntry = {
+        uid,
+        canReceiveAlerts: Array.isArray(d?.fcmTokens) && d.fcmTokens.length > 0,
+      }
       if (typeof d?.displayName === 'string') entry.displayName = d.displayName
       if (typeof d?.agencyId === 'string') entry.agencyId = d.agencyId
       return entry

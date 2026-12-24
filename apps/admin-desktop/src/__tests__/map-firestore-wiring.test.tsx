@@ -217,7 +217,8 @@ describe('MapPage Firestore wiring', () => {
           },
         ],
         [
-          ['on', responder('On Duty', 'available')],
+          ['on', { ...responder('On Duty', 'available'), fcmTokens: ['phone'] }],
+          ['silent', responder('Silent', 'available')],
           ['off', responder('Off Duty', 'off_duty')],
           ['break', responder('On Break', 'on_break')],
         ],
@@ -230,7 +231,11 @@ describe('MapPage Firestore wiring', () => {
     fireEvent.change(screen.getByLabelText('Select Agency'), { target: { value: 'bfp-daet' } })
 
     const options = within(screen.getByLabelText('Select Responder')).getAllByRole('option')
-    expect(options.map((o) => o.textContent)).toEqual(['Select Responder', 'On Duty'])
+    expect(options.map((o) => o.textContent)).toEqual([
+      'Select Responder',
+      'On Duty',
+      'Silent (no phone alerts)',
+    ])
   })
 
   it('surfaces dispatch rejection messages and clears stale errors before retrying', async () => {

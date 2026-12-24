@@ -11,6 +11,8 @@ export interface ResponderFleetMember {
   municipalityId?: string
   agencyId?: string
   onlineStatus: 'online' | 'away' | 'offline'
+  /** False when no phone is registered, so a dispatch would arrive without an alert. */
+  canReceiveAlerts: boolean
 }
 
 interface ResponderDoc {
@@ -19,6 +21,7 @@ interface ResponderDoc {
   lastSeenAt?: number
   lastTelemetryAt?: number
   updatedAt?: number
+  fcmTokens?: string[]
   municipalityId?: string
   agencyId?: string
 }
@@ -75,6 +78,7 @@ export function useResponderFleet(db: Firestore) {
             availabilityStatus: doc.availabilityStatus ?? 'unavailable',
             lastActivityAt: activityAt,
             onlineStatus: deriveOnlineStatus(activityAt),
+            canReceiveAlerts: Boolean(doc.fcmTokens?.length),
             ...(doc.municipalityId && { municipalityId: doc.municipalityId }),
             ...(doc.agencyId && { agencyId: doc.agencyId }),
           }

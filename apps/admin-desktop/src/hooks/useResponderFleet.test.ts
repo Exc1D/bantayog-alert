@@ -179,6 +179,34 @@ describe('useResponderFleet', () => {
     })
   })
 
+  it('says who has a phone registered for alerts', async () => {
+    useAuthMock.mockReturnValue({
+      user: { uid: 'admin-1' },
+      claims: { role: 'municipal_admin', municipalityId: 'M001' },
+      loading: false,
+    })
+    mockOnSnapshot.mockImplementation((_ref: unknown, next: unknown) => {
+      ;(next as (snap: unknown) => void)({
+        docs: [
+          { id: 'registered', data: () => ({ updatedAt: 3, fcmTokens: ['phone'] }) },
+          { id: 'removed', data: () => ({ updatedAt: 2, fcmTokens: [] }) },
+          { id: 'never', data: () => ({ updatedAt: 1 }) },
+        ],
+      })
+      return mockUnsubscribe
+    })
+
+    const { result } = renderHook(() => useResponderFleet(mockDb))
+
+    await waitFor(() => {
+      expect(result.current.responders.map((r) => [r.uid, r.canReceiveAlerts])).toEqual([
+        ['registered', true],
+        ['removed', false],
+        ['never', false],
+      ])
+    })
+  })
+
   it('derives online status correctly', async () => {
     useAuthMock.mockReturnValue({
       user: { uid: 'admin-1' },

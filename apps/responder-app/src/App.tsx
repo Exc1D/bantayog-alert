@@ -45,7 +45,16 @@ function readPersistedDismissal(uid: string): PushPermissionBannerPermission | n
   }
 }
 
+function getDismissedPermission(
+  uid: string,
+  thisSession: DismissedPermissionState | null,
+): PushPermissionBannerPermission | null {
+  return thisSession?.uid === uid ? thisSession.permission : readPersistedDismissal(uid)
+}
+
 function persistDismissal(uid: string, permission: PushPermissionBannerPermission) {
+  // Not remembered: a failed registration must warn again next time the app opens.
+  if (permission === 'registration_failed') return
   try {
     globalThis.localStorage.setItem(getDismissalStorageKey(uid), permission)
   } catch {
@@ -81,43 +90,39 @@ export function FcmSetup() {
   )
   const [isRetryingPermission, setIsRetryingPermission] = useState(false)
 
+  // Any failure must be shown: a responder who is not told believes that
+  // dispatches will reach this phone.
+  const warnCannotReceiveAlerts = useCallback(() => {
+    setPermissionWarning(getPushPermissionWarning() ?? 'registration_failed')
+  }, [])
+
   const registerAndTrackPermission = useCallback(async () => {
     const result = await register()
     if (result.token) {
       setPermissionWarning(null)
       setDismissedPermission(null)
       if (user) clearPersistedDismissal(user.uid)
-      return result
+      return
     }
 
-    const warning = getPushPermissionWarning()
-    if (warning) setPermissionWarning(warning)
-    return result
-  }, [register, user])
+    console.warn('Push registration failed:', result.error)
+    warnCannotReceiveAlerts()
+  }, [register, user, warnCannotReceiveAlerts])
 
-  useEffect(() => {
-    if (!user) return
-
-    const initialWarning = getPushPermissionWarning()
-
+  const setUpPush = useCallback(async (): Promise<void> => {
     if (Capacitor.isNativePlatform()) {
-      void Promise.resolve()
+      return Promise.resolve()
         .then(() => registerAndTrackPermission())
         .catch((err: unknown) => {
           console.warn('Native push registration failed:', err)
+          warnCannotReceiveAlerts()
         })
-      return
     }
 
     if (!('serviceWorker' in navigator)) {
-      if (initialWarning === 'default') {
-        queueMicrotask(() => {
-          setPermissionWarning(initialWarning)
-        })
-      }
-      return
+      return Promise.resolve().then(warnCannotReceiveAlerts)
     }
-    navigator.serviceWorker
+    return navigator.serviceWorker
       .register('/firebase-messaging-sw.js')
       .then((registration) => {
         const config = {
@@ -140,7 +145,7 @@ export function FcmSetup() {
         for (const field of requiredFields) {
           if (!config[field]) {
             console.warn(`[FcmSetup] Missing Firebase config field: ${field}`)
-            if (getPushPermissionWarning() === 'default') setPermissionWarning('default')
+            warnCannotReceiveAlerts()
             return
           }
         }
@@ -194,14 +199,15 @@ export function FcmSetup() {
       })
       .catch((err: unknown) => {
         console.warn('SW registration failed:', err)
+        warnCannotReceiveAlerts()
       })
-  }, [user, registerAndTrackPermission])
+  }, [registerAndTrackPermission, warnCannotReceiveAlerts])
 
-  const persistedDismissal = user ? readPersistedDismissal(user.uid) : null
-  const currentDismissal =
-    user && dismissedPermission?.uid === user.uid
-      ? dismissedPermission.permission
-      : persistedDismissal
+  useEffect(() => {
+    if (user) void setUpPush()
+  }, [user, setUpPush])
+
+  const currentDismissal = user ? getDismissedPermission(user.uid, dismissedPermission) : null
   const visiblePermissionWarning = permissionWarning === currentDismissal ? null : permissionWarning
 
   if (!user || isAuthenticationFlow() || !visiblePermissionWarning) return null
@@ -219,7 +225,9 @@ export function FcmSetup() {
         setDismissedPermission(null)
         setIsRetryingPermission(true)
         try {
-          await registerAndTrackPermission()
+          // The whole setup, because the token request waits forever if the
+          // service worker never started.
+          await setUpPush()
         } finally {
           setIsRetryingPermission(false)
         }

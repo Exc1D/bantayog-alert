@@ -1,12 +1,37 @@
 import type { CSSProperties } from 'react'
 
-export type PushPermissionBannerPermission = Extract<NotificationPermission, 'default' | 'denied'>
+export type PushPermissionBannerPermission =
+  | Extract<NotificationPermission, 'default' | 'denied'>
+  | 'registration_failed'
 
 interface PushPermissionBannerProps {
   permission: PushPermissionBannerPermission
   onDismiss: () => void
   onRetry: () => void | Promise<void>
   isRetrying?: boolean
+}
+
+const BANNER_TEXT: Record<
+  PushPermissionBannerPermission,
+  { title: string; message: string; retry?: { label: string; busyLabel: string } }
+> = {
+  denied: {
+    title: 'Dispatch push notifications are blocked',
+    message:
+      'Your browser is blocking dispatch notifications. Open browser settings for this site and allow notifications so urgent dispatches can reach you.',
+  },
+  default: {
+    title: 'Dispatch push notifications are not enabled',
+    message:
+      'Enable notifications on this device so urgent dispatches can reach you while the app is backgrounded.',
+    retry: { label: 'Enable notifications', busyLabel: 'Enabling...' },
+  },
+  registration_failed: {
+    title: 'This phone cannot receive dispatch alerts',
+    message:
+      'Keep this app open to see new dispatches, and tell your admin. Check that notifications are allowed for this app, then try again.',
+    retry: { label: 'Try again', busyLabel: 'Trying again...' },
+  },
 }
 
 const styles = {
@@ -74,13 +99,7 @@ export function PushPermissionBanner({
   onRetry,
   isRetrying = false,
 }: PushPermissionBannerProps) {
-  const isDenied = permission === 'denied'
-  const title = isDenied
-    ? 'Dispatch push notifications are blocked'
-    : 'Dispatch push notifications are not enabled'
-  const message = isDenied
-    ? 'Your browser is blocking dispatch notifications. Open browser settings for this site and allow notifications so urgent dispatches can reach you.'
-    : 'Enable notifications on this device so urgent dispatches can reach you while the app is backgrounded.'
+  const { title, message, retry } = BANNER_TEXT[permission]
 
   return (
     <section role="alert" aria-atomic="true" style={styles.banner}>
@@ -90,7 +109,7 @@ export function PushPermissionBanner({
           <p style={styles.message}>{message}</p>
         </div>
         <div style={styles.actions}>
-          {!isDenied ? (
+          {retry ? (
             <button
               type="button"
               onClick={() => {
@@ -104,7 +123,7 @@ export function PushPermissionBanner({
                 ...(isRetrying ? styles.disabledButton : {}),
               }}
             >
-              {isRetrying ? 'Enabling...' : 'Enable notifications'}
+              {isRetrying ? retry.busyLabel : retry.label}
             </button>
           ) : null}
           <button type="button" onClick={onDismiss} style={styles.button}>

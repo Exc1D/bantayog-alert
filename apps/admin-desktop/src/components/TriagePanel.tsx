@@ -5,10 +5,11 @@ import { ReportTypeIcon } from './ReportTypeIcon'
 import { useFocusTrap } from '../hooks/useFocusTrap'
 import type { Report } from '../types'
 
-interface ResponderEntry {
+export interface ResponderEntry {
   uid: string
   displayName?: string
   agencyId?: string
+  canReceiveAlerts: boolean
 }
 
 interface Props {
@@ -232,6 +233,7 @@ export function TriagePanel({
                       {filteredResponders.map((r) => (
                         <option key={r.uid} value={r.uid}>
                           {r.displayName ?? r.uid}
+                          {r.canReceiveAlerts ? '' : ' (no phone alerts)'}
                         </option>
                       ))}
                     </select>
