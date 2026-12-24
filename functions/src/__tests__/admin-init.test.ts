@@ -133,11 +133,11 @@ describe('getDefaultBucketName', () => {
     // signs uploads for a bucket the media trigger never sees.
     delete process.env.STORAGE_BUCKET
     process.env.FIREBASE_CONFIG = JSON.stringify({
-      projectId: 'bantayogalert-staging',
-      storageBucket: 'bantayogalert-staging.firebasestorage.app',
+      projectId: 'bantayogalert-stg',
+      storageBucket: 'bantayogalert-stg.firebasestorage.app',
     })
     const { getDefaultBucketName } = await loadAdminInit()
-    expect(getDefaultBucketName()).toBe('bantayogalert-staging.firebasestorage.app')
+    expect(getDefaultBucketName()).toBe('bantayogalert-stg.firebasestorage.app')
   })
 
   it('lets STORAGE_BUCKET override FIREBASE_CONFIG', async () => {

@@ -7,7 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const DEFAULT_PROJECT_ID = 'bantayogalert-staging'
+const DEFAULT_PROJECT_ID = 'bantayogalert-stg'
 const PORT_TIMEOUT_MS = 180_000
 const FUNCTIONS_READY_TIMEOUT_MS = 180_000
 const APP_ROUTE_READY_TIMEOUT_MS = 180_000

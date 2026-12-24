@@ -18,7 +18,7 @@ import { getFirestore } from 'firebase-admin/firestore'
  * Requires GOOGLE_APPLICATION_CREDENTIALS or gcloud ADC.
  */
 
-const STAGING_PROJECT_ID = 'bantayogalert-staging'
+const STAGING_PROJECT_ID = 'bantayogalert-stg'
 const PRODUCTION_PROJECT_ID = 'bantayog-alert'
 
 function getDb() {

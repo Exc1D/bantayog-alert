@@ -2,8 +2,8 @@
   {
     "origin": [
       "https://bantayog-citizen-dev.web.app",
-      "https://bantayogalert-citizen-stg.web.app",
-      "https://bantayogalert-responder-stg.web.app",
+      "https://bantayogalert-stg-citizen.web.app",
+      "https://bantayogalert-stg-responder.web.app",
       "https://bantayog-citizen.web.app",
       "https://bantayog-responder.web.app"
     ],

@@ -2,7 +2,7 @@
   "projects": {
     "default": "bantayog-alert-dev",
     "dev": "bantayog-alert-dev",
-    "staging": "bantayogalert-staging",
+    "staging": "bantayogalert-stg",
     "prod": "bantayog-alert"
   },
   "targets": {
@@ -12,11 +12,11 @@
         "admin": ["bantayog-admin-dev"]
       }
     },
-    "bantayogalert-staging": {
+    "bantayogalert-stg": {
       "hosting": {
-        "citizen": ["bantayogalert-citizen-stg"],
-        "admin": ["bantayogalert-staging"],
-        "responder": ["bantayogalert-responder-stg"]
+        "citizen": ["bantayogalert-stg-citizen"],
+        "admin": ["bantayogalert-stg"],
+        "responder": ["bantayogalert-stg-responder"]
       }
     },
     "bantayog-alert": {

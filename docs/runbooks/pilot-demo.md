@@ -83,7 +83,7 @@ pnpm staging:seed
 - Refuses to run against production project `bantayog-alert`.
 - Requires `GOOGLE_APPLICATION_CREDENTIALS` or active gcloud auth.
 
-Seeds the same 10 reports, 5 alerts, and demo accounts into the **staging** Firebase project (`bantayogalert-staging`).
+Seeds the same 10 reports, 5 alerts, and demo accounts into the **staging** Firebase project (`bantayogalert-stg`).
 
 ### Reset staging data
 
@@ -105,7 +105,7 @@ STAGING_APP_CHECK_DEBUG_TOKEN=<registered App Check debug token> \
 ```
 
 Drives the full MVP loop through the **deployed** HTTPS callables on
-`bantayogalert-staging` (not emulators): `submitCitizenReport` →
+`bantayogalert-stg` (not emulators): `submitCitizenReport` →
 `verifyReport` ×2 → `dispatchResponder` → `acceptDispatch` →
 `advanceDispatch` (acknowledged → en_route → on_scene → resolved). It mints
 custom tokens for the citizen/admin/responder actors, exchanges the App Check
@@ -267,7 +267,7 @@ pnpm demo:reset
 
 ### Deployment & Environment
 
-- **Staging environment exists with scoped safety guards.** `pnpm staging:seed` and `pnpm staging:reset` target the real staging project `bantayogalert-staging`, but they refuse to run when `FIRESTORE_EMULATOR_HOST` is set, refuse production project `bantayog-alert`, and require `GOOGLE_APPLICATION_CREDENTIALS` or active gcloud auth. Seed and reset only affect the known seed documents; other data in the staging project is untouched.
+- **Staging environment exists with scoped safety guards.** `pnpm staging:seed` and `pnpm staging:reset` target the real staging project `bantayogalert-stg`, but they refuse to run when `FIRESTORE_EMULATOR_HOST` is set, refuse production project `bantayog-alert`, and require `GOOGLE_APPLICATION_CREDENTIALS` or active gcloud auth. Seed and reset only affect the known seed documents; other data in the staging project is untouched.
 - **Not a national emergency alert replacement.** This is a municipal LGU coordination tool, not a life-saving guaranteed-response system.
 
 ### Alerts & Notifications

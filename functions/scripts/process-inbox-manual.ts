@@ -20,7 +20,7 @@ import {
   type ProcessInboxItemCoreResult,
 } from '../src/domains/reports/process-inbox-item.js'
 
-const PROJECT_ID = 'bantayogalert-staging'
+const PROJECT_ID = 'bantayogalert-stg'
 
 export interface ProcessInboxManualFailure {
   inboxId: string
