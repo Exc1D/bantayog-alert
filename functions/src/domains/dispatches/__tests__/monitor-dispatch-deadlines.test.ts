@@ -18,6 +18,10 @@ vi.mock('../../../admin-init.js', () => ({
   },
 }))
 
+vi.mock('../../ops/fcm-send.js', () => ({
+  sendFcmToResponder: vi.fn(() => Promise.resolve({ warnings: [] })),
+}))
+
 import { monitorDispatchDeadlinesCore } from '../monitor-dispatch-deadlines.js'
 
 const ts = 1713350400000
@@ -89,7 +93,6 @@ describe('monitorDispatchDeadlines — deadline exceeded', () => {
         accountStatus: 'active',
         agencyId: 'bfp',
         municipalityId: 'daet',
-        lastSeenAt: ts - 60000,
         fcmTokens: ['token-1'],
       })
       // fallow-ignore-next-line code-duplication
@@ -98,7 +101,6 @@ describe('monitorDispatchDeadlines — deadline exceeded', () => {
         accountStatus: 'active',
         agencyId: 'bfp',
         municipalityId: 'daet',
-        lastSeenAt: ts - 60000,
         fcmTokens: ['token-2'],
       })
     })
@@ -117,7 +119,7 @@ describe('monitorDispatchDeadlines — deadline exceeded', () => {
 
     // Events
     const events = await adminDb.collection('dispatch_events').get()
-    expect(events.size).toBe(2) // deadline_exceeded + escalation_attempted
+    expect(events.size).toBe(3) // deadline_exceeded + escalation_attempted + notification_attempted
     const deadlineEvent = events.docs.find((d) => d.data().type === 'deadline_exceeded')
     expect(deadlineEvent?.data().escalationCount).toBe(1)
     const escalationEvent = events.docs.find((d) => d.data().type === 'escalation_attempted')

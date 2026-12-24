@@ -5,7 +5,7 @@ import { BantayogError, BantayogErrorCode } from '@bantayog/shared-validators'
 import { adminDb } from '../../admin-init.js'
 import { withIdempotency } from '../../idempotency/guard.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
-import { sendFcmToResponder, type FcmSendResult } from '../ops/fcm-send.js'
+import { notifyReassignedResponder } from './notify-reassigned-responder.js'
 import { getRedispatchDeadlineMs } from './redispatch-policy.js'
 
 const TERMINAL_ESCALATION_STATUSES = new Set(['resolved', 'cancelled', 'superseded'])
@@ -17,15 +17,6 @@ const InputSchema = z
     idempotencyKey: z.uuid(),
   })
   .strict()
-
-type FcmResult = 'sent' | 'no_token' | 'network_error' | 'sent_with_invalid_tokens'
-
-function mapFcmResult(fcm: FcmSendResult): FcmResult {
-  if (fcm.warnings.includes('fcm_no_token')) return 'no_token'
-  if (fcm.warnings.includes('fcm_network_error')) return 'network_error'
-  if (fcm.warnings.length > 0) return 'sent_with_invalid_tokens'
-  return 'sent'
-}
 
 export interface EscalateDispatchCoreDeps {
   dispatchId: string
@@ -181,63 +172,19 @@ export async function escalateDispatchCore(db: Firestore, deps: EscalateDispatch
         }
       })
 
-      const fcm = await sendFcmToResponder({
-        uid: parsed.newResponderUid,
-        title: 'Dispatch escalated',
-        body: `Report ${txResult.reportId.slice(0, 8)} — see app for details`,
-        data: {
-          dispatchId: txResult.dispatchId,
-          reportId: txResult.reportId,
-          correlationId: txResult.correlationId,
-        },
-      })
-
-      const fcmResult = mapFcmResult(fcm)
-      const nowMillis = deps.now.toMillis()
-
       // Key off idempotencyKey (stable across retries), not correlationId
       // (regenerated per invocation), so a retry after partial failure
       // overwrites rather than duplicates these records.
-      const notificationEventId = `${parsed.idempotencyKey}_notification`
-      await db.collection('dispatch_events').doc(notificationEventId).set({
-        type: 'notification_attempted',
+      const notification = await notifyReassignedResponder(db, {
+        key: parsed.idempotencyKey,
         dispatchId: txResult.dispatchId,
-        responderUid: parsed.newResponderUid,
-        agencyId: txResult.responder.agencyId,
-        municipalityId: txResult.responder.municipalityId,
-        fcmResult,
-        fcmWarnings: fcm.warnings,
-        at: nowMillis,
+        reportId: txResult.reportId,
+        responder: { uid: parsed.newResponderUid, ...txResult.responder },
         correlationId: txResult.correlationId,
-        schemaVersion: 1,
+        nowMillis: deps.now.toMillis(),
       })
 
-      await db.collection('dispatches').doc(txResult.dispatchId).update({
-        fcmResult,
-        fcmWarnings: fcm.warnings,
-      })
-
-      if (fcmResult === 'network_error') {
-        const retryQueueId = `${parsed.idempotencyKey}_retry`
-        await db
-          .collection('fcm_retry_queue')
-          .doc(retryQueueId)
-          .set({
-            dispatchId: txResult.dispatchId,
-            responderUid: parsed.newResponderUid,
-            attemptCount: 0,
-            lastAttemptAt: nowMillis,
-            nextAttemptAt: nowMillis + 30_000,
-            originalError: 'fcm_network_error',
-            status: 'pending',
-          })
-      }
-
-      return {
-        ...txResult,
-        fcmResult,
-        fcmWarnings: fcm.warnings,
-      }
+      return { ...txResult, ...notification }
     },
   )
 
