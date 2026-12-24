@@ -8,3 +8,8 @@ variable "location" {
   default     = "asia-southeast1"
   description = "BigQuery dataset location"
 }
+
+variable "functions_runtime_sa_email" {
+  type        = string
+  description = "Email of the account the deployed functions run as (granted dataset write access)"
+}
