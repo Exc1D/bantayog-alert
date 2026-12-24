@@ -172,7 +172,6 @@ export async function dispatchResponderCore(
         const dispatchRef = db.collection('dispatches').doc(dispatchId)
 
         const reportEvRef = db.collection('report_events').doc()
-        const dispatchEvRef = db.collection('dispatch_events').doc()
 
         writeDispatchDocs({
           tx,
@@ -180,7 +179,7 @@ export async function dispatchResponderCore(
           dispatchRef,
           reportRef,
           reportEvRef,
-          dispatchEvRef,
+          db,
           responder,
           deadlineMs,
           correlationId,

@@ -19,6 +19,7 @@ import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
 import { getResponderCallableCorsOrigins } from '../shared/callable-config.js'
 import { mirrorDispatchStatusToReportInTransaction } from '../reports/dispatch-report-mirror.js'
 import { sendFcmToCitizen, type FcmSendResult } from '../ops/fcm-send.js'
+import { writeDispatchStatusEvent } from './dispatch-status-event.js'
 
 type FcmResult = 'sent' | 'no_token' | 'network_error' | 'sent_with_invalid_tokens'
 
@@ -167,14 +168,16 @@ export const advanceDispatchCore = async (
 
         transaction.update(dispatchRef, patch)
 
-        const evRef = db.collection('dispatch_events').doc()
-        transaction.set(evRef, {
+        writeDispatchStatusEvent(transaction, db, {
           dispatchId,
+          reportId: dispatch.reportId,
+          assignedTo: dispatch.assignedTo,
           from,
           to,
           actorUid: actor.uid,
           actorRole: actor.claims.role,
-          createdAt: nowMillis,
+          at: nowMillis,
+          correlationId,
         })
 
         return {

@@ -81,7 +81,14 @@ describe('cancelDispatchCore (3b branches)', () => {
         .where('dispatchId', '==', dispatchId)
         .get()
       expect(evts.docs).toHaveLength(1)
-      expect(evts.docs[0].data()!).toMatchObject({ from: 'pending', to: 'cancelled' })
+      expect(evts.docs[0].data()!).toMatchObject({
+        type: 'status_changed',
+        municipalityId: 'daet',
+        agencyId: 'bfp-daet',
+        at: expect.any(Number),
+        from: 'pending',
+        to: 'cancelled',
+      })
     })
   })
 

@@ -45,6 +45,24 @@ describe('DispatchTimeline', () => {
     expect(screen.getByText(label)).toBeInTheDocument()
   })
 
+  it('names the status a dispatch moved to', () => {
+    render(
+      <DispatchTimeline
+        events={[
+          eventStub({ type: 'status_changed', to: 'pending', at: 1000 }),
+          eventStub({ type: 'status_changed', to: 'on_scene', at: 2000 }),
+          eventStub({ type: 'status_changed', to: 'unable_to_complete', at: 3000 }),
+          eventStub({ type: 'status_changed', at: 4000 }),
+        ]}
+      />,
+    )
+    const items = screen.getAllByRole('listitem')
+    expect(items[0]).toHaveTextContent('Dispatched')
+    expect(items[1]).toHaveTextContent('On Scene')
+    expect(items[2]).toHaveTextContent('Unable to Complete')
+    expect(items[3]).toHaveTextContent('Status Changed')
+  })
+
   it('renders raw type string for unknown event types', () => {
     const events = [eventStub({ type: 'unknown_type_here', at: 1000 })]
     render(<DispatchTimeline events={events} />)

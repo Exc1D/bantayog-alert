@@ -1,16 +1,9 @@
 import { useState } from 'react'
 import type { DispatchEvent } from '../hooks/useDispatchLifecycle'
+import { dispatchEventLabel } from '../utils/dispatch-event-label'
 
 interface Props {
   events: DispatchEvent[]
-}
-
-const LABEL_MAP: Record<string, string> = {
-  notification_attempted: 'FCM Sent',
-  notification_delivered: 'Responder Notified',
-  deadline_exceeded: 'Deadline Passed',
-  escalation_attempted: 'Re-assigned',
-  lease_stolen: 'Lease Override',
 }
 
 function formatTimeHHMMSS(timestamp: number): string {
@@ -42,7 +35,7 @@ export function DispatchTimeline({ events }: Props) {
         {visible.map((event) => (
           <li key={event.id} className="flex items-center gap-2 text-sm">
             <span className="font-medium text-[var(--color-text-primary)]">
-              {LABEL_MAP[event.type] ?? event.type}
+              {dispatchEventLabel(event)}
             </span>
             <span className="text-xs text-[var(--color-text-muted)]">
               {formatTimeHHMMSS(event.at)}

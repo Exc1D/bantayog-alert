@@ -1,6 +1,7 @@
 import type { Transaction, DocumentReference } from 'firebase-admin/firestore'
 import type { DispatchResponderCoreDeps } from './dispatch-responder-validation.js'
 import type { ResponderBrief } from './responder-brief.js'
+import { writeDispatchStatusEvent } from './dispatch-status-event.js'
 
 interface WriteDispatchDocsArgs {
   tx: Transaction
@@ -8,7 +9,7 @@ interface WriteDispatchDocsArgs {
   dispatchRef: DocumentReference
   reportRef: DocumentReference
   reportEvRef: DocumentReference
-  dispatchEvRef: DocumentReference
+  db: FirebaseFirestore.Firestore
   responder: { agencyId: string; municipalityId: string } & Record<string, unknown>
   deadlineMs: number
   correlationId: string
@@ -25,7 +26,7 @@ export function writeDispatchDocs(args: WriteDispatchDocsArgs): void {
     dispatchRef,
     reportRef,
     reportEvRef,
-    dispatchEvRef,
+    db,
     responder,
     deadlineMs,
     correlationId,
@@ -82,16 +83,15 @@ export function writeDispatchDocs(args: WriteDispatchDocsArgs): void {
     schemaVersion: 1,
   })
 
-  tx.set(dispatchEvRef, {
-    eventId: dispatchEvRef.id,
+  writeDispatchStatusEvent(tx, db, {
     dispatchId,
     reportId: deps.reportId,
+    assignedTo: responder,
     from: null,
     to: 'pending',
-    actor: deps.actor.uid,
+    actorUid: deps.actor.uid,
     actorRole,
     at: nowMillis,
     correlationId,
-    schemaVersion: 1,
   })
 }

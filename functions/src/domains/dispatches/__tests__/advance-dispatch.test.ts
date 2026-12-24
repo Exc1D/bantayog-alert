@@ -83,6 +83,10 @@ describe('advanceDispatchCore', () => {
         .get()
       expect(evts.docs).toHaveLength(1)
       expect(evts.docs[0].data()).toMatchObject({
+        type: 'status_changed',
+        municipalityId: 'daet',
+        agencyId: 'bfp-daet',
+        at: expect.any(Number),
         from: 'accepted',
         to: 'acknowledged',
         actorUid: 'r1',

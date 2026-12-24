@@ -13,6 +13,7 @@ import { bantayogErrorToHttps, requireAuth } from '../shared/https-error.js'
 import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
 import { readActiveAssignedDispatch } from './assigned-dispatch.js'
+import { writeDispatchStatusEvent } from './dispatch-status-event.js'
 
 const markDispatchUnableToCompleteSchema = z
   .object({
@@ -85,17 +86,17 @@ export async function markDispatchUnableToCompleteCore(
         const nowMs = now.toMillis()
         const correlationId = crypto.randomUUID()
 
-        tx.set(db.collection('dispatch_events').doc(), {
+        writeDispatchStatusEvent(tx, db, {
           dispatchId,
           reportId: dispatch.reportId,
-          actor: actor.uid,
+          assignedTo: dispatch.assignedTo,
+          from: dispatch.status,
+          to: 'unable_to_complete',
+          actorUid: actor.uid,
           actorRole: 'responder',
-          fromStatus: dispatch.status,
-          toStatus: 'unable_to_complete',
           reason,
-          createdAt: nowMs,
+          at: nowMs,
           correlationId,
-          schemaVersion: 1,
         })
 
         if (!isReportTerminal) {

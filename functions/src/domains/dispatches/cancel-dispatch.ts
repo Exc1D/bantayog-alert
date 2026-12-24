@@ -16,6 +16,7 @@ import { bantayogErrorToHttps } from '../shared/https-error.js'
 import { isAccountActive } from '../ops/admin-auth.js'
 import { getAdminCallableCorsOrigins } from '../shared/callable-config.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
+import { writeDispatchStatusEvent } from './dispatch-status-event.js'
 
 const CANCEL_REASONS = [
   'responder_unavailable',
@@ -125,19 +126,17 @@ export async function cancelDispatchCore(db: Firestore, deps: CancelDispatchCore
           })
         }
 
-        const evRef = db.collection('dispatch_events').doc()
-        tx.set(evRef, {
-          eventId: evRef.id,
+        writeDispatchStatusEvent(tx, db, {
           dispatchId: deps.dispatchId,
-          reportId: dispatch.reportId,
+          reportId: dispatch.reportId as string,
+          assignedTo: dispatch.assignedTo as { agencyId: string; municipalityId: string },
           from,
           to,
-          actor: deps.actor.uid,
+          actorUid: deps.actor.uid,
           actorRole: deps.actor.claims.role ?? 'municipal_admin',
           reason: deps.reason,
           at: deps.now.toMillis(),
           correlationId,
-          schemaVersion: 1,
         })
 
         const log = logDimension('cancelDispatch')

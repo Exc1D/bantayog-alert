@@ -194,7 +194,14 @@ describe('dispatchResponderCore', () => {
         expect(dispatchEventData).toHaveLength(2)
         expect(
           dispatchEventData.filter((event) => event.from === null && event.to === 'pending'),
-        ).toHaveLength(1)
+        ).toEqual([
+          expect.objectContaining({
+            type: 'status_changed',
+            municipalityId: 'daet',
+            agencyId: 'bfp-daet',
+            at: expect.any(Number),
+          }),
+        ])
         expect(
           dispatchEventData.filter((event) => event.type === 'notification_attempted'),
         ).toHaveLength(1)
