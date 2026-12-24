@@ -349,7 +349,6 @@ async function seedResponderUser(
   await db.collection('responders').doc(uid).set({
     uid,
     displayName: 'BFP Daet Test Responder',
-    agency: 'BFP',
     agencyId: 'bfp-daet',
     municipalityId: 'daet',
     accountStatus: 'active',

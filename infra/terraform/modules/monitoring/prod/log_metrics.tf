@@ -1,7 +1,7 @@
 resource "google_logging_metric" "audit_export_failure_count" {
   project = var.project_id
   name    = "bantayog/audit_export_failure_count"
-  filter  = "resource.type=\"cloud_function\" resource.labels.function_name=\"auditExportBatch\" severity>=ERROR"
+  filter  = "resource.type=\"cloud_run_revision\" jsonPayload.code=\"SCHEDULED_JOB_FAILED\" jsonPayload.data.job=\"auditExportBatch\""
 
   metric_descriptor {
     metric_kind = "DELTA"

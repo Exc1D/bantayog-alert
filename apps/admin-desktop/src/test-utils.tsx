@@ -206,13 +206,20 @@ export const defaultFirestoreListeners: FirestoreListenersFixture = {
   alerts: [],
 }
 
-export const defaultMapResponders: [string, { displayName: string; agency: string }][] = [
-  ['uid1', { displayName: 'Responder A', agency: 'BFP' }],
+interface MapResponderDoc {
+  displayName: string
+  agencyId: string
+  availabilityStatus: string
+}
+
+// The fields that createResponder writes; there is no `agency` name on the document.
+export const defaultMapResponders: [string, MapResponderDoc][] = [
+  ['uid1', { displayName: 'Responder A', agencyId: 'bfp-daet', availabilityStatus: 'available' }],
 ]
 
 export function createMapFirestoreListeners(
   reports: Record<string, unknown>[] = [],
-  responders: [string, { displayName: string; agency: string }][] = defaultMapResponders,
+  responders: [string, MapResponderDoc][] = defaultMapResponders,
 ) {
   return {
     loading: false,
