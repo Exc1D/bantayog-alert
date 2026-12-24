@@ -28,7 +28,7 @@ export interface BuildRedispatchDispatchDataInput {
   actorRole: string | undefined
   idempotencyKey: string
   idempotencyPayloadHash: string
-  brief: ResponderBrief
+  lifeSafety: ResponderBrief['lifeSafety'] | undefined
 }
 
 export interface RedispatchResponderData {
@@ -135,6 +135,6 @@ export function buildRedispatchDispatchData(input: BuildRedispatchDispatchDataIn
     idempotencyKey: input.idempotencyKey,
     idempotencyPayloadHash: input.idempotencyPayloadHash,
     schemaVersion: 1,
-    ...input.brief,
+    ...(input.lifeSafety && { lifeSafety: input.lifeSafety }),
   }
 }

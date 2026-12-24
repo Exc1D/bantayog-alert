@@ -95,7 +95,7 @@ describe('redispatch policy', () => {
       actorRole: 'municipal_admin',
       idempotencyKey: 'key-1',
       idempotencyPayloadHash: 'a'.repeat(64),
-      brief: { reporterContactPhone: '+639171234567' },
+      lifeSafety: { trapped: true, injured: false },
     })
 
     expect(dispatch).toEqual({
@@ -119,7 +119,7 @@ describe('redispatch policy', () => {
       idempotencyKey: 'key-1',
       idempotencyPayloadHash: 'a'.repeat(64),
       schemaVersion: 1,
-      reporterContactPhone: '+639171234567',
+      lifeSafety: { trapped: true, injured: false },
     })
     expect(Object.values(dispatch)).not.toContain(undefined)
   })

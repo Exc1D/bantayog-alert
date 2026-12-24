@@ -16,7 +16,7 @@ describe('buildResponderBrief', () => {
         },
       ),
     ).toEqual({
-      reporterContactPhone: '+639171234567',
+      reporterPhone: '+639171234567',
       lifeSafety: { trapped: true, injured: false, urgencyReason: 'Family on the roof' },
     })
   })
@@ -70,7 +70,7 @@ describe('buildResponderBrief', () => {
           reporterOnScene: true,
         },
       }),
-    ).toEqual({})
+    ).toEqual({ reporterPhone: null })
   })
 
   it('briefs the responder when people need help even if nobody is trapped or hurt', () => {
@@ -87,16 +87,20 @@ describe('buildResponderBrief', () => {
   })
 
   it('copies nothing when the phone was erased or never given', () => {
-    expect(buildResponderBrief({ contactPhone: null }, {})).toEqual({})
-    expect(buildResponderBrief(undefined, undefined)).toEqual({})
+    expect(buildResponderBrief({ contactPhone: null }, {})).toEqual({ reporterPhone: null })
+    expect(buildResponderBrief(undefined, undefined)).toEqual({ reporterPhone: null })
   })
 
   it('drops a phone that is not a normalized PH number rather than pass bad data on', () => {
-    expect(buildResponderBrief({ contactPhone: '0917 123' }, undefined)).toEqual({})
+    expect(buildResponderBrief({ contactPhone: '0917 123' }, undefined)).toEqual({
+      reporterPhone: null,
+    })
   })
 
   it('ignores malformed triage and caps the urgency reason', () => {
-    expect(buildResponderBrief(undefined, { triage: { peopleTrapped: 'yes' } })).toEqual({})
+    expect(buildResponderBrief(undefined, { triage: { peopleTrapped: 'yes' } })).toEqual({
+      reporterPhone: null,
+    })
     const brief = buildResponderBrief(undefined, {
       triage: { peopleTrapped: false, peopleInjured: true, urgencyReason: 'x'.repeat(900) },
     })
@@ -106,6 +110,6 @@ describe('buildResponderBrief', () => {
   it('omits life-safety when no one is at risk and no reason was given', () => {
     expect(
       buildResponderBrief(undefined, { triage: { peopleTrapped: false, peopleInjured: false } }),
-    ).toEqual({})
+    ).toEqual({ reporterPhone: null })
   })
 })

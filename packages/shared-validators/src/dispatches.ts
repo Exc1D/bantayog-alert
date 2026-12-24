@@ -142,12 +142,6 @@ export const dispatchDocSchema = z
     idempotencyKey: z.string().min(1),
     idempotencyPayloadHash: z.string().length(64),
     schemaVersion: z.number().int().positive(),
-    // Copied from report_private.contactPhone so the assigned responder can
-    // call the reporter. The erasure and retention sweeps set it to null, the
-    // same convention they use on report_private. Plain string on purpose: a
-    // stricter check that failed would make the whole dispatch unparseable in
-    // the responder app.
-    reporterContactPhone: z.string().nullable().optional(),
     lifeSafety: dispatchLifeSafetySchema.optional(),
   })
   .strict()

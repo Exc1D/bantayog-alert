@@ -1,4 +1,4 @@
-import type { Firestore, Transaction } from 'firebase-admin/firestore'
+import type { DocumentReference, Firestore, Transaction } from 'firebase-admin/firestore'
 import {
   lifeSafetyFromTriage,
   msisdnPhSchema,
@@ -7,12 +7,14 @@ import {
 
 /**
  * What the assigned responder needs from the report but cannot read:
- * report_private and report_ops are admin-only by rules. Copied onto the
- * dispatch at dispatch time. The erasure and retention sweeps delete
- * reporterContactPhone from dispatches when they null report_private.
+ * report_private and report_ops are admin-only by rules.
+ *
+ * lifeSafety is copied onto the dispatch. reporterPhone must not be: agency
+ * admins can read dispatches. It goes through writeDispatchContact.
  */
 export interface ResponderBrief {
-  reporterContactPhone?: string
+  /** null: no number was given, or it was erased. */
+  reporterPhone: string | null
   lifeSafety?: DispatchLifeSafety
 }
 
@@ -23,12 +25,8 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
 }
 
 export function buildResponderBrief(privateData: unknown, opsData: unknown): ResponderBrief {
-  const brief: ResponderBrief = {}
-
-  const phone = asRecord(privateData)?.contactPhone
-  if (msisdnPhSchema.safeParse(phone).success) {
-    brief.reporterContactPhone = phone as string
-  }
+  const phone = msisdnPhSchema.safeParse(asRecord(privateData)?.contactPhone)
+  const brief: ResponderBrief = { reporterPhone: phone.success ? phone.data : null }
 
   const lifeSafety = lifeSafetyFromTriage(asRecord(opsData)?.triage)
   if (lifeSafety) brief.lifeSafety = lifeSafety
@@ -50,6 +48,28 @@ export async function readResponderBrief(
 }
 
 /**
+ * Stores the reporter's number where only the assigned responder can read it
+ * (dispatch_contacts in firestore.rules). Always written, even without a
+ * number: a repeat dispatch to the same responder reuses the dispatch ID and
+ * must not keep an old one.
+ */
+export function writeDispatchContact(
+  tx: Transaction,
+  db: Firestore,
+  contact: { dispatchRef: DocumentReference; reportId: string; responderUid: string } & Pick<
+    ResponderBrief,
+    'reporterPhone'
+  >,
+): void {
+  tx.set(db.collection('dispatch_contacts').doc(contact.dispatchRef.id), {
+    reportId: contact.reportId,
+    responderUid: contact.responderUid,
+    phone: contact.reporterPhone,
+    schemaVersion: 1,
+  })
+}
+
+/**
  * Erasure and retention: remove what the reporter gave us beyond
  * report_private. Call it wherever report_private.contactPhone is nulled.
  *
@@ -57,7 +77,8 @@ export async function readResponderBrief(
  * describe people) and vulnerableGroups (health status: pregnant, PWD). The
  * operational fields stay so the incident record still shows the rescue.
  *
- * Every dispatch loses the callback number, and its life-safety copy keeps
+ * The responder's copy of the callback number goes, including the one that
+ * dispatches held before dispatch_contacts existed. The life-safety copy keeps
  * only its yes/no flags; lifeSafety stays an object because deployed responder
  * apps parse it as one.
  */
@@ -72,6 +93,9 @@ export async function eraseReporterDetails(db: Firestore, reportId: string): Pro
     )
     await opsRef.update({ triage: kept })
   }
+
+  const contacts = await db.collection('dispatch_contacts').where('reportId', '==', reportId).get()
+  for (const contact of contacts.docs) await contact.ref.update({ phone: null })
 
   const dispatches = await db.collection('dispatches').where('reportId', '==', reportId).get()
   for (const dispatch of dispatches.docs) {

@@ -339,6 +339,15 @@ service cloud.firestore {
       allow create, delete: if false;
     }
 
+    // The reporter's phone number. Kept off the dispatch, which agency admins
+    // can read; municipal admins read it from report_private.
+    match /dispatch_contacts/{d} {
+      allow get: if isResponder()
+                 && isActivePrivileged()
+                 && resource.data.responderUid == uid();
+      allow list, write: if false;
+    }
+
     // --- Responders and Users ---
     match /responders/{rUid} {
       allow read: if isAuthed() && (

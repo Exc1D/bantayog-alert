@@ -98,7 +98,14 @@ describe('dispatchResponderCore', () => {
         })
 
         const dispatch = (await db.collection('dispatches').doc(result.dispatchId).get()).data()
-        expect(dispatch.reporterContactPhone).toBe('+639171234567')
+        // Agency admins can read the dispatch, so the number must not be on it.
+        expect(JSON.stringify(dispatch)).not.toContain('+639171234567')
+        const contact = await db.collection('dispatch_contacts').doc(result.dispatchId).get()
+        expect(contact.data()).toMatchObject({
+          reportId,
+          responderUid: 'r1',
+          phone: '+639171234567',
+        })
         expect(dispatch.lifeSafety).toEqual({
           trapped: true,
           injured: false,

@@ -1,6 +1,6 @@
 import type { Transaction, DocumentReference } from 'firebase-admin/firestore'
 import type { DispatchResponderCoreDeps } from './dispatch-responder-validation.js'
-import type { ResponderBrief } from './responder-brief.js'
+import { writeDispatchContact, type ResponderBrief } from './responder-brief.js'
 import { writeDispatchStatusEvent } from './dispatch-status-event.js'
 
 interface WriteDispatchDocsArgs {
@@ -61,7 +61,13 @@ export function writeDispatchDocs(args: WriteDispatchDocsArgs): void {
     idempotencyKey: deps.idempotencyKey,
     idempotencyPayloadHash,
     schemaVersion: 1,
-    ...brief,
+    ...(brief.lifeSafety && { lifeSafety: brief.lifeSafety }),
+  })
+  writeDispatchContact(tx, db, {
+    dispatchRef,
+    reportId: deps.reportId,
+    responderUid: deps.responderUid,
+    reporterPhone: brief.reporterPhone,
   })
 
   tx.update(reportRef, {

@@ -22,7 +22,7 @@ import {
   getActorMunicipalityIds,
   getRedispatchDeadlineMs,
 } from './redispatch-policy.js'
-import { readResponderBrief } from './responder-brief.js'
+import { readResponderBrief, writeDispatchContact } from './responder-brief.js'
 import { writeDispatchStatusEvent } from './dispatch-status-event.js'
 
 const redispatchIdSchema = z.string().min(1).max(128)
@@ -149,13 +149,19 @@ export async function redispatchReportCore(
           actorRole: deps.actor.claims.role,
           idempotencyKey: deps.idempotencyKey,
           idempotencyPayloadHash,
-          brief,
+          lifeSafety: brief.lifeSafety,
         })
 
         // Replace, never merge: an earlier dispatch to this responder for the
         // same report shares this ID, and merging would keep its stale
         // life-safety brief and decline/cancel fields on a fresh 'pending'.
         tx.set(newDispatchRef, newDispatchData)
+        writeDispatchContact(tx, db, {
+          dispatchRef: newDispatchRef,
+          reportId: oldDispatch.reportId,
+          responderUid: deps.newResponderUid,
+          reporterPhone: brief.reporterPhone,
+        })
 
         tx.update(reportRef, {
           status: 'assigned',

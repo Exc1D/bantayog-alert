@@ -162,6 +162,12 @@ describe('erasureSweepCore', () => {
           ],
         ])
 
+        await db.collection('dispatch_contacts').doc('report-1_r1').set({
+          reportId: 'report-1',
+          responderUid: 'r1',
+          phone: '+639171234567',
+        })
+
         const result = await erasureSweepCore({ db, auth: getAuth(), storage: getStorage() })
         expect(result.processed).toBe(1)
 
@@ -180,6 +186,8 @@ describe('erasureSweepCore', () => {
         // The copy given to the responder is erased too
         const dispatchSnap = await db.collection('dispatches').doc('report-1_r1').get()
         expect(dispatchSnap.data().reporterContactPhone).toBeNull()
+        const contactCopy = await db.collection('dispatch_contacts').doc('report-1_r1').get()
+        expect(contactCopy.data().phone).toBeNull()
         // The citizen's own words go; the yes/no flags stay for the incident record
         expect(dispatchSnap.data().lifeSafety).toEqual({ trapped: true, injured: false })
         // Free text and health status go; what the incident record needs stays.
