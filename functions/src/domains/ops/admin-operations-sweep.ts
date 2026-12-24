@@ -1,4 +1,3 @@
-import { onSchedule } from 'firebase-functions/v2/scheduler'
 import { Timestamp } from 'firebase-admin/firestore'
 import { adminDb } from '../../admin-init.js'
 import { logDimension } from '@bantayog/shared-validators'
@@ -70,20 +69,17 @@ export async function adminOperationsSweepCore(
   }
 }
 
-export const adminOperationsSweep = onSchedule(
-  { schedule: 'every 10 minutes', region: 'asia-southeast1', timeoutSeconds: 120 },
-  async () => {
-    try {
-      await adminOperationsSweepCore(adminDb, { now: Timestamp.now() })
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : String(err)
-      log({
-        severity: 'ERROR',
-        code: 'sweep.failed',
-        message: `Admin operations sweep failed: ${message}`,
-        data: { error: message },
-      })
-      throw err
-    }
-  },
-)
+export async function adminOperationsSweep(): Promise<void> {
+  try {
+    await adminOperationsSweepCore(adminDb, { now: Timestamp.now() })
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err)
+    log({
+      severity: 'ERROR',
+      code: 'sweep.failed',
+      message: `Admin operations sweep failed: ${message}`,
+      data: { error: message },
+    })
+    throw err
+  }
+}

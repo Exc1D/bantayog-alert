@@ -1,4 +1,3 @@
-import { onSchedule } from 'firebase-functions/v2/scheduler'
 import { Transaction } from 'firebase-admin/firestore'
 import { adminDb } from '../../admin-init.js'
 import { getMonitorConfig, LEASE_EXPIRY_MS } from './monitor-config.js'
@@ -371,26 +370,17 @@ export async function monitorDispatchDeadlinesCore(
   })
 }
 
-export const monitorDispatchDeadlines = onSchedule(
-  {
-    schedule: 'every 1 minutes',
-    region: 'asia-southeast1',
-    minInstances: 1,
-    maxInstances: 1,
-    timeoutSeconds: 120,
-  },
-  async () => {
-    try {
-      const config = await getMonitorConfig()
-      await monitorDispatchDeadlinesCore(adminDb, { now: Date.now(), config })
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : String(err)
-      log({
-        severity: 'ERROR',
-        code: 'monitor.failed',
-        message: `Monitor dispatch deadlines failed: ${message}`,
-      })
-      throw err
-    }
-  },
-)
+export async function monitorDispatchDeadlines(): Promise<void> {
+  try {
+    const config = await getMonitorConfig()
+    await monitorDispatchDeadlinesCore(adminDb, { now: Date.now(), config })
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err)
+    log({
+      severity: 'ERROR',
+      code: 'monitor.failed',
+      message: `Monitor dispatch deadlines failed: ${message}`,
+    })
+    throw err
+  }
+}

@@ -2,14 +2,13 @@
 
 **Trigger:** TCWS signal level 2 or higher is declared in the System Health page.
 
-**Purpose:** Raise `minInstances` on 4 hot-path Cloud Functions from 3 → 20 to eliminate cold-start latency during surge. Without pre-warm, the first 17 concurrent requests to each function after a cold period take 3-8 seconds for container startup.
+**Purpose:** Raise `minInstances` on 3 hot-path Cloud Functions from 3 → 20 to eliminate cold-start latency during surge. Without pre-warm, the first 17 concurrent requests to each function after a cold period take 3-8 seconds for container startup.
 
 **Target functions:**
 
 - `processInboxItem`
 - `acceptDispatch`
 - `dispatchResponder`
-- `projectResponderLocations`
 
 ---
 
@@ -33,7 +32,7 @@ Only available if these functions are configured in Terraform. Check `infra/terr
 Use this if functions are not managed by Terraform.
 
 1. Go to Firebase Console → Functions.
-2. For each of the 4 target functions:
+2. For each of the 3 target functions:
    - Click the function name → Edit → Scroll to "Min instances" → Set to `20` → Save.
 3. Estimated time: ~5 min per function.
 
@@ -50,7 +49,7 @@ cd infra/terraform
 terraform apply -var="surge_min_instances=3"
 ```
 
-**Option B — Firebase Console:** Set Min instances back to `3` on each of the 4 target functions.
+**Option B — Firebase Console:** Set Min instances back to `3` on each of the 3 target functions.
 
 ---
 
