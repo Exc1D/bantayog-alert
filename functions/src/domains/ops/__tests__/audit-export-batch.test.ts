@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { readFileSync } from 'node:fs'
+import type { Firestore } from 'firebase-admin/firestore'
 
 const mockInsert = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
 const mockGetEntries = vi.hoisted(() => vi.fn().mockResolvedValue([[]]))
@@ -26,7 +27,12 @@ vi.mock('@google-cloud/bigquery', () => ({
 
 import { auditExportBatchCore } from '../audit-export-batch.js'
 
+const mockSet = vi.fn().mockResolvedValue(undefined)
+const mockDoc = vi.fn(() => ({ set: mockSet }))
+const db = { doc: mockDoc } as unknown as Firestore
+
 beforeEach(() => {
+  mockSet.mockClear()
   mockInsert.mockClear()
   mockGetEntries.mockClear()
 })
@@ -43,14 +49,18 @@ describe('auditExportBatchCore', () => {
     expect(source).toContain("await import('@google-cloud/logging')")
   })
 
-  it('returns 0 when no log entries exist', async () => {
+  it('records a successful run when no log entries exist', async () => {
     mockGetEntries.mockResolvedValueOnce([[]])
     const result = await auditExportBatchCore({
+      db,
       bqTable: { insert: mockInsert },
       loggingLog: { getEntries: mockGetEntries },
+      now: () => 1713350400000,
     })
     expect(result.exported).toBe(0)
     expect(mockInsert).not.toHaveBeenCalled()
+    expect(mockDoc).toHaveBeenCalledWith('system_health/audit_export_batch')
+    expect(mockSet).toHaveBeenCalledWith({ lastSuccessAt: 1713350400000 })
   })
 
   it('inserts mapped rows into BigQuery', async () => {
@@ -68,10 +78,12 @@ describe('auditExportBatchCore', () => {
       ],
     ])
     const result = await auditExportBatchCore({
+      db,
       bqTable: { insert: mockInsert },
       loggingLog: { getEntries: mockGetEntries },
     })
     expect(result.exported).toBe(1)
+    expect(mockSet).toHaveBeenCalledOnce()
     expect(mockInsert).toHaveBeenCalledWith(
       [
         {
@@ -102,11 +114,13 @@ describe('auditExportBatchCore', () => {
 
     await expect(
       auditExportBatchCore({
+        db,
         bqTable: { insert: mockInsert },
         loggingLog: { getEntries: mockGetEntries },
       }),
     ).rejects.toThrow('BigQuery insert failed')
 
     expect(mockInsert).toHaveBeenCalled()
+    expect(mockSet).not.toHaveBeenCalled()
   })
 })
