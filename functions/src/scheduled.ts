@@ -12,7 +12,6 @@ import { retryFcmDelivery } from './domains/dispatches/retry-fcm-delivery.js'
 import { erasureSweep } from './domains/erasure/erasure-sweep.js'
 import { retentionSweep } from './domains/erasure/retention-sweep.js'
 import { sweepOrphanedMedia } from './domains/media/orphan-sweep.js'
-import { adminOperationsSweep } from './domains/ops/admin-operations-sweep.js'
 import { inboxReconciliationSweep } from './domains/reports/inbox-reconciliation-sweep.js'
 import { anonymousAuthCleanup } from './domains/users/anonymous-auth-cleanup.js'
 
@@ -53,10 +52,10 @@ export const everyMinuteJobs = onSchedule(
   () => runJobs({ monitorDispatchDeadlines, retryFcmDelivery }),
 )
 
-/** Safety nets for reports, agency requests and erasure requests that got stuck. */
+/** Safety nets for reports and erasure requests that got stuck. */
 export const everyFiveMinutesJobs = onSchedule(
   { schedule: 'every 5 minutes', region: 'asia-southeast1', timeoutSeconds: 540 },
-  () => runJobs({ inboxReconciliationSweep, adminOperationsSweep, erasureSweep }),
+  () => runJobs({ inboxReconciliationSweep, erasureSweep }),
 )
 
 /** Cleanup. */
