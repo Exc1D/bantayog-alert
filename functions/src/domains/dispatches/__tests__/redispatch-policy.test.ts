@@ -114,6 +114,7 @@ describe('redispatch policy', () => {
       statusUpdatedAt: 1713350400000,
       lastStatusAt: 1713350400000,
       acknowledgementDeadlineAt: 1713350700000,
+      monitorLeaseAt: 0,
       correlationId: 'corr-1',
       idempotencyKey: 'key-1',
       idempotencyPayloadHash: 'a'.repeat(64),

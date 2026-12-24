@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { collection, onSnapshot, query, where, orderBy, type Firestore } from 'firebase/firestore'
+import { collection, onSnapshot, query, where, type Firestore } from 'firebase/firestore'
 import { useAuth } from '@bantayog/shared-ui'
 import { isAuthorized, scopeQuery, snapshotError } from './admin-scope'
 
@@ -54,11 +54,12 @@ export function useResponderFleet(db: Firestore) {
     setError(null)
     setResponders([])
 
+    // No orderBy: Firestore drops documents without the sorted field, which hid
+    // every responder that has no lastSeenAt. Sorted below instead.
     const respondersRef = query(
       scopeQuery(collection(db, 'responders'), role, municipalityId, agencyId),
       where('availabilityStatus', '==', 'available'),
       where('accountStatus', '==', 'active'),
-      orderBy('lastSeenAt', 'desc'),
     )
 
     const unsubscribe = onSnapshot(
@@ -78,7 +79,7 @@ export function useResponderFleet(db: Firestore) {
             ...(doc.agencyId && { agencyId: doc.agencyId }),
           }
         })
-        setResponders(data)
+        setResponders(data.sort((a, b) => b.lastActivityAt - a.lastActivityAt))
         setError(null)
       },
       (err) => {

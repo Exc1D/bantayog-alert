@@ -146,8 +146,7 @@ VITE_USE_EMULATOR=true VITE_FIREBASE_PROJECT_ID=bantayog-alert-dev \
 
 **Responder not in modal:**
 
-- Verify RTDB `/responder_index/daet/bfp-responder-test-01: { isOnShift: true }`
-- Verify responders doc has `isActive: true`
+- Verify the `responders` doc has `isActive: true`, `accountStatus: 'active'` and `availabilityStatus: 'available'`
 
 ---
 

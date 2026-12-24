@@ -367,10 +367,6 @@ async function seedResponderLocation(rtdb: Database, input: { uid: string }): Pr
     municipalityId: 'daet',
     agencyId: 'bfp-daet',
   })
-  await rtdb.ref(`responder_index/daet/${input.uid}`).set({
-    isOnShift: true,
-    agencyId: 'bfp-daet',
-  })
   await rtdb.ref(`responder_locations/${input.uid}`).set({
     uid: input.uid,
     displayName: 'BFP Daet Test Responder',
@@ -677,10 +673,6 @@ export async function cleanupProofRun(
       deletes.push({
         label: `responder_index/${responderUid}`,
         run: () => rtdb.ref(`responder_index/${responderUid}`).set(null),
-      })
-      deletes.push({
-        label: `responder_index/daet/${responderUid}`,
-        run: () => rtdb.ref(`responder_index/daet/${responderUid}`).set(null),
       })
       deletes.push({
         label: `responder_locations/${responderUid}`,

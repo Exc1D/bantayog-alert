@@ -109,7 +109,7 @@ Drives the full MVP loop through the **deployed** HTTPS callables on
 `verifyReport` ×2 → `dispatchResponder` → `acceptDispatch` →
 `advanceDispatch` (acknowledged → en_route → on_scene → resolved). It mints
 custom tokens for the citizen/admin/responder actors, exchanges the App Check
-debug token, sets the responder shift in RTDB, asserts the final report and
+debug token, asserts the final report and
 dispatch state plus PII isolation via the Admin SDK, then deletes everything it
 created.
 
@@ -117,11 +117,9 @@ created.
 requires ADC). **Required env** fails loudly when missing. Keep the App Check
 debug token and API key in local env vars only — never commit them.
 
-> Drift from the emulator `proof:mvp-loop`: the deployed `dispatchResponder`
-> requires the responder to be **on shift** in RTDB
-> (`/responder_index/daet/bfp-responder-test-01.isOnShift === true`).
-> `staging:seed` does not seed shift state, so this proof sets it explicitly
-> before dispatching.
+> `dispatchResponder` requires `availabilityStatus: 'available'` on the
+> `responders` doc. Responders set this in their own app; `staging:seed` sets it
+> for the test responder.
 
 ### Backend-only operations
 

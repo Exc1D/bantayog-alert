@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { Timestamp, FieldValue } from 'firebase-admin/firestore'
-import { adminDb, rtdb as adminRtdb } from '../../../admin-init.js'
+import { adminDb } from '../../../admin-init.js'
 import { dispatchResponderCore } from '../../../domains/dispatches/dispatch-responder.js'
 import { dispatchMirrorToReportCore } from '../../../domains/reports/dispatch-mirror-to-report.js'
 import { acceptDispatchCore } from '../../../domains/dispatches/accept-dispatch.js'
@@ -126,16 +126,12 @@ async function seedResponderAdmin(uid: string, municipalityId = 'daet'): Promise
       agencyId: 'bfp-daet',
       displayName: `Responder ${uid}`,
       isActive: true,
+      availabilityStatus: 'available',
       fcmTokens: [],
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
       schemaVersion: 1,
     })
-  // Also seed RTDB shift status
-  await adminRtdb.ref(`/responder_index/${municipalityId}/${uid}`).set({
-    isOnShift: true,
-    updatedAt: Date.now(),
-  })
 }
 
 // ---------------------------------------------------------------------------
@@ -155,7 +151,7 @@ describe('Adversarial Audit — Proof of Concept', { timeout: 120000 }, () => {
       await seedResponderAdmin(responderB)
 
       // 1. Dispatch Responder A
-      await dispatchResponderCore(adminDb, adminRtdb, {
+      await dispatchResponderCore(adminDb, {
         reportId,
         responderUid: responderA,
         idempotencyKey: crypto.randomUUID(),
@@ -169,7 +165,7 @@ describe('Adversarial Audit — Proof of Concept', { timeout: 120000 }, () => {
       // 2. Try to Dispatch Responder B while status is still 'assigned'
       // This confirms the deadlock if Responder A fails to accept.
       await expect(
-        dispatchResponderCore(adminDb, adminRtdb, {
+        dispatchResponderCore(adminDb, {
           reportId,
           responderUid: responderB,
           idempotencyKey: crypto.randomUUID(),
