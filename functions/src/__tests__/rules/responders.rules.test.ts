@@ -114,6 +114,18 @@ describe('responders rules', () => {
     await assertSucceeds(getDoc(doc(db, 'responders/resp-1')))
   })
 
+  // The admin dispatch screens read this record to show who was sent.
+  itif(!!env)('agency admin can read responders of their own agency only', async () => {
+    const adminOf = (agencyId: string) =>
+      authed(
+        env,
+        `${agencyId}-admin`,
+        staffClaims({ role: 'agency_admin', municipalityId: 'daet', agencyId }),
+      )
+    await assertSucceeds(getDoc(doc(adminOf('bfp'), 'responders/resp-1')))
+    await assertFails(getDoc(doc(adminOf('pnp'), 'responders/resp-1')))
+  })
+
   itif(!!env)('responder writes are callable-only', async () => {
     const db = authed(
       env,
