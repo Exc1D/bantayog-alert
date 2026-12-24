@@ -1,4 +1,3 @@
-import { onSchedule } from 'firebase-functions/v2/scheduler'
 import { getFirestore } from 'firebase-admin/firestore'
 import { logDimension } from '@bantayog/shared-validators'
 import {
@@ -112,28 +111,20 @@ export async function inboxReconciliationSweepCore(input: SweepInput): Promise<S
   }
 }
 
-export const inboxReconciliationSweep = onSchedule(
-  {
-    schedule: 'every 5 minutes',
-    region: 'asia-southeast1',
-    timeoutSeconds: 540,
-    memory: '256MiB',
-  },
-  async () => {
-    const result = await inboxReconciliationSweepCore({ db: getFirestore() })
-    log({
-      severity:
-        result.processed > 3 || (result.oldestAgeMs !== null && result.oldestAgeMs > 15 * 60 * 1000)
-          ? 'ERROR'
-          : 'INFO',
-      code: 'INBOX_RECONCILIATION_SWEEP',
-      message:
-        'sweep completed: ' +
-        String(result.processed) +
-        ' processed, ' +
-        String(result.failed) +
-        ' failed',
-      data: result as unknown as Record<string, unknown>,
-    })
-  },
-)
+export async function inboxReconciliationSweep(): Promise<void> {
+  const result = await inboxReconciliationSweepCore({ db: getFirestore() })
+  log({
+    severity:
+      result.processed > 3 || (result.oldestAgeMs !== null && result.oldestAgeMs > 15 * 60 * 1000)
+        ? 'ERROR'
+        : 'INFO',
+    code: 'INBOX_RECONCILIATION_SWEEP',
+    message:
+      'sweep completed: ' +
+      String(result.processed) +
+      ' processed, ' +
+      String(result.failed) +
+      ' failed',
+    data: result as unknown as Record<string, unknown>,
+  })
+}

@@ -2,16 +2,15 @@
 
 **Trigger:** TCWS signal level 2 or higher is declared in the System Health page.
 
-**Purpose:** Raise `minInstances` on 4 hot-path Cloud Functions from 0 → 20 to eliminate cold-start latency during surge. Without pre-warm, the first requests to each function after a cold period take 3-8 seconds for container startup.
+**Purpose:** Raise `minInstances` on 3 hot-path Cloud Functions from 0 → 20 to eliminate cold-start latency during surge. Without pre-warm, the first requests to each function after a cold period take 3-8 seconds for container startup.
 
-**Cost:** Always-on instances are billed around the clock, even with no traffic. The normal baseline is 0. This raises it to 80 instances, so set a reminder to revert.
+**Cost:** Always-on instances are billed around the clock, even with no traffic. The normal baseline is 0. This raises it to 60 instances, so set a reminder to revert.
 
 **Target functions:**
 
 - `processInboxItem`
 - `acceptDispatch`
 - `dispatchResponder`
-- `projectResponderLocations`
 
 ---
 
@@ -35,7 +34,7 @@
 The next functions deploy resets these values to 0. Do not deploy functions during a surge, or repeat these steps afterwards.
 
 1. Go to Firebase Console → Functions.
-2. For each of the 4 target functions:
+2. For each of the 3 target functions:
    - Click the function name → Edit → Scroll to "Min instances" → Set to `20` → Save.
 3. Estimated time: ~5 min per function.
 
@@ -52,7 +51,7 @@ cd infra/terraform
 terraform apply -var="surge_min_instances=0"
 ```
 
-**Option B — Firebase Console:** Set Min instances back to `0` on each of the 4 target functions.
+**Option B — Firebase Console:** Set Min instances back to `0` on each of the 3 target functions.
 
 ---
 
