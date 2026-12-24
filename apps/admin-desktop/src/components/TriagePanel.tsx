@@ -8,7 +8,7 @@ import type { Report } from '../types'
 interface ResponderEntry {
   uid: string
   displayName?: string
-  agency?: string
+  agencyId?: string
 }
 
 interface Props {
@@ -23,11 +23,13 @@ interface Props {
   reporterPhone?: string | null | undefined
 }
 
-const AGENCIES = ['BFP', 'PNP', 'MDRRMO', 'Coast Guard'] as const
+function listAgencyIds(responders: ResponderEntry[]): string[] {
+  return [...new Set(responders.flatMap((r) => r.agencyId ?? []))].sort()
+}
 
 export function TriagePanel({
   report,
-  responders,
+  responders = [],
   onClose,
   onVerify,
   onReject,
@@ -67,7 +69,8 @@ export function TriagePanel({
 
   if (!report) return null
 
-  const filteredResponders = agency ? (responders ?? []).filter((r) => r.agency === agency) : []
+  const agencyIds = listAgencyIds(responders)
+  const filteredResponders = agency ? responders.filter((r) => r.agencyId === agency) : []
   const canAdvanceToReview = report.status === 'new'
   const canVerify = report.status === 'awaiting_verify'
   const canReject = report.status === 'awaiting_verify'
@@ -203,8 +206,10 @@ export function TriagePanel({
                     }}
                     className="w-full rounded border border-white/10 bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-text-primary)]"
                   >
-                    <option value="">Select Agency</option>
-                    {AGENCIES.map((a) => (
+                    <option value="">
+                      {agencyIds.length === 0 ? 'No responders available' : 'Select Agency'}
+                    </option>
+                    {agencyIds.map((a) => (
                       <option key={a} value={a}>
                         {a}
                       </option>

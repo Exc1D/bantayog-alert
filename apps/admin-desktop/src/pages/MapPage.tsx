@@ -33,17 +33,22 @@ import type { Report, MunicipalPerformance } from '../types'
 
 const REJECT_NOTE_MAX_LENGTH = 500
 
-function responderEntries(responders: [string, unknown][]): {
+// Only responders marked available: dispatchResponder refuses everyone else.
+function availableResponders(responders: [string, unknown][]): {
   uid: string
   displayName?: string
-  agency?: string
+  agencyId?: string
 }[] {
   return responders
+    .filter(
+      ([, data]) =>
+        (data as Record<string, unknown> | undefined)?.availabilityStatus === 'available',
+    )
     .map(([uid, data]) => {
       const d = data as Record<string, unknown> | undefined
-      const entry: { uid: string; displayName?: string; agency?: string } = { uid }
+      const entry: { uid: string; displayName?: string; agencyId?: string } = { uid }
       if (typeof d?.displayName === 'string') entry.displayName = d.displayName
-      if (typeof d?.agency === 'string') entry.agency = d.agency
+      if (typeof d?.agencyId === 'string') entry.agencyId = d.agencyId
       return entry
     })
     .filter((r) => r.uid)
@@ -369,7 +374,7 @@ export default function MapPage() {
         <TriagePanel
           report={selectedReport}
           reporterPhone={reporterPhone}
-          responders={responderEntries(responders)}
+          responders={availableResponders(responders)}
           onClose={() => {
             selectReport(null)
           }}

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { act, fireEvent, screen } from '@testing-library/react'
+import { act, fireEvent, screen, within } from '@testing-library/react'
 import MapPage from '../pages/MapPage'
 import { useCommandCenterStore } from '../stores/commandCenterStore'
 import {
@@ -52,7 +52,7 @@ const mockUseFirestoreListeners = vi.hoisted(() =>
     ],
     reportOps: [],
     alerts: [],
-    responders: [['uid1', { displayName: 'Responder A', agency: 'BFP' }]],
+    responders: [],
   }),
 )
 
@@ -74,7 +74,7 @@ async function submitDispatchAttempt() {
   if (!screen.queryByLabelText('Select Agency')) {
     fireEvent.click(screen.getByRole('button', { name: 'Dispatch Responder' }))
   }
-  fireEvent.change(screen.getByLabelText('Select Agency'), { target: { value: 'BFP' } })
+  fireEvent.change(screen.getByLabelText('Select Agency'), { target: { value: 'bfp-daet' } })
   fireEvent.change(screen.getByLabelText('Select Responder'), { target: { value: 'uid1' } })
   fireEvent.mouseDown(screen.getByRole('button', { name: /hold to dispatch/i }))
   act(() => {
@@ -192,6 +192,46 @@ describe('MapPage Firestore wiring', () => {
       }
     },
   )
+
+  it('offers only responders the server will accept', () => {
+    const responder = (displayName: string, availabilityStatus: string) => ({
+      displayName,
+      agencyId: 'bfp-daet',
+      availabilityStatus,
+    })
+    mockUseFirestoreListeners.mockReturnValue(
+      createMapFirestoreListeners(
+        [
+          {
+            id: 'r1',
+            type: 'fire',
+            severity: 'high',
+            municipality: 'Daet',
+            barangay: 'Camambugan',
+            createdAt: '14:02',
+            status: 'verified',
+            description: 'Smoke reported',
+            latitude: 14.1,
+            longitude: 122.9,
+            updatedAt: '',
+          },
+        ],
+        [
+          ['on', responder('On Duty', 'available')],
+          ['off', responder('Off Duty', 'off_duty')],
+          ['break', responder('On Break', 'on_break')],
+        ],
+      ),
+    )
+    useCommandCenterStore.setState({ selectedReportId: 'r1' })
+    renderWithMemoryRouter(<MapPage />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Dispatch Responder' }))
+    fireEvent.change(screen.getByLabelText('Select Agency'), { target: { value: 'bfp-daet' } })
+
+    const options = within(screen.getByLabelText('Select Responder')).getAllByRole('option')
+    expect(options.map((o) => o.textContent)).toEqual(['Select Responder', 'On Duty'])
+  })
 
   it('surfaces dispatch rejection messages and clears stale errors before retrying', async () => {
     vi.useFakeTimers()
