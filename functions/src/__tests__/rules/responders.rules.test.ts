@@ -1,6 +1,6 @@
 import { assertFails, assertSucceeds } from '@firebase/rules-unit-testing'
 import type { RulesTestEnvironment } from '@firebase/rules-unit-testing'
-import { doc, getDoc, setDoc } from 'firebase/firestore'
+import { arrayUnion, doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore'
 import { afterAll, beforeAll, describe, it } from 'vitest'
 import { authed, createTestEnvSafe } from '../helpers/rules-harness.js'
 import { seedActiveAccount, seedResponder, staffClaims, ts } from '../helpers/seed-factories.js'
@@ -14,6 +14,14 @@ const itif = (condition: boolean) =>
   process.env.FIREBASE_STORAGE_EMULATOR_HOST
     ? it
     : it.skip
+
+// The update rule checks these fields, which the default test record lacks.
+const savedByCreateResponder = {
+  municipalityId: 'daet',
+  agencyId: 'bfp',
+  availabilityStatus: 'available',
+  updatedAt: ts,
+}
 
 beforeAll(async () => {
   env = await createTestEnvSafe('demo-phase-2-responders')
@@ -29,7 +37,8 @@ beforeAll(async () => {
     municipalityId: 'daet',
     agencyId: 'bfp',
   })
-  await seedResponder(env, 'resp-1', { municipalityId: 'daet' })
+  await seedResponder(env, 'resp-1', savedByCreateResponder)
+  await seedResponder(env, 'resp-2', savedByCreateResponder)
 })
 
 afterAll(async () => {
@@ -53,6 +62,47 @@ describe('responders rules', () => {
       staffClaims({ role: 'responder', municipalityId: 'daet', agencyId: 'bfp' }),
     )
     await assertFails(getDoc(doc(db, 'responders/responder-2')))
+  })
+
+  // The same write as useRegisterFcmToken in the responder app. If it is refused,
+  // the responder never gets a push alert for a dispatch.
+  const phoneRegistration = {
+    fcmTokens: arrayUnion('phone-token'),
+    fcmTokenRegisteredAt: serverTimestamp(),
+    hasFcmToken: true,
+  }
+
+  itif(!!env)('responder can register their own phone for alerts', async () => {
+    const db = authed(
+      env,
+      'resp-1',
+      staffClaims({ role: 'responder', municipalityId: 'daet', agencyId: 'bfp' }),
+    )
+    await assertSucceeds(setDoc(doc(db, 'responders/resp-1'), phoneRegistration, { merge: true }))
+  })
+
+  itif(!!env)('responder cannot register a phone on another responder', async () => {
+    const db = authed(
+      env,
+      'resp-1',
+      staffClaims({ role: 'responder', municipalityId: 'daet', agencyId: 'bfp' }),
+    )
+    await assertFails(setDoc(doc(db, 'responders/resp-2'), phoneRegistration, { merge: true }))
+  })
+
+  itif(!!env)('responder cannot change other fields while registering a phone', async () => {
+    const db = authed(
+      env,
+      'resp-1',
+      staffClaims({ role: 'responder', municipalityId: 'daet', agencyId: 'bfp' }),
+    )
+    await assertFails(
+      setDoc(
+        doc(db, 'responders/resp-1'),
+        { ...phoneRegistration, agencyId: 'pnp' },
+        { merge: true },
+      ),
+    )
   })
 
   itif(!!env)('municipality admin can read responders in their municipality', async () => {
