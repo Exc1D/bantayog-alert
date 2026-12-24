@@ -314,11 +314,7 @@ service cloud.firestore {
 
     // --- Dispatches ---
     match /dispatches/{d} {
-      allow get: if isActivePrivileged() && canReadDispatch(resource.data);
-      allow list: if isActivePrivileged() && (
-                    (isResponder() && ('assignedTo' in resource.data) && resource.data.assignedTo is map && ('uid' in resource.data.assignedTo) && resource.data.assignedTo.uid == uid())
-                    || adminOf(resource.data.municipalityId)
-                  );
+      allow read: if isActivePrivileged() && canReadDispatch(resource.data);
 
       function isAssignedResponder() {
         return isResponder()

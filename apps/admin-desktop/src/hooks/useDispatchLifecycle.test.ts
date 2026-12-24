@@ -96,7 +96,7 @@ describe('useDispatchLifecycle', () => {
     expect(calls).toContainEqual({ field: 'municipalityId', op: '==', value: 'M001' })
   })
 
-  it('scopes dispatches by agencyId for agency_admin', () => {
+  it('scopes dispatches by the assigned agency for agency_admin', () => {
     useAuthMock.mockReturnValue({
       user: { uid: 'agency-1' },
       claims: { role: 'agency_admin', agencyId: 'A001' },
@@ -106,6 +106,8 @@ describe('useDispatchLifecycle', () => {
     renderHook(() => useDispatchLifecycle(mockDb))
 
     const calls = whereCalls()
+    // Dispatches keep the agency inside assignedTo; events have it at the top level.
+    expect(calls).toContainEqual({ field: 'assignedTo.agencyId', op: '==', value: 'A001' })
     expect(calls).toContainEqual({ field: 'agencyId', op: '==', value: 'A001' })
   })
 

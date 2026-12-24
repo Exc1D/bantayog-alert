@@ -184,6 +184,7 @@ export async function seedResponder(
  * Use with env.withSecurityRulesDisabled() — not for Firestore admin SDK use.
  */
 export interface DispatchSeed {
+  dispatchedAt?: number
   municipalityId?: string
   reportId?: string
   agencyId?: string

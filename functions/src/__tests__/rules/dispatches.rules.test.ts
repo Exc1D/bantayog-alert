@@ -1,7 +1,17 @@
 import { assertFails, assertSucceeds } from '@firebase/rules-unit-testing'
 import type { RulesTestEnvironment } from '@firebase/rules-unit-testing'
-import { collection, doc, getDoc, getDocs, query, where, updateDoc } from 'firebase/firestore'
-import { afterAll, beforeAll, describe, it } from 'vitest'
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  orderBy,
+  query,
+  where,
+  updateDoc,
+} from 'firebase/firestore'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { authed, createTestEnvSafe } from '../helpers/rules-harness.js'
 import { seedActiveAccount, seedDispatchRT, staffClaims, ts } from '../helpers/seed-factories.js'
 
@@ -29,14 +39,22 @@ beforeAll(async () => {
     municipalityId: 'daet',
     agencyId: 'bfp',
   })
+  await seedActiveAccount(env, {
+    uid: 'bfp-admin',
+    role: 'agency_admin',
+    municipalityId: 'daet',
+    agencyId: 'bfp',
+  })
   await seedDispatchRT(env, 'dispatch-1', {
     municipalityId: 'daet',
     status: 'accepted',
+    dispatchedAt: ts,
     assignedTo: { uid: 'resp-1', agencyId: 'bfp', municipalityId: 'daet' },
   })
   await seedDispatchRT(env, 'dispatch-2', {
     municipalityId: 'mercedes',
     status: 'accepted',
+    dispatchedAt: ts,
     assignedTo: { uid: 'resp-2', agencyId: 'pcg', municipalityId: 'mercedes' },
   })
 })
@@ -64,6 +82,40 @@ describe('dispatches rules', () => {
     await assertSucceeds(
       getDocs(query(collection(db, 'dispatches'), where('municipalityId', '==', 'daet'))),
     )
+  })
+
+  // The same query the admin dispatch screen runs for an agency admin.
+  function agencyDispatchList(agencyId: string) {
+    const db = authed(
+      env,
+      'bfp-admin',
+      staffClaims({ role: 'agency_admin', municipalityId: 'daet', agencyId: 'bfp' }),
+    )
+    return query(
+      collection(db, 'dispatches'),
+      where('assignedTo.agencyId', '==', agencyId),
+      where('status', 'in', ['pending', 'accepted']),
+      orderBy('dispatchedAt', 'desc'),
+      limit(100),
+    )
+  }
+
+  itif(!!env)('agency admin can list the dispatches of their own agency', async () => {
+    const list = await assertSucceeds(getDocs(agencyDispatchList('bfp')))
+    expect(list.docs.map((d) => d.id)).toEqual(['dispatch-1'])
+  })
+
+  itif(!!env)('agency admin cannot list the dispatches of another agency', async () => {
+    await assertFails(getDocs(agencyDispatchList('pcg')))
+  })
+
+  itif(!!env)('agency admin cannot list every dispatch', async () => {
+    const db = authed(
+      env,
+      'bfp-admin',
+      staffClaims({ role: 'agency_admin', municipalityId: 'daet', agencyId: 'bfp' }),
+    )
+    await assertFails(getDocs(collection(db, 'dispatches')))
   })
 
   itif(!!env)('other municipality admin cannot read dispatches', async () => {
