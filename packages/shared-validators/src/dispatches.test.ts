@@ -19,11 +19,9 @@ describe('dispatchDocSchema', () => {
         idempotencyKey: 'k1',
         idempotencyPayloadHash: 'a'.repeat(64),
         schemaVersion: 1,
-        reporterContactPhone: '+639171234567',
         lifeSafety: { trapped: true, injured: false, urgencyReason: 'On the roof' },
       }),
     ).toMatchObject({
-      reporterContactPhone: '+639171234567',
       lifeSafety: { trapped: true, injured: false, urgencyReason: 'On the roof' },
     })
   })
