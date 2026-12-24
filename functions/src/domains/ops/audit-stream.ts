@@ -3,7 +3,7 @@
  *
  * Fire-and-forget audit event streaming to BigQuery.
  * All PRE-7 callables call streamAuditEvent() — never throws.
- * Requires infra: bantayog_audit.streaming_events table — see infra/bigquery/
+ * Requires infra: bantayog_audit.streaming_events table — see infra/terraform/modules/bigquery/
  */
 
 import { BigQuery } from '@google-cloud/bigquery'
@@ -32,10 +32,23 @@ function shouldSkipExternalAuditStream(): boolean {
   return process.env.FUNCTIONS_EMULATOR === 'true'
 }
 
+/** Column names must match streaming_events: BigQuery rejects rows with unknown fields. */
+function toRow(event: AuditStreamEvent) {
+  return {
+    event_type: event.eventType,
+    actor_uid: event.actorUid,
+    session_id: event.sessionId,
+    target_collection: event.targetCollection,
+    target_document_id: event.targetDocumentId,
+    metadata: event.metadata && JSON.stringify(event.metadata), // STRING column
+    occurred_at: event.occurredAt,
+  }
+}
+
 /** Attempts to stream an audit event; throws on BigQuery failure (for callers that need to know). */
 async function streamAuditEventOrThrow(event: AuditStreamEvent): Promise<void> {
   if (shouldSkipExternalAuditStream()) return
-  await table.insert([event])
+  await table.insert([toRow(event)])
 }
 
 export async function streamAuditEvent(event: AuditStreamEvent): Promise<void> {

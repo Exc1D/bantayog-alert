@@ -58,6 +58,7 @@ describe('auditExportBatchCore', () => {
       [
         {
           metadata: {
+            insertId: 'log-entry-1',
             logName: 'test-log',
             resource: { type: 'global' },
             timestamp: '2024-01-01T00:00:00Z',
@@ -71,14 +72,20 @@ describe('auditExportBatchCore', () => {
       loggingLog: { getEntries: mockGetEntries },
     })
     expect(result.exported).toBe(1)
-    expect(mockInsert).toHaveBeenCalledWith([
-      expect.objectContaining({
-        logName: 'test-log',
-        resource: JSON.stringify({ type: 'global' }),
-        payload: JSON.stringify({ action: 'login' }),
-        timestamp: '2024-01-01T00:00:00Z',
-      }),
-    ])
+    expect(mockInsert).toHaveBeenCalledWith(
+      [
+        {
+          insertId: 'log-entry-1',
+          json: {
+            log_name: 'test-log',
+            resource: JSON.stringify({ type: 'global' }),
+            payload: JSON.stringify({ action: 'login' }),
+            timestamp: '2024-01-01T00:00:00Z',
+          },
+        },
+      ],
+      { raw: true },
+    )
   })
 
   // Gap 7: BQ insert failure must propagate so scheduled function retries

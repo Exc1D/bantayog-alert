@@ -28,7 +28,7 @@ describe('auditExportHealthCheckCore', () => {
   it('marks healthy when gaps are within thresholds', async () => {
     const now = 1713350400000
     mockQuery
-      .mockResolvedValueOnce([[{ lastAt: { value: String(now - 30000) } }]])
+      .mockResolvedValueOnce([[{ lastAt: now - 30000 }]])
       .mockResolvedValueOnce([[{ lastAt: { value: new Date(now - 300000).toISOString() } }]])
 
     const { db, messaging } = createMockDeps()
@@ -38,6 +38,7 @@ describe('auditExportHealthCheckCore', () => {
     })
 
     expect(result.healthy).toBe(true)
+    expect(mockQuery.mock.calls[0]?.[0]).toContain('MAX(occurred_at)')
     expect(mockSend).not.toHaveBeenCalled()
     expect(mockSet).toHaveBeenCalledWith(expect.objectContaining({ healthy: true }))
   })
@@ -45,7 +46,7 @@ describe('auditExportHealthCheckCore', () => {
   it('marks unhealthy and sends FCM alert when streaming gap exceeds threshold', async () => {
     const now = 1713350400000
     mockQuery
-      .mockResolvedValueOnce([[{ lastAt: { value: String(now - 120000) } }]])
+      .mockResolvedValueOnce([[{ lastAt: now - 120000 }]])
       .mockResolvedValueOnce([[{ lastAt: { value: new Date(now - 300000).toISOString() } }]])
 
     const { db, messaging } = createMockDeps()
@@ -67,7 +68,7 @@ describe('auditExportHealthCheckCore', () => {
   it('marks unhealthy when batch gap exceeds 900s threshold', async () => {
     const now = 1713350400000
     mockQuery
-      .mockResolvedValueOnce([[{ lastAt: { value: String(now - 30000) } }]])
+      .mockResolvedValueOnce([[{ lastAt: now - 30000 }]])
       .mockResolvedValueOnce([[{ lastAt: { value: new Date(now - 1000000).toISOString() } }]])
 
     const { db, messaging } = createMockDeps()
