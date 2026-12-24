@@ -158,7 +158,6 @@ export const acceptDispatch = onCall(
     enforceAppCheck: shouldEnforceAppCheck(),
     maxInstances: 10,
     timeoutSeconds: 10,
-    minInstances: 1,
     cors: getResponderCallableCorsOrigins(),
   },
   async (request: CallableRequest<unknown>) => {

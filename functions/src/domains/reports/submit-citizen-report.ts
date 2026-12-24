@@ -133,7 +133,6 @@ export const submitCitizenReport = onCall(
     enforceAppCheck: shouldEnforceAppCheck(),
     maxInstances: 50,
     timeoutSeconds: 15,
-    minInstances: 1,
   },
   async (request: CallableRequest<unknown>) => {
     if (!request.auth) throw new HttpsError('unauthenticated', 'sign-in required')

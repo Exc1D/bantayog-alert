@@ -23,7 +23,6 @@ export const retryFcmDelivery = onSchedule(
   {
     schedule: 'every 30 seconds',
     region: 'asia-southeast1',
-    minInstances: 1,
     maxInstances: 1,
     timeoutSeconds: 120,
   },

@@ -183,7 +183,6 @@ function createResponderStatusCallable(
       enforceAppCheck: shouldEnforceAppCheck(),
       maxInstances: 10,
       timeoutSeconds: 10,
-      minInstances: 1,
     },
     async (request: CallableRequest<unknown>) => {
       const actor = requireAuth(request, ['agency_admin'])
@@ -328,7 +327,6 @@ export const bulkAvailabilityOverride = onCall(
     enforceAppCheck: shouldEnforceAppCheck(),
     maxInstances: 10,
     timeoutSeconds: 10,
-    minInstances: 1,
   },
   async (request: CallableRequest<unknown>) => {
     const actor = requireAuth(request, ['agency_admin'])
