@@ -1,31 +1,38 @@
-import { describe, it, expect, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
-// The citizen client calls every function in asia-southeast1; a callable
-// without an explicit region deploys to us-central1 and 404s from the app.
-const { configs } = vi.hoisted(() => ({ configs: [] as unknown[] }))
-
-vi.mock('firebase-functions/v2/https', async () => {
-  const actual = await vi.importActual<object>('firebase-functions/v2/https')
-  return {
-    ...actual,
-    onCall: (config: unknown, handler: unknown) => {
-      configs.push(config)
-      return handler
-    },
-  }
-})
-vi.mock('../admin-init.js', () => ({ adminDb: {}, adminAuth: {} }))
-
-describe('citizen callable regions', () => {
-  it('pins requestUploadUrl, requestLookup, registerCitizen and deleteOwnAnonymousAccount to asia-southeast1', async () => {
-    await import('../domains/media/callables.js')
-    await import('../domains/reports/request-lookup.js')
-    await import('../domains/users/callables.js')
-    await import('../domains/users/delete-own-anonymous-account.js')
-
-    expect(configs.length).toBeGreaterThanOrEqual(4)
-    for (const config of configs) {
-      expect(config).toMatchObject({ region: 'asia-southeast1' })
-    }
+// The apps call every function in asia-southeast1. A function without an
+// explicit region deploys to us-central1, where the apps cannot find it.
+// Loads the real entry point, so new functions are covered automatically.
+describe('deployed function regions', () => {
+  beforeAll(() => {
+    vi.stubEnv('GCLOUD_PROJECT', 'demo-callable-regions')
+    vi.stubEnv(
+      'FIREBASE_CONFIG',
+      JSON.stringify({
+        projectId: 'demo-callable-regions',
+        storageBucket: 'demo-callable-regions.firebasestorage.app',
+        databaseURL: 'https://demo-callable-regions.firebaseio.com',
+      }),
+    )
   })
+
+  afterAll(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it('pins every function to asia-southeast1', async () => {
+    const entryPoint: Record<string, unknown> = await import('../index.js')
+    const endpoints = Object.entries(entryPoint).flatMap(([name, value]) => {
+      const endpoint = (value as { __endpoint?: { region?: unknown } }).__endpoint
+      return endpoint ? [{ name, region: endpoint.region }] : []
+    })
+
+    // Guards against the check passing because no functions were found.
+    expect(endpoints.length).toBeGreaterThan(50)
+
+    const elsewhere = endpoints.filter(
+      ({ region }) => !Array.isArray(region) || region.join() !== 'asia-southeast1',
+    )
+    expect(elsewhere).toEqual([])
+  }, 30_000)
 })
