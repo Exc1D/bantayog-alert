@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
     setCustomUserClaims: vi.fn(),
     deleteUser: vi.fn(),
   },
+  sendFcmToResponder: vi.fn(),
 }))
 vi.mock('../../../admin-init.js', () => ({
   get adminDb() {
@@ -26,7 +27,7 @@ vi.mock('../../../admin-init.js', () => ({
   adminAuth: mocks.adminAuth,
 }))
 vi.mock('../../ops/fcm-send.js', () => ({
-  sendFcmToResponder: vi.fn(() => Promise.resolve({ warnings: [] })),
+  sendFcmToResponder: mocks.sendFcmToResponder,
   sendFcmToCitizen: vi.fn(() => Promise.resolve({ warnings: [] })),
 }))
 
@@ -62,23 +63,47 @@ const admin = {
   claims: staffClaims({ role: 'municipal_admin', municipalityId: 'daet' }),
 }
 
-async function createResponder(db: any, uid: string, phone: string) {
+async function createResponder(db: any, uid: string, phone: string, agencyId = 'bfp-daet') {
   mocks.adminAuth.createUser.mockResolvedValueOnce({ uid })
   await createResponderCore(db, {
     displayName: `Responder ${uid}`,
     phone,
-    agencyId: 'bfp-daet',
+    agencyId,
     idempotencyKey: crypto.randomUUID(),
     actor: {
       uid: 'agency-admin-1',
       claims: staffClaims({
         role: 'agency_admin',
         municipalityId: 'daet',
-        agencyId: 'bfp-daet',
+        agencyId,
       }),
     },
     now: at(start),
   })
+}
+
+// What the responder app saves once the responder allows notifications.
+async function allowAlerts(db: any, uid: string) {
+  await db
+    .collection('responders')
+    .doc(uid)
+    .update({ fcmTokens: [`phone-${uid}`], hasFcmToken: true })
+}
+
+async function dispatchNewReport(db: any, responderUid: string): Promise<string> {
+  const { reportId } = await seedReportAtStatus(db, 'verified', { municipalityId: 'daet' })
+  const { dispatchId } = await dispatchResponderCore(db, {
+    reportId,
+    responderUid,
+    idempotencyKey: crypto.randomUUID(),
+    actor: admin,
+    now: at(start),
+  })
+  return dispatchId
+}
+
+async function readDispatch(db: any, id: string): Promise<Record<string, any>> {
+  return (await db.collection('dispatches').doc(id).get()).data()
 }
 
 beforeEach(async () => {
@@ -86,6 +111,7 @@ beforeEach(async () => {
   await env.clearFirestore()
   mocks.adminAuth.getUserByPhoneNumber.mockRejectedValue({ code: 'auth/user-not-found' })
   mocks.adminAuth.setCustomUserClaims.mockResolvedValue(undefined)
+  mocks.sendFcmToResponder.mockReset().mockResolvedValue({ warnings: [] })
 })
 
 afterAll(async () => {
@@ -152,6 +178,92 @@ describe('a dispatch nobody answers', () => {
       // The second responder does not answer either: back to the admin.
       await monitorDispatchDeadlinesCore(db, { now: start + 2 * HOUR_MS, config })
       expect((await dispatch()).status).toBe('needs_admin')
+    })
+  })
+
+  it('is handed to another free responder, who is alerted and gets the full time to answer', async ({
+    skip,
+  }) => {
+    if (!available || !env) {
+      skip()
+      return
+    }
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore() as any
+      state.db = db
+      await createResponder(db, 'r1', '+639171234561')
+      await createResponder(db, 'r2', '+639171234562')
+      await allowAlerts(db, 'r2')
+      const id = await dispatchNewReport(db, 'r1')
+      const window = (await readDispatch(db, id)).acknowledgementDeadlineAt - start
+      mocks.sendFcmToResponder.mockClear()
+
+      const missedAt = start + HOUR_MS
+      await monitorDispatchDeadlinesCore(db, { now: missedAt, config })
+      expect(await readDispatch(db, id)).toMatchObject({
+        status: 'pending',
+        assignedTo: { uid: 'r2', agencyId: 'bfp-daet', municipalityId: 'daet' },
+        acknowledgementDeadlineAt: missedAt + window,
+        fcmResult: 'sent',
+      })
+      expect(mocks.sendFcmToResponder).toHaveBeenCalledTimes(1)
+      expect(mocks.sendFcmToResponder).toHaveBeenCalledWith(
+        expect.objectContaining({ uid: 'r2', data: expect.objectContaining({ dispatchId: id }) }),
+      )
+
+      // Still r2's turn just before the new deadline, and the admin's right after it.
+      await monitorDispatchDeadlinesCore(db, { now: missedAt + window - 1, config })
+      expect((await readDispatch(db, id)).status).toBe('pending')
+      await monitorDispatchDeadlinesCore(db, { now: missedAt + window + 1, config })
+      expect((await readDispatch(db, id)).status).toBe('needs_admin')
+    })
+  })
+
+  it('prefers the same agency and never picks someone busy or unreachable', async ({ skip }) => {
+    if (!available || !env) {
+      skip()
+      return
+    }
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore() as any
+      state.db = db
+      await createResponder(db, 'r1', '+639171234561')
+      await createResponder(db, 'busy', '+639171234562')
+      await createResponder(db, 'no-alerts', '+639171234563')
+      await createResponder(db, 'police', '+639171234564', 'pnp-daet')
+      await createResponder(db, 'fire', '+639171234565')
+      for (const uid of ['busy', 'police', 'fire']) await allowAlerts(db, uid)
+      const busyJob = await dispatchNewReport(db, 'busy')
+      // Only responders on a job record telemetry, so 'busy' looks the most active.
+      await db
+        .collection('responders')
+        .doc('busy')
+        .update({ lastTelemetryAt: start + HOUR_MS })
+      await db.collection('dispatches').doc(busyJob).update({ status: 'on_scene' })
+      const id = await dispatchNewReport(db, 'r1')
+
+      await monitorDispatchDeadlinesCore(db, { now: start + HOUR_MS, config })
+      expect((await readDispatch(db, id)).assignedTo.uid).toBe('fire')
+    })
+  })
+
+  it('does not hand two missed dispatches to the same responder', async ({ skip }) => {
+    if (!available || !env) {
+      skip()
+      return
+    }
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore() as any
+      state.db = db
+      await createResponder(db, 'r1', '+639171234561')
+      await createResponder(db, 'r2', '+639171234562')
+      await createResponder(db, 'r3', '+639171234563')
+      await allowAlerts(db, 'r3')
+      const ids = [await dispatchNewReport(db, 'r1'), await dispatchNewReport(db, 'r2')]
+
+      await monitorDispatchDeadlinesCore(db, { now: start + HOUR_MS, config })
+      const statuses = await Promise.all(ids.map(async (id) => (await readDispatch(db, id)).status))
+      expect(statuses.sort()).toEqual(['needs_admin', 'pending'])
     })
   })
 })

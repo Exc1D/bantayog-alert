@@ -1,19 +1,18 @@
 import { Transaction } from 'firebase-admin/firestore'
 import { adminDb } from '../../admin-init.js'
 import { getMonitorConfig, LEASE_EXPIRY_MS } from './monitor-config.js'
+import { notifyReassignedResponder } from './notify-reassigned-responder.js'
+import { getRedispatchDeadlineMs } from './redispatch-policy.js'
 import { logDimension } from '@bantayog/shared-validators'
 
 const log = logDimension('monitorDispatchDeadlines')
-const RESPONDER_CAP = 200
-const RECENT_WINDOW_MS = 30 * 60 * 1_000 // 30 min
-const FALLBACK_WINDOW_MS = 2 * 60 * 60 * 1_000 // 2 hours
-const MUNICIPALITY_CHUNK_SIZE = 10
+const ACTIVE_STATUSES = ['pending', 'accepted', 'acknowledged', 'en_route', 'on_scene']
 
-interface ResponderDoc {
-  id: string
+interface FreeResponder {
+  uid: string
   agencyId: string
   municipalityId: string
-  lastSeenAt: number
+  lastActiveAt: number
 }
 
 interface DispatchData {
@@ -25,6 +24,15 @@ interface DispatchData {
   municipalityId?: string
   acknowledgementDeadlineAt?: number
 }
+
+interface Handover {
+  dispatchId: string
+  reportId: string
+  to: FreeResponder
+  correlationId: string
+}
+
+type Outcome = { needsAdmin: true; municipalityId?: string } | ({ needsAdmin: false } & Handover)
 
 export interface MonitorDispatchDeadlinesDeps {
   now: number
@@ -71,80 +79,108 @@ function writeEscalationAttemptedEvent(
   db: FirebaseFirestore.Firestore,
   dispatchId: string,
   fromResponder: { uid: string; agencyId: string; municipalityId: string },
-  toResponder: ResponderDoc,
-  escalationCount: number,
+  toResponder: FreeResponder,
   now: number,
+  correlationId: string,
 ): void {
   tx.set(db.collection('dispatch_events').doc(), {
     type: 'escalation_attempted',
     dispatchId,
     fromResponderUid: fromResponder.uid,
-    toResponderUid: toResponder.id,
+    toResponderUid: toResponder.uid,
     agencyId: toResponder.agencyId,
     municipalityId: toResponder.municipalityId,
     reason: 'deadline_exceeded',
     at: now,
-    correlationId: crypto.randomUUID(),
+    correlationId,
     schemaVersion: 1,
   })
 }
 
-async function queryAvailableResponders(
+/**
+ * Responders in one municipality who can take a dispatch right now: marked
+ * available, not already on a job, and with a phone we can alert. Handing over
+ * to someone who would never hear about it only delays the admin.
+ */
+async function findFreeResponders(
   db: FirebaseFirestore.Firestore,
-  municipalityIds: string[],
-  now: number,
-  windowMs: number,
-): Promise<ResponderDoc[]> {
-  const chunks: string[][] = []
-  for (let i = 0; i < municipalityIds.length; i += MUNICIPALITY_CHUNK_SIZE) {
-    chunks.push(municipalityIds.slice(i, i + MUNICIPALITY_CHUNK_SIZE))
-  }
-
-  const snapPromises = chunks.map((chunk) =>
+  municipalityId: string,
+): Promise<FreeResponder[]> {
+  const [responders, activeDispatches] = await Promise.all([
     db
       .collection('responders')
       .where('availabilityStatus', '==', 'available')
       .where('accountStatus', '==', 'active')
-      .where('lastSeenAt', '>', now - windowMs)
-      .where('municipalityId', 'in', chunk)
+      .where('municipalityId', '==', municipalityId)
       .get(),
+    db
+      .collection('dispatches')
+      .where('municipalityId', '==', municipalityId)
+      .where('status', 'in', ACTIVE_STATUSES)
+      .get(),
+  ])
+  const busy = new Set(
+    activeDispatches.docs.map((doc) => (doc.data() as DispatchData).assignedTo?.uid),
   )
 
-  const snaps = await Promise.all(snapPromises)
-  return snaps.flatMap((snap) =>
-    snap.docs.map((doc) => {
-      const data = doc.data() as {
-        agencyId: string
-        municipalityId: string
-        lastSeenAt: number
-      }
-      return {
-        id: doc.id,
-        agencyId: data.agencyId,
-        municipalityId: data.municipalityId,
-        lastSeenAt: data.lastSeenAt,
-      }
-    }),
-  )
+  return responders.docs.flatMap((doc) => {
+    const data = doc.data() as {
+      agencyId: string
+      fcmTokens?: string[]
+      lastTelemetryAt?: number
+      updatedAt?: number
+    }
+    if (busy.has(doc.id) || !data.fcmTokens?.length) return []
+    return {
+      uid: doc.id,
+      agencyId: data.agencyId,
+      municipalityId,
+      lastActiveAt: Math.max(data.lastTelemetryAt ?? 0, data.updatedAt ?? 0),
+    }
+  })
 }
 
-function findCandidateResponder(
-  allResponders: ResponderDoc[],
-  dispatchData: DispatchData,
-): ResponderDoc | undefined {
-  const assignedTo = dispatchData.assignedTo
-  if (!assignedTo) return undefined
+/** Same agency first, because it was chosen for this kind of emergency; then most recently active. */
+function pickNextResponder(
+  freeResponders: FreeResponder[],
+  dispatch: DispatchData,
+): FreeResponder | undefined {
+  const agencyId = dispatch.assignedTo?.agencyId
+  const alreadyAsked = new Set(dispatch.previouslyNotifiedResponderUids ?? [])
+  alreadyAsked.add(dispatch.assignedTo?.uid ?? '')
 
-  const excluded = new Set(dispatchData.previouslyNotifiedResponderUids ?? [])
-  excluded.add(assignedTo.uid)
+  return freeResponders
+    .filter((r) => r.municipalityId === dispatch.municipalityId && !alreadyAsked.has(r.uid))
+    .sort(
+      (a, b) =>
+        Number(b.agencyId === agencyId) - Number(a.agencyId === agencyId) ||
+        b.lastActiveAt - a.lastActiveAt,
+    )[0]
+}
 
-  return allResponders
-    .filter(
-      (r) =>
-        !excluded.has(r.id) &&
-        (r.municipalityId === dispatchData.municipalityId || r.agencyId === assignedTo.agencyId),
-    )
-    .sort((a, b) => b.lastSeenAt - a.lastSeenAt)[0]
+/** The handover is already saved, so a failed alert is logged and must not stop the other dispatches. */
+async function alertNewResponder(
+  db: FirebaseFirestore.Firestore,
+  handover: Handover,
+  now: number,
+): Promise<void> {
+  try {
+    await notifyReassignedResponder(db, {
+      key: handover.correlationId,
+      dispatchId: handover.dispatchId,
+      reportId: handover.reportId,
+      responder: handover.to,
+      correlationId: handover.correlationId,
+      nowMillis: now,
+    })
+  } catch (err) {
+    log({
+      severity: 'ERROR',
+      code: 'monitor.notify_failed',
+      message: err instanceof Error ? err.message : 'unknown',
+      data: { dispatchId: handover.dispatchId, responderUid: handover.to.uid },
+    })
+  }
 }
 
 async function updateNeedsAdminAlerts(
@@ -214,23 +250,13 @@ export async function monitorDispatchDeadlinesCore(
     ...new Set(dispatchDocs.map((d) => (d.data() as { municipalityId: string }).municipalityId)),
   ]
 
-  let allResponders = await queryAvailableResponders(db, municipalityIds, now, RECENT_WINDOW_MS)
-
-  if (allResponders.length === 0) {
-    allResponders = await queryAvailableResponders(db, municipalityIds, now, FALLBACK_WINDOW_MS)
-  }
-
-  if (allResponders.length > RESPONDER_CAP) {
-    log({
-      severity: 'WARNING',
-      code: 'monitor.responder_cap',
-      message:
-        'Capped responders from ' + String(allResponders.length) + ' to ' + String(RESPONDER_CAP),
-    })
-    allResponders = allResponders
-      .sort((a, b) => b.lastSeenAt - a.lastSeenAt)
-      .slice(0, RESPONDER_CAP)
-  }
+  let freeResponders = (
+    await Promise.all(
+      municipalityIds
+        .filter(Boolean)
+        .map((municipalityId) => findFreeResponders(db, municipalityId)),
+    )
+  ).flat()
 
   let escalatedCount = 0
   let needsAdminCount = 0
@@ -250,7 +276,7 @@ export async function monitorDispatchDeadlinesCore(
       // Transaction returns outcome so tallying can happen once after commit
       const outcome = await db.runTransaction(
         // fallow-ignore-next-line complexity
-        async (tx): Promise<{ needsAdmin: boolean; municipalityId?: string } | null> => {
+        async (tx): Promise<Outcome | null> => {
           const dispatchRef = db.collection('dispatches').doc(dispatchDoc.id)
           const freshSnap = await tx.get(dispatchRef)
           if (!freshSnap.exists) return null
@@ -295,7 +321,7 @@ export async function monitorDispatchDeadlinesCore(
             }
           }
 
-          const candidate = findCandidateResponder(allResponders, data)
+          const candidate = pickNextResponder(freeResponders, data)
           if (!candidate) {
             markDispatchNeedsAdmin(tx, dispatchRef, dispatchDoc.id, now, monitorRunId)
             return {
@@ -304,11 +330,19 @@ export async function monitorDispatchDeadlinesCore(
             }
           }
 
+          // Last read of the transaction: every write below must come after it.
+          const reportId = data.reportId ?? ''
+          const reportSnap = reportId
+            ? await tx.get(db.collection('reports').doc(reportId))
+            : undefined
+          const severity: unknown = reportSnap?.data()?.severityDerived
+
           const newEscalationCount = (data.escalationCount ?? 0) + 1
+          const correlationId = crypto.randomUUID()
 
           tx.update(dispatchRef, {
             assignedTo: {
-              uid: candidate.id,
+              uid: candidate.uid,
               agencyId: candidate.agencyId,
               municipalityId: candidate.municipalityId,
             },
@@ -320,6 +354,8 @@ export async function monitorDispatchDeadlinesCore(
             monitorLeaseAt: now,
             monitorRunId,
             status: 'pending',
+            statusUpdatedAt: now,
+            acknowledgementDeadlineAt: now + getRedispatchDeadlineMs(severity),
           })
 
           writeDeadlineExceededEvent(tx, db, dispatchDoc.id, assignedTo, newEscalationCount, now)
@@ -329,19 +365,28 @@ export async function monitorDispatchDeadlinesCore(
             dispatchDoc.id,
             assignedTo,
             candidate,
-            newEscalationCount,
             now,
+            correlationId,
           )
 
-          return { needsAdmin: false }
+          return {
+            needsAdmin: false,
+            dispatchId: dispatchDoc.id,
+            reportId,
+            to: candidate,
+            correlationId,
+          }
         },
       )
 
       // Tally after transaction completes so retries don't double-count
       if (outcome?.needsAdmin) {
         tallyNeedsAdmin(outcome.municipalityId)
-      } else if (outcome && !outcome.needsAdmin) {
+      } else if (outcome) {
         escalatedCount++
+        // One new job each: a second missed dispatch must go to someone else.
+        freeResponders = freeResponders.filter((r) => r.uid !== outcome.to.uid)
+        await alertNewResponder(db, outcome, now)
       }
     } catch (err) {
       log({
