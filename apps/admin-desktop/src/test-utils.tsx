@@ -153,6 +153,7 @@ export const defaultResponders: ResponderFleetMember[] = [
     availabilityStatus: 'available',
     lastActivityAt: Date.now(),
     onlineStatus: 'online',
+    canReceiveAlerts: true,
   },
 ]
 
@@ -210,6 +211,7 @@ interface MapResponderDoc {
   displayName: string
   agencyId: string
   availabilityStatus: string
+  fcmTokens?: string[]
 }
 
 // The fields that createResponder writes; there is no `agency` name on the document.

@@ -44,7 +44,14 @@ export function ReDispatchModal({
 
   const available = responders.filter((r) => !previouslyNotified.includes(r.uid))
 
-  const suggested = [...available].sort((a, b) => b.lastActivityAt - a.lastActivityAt).slice(0, 3)
+  // Only three are shown, so people we can alert must not be pushed off the list.
+  const suggested = [...available]
+    .sort(
+      (a, b) =>
+        Number(b.canReceiveAlerts) - Number(a.canReceiveAlerts) ||
+        b.lastActivityAt - a.lastActivityAt,
+    )
+    .slice(0, 3)
 
   const hasCandidates = suggested.length > 0
 
@@ -116,6 +123,11 @@ export function ReDispatchModal({
                       <span className="font-medium text-white">{r.displayName}</span>
                       <span className="text-xs text-gray-400">{r.onlineStatus}</span>
                     </div>
+                    {!r.canReceiveAlerts && (
+                      <p className="mt-1 text-xs text-amber-300">
+                        No phone alerts. Call them if you dispatch.
+                      </p>
+                    )}
                   </button>
                 </li>
               ))}

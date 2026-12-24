@@ -35,6 +35,7 @@ function makeResponder(overrides: Partial<ResponderFleetMember> = {}): Responder
     availabilityStatus: 'available',
     lastActivityAt: Date.now(),
     onlineStatus: 'online',
+    canReceiveAlerts: true,
     ...overrides,
   }
 }

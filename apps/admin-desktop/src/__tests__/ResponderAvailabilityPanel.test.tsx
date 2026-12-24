@@ -11,6 +11,7 @@ const mockResponders: ResponderFleetMember[] = [
     availabilityStatus: 'available',
     lastActivityAt: Date.now(),
     onlineStatus: 'online',
+    canReceiveAlerts: true,
     agencyId: 'bfp-daet',
     municipalityId: 'daet',
   },
@@ -20,6 +21,7 @@ const mockResponders: ResponderFleetMember[] = [
     availabilityStatus: 'available',
     lastActivityAt: Date.now() - 10 * 60 * 1000,
     onlineStatus: 'away',
+    canReceiveAlerts: true,
     agencyId: 'mdrrmo-daet',
     municipalityId: 'daet',
   },
@@ -29,6 +31,7 @@ const mockResponders: ResponderFleetMember[] = [
     availabilityStatus: 'unavailable',
     lastActivityAt: Date.now() - 60 * 60 * 1000,
     onlineStatus: 'offline',
+    canReceiveAlerts: true,
   },
 ]
 

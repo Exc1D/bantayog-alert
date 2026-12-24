@@ -12,6 +12,7 @@ function responderStub(
     availabilityStatus: 'available',
     lastActivityAt: Date.now(),
     onlineStatus: 'online',
+    canReceiveAlerts: true,
     ...overrides,
   }
 }
@@ -84,6 +85,15 @@ describe('ReDispatchModal', () => {
       expect(screen.getByText('Bob')).toBeInTheDocument()
       expect(screen.getByText('Charlie')).toBeInTheDocument()
       expect(screen.queryByText('David')).not.toBeInTheDocument()
+    })
+
+    it('lists responders we can alert first and marks the others', () => {
+      const withoutPhones = responders.map((r) => ({ ...r, canReceiveAlerts: r.uid === 'r4' }))
+      render(<ReDispatchModal {...baseProps} responders={withoutPhones} />)
+      const names = screen.getAllByRole('listitem').map((item) => item.textContent)
+      expect(names[0]).toBe('Davidonline')
+      expect(names[1]).toContain('No phone alerts')
+      expect(names).toHaveLength(3)
     })
 
     it('does not show force re-notify when candidates exist', () => {
