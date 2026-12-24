@@ -224,10 +224,6 @@ async function seedResponderRoster(
     municipalityId: 'daet',
     agencyId: 'bfp-daet',
   })
-  await rtdb.ref('responder_index/daet/bfp-responder-test-01').set({
-    isOnShift: true,
-    agencyId: 'bfp-daet',
-  })
   await rtdb.ref('responder_locations/bfp-responder-test-01').set({
     uid,
     displayName: 'BFP Daet Test Responder',

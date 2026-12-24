@@ -1,13 +1,13 @@
 import { describe, expect, it, afterAll } from 'vitest'
 import { randomUUID } from 'node:crypto'
 import { Timestamp } from 'firebase-admin/firestore'
-import { adminDb, rtdb as adminRtdb } from '../admin-init.js'
+import { adminDb } from '../admin-init.js'
 import { processInboxItemCore } from '../domains/reports/process-inbox-item.js'
 import { verifyReportCore } from '../domains/reports/verify-report.js'
 import { dispatchResponderCore } from '../domains/dispatches/dispatch-responder.js'
 import { acceptDispatchCore } from '../domains/dispatches/accept-dispatch.js'
 import { advanceDispatchCore } from '../domains/dispatches/advance-dispatch.js'
-import { seedResponderDoc, seedResponderShift } from './helpers/seed-factories.js'
+import { seedResponderDoc } from './helpers/seed-factories.js'
 
 // ---------------------------------------------------------------------------
 // Emulator guard
@@ -102,9 +102,6 @@ afterAll(async () => {
     if (snap.exists) batch.delete(ref)
   }
   await batch.commit()
-
-  await adminRtdb.ref(`/responder_index/${MUNICIPALITY_ID}/${UID_RESPONDER}`).remove()
-  await adminRtdb.ref(`/active_responders/${MUNICIPALITY_ID}/${UID_RESPONDER}`).remove()
 })
 
 // ---------------------------------------------------------------------------
@@ -155,7 +152,6 @@ async function seedResponder() {
     isActive: true,
     displayName: 'Test Responder',
   })
-  await seedResponderShift(adminRtdb, MUNICIPALITY_ID, UID_RESPONDER, true)
 }
 
 async function getDoc(path: string) {
@@ -244,7 +240,7 @@ describe(`Report lifecycle integration [${SLUG}]`, { timeout: 60000 }, () => {
   itif(emulatorAvailable)('C03: dispatches responder', async () => {
     expect(state.reportId).not.toBe('')
 
-    const dispatchResult = await dispatchResponderCore(adminDb, adminRtdb, {
+    const dispatchResult = await dispatchResponderCore(adminDb, {
       actor: {
         uid: UID_ADMIN,
         claims: { role: 'provincial_superadmin', municipalityId: MUNICIPALITY_ID },

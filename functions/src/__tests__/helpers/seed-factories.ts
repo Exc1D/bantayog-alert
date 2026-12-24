@@ -229,7 +229,6 @@ export async function seedDispatchRT(
 }
 
 import type { Firestore } from 'firebase-admin/firestore'
-import type { Database } from 'firebase-admin/database'
 
 interface SeedVerifiedReportOptions {
   reportId?: string
@@ -304,6 +303,7 @@ export async function seedResponderDoc(
     agencyId: string
     isActive: boolean
     displayName?: string
+    availabilityStatus?: string
   },
 ): Promise<void> {
   await db
@@ -315,26 +315,12 @@ export async function seedResponderDoc(
       agencyId: o.agencyId,
       displayName: o.displayName ?? `Responder ${o.uid}`,
       isActive: o.isActive,
+      availabilityStatus: o.availabilityStatus ?? 'available',
       fcmTokens: [],
       createdAt: new Date(),
       updatedAt: new Date(),
       schemaVersion: 1,
     })
-}
-
-/**
- * Seeds a responder shift index using Firebase Realtime Database admin SDK directly.
- * Use in Cloud Functions context — not for RulesTestEnvironment RTDB context.
- */
-export async function seedResponderShift(
-  rtdb: Database,
-  municipalityId: string,
-  uid: string,
-  isOnShift: boolean,
-): Promise<void> {
-  await rtdb
-    .ref(`/responder_index/${municipalityId}/${uid}`)
-    .set({ isOnShift, updatedAt: Date.now() })
 }
 
 /**

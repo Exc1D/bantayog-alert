@@ -14,7 +14,6 @@ import {
   seedReportAtStatus,
   seedActiveAccount,
   seedResponderDoc,
-  seedResponderShift,
   staffClaims,
 } from '../../../__tests__/helpers/seed-factories.js'
 import { Timestamp } from 'firebase-admin/firestore'
@@ -58,7 +57,6 @@ describe('dispatchResponderCore', () => {
     async () => {
       await testEnv!.withSecurityRulesDisabled(async (ctx) => {
         const db = ctx.firestore() as any
-        const rtdb = testEnv!.unauthenticatedContext().database() as any
 
         const { reportId } = await seedReportAtStatus(db, 'verified', { municipalityId: 'daet' })
         await db
@@ -87,9 +85,8 @@ describe('dispatchResponderCore', () => {
           agencyId: 'bfp-daet',
           isActive: true,
         })
-        await seedResponderShift(rtdb, 'daet', 'r1', true)
 
-        const result = await dispatchResponderCore(db, rtdb, {
+        const result = await dispatchResponderCore(db, {
           reportId,
           responderUid: 'r1',
           idempotencyKey: crypto.randomUUID(),
@@ -116,7 +113,6 @@ describe('dispatchResponderCore', () => {
     async () => {
       await testEnv!.withSecurityRulesDisabled(async (ctx) => {
         const db = ctx.firestore() as any
-        const rtdb = testEnv!.unauthenticatedContext().database() as any
 
         const { reportId } = await seedReportAtStatus(db, 'verified', { municipalityId: 'daet' })
         await seedActiveAccount(testEnv!, {
@@ -131,9 +127,8 @@ describe('dispatchResponderCore', () => {
           agencyId: 'bfp-daet',
           isActive: true,
         })
-        await seedResponderShift(rtdb, 'daet', 'r1', true)
 
-        const result = await dispatchResponderCore(db, rtdb, {
+        const result = await dispatchResponderCore(db, {
           reportId,
           responderUid: 'r1',
           idempotencyKey: crypto.randomUUID(),
@@ -210,7 +205,6 @@ describe('dispatchResponderCore', () => {
   itif(available)('sets acknowledgementDeadlineAt according to severity', async () => {
     await testEnv!.withSecurityRulesDisabled(async (ctx) => {
       const db = ctx.firestore() as any
-      const rtdb = testEnv!.unauthenticatedContext().database() as any
       const { reportId } = await seedReportAtStatus(db, 'verified', {
         municipalityId: 'daet',
         severity: 'high',
@@ -227,9 +221,8 @@ describe('dispatchResponderCore', () => {
         agencyId: 'bfp-daet',
         isActive: true,
       })
-      await seedResponderShift(rtdb, 'daet', 'r1', true)
       const now = Timestamp.now()
-      const result = await dispatchResponderCore(db, rtdb, {
+      const result = await dispatchResponderCore(db, {
         reportId,
         responderUid: 'r1',
         idempotencyKey: crypto.randomUUID(),
@@ -249,7 +242,6 @@ describe('dispatchResponderCore error paths', () => {
   itif(available)('PERMISSION_DENIED when responder is in another municipality', async () => {
     await testEnv!.withSecurityRulesDisabled(async (ctx) => {
       const db = ctx.firestore() as any
-      const rtdb = testEnv!.unauthenticatedContext().database() as any
       const { reportId } = await seedReportAtStatus(db, 'verified', { municipalityId: 'daet' })
       await seedActiveAccount(testEnv!, {
         uid: 'admin-1',
@@ -263,9 +255,8 @@ describe('dispatchResponderCore error paths', () => {
         agencyId: 'bfp-mercedes',
         isActive: true,
       })
-      await seedResponderShift(rtdb, 'mercedes', 'r-wrong-muni', true)
       await expect(
-        dispatchResponderCore(db, rtdb, {
+        dispatchResponderCore(db, {
           reportId,
           responderUid: 'r-wrong-muni',
           idempotencyKey: crypto.randomUUID(),
@@ -282,7 +273,6 @@ describe('dispatchResponderCore error paths', () => {
   itif(available)('INVALID_STATUS_TRANSITION when report is not verified', async () => {
     await testEnv!.withSecurityRulesDisabled(async (ctx) => {
       const db = ctx.firestore() as any
-      const rtdb = testEnv!.unauthenticatedContext().database() as any
       const { reportId } = await seedReportAtStatus(db, 'new', { municipalityId: 'daet' })
       await seedActiveAccount(testEnv!, {
         uid: 'admin-1',
@@ -296,9 +286,8 @@ describe('dispatchResponderCore error paths', () => {
         agencyId: 'bfp-daet',
         isActive: true,
       })
-      await seedResponderShift(rtdb, 'daet', 'r1', true)
       await expect(
-        dispatchResponderCore(db, rtdb, {
+        dispatchResponderCore(db, {
           reportId,
           responderUid: 'r1',
           idempotencyKey: crypto.randomUUID(),
@@ -312,36 +301,41 @@ describe('dispatchResponderCore error paths', () => {
     })
   })
 
-  itif(available)('INVALID_STATUS_TRANSITION when responder is not on shift', async () => {
-    await testEnv!.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore() as any
-      const rtdb = testEnv!.unauthenticatedContext().database() as any
-      const { reportId } = await seedReportAtStatus(db, 'verified', { municipalityId: 'daet' })
-      await seedActiveAccount(testEnv!, {
-        uid: 'admin-1',
-        role: 'municipal_admin',
-        municipalityId: 'daet',
-      })
+  itif(available).each(['unavailable', 'on_break', 'off_duty'])(
+    'INVALID_STATUS_TRANSITION when responder is %s',
+    async (availabilityStatus) => {
+      await testEnv!.withSecurityRulesDisabled(async (ctx) => {
+        const db = ctx.firestore() as any
+        const { reportId } = await seedReportAtStatus(db, 'verified', { municipalityId: 'daet' })
+        await seedActiveAccount(testEnv!, {
+          uid: 'admin-1',
+          role: 'municipal_admin',
+          municipalityId: 'daet',
+        })
 
-      await seedResponderDoc(db, {
-        uid: 'r1',
-        municipalityId: 'daet',
-        agencyId: 'bfp-daet',
-        isActive: true,
+        await seedResponderDoc(db, {
+          uid: 'r1',
+          municipalityId: 'daet',
+          agencyId: 'bfp-daet',
+          isActive: true,
+          availabilityStatus,
+        })
+        await expect(
+          dispatchResponderCore(db, {
+            reportId,
+            responderUid: 'r1',
+            idempotencyKey: crypto.randomUUID(),
+            actor: {
+              uid: 'admin-1',
+              claims: staffClaims({ role: 'municipal_admin', municipalityId: 'daet' }),
+            },
+            now: Timestamp.now(),
+          }),
+        ).rejects.toMatchObject({
+          code: 'INVALID_STATUS_TRANSITION',
+          message: 'Responder is not available',
+        })
       })
-      await seedResponderShift(rtdb, 'daet', 'r1', false)
-      await expect(
-        dispatchResponderCore(db, rtdb, {
-          reportId,
-          responderUid: 'r1',
-          idempotencyKey: crypto.randomUUID(),
-          actor: {
-            uid: 'admin-1',
-            claims: staffClaims({ role: 'municipal_admin', municipalityId: 'daet' }),
-          },
-          now: Timestamp.now(),
-        }),
-      ).rejects.toMatchObject({ code: 'INVALID_STATUS_TRANSITION' })
-    })
-  })
+    },
+  )
 })

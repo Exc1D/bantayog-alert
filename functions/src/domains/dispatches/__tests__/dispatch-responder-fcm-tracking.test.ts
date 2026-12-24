@@ -24,7 +24,6 @@ vi.mock('../../../admin-init.js', () => ({
     doc: mockDbDoc,
     runTransaction: mockDbRunTransaction,
   },
-  rtdb: {},
 }))
 
 vi.mock('../../shared/rate-limit.js', () => ({
@@ -103,7 +102,6 @@ describe('dispatchResponder FCM tracking', () => {
         doc: mockDbDoc,
         runTransaction: mockDbRunTransaction,
       } as any,
-      {} as any,
       {
         reportId: 'report-1',
         responderUid: 'responder-1',
@@ -178,7 +176,6 @@ describe('dispatchResponder FCM tracking', () => {
         doc: mockDbDoc,
         runTransaction: mockDbRunTransaction,
       } as any,
-      {} as any,
       {
         reportId: 'report-2',
         responderUid: 'responder-2',
@@ -224,7 +221,6 @@ describe('dispatchResponder FCM tracking', () => {
         doc: mockDbDoc,
         runTransaction: mockDbRunTransaction,
       } as any,
-      {} as any,
       {
         reportId: 'report-3',
         responderUid: 'responder-3',
@@ -262,7 +258,6 @@ describe('dispatchResponder FCM tracking', () => {
         doc: mockDbDoc,
         runTransaction: mockDbRunTransaction,
       } as any,
-      {} as any,
       {
         reportId: 'report-1',
         responderUid: 'responder-1',

@@ -7,7 +7,6 @@ import { guardInitTestEnvironment } from '../../../__tests__/helpers/emulator-gu
 import {
   seedActiveAccount,
   seedReportAtStatus,
-  seedResponderShift,
   staffClaims,
 } from '../../../__tests__/helpers/seed-factories.js'
 
@@ -101,13 +100,10 @@ describe('a dispatch nobody answers', () => {
     }
     await env.withSecurityRulesDisabled(async (ctx) => {
       const db = ctx.firestore() as any
-      const rtdb = ctx.database() as any
       state.db = db
 
       await createResponder(db, 'r1', '+639171234561')
       await createResponder(db, 'r2', '+639171234562')
-      // Set by hand: no app or function marks a responder on shift yet.
-      await seedResponderShift(rtdb, 'daet', 'r1', true)
       await seedActiveAccount(env, {
         uid: 'admin-1',
         role: 'municipal_admin',
@@ -115,7 +111,7 @@ describe('a dispatch nobody answers', () => {
       })
       const { reportId } = await seedReportAtStatus(db, 'verified', { municipalityId: 'daet' })
 
-      const { dispatchId } = await dispatchResponderCore(db, rtdb, {
+      const { dispatchId } = await dispatchResponderCore(db, {
         reportId,
         responderUid: 'r1',
         idempotencyKey: crypto.randomUUID(),
