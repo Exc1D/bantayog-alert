@@ -129,6 +129,8 @@ export function buildRedispatchDispatchData(input: BuildRedispatchDispatchDataIn
     statusUpdatedAt: input.nowMillis,
     lastStatusAt: input.nowMillis,
     acknowledgementDeadlineAt: input.nowMillis + input.deadlineMs,
+    // The deadline monitor skips documents without this field; 0 means never checked.
+    monitorLeaseAt: 0,
     correlationId: input.correlationId,
     idempotencyKey: input.idempotencyKey,
     idempotencyPayloadHash: input.idempotencyPayloadHash,

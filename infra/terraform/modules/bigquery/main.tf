@@ -1,3 +1,8 @@
+locals {
+  # 1 year, matching event logs in docs/runbooks/data-privacy.md.
+  audit_retention_ms = 365 * 24 * 60 * 60 * 1000
+}
+
 resource "google_bigquery_dataset" "audit" {
   dataset_id                 = "bantayog_audit"
   project                    = var.project_id
@@ -26,6 +31,12 @@ resource "google_bigquery_table" "streaming_events" {
   project             = var.project_id
   deletion_protection = true
 
+  # Partitioned by load time, so BigQuery drops old rows a day at a time.
+  time_partitioning {
+    type          = "DAY"
+    expiration_ms = local.audit_retention_ms
+  }
+
   schema = jsonencode([
     { name = "event_type", type = "STRING", mode = "REQUIRED" },
     { name = "actor_uid", type = "STRING", mode = "REQUIRED" },
@@ -43,6 +54,12 @@ resource "google_bigquery_table" "batch_events" {
   table_id            = "batch_events"
   project             = var.project_id
   deletion_protection = true
+
+  # Partitioned by load time, so BigQuery drops old rows a day at a time.
+  time_partitioning {
+    type          = "DAY"
+    expiration_ms = local.audit_retention_ms
+  }
 
   schema = jsonencode([
     { name = "log_name", type = "STRING", mode = "REQUIRED" },

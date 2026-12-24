@@ -16,7 +16,6 @@ import {
   seedReportAtStatus,
   seedActiveAccount,
   seedResponderDoc,
-  seedResponderShift,
   staffClaims,
 } from './helpers/seed-factories.js'
 import { Timestamp } from 'firebase-admin/firestore'
@@ -62,7 +61,6 @@ describe('proof-mvp-loop', () => {
     async () => {
       await testEnv!.withSecurityRulesDisabled(async (ctx) => {
         const db = ctx.firestore() as any
-        const rtdb = testEnv!.unauthenticatedContext().database() as any
 
         // ── Seed deterministic demo data ──────────────────────────────
         const { reportId } = await seedReportAtStatus(db, 'new', {
@@ -83,7 +81,6 @@ describe('proof-mvp-loop', () => {
           isActive: true,
           displayName: 'BFP Daet Test Responder',
         })
-        await seedResponderShift(rtdb, 'daet', 'mvp-responder-1', true)
 
         // Seed a citizen tracking lookup so we can assert safety later
         const publicRef = 'mvp-public-ref-001'
@@ -150,7 +147,7 @@ describe('proof-mvp-loop', () => {
         expect(reportEvents.docs).toHaveLength(2)
 
         // ── Step 3: dispatch responder ────────────────────────────────────
-        const dispatchResult = await dispatchResponderCore(db, rtdb, {
+        const dispatchResult = await dispatchResponderCore(db, {
           reportId,
           responderUid: 'mvp-responder-1',
           idempotencyKey: crypto.randomUUID(),

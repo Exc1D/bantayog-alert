@@ -162,6 +162,8 @@ export async function createResponderCore(
           const responderRef = db.collection('responders').doc(uid)
           tx.set(responderRef, {
             uid,
+            displayName: deps.displayName,
+            accountStatus: 'active',
             agencyId: deps.agencyId,
             municipalityId: municipalityId ?? null,
             specializations: deps.specializations ?? [],

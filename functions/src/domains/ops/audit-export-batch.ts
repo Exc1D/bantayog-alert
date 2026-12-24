@@ -1,9 +1,13 @@
 import { onSchedule } from 'firebase-functions/v2/scheduler'
+import { getFirestore, type Firestore } from 'firebase-admin/firestore'
 import { BigQuery } from '@google-cloud/bigquery'
 
 const bq = new BigQuery()
 
+export const AUDIT_BATCH_HEARTBEAT_DOC = 'system_health/audit_export_batch'
+
 export async function auditExportBatchCore(opts: {
+  db: Firestore
   bqTable: { insert(rows: unknown[], options: { raw: true }): Promise<unknown> }
   loggingLog: {
     getEntries(options: {
@@ -21,7 +25,13 @@ export async function auditExportBatchCore(opts: {
     autoPaginate: true,
     filter: `timestamp >= "${sixMinutesAgo}"`,
   })
-  if (entries.length === 0) return { exported: 0 }
+  // Recorded even when there is nothing to export, so the health check can tell
+  // a quiet period from a broken export.
+  const recordSuccess = () => opts.db.doc(AUDIT_BATCH_HEARTBEAT_DOC).set({ lastSuccessAt: now })
+  if (entries.length === 0) {
+    await recordSuccess()
+    return { exported: 0 }
+  }
   interface LogEntry {
     metadata?: {
       insertId?: string
@@ -50,6 +60,7 @@ export async function auditExportBatchCore(opts: {
       ? new Error(`BigQuery insert failed: ${err.message}`)
       : new Error('BigQuery insert failed')
   }
+  await recordSuccess()
   return { exported: rows.length }
 }
 
@@ -60,6 +71,6 @@ export const auditExportBatch = onSchedule(
     const logging = new Logging()
     const table = bq.dataset('bantayog_audit').table('batch_events')
     const log = logging.log('cloudaudit.googleapis.com%2Factivity')
-    await auditExportBatchCore({ bqTable: table, loggingLog: log })
+    await auditExportBatchCore({ db: getFirestore(), bqTable: table, loggingLog: log })
   },
 )

@@ -147,31 +147,36 @@ describe('useResponderFleet', () => {
     expect(calls).toContainEqual({ field: 'accountStatus', op: '==', value: 'active' })
   })
 
-  it('orders by lastSeenAt DESC without filtering', () => {
+  // Firestore leaves out documents that lack the field it sorts by, and new
+  // responders have no lastSeenAt: sorting in the query hid them from the picker.
+  it('lists responders who were never seen, most recently active first', async () => {
     useAuthMock.mockReturnValue({
       user: { uid: 'admin-1' },
       claims: { role: 'municipal_admin', municipalityId: 'M001' },
       loading: false,
     })
-
-    renderHook(() => useResponderFleet(mockDb))
-
-    expect(mockOrderBy).toHaveBeenCalledWith('lastSeenAt', 'desc')
-    const calls = whereCalls()
-    const lastSeenCall = calls.find((c) => c.field === 'lastSeenAt')
-    expect(lastSeenCall).toBeUndefined()
-  })
-
-  it('orders by lastSeenAt DESC', () => {
-    useAuthMock.mockReturnValue({
-      user: { uid: 'admin-1' },
-      claims: { role: 'municipal_admin', municipalityId: 'M001' },
-      loading: false,
+    let callback: ((snap: { docs: { id: string; data: () => unknown }[] }) => void) | null = null
+    mockOnSnapshot.mockImplementation((_ref: unknown, next: unknown) => {
+      callback = next as typeof callback
+      return mockUnsubscribe
     })
 
-    renderHook(() => useResponderFleet(mockDb))
+    const { result } = renderHook(() => useResponderFleet(mockDb))
+    expect(mockOrderBy).not.toHaveBeenCalled()
 
-    expect(mockOrderBy).toHaveBeenCalledWith('lastSeenAt', 'desc')
+    act(() => {
+      callback?.({
+        docs: [
+          { id: 'never-seen', data: () => ({ displayName: 'New' }) },
+          { id: 'older', data: () => ({ displayName: 'Bob', lastTelemetryAt: 1000 }) },
+          { id: 'newer', data: () => ({ displayName: 'Alice', lastSeenAt: 2000 }) },
+        ],
+      })
+    })
+
+    await waitFor(() => {
+      expect(result.current.responders.map((r) => r.uid)).toEqual(['newer', 'older', 'never-seen'])
+    })
   })
 
   it('derives online status correctly', async () => {

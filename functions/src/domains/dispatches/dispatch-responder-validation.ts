@@ -1,4 +1,3 @@
-import type { Database } from 'firebase-admin/database'
 import type { Transaction, Timestamp } from 'firebase-admin/firestore'
 import {
   BantayogError,
@@ -27,31 +26,19 @@ function getActorMunicipalityIds(deps: DispatchResponderCoreDeps): string[] {
   return []
 }
 
-interface AssertResponderOnShiftOptions {
-  rtdb: Database
-  municipalityId: string
-  responderUid: string
-  message?: string
-}
-
-async function assertResponderOnShift({
-  rtdb,
-  municipalityId,
-  responderUid,
-  message = 'Responder is not on shift',
-}: AssertResponderOnShiftOptions): Promise<void> {
-  const shiftSnap = await rtdb.ref(`/responder_index/${municipalityId}/${responderUid}`).get()
-  const shiftData = shiftSnap.val() as { isOnShift?: boolean } | null
-  if (shiftData?.isOnShift !== true) {
-    throw new BantayogError(BantayogErrorCode.INVALID_STATUS_TRANSITION, message, {
-      responderUid,
-    })
-  }
+// The responder sets this in their own app. Read inside the transaction, so
+// someone who just went off duty is not dispatched from a stale admin screen.
+function assertResponderAvailable(responder: Record<string, unknown>, responderUid: string): void {
+  if (responder.availabilityStatus === 'available') return
+  throw new BantayogError(
+    BantayogErrorCode.INVALID_STATUS_TRANSITION,
+    'Responder is not available',
+    { responderUid },
+  )
 }
 
 interface ValidateDispatchTransactionArgs {
   tx: Transaction
-  rtdb: Database
   deps: DispatchResponderCoreDeps
   reportRef: FirebaseFirestore.DocumentReference
   responderRef: FirebaseFirestore.DocumentReference
@@ -59,7 +46,6 @@ interface ValidateDispatchTransactionArgs {
 
 export async function validateDispatchTransaction({
   tx,
-  rtdb,
   deps,
   reportRef,
   responderRef,
@@ -103,13 +89,7 @@ export async function validateDispatchTransaction({
     throw new BantayogError(BantayogErrorCode.INVALID_ARGUMENT, 'Responder missing agencyId')
   }
 
-  // Re-check shift status after identity + municipality checks to preserve correct error classes.
-  await assertResponderOnShift({
-    rtdb,
-    municipalityId: responder.municipalityId,
-    responderUid: deps.responderUid,
-    message: 'Responder went off-shift before dispatch could be created',
-  })
+  assertResponderAvailable(responder, deps.responderUid)
 
   const rawStatus = report.status
   if (typeof rawStatus !== 'string') {

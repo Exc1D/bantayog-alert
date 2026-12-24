@@ -32,7 +32,6 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { initializeApp, getApps, cert } from 'firebase-admin/app'
 import { getAuth } from 'firebase-admin/auth'
-import { getDatabase, type Database } from 'firebase-admin/database'
 import { getFirestore, type Firestore } from 'firebase-admin/firestore'
 import {
   callStagingCallable,
@@ -43,7 +42,6 @@ import {
 import { assertStagingAllowed } from './staging-seed'
 
 const STAGING_PROJECT_ID = 'bantayogalert-stg'
-const DATABASE_URL = 'https://bantayogalert-stg-default-rtdb.asia-southeast1.firebasedatabase.app'
 const MUNICIPALITY_ID = 'daet'
 const ADMIN_UID = 'daet-admin-test-01'
 const RESPONDER_UID = 'bfp-responder-test-01'
@@ -139,10 +137,9 @@ function initAdmin(): void {
     initializeApp({
       credential: cert(resolve(credentialsPath)),
       projectId: STAGING_PROJECT_ID,
-      databaseURL: DATABASE_URL,
     })
   } else {
-    initializeApp({ projectId: STAGING_PROJECT_ID, databaseURL: DATABASE_URL })
+    initializeApp({ projectId: STAGING_PROJECT_ID })
   }
 }
 
@@ -210,12 +207,7 @@ async function deleteByQuery(
   return snap.size
 }
 
-async function cleanup(
-  db: Firestore,
-  rtdb: Database,
-  ids: ProofDocIds | null,
-  citizenUid: string,
-): Promise<void> {
+async function cleanup(db: Firestore, ids: ProofDocIds | null, citizenUid: string): Promise<void> {
   const errors: Array<{ step: string; error: unknown }> = []
 
   if (ids) {
@@ -241,11 +233,6 @@ async function cleanup(
     }
   }
   try {
-    await rtdb.ref(`/responder_index/${MUNICIPALITY_ID}/${RESPONDER_UID}`).remove()
-  } catch (err) {
-    errors.push({ step: 'rtdb.responder_index.remove', error: err })
-  }
-  try {
     await getAuth().deleteUser(citizenUid)
   } catch (err) {
     errors.push({ step: `auth.deleteUser(${citizenUid})`, error: err })
@@ -267,7 +254,6 @@ async function main(): Promise<void> {
 
   initAdmin()
   const db = getFirestore()
-  const rtdb = getDatabase()
 
   console.log(`\nStaging callable proof — ${STAGING_PROJECT_ID} — ${new Date().toISOString()}\n`)
 
@@ -292,13 +278,6 @@ async function main(): Promise<void> {
     permittedMunicipalityIds: [MUNICIPALITY_ID],
   })
   console.log('  ✓ Citizen / admin / responder ID tokens minted')
-
-  // Deployed dispatchResponder requires the responder on shift via RTDB.
-  // staging:seed does NOT seed this, so the proof sets it explicitly.
-  await rtdb
-    .ref(`/responder_index/${MUNICIPALITY_ID}/${RESPONDER_UID}`)
-    .set({ isOnShift: true, updatedAt: Date.now() })
-  console.log('  ✓ Responder shift set in RTDB')
 
   const envelope = buildCitizenReportPayload(Date.now())
   let ids: ProofDocIds | null = null
@@ -372,7 +351,7 @@ async function main(): Promise<void> {
 
     console.log('\nPROOF PASSED — full MVP loop verified through deployed staging callables.\n')
   } finally {
-    await cleanup(db, rtdb, ids, citizenUid)
+    await cleanup(db, ids, citizenUid)
     console.log('  ✓ Cleanup complete (proof docs deleted, shift cleared, citizen user removed)')
   }
 }

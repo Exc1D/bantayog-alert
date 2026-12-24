@@ -7,7 +7,7 @@ import {
   canonicalPayloadHash,
   logEvent,
 } from '@bantayog/shared-validators'
-import { adminDb, rtdb as adminRtdb } from '../../admin-init.js'
+import { adminDb } from '../../admin-init.js'
 import { withIdempotency } from '../../idempotency/guard.js'
 import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
 import { bantayogErrorToHttps } from '../shared/https-error.js'
@@ -19,7 +19,6 @@ import {
   validateDispatchTransaction,
   type DispatchResponderCoreDeps,
 } from './dispatch-responder-validation.js'
-import type { Database } from 'firebase-admin/database'
 import { writeDispatchDocs } from './dispatch-responder-writes.js'
 import { readResponderBrief } from './responder-brief.js'
 
@@ -132,7 +131,6 @@ async function queueFcmRetry(
 
 export async function dispatchResponderCore(
   db: FirebaseFirestore.Firestore,
-  rtdb: Database,
   deps: DispatchResponderCoreDeps,
 ) {
   const correlationId = crypto.randomUUID()
@@ -159,7 +157,6 @@ export async function dispatchResponderCore(
 
         const { report, responder, from } = await validateDispatchTransaction({
           tx,
-          rtdb,
           deps,
           reportRef,
           responderRef,
@@ -312,7 +309,7 @@ export const dispatchResponder = onCall(
       now: Timestamp.now(),
     })
     try {
-      const result = await dispatchResponderCore(adminDb, adminRtdb, {
+      const result = await dispatchResponderCore(adminDb, {
         reportId: parsed.data.reportId,
         responderUid: parsed.data.responderUid,
         idempotencyKey: parsed.data.idempotencyKey,
