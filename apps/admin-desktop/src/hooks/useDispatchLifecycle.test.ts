@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 
 const mockUnsubscribe = vi.hoisted(() => vi.fn())
@@ -16,6 +16,7 @@ const mockOrderBy = vi.hoisted(() =>
   vi.fn().mockImplementation((field, dir) => ({ kind: 'orderBy', field, dir })),
 )
 const mockLimit = vi.hoisted(() => vi.fn().mockImplementation((n) => ({ kind: 'limit', n })))
+const mockGetDoc = vi.hoisted(() => vi.fn())
 const useAuthMock = vi.hoisted(() => vi.fn())
 
 vi.mock('firebase/firestore', () => ({
@@ -25,6 +26,8 @@ vi.mock('firebase/firestore', () => ({
   where: mockWhere,
   orderBy: mockOrderBy,
   limit: mockLimit,
+  doc: (_db: unknown, path: string, id: string) => `${path}/${id}`,
+  getDoc: mockGetDoc,
 }))
 
 vi.mock('@bantayog/shared-ui', () => ({
@@ -53,6 +56,7 @@ describe('useDispatchLifecycle', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockOnSnapshot.mockReturnValue(mockUnsubscribe)
+    mockGetDoc.mockResolvedValue({ data: () => ({ displayName: 'Alice Cruz' }) })
   })
 
   it('initializes with loading state reflecting authLoading', () => {
@@ -169,8 +173,7 @@ describe('useDispatchLifecycle', () => {
             data: () => ({
               reportId: 'r1',
               status: 'pending',
-              responderName: 'Alice',
-              responderAgency: 'BFP',
+              assignedTo: { uid: 'resp-1', agencyId: 'bfp-daet', municipalityId: 'M001' },
               dispatchedAt: now - 3600_000,
               deadlineAt: now + 7200_000,
               resolvedAt: now - 120_000,
@@ -219,6 +222,87 @@ describe('useDispatchLifecycle', () => {
     expect(result.current.rows[0]?.timeline[1]).toMatchObject({ id: 'ev1', type: 'dispatched' })
 
     vi.useRealTimers()
+  })
+
+  describe('responder shown on each dispatch', () => {
+    function dispatchTo(id: string, uid: string, agencyId = 'bfp-daet') {
+      return {
+        id,
+        data: () => ({
+          reportId: 'r1',
+          status: 'pending',
+          assignedTo: { uid, agencyId, municipalityId: 'M001' },
+          dispatchedAt: 1,
+        }),
+      }
+    }
+
+    function renderWithDispatches() {
+      vi.useFakeTimers()
+      useAuthMock.mockReturnValue({
+        user: { uid: 'muni-1' },
+        claims: { role: 'municipal_admin', municipalityId: 'M001' },
+        loading: false,
+      })
+      const listeners: ((snap: unknown) => void)[] = []
+      mockOnSnapshot.mockImplementation((_ref: unknown, next: (snap: unknown) => void) => {
+        listeners.push(next)
+        return mockUnsubscribe
+      })
+      const { result } = renderHook(() => useDispatchLifecycle(mockDb))
+      const emit = (docs: ReturnType<typeof dispatchTo>[]) =>
+        act(async () => {
+          listeners[0]?.({ docs })
+          await vi.advanceTimersByTimeAsync(200)
+        })
+      return { result, emit }
+    }
+
+    afterEach(() => {
+      vi.useRealTimers()
+      vi.restoreAllMocks()
+    })
+
+    it('shows their name and agency', async () => {
+      const { result, emit } = renderWithDispatches()
+      await emit([dispatchTo('d1', 'resp-1')])
+
+      expect(mockGetDoc).toHaveBeenCalledWith('responders/resp-1')
+      expect(result.current.rows[0]).toMatchObject({
+        responderName: 'Alice Cruz',
+        responderAgency: 'bfp-daet',
+      })
+    })
+
+    it('follows a handover, reading each responder only once', async () => {
+      mockGetDoc.mockImplementation((path: string) =>
+        Promise.resolve({
+          data: () => ({ displayName: path === 'responders/resp-2' ? 'Ben Reyes' : 'Alice Cruz' }),
+        }),
+      )
+      const { result, emit } = renderWithDispatches()
+      await emit([dispatchTo('d1', 'resp-1'), dispatchTo('d2', 'resp-1')])
+      await emit([dispatchTo('d1', 'resp-2', 'pnp-daet'), dispatchTo('d2', 'resp-1')])
+
+      expect(result.current.rows.map((r) => [r.responderName, r.responderAgency])).toEqual([
+        ['Ben Reyes', 'pnp-daet'],
+        ['Alice Cruz', 'bfp-daet'],
+      ])
+      expect(mockGetDoc).toHaveBeenCalledTimes(2)
+    })
+
+    it('still lists the dispatch when the name cannot be read, and tries again later', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      mockGetDoc.mockRejectedValueOnce(new Error('offline'))
+      const { result, emit } = renderWithDispatches()
+      await emit([dispatchTo('d1', 'resp-1')])
+
+      expect(result.current.rows[0]?.responderName).toBe('Responder')
+      expect(result.current.error).toBeNull()
+
+      await emit([dispatchTo('d1', 'resp-1')])
+      expect(result.current.rows[0]?.responderName).toBe('Alice Cruz')
+    })
   })
 
   it('filters events older than 24 hours for the dispatch_events query', () => {

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   collection,
+  doc,
+  getDoc,
   onSnapshot,
   query,
   where,
@@ -40,8 +42,6 @@ export interface DispatchLifecycleRow {
 interface DispatchDoc {
   reportId?: string
   status?: string
-  responderName?: string
-  responderAgency?: string
   dispatchedAt?: number
   deadlineAt?: number
   acknowledgementDeadlineAt?: number
@@ -74,10 +74,40 @@ export function resolveDispatchDeadlineAt(doc: {
   return doc.acknowledgementDeadlineAt ?? doc.deadlineAt ?? 0
 }
 
+/**
+ * Dispatches store only the responder's uid. Each name is read once instead of
+ * through a live query, which would be billed for every location update.
+ */
+function createResponderNameLoader(
+  db: Firestore,
+  names: Map<string, string>,
+  onLoaded: () => void,
+) {
+  const requested = new Set<string>()
+
+  return (uid: string) => {
+    if (requested.has(uid)) return
+    requested.add(uid)
+    getDoc(doc(db, 'responders', uid))
+      .then((snapshot) => {
+        const name: unknown = snapshot.data()?.displayName
+        if (typeof name !== 'string') return
+        names.set(uid, name)
+        onLoaded()
+      })
+      .catch((err: unknown) => {
+        // Try again on the next dispatch update.
+        requested.delete(uid)
+        console.error('Could not load responder name:', err)
+      })
+  }
+}
+
 // fallow-ignore-next-line complexity
 function buildRows(
   dispatchMap: Map<string, DispatchDoc>,
   eventsMap: Map<string, DispatchEvent[]>,
+  responderNames: Map<string, string>,
 ): DispatchLifecycleRow[] {
   const result: DispatchLifecycleRow[] = []
   for (const [dispatchId, doc] of dispatchMap) {
@@ -85,8 +115,8 @@ function buildRows(
       dispatchId,
       reportId: doc.reportId ?? '',
       status: doc.status ?? '',
-      responderName: doc.responderName ?? '',
-      responderAgency: doc.responderAgency ?? '',
+      responderName: responderNames.get(doc.assignedTo?.uid ?? '') ?? 'Responder',
+      responderAgency: doc.assignedTo?.agencyId ?? '',
       dispatchedAt: doc.dispatchedAt ?? 0,
       deadlineAt: resolveDispatchDeadlineAt(doc),
       ...(doc.resolvedAt !== undefined && { resolvedAt: doc.resolvedAt }),
@@ -115,12 +145,13 @@ export function useDispatchLifecycle(db: Firestore) {
 
   const dispatchDataRef = useRef<Map<string, DispatchDoc>>(new Map())
   const eventsDataRef = useRef<Map<string, DispatchEvent[]>>(new Map())
+  const responderNamesRef = useRef<Map<string, string>>(new Map())
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const scheduleMerge = () => {
     if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current)
     debounceTimerRef.current = setTimeout(() => {
-      setRows(buildRows(dispatchDataRef.current, eventsDataRef.current))
+      setRows(buildRows(dispatchDataRef.current, eventsDataRef.current, responderNamesRef.current))
     }, DEBOUNCE_MS)
   }
 
@@ -137,6 +168,10 @@ export function useDispatchLifecycle(db: Firestore) {
     setError(null)
 
     const unsubscribers: (() => void)[] = []
+    let active = true
+    const loadResponderName = createResponderNameLoader(db, responderNamesRef.current, () => {
+      if (active) scheduleMerge()
+    })
 
     // dispatches listener
     const dispatchesRef = query(
@@ -155,7 +190,9 @@ export function useDispatchLifecycle(db: Firestore) {
         (snapshot) => {
           const newMap = new Map<string, DispatchDoc>()
           for (const d of snapshot.docs) {
-            newMap.set(d.id, d.data())
+            const dispatch: DispatchDoc = d.data()
+            newMap.set(d.id, dispatch)
+            if (dispatch.assignedTo) loadResponderName(dispatch.assignedTo.uid)
           }
           dispatchDataRef.current = newMap
           scheduleMerge()
@@ -201,6 +238,7 @@ export function useDispatchLifecycle(db: Firestore) {
     )
 
     return () => {
+      active = false
       unsubscribers.forEach((unsub) => {
         unsub()
       })
