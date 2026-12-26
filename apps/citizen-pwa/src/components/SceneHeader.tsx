@@ -82,9 +82,9 @@ function CompactHeader({
             {controls}
           </div>
         ) : null}
-        <div className="flex items-end gap-1">
-          {leading ? <div className="mb-8 mr-2 short:mb-5">{leading}</div> : null}
-          <div className="mb-5 min-w-0 flex-1 rounded-[26px] bg-white px-[20px] py-3 text-surface-900 short:mb-3">
+        <div className="flex items-end gap-1 large:flex-wrap">
+          {leading ? <div className="mb-8 mr-2 short:mb-5 large:mb-0">{leading}</div> : null}
+          <div className="mb-5 min-w-0 flex-1 rounded-[26px] bg-white px-[20px] py-3 text-surface-900 short:mb-3 large:basis-full">
             <h1 className={TITLE_CLASS}>{title}</h1>
           </div>
           <Bantay
