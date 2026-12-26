@@ -186,7 +186,7 @@ export async function redispatchReportCore(
         writeDispatchStatusEvent(tx, db, {
           dispatchId: newDispatchId,
           reportId: oldDispatch.reportId,
-          assignedTo: responder,
+          assignedTo: { ...responder, uid: deps.newResponderUid },
           from: null,
           to: 'pending',
           actorUid: deps.actor.uid,
@@ -197,7 +197,7 @@ export async function redispatchReportCore(
         writeDispatchStatusEvent(tx, db, {
           dispatchId: deps.oldDispatchId,
           reportId: oldDispatch.reportId,
-          assignedTo: oldDispatch.assignedTo ?? responder,
+          assignedTo: oldDispatch.assignedTo ?? { ...responder, uid: '' },
           from: oldDispatch.status,
           to: 'superseded',
           actorUid: deps.actor.uid,

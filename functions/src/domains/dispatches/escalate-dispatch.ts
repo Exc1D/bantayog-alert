@@ -1,16 +1,15 @@
 import { Firestore, Timestamp } from 'firebase-admin/firestore'
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { z } from 'zod'
-import { BantayogError, BantayogErrorCode } from '@bantayog/shared-validators'
+import { BantayogError, BantayogErrorCode, canonicalPayloadHash } from '@bantayog/shared-validators'
 import { adminDb } from '../../admin-init.js'
 import { withIdempotency } from '../../idempotency/guard.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
 import { notifyReassignedResponder } from './notify-reassigned-responder.js'
 import { bantayogErrorToHttps } from '../shared/https-error.js'
-import { readResponderBrief, writeDispatchContact } from './responder-brief.js'
+import { readHandOver, writeHandOver } from './hand-over.js'
 import {
   ADMIN_ROLES,
-  answerDeadlineMs,
   managesDispatch,
   managesResponder,
   toAdminClaims,
@@ -47,6 +46,9 @@ export async function escalateDispatchCore(db: Firestore, deps: EscalateDispatch
   })
 
   const { now: _now, ...idempotentPayload } = deps
+  const idempotencyPayloadHash = await canonicalPayloadHash(
+    JSON.parse(JSON.stringify(idempotentPayload)) as unknown,
+  )
   // fallow-ignore-next-line code-duplication
   const { result } = await withIdempotency(
     db,
@@ -70,8 +72,6 @@ export async function escalateDispatchCore(db: Firestore, deps: EscalateDispatch
           municipalityId?: string
           assignedTo?: { uid: string; agencyId: string; municipalityId: string }
           status?: string
-          escalationCount?: number
-          previouslyNotifiedResponderUids?: string[]
           reportId?: string
         }
 
@@ -111,83 +111,45 @@ export async function escalateDispatchCore(db: Firestore, deps: EscalateDispatch
           throw new BantayogError(BantayogErrorCode.FORBIDDEN, 'responder is not one of yours')
         }
 
-        // Read the report before any write so the SLA deadline can be recomputed
-        // from severity; the new responder gets a fresh acknowledgement window.
-        const reportId = dispatch.reportId ?? ''
-        const report = reportId
-          ? (await tx.get(db.collection('reports').doc(reportId))).data()
-          : undefined
-        const brief = reportId ? await readResponderBrief(tx, db, reportId) : undefined
-
-        // Exclude previously notified
-        const previouslyNotified = new Set(dispatch.previouslyNotifiedResponderUids ?? [])
-        if (previouslyNotified.has(parsed.newResponderUid)) {
+        if (dispatch.assignedTo?.uid === parsed.newResponderUid) {
           throw new BantayogError(
             BantayogErrorCode.FAILED_PRECONDITION,
             'responder already notified',
           )
         }
 
-        const currentEscalationCount =
-          typeof dispatch.escalationCount === 'number' ? dispatch.escalationCount : 0
-        const previousResponderUid = dispatch.assignedTo?.uid ?? ''
-        const previouslyNotifiedResponderUids = Array.from(
-          new Set(
-            previousResponderUid
-              ? [...(dispatch.previouslyNotifiedResponderUids ?? []), previousResponderUid]
-              : (dispatch.previouslyNotifiedResponderUids ?? []),
-          ),
-        )
-
-        tx.update(dispatchRef, {
-          assignedTo: {
-            uid: parsed.newResponderUid,
-            agencyId: responder.agencyId,
-            municipalityId: responder.municipalityId,
-          },
-          escalationCount: currentEscalationCount + 1,
-          previouslyNotifiedResponderUids,
-          escalationReason: 'admin_override',
-          monitorLeaseAt: deps.now.toMillis(),
-          status: 'pending',
-          statusUpdatedAt: deps.now.toMillis(),
-          acknowledgementDeadlineAt:
-            deps.now.toMillis() + answerDeadlineMs(report, brief?.lifeSafety),
+        const handOver = await readHandOver(tx, db, {
+          fromRef: dispatchRef,
+          from: dispatch,
+          toUid: parsed.newResponderUid,
         })
-
-        // The reporter's number follows the job, and leaves whoever had it before.
-        if (brief) {
-          writeDispatchContact(tx, db, {
-            dispatchRef,
-            reportId,
-            responderUid: parsed.newResponderUid,
-            reporterPhone: brief.reporterPhone,
-          })
+        const to = {
+          uid: parsed.newResponderUid,
+          agencyId: responder.agencyId ?? '',
+          municipalityId: responder.municipalityId ?? '',
         }
-
-        tx.set(db.collection('dispatch_events').doc(), {
-          type: 'escalation_attempted',
-          dispatchId: parsed.dispatchId,
-          reportId,
-          actorUid: deps.actor.uid,
-          fromResponderUid: dispatch.assignedTo?.uid ?? '',
-          toResponderUid: parsed.newResponderUid,
-          agencyId: responder.agencyId,
-          municipalityId: responder.municipalityId,
-          reason: 'admin_override',
+        const actorRole = deps.actor.claims.role ?? 'municipal_admin'
+        const incident = writeHandOver(tx, db, handOver, {
+          to,
           at: deps.now.toMillis(),
+          reason: 'admin_override',
           correlationId,
-          schemaVersion: 1,
+          actorUid: deps.actor.uid,
+          actorRole,
+          sentBy: {
+            dispatchedBy: deps.actor.uid,
+            dispatchedByRole: actorRole === 'agency_admin' ? 'agency_admin' : 'municipal_admin',
+            idempotencyKey: deps.idempotencyKey,
+            idempotencyPayloadHash,
+          },
         })
 
         return {
-          dispatchId: parsed.dispatchId,
+          dispatchId: handOver.toRef.id,
           status: 'pending' as const,
           reportId: dispatch.reportId ?? '',
-          responder: {
-            agencyId: responder.agencyId,
-            municipalityId: responder.municipalityId,
-          },
+          responder: to,
+          incident,
           correlationId,
         }
       })
@@ -199,7 +161,8 @@ export async function escalateDispatchCore(db: Firestore, deps: EscalateDispatch
         key: parsed.idempotencyKey,
         dispatchId: txResult.dispatchId,
         reportId: txResult.reportId,
-        responder: { uid: parsed.newResponderUid, ...txResult.responder },
+        responder: txResult.responder,
+        incident: txResult.incident,
         correlationId: txResult.correlationId,
         nowMillis: deps.now.toMillis(),
       })

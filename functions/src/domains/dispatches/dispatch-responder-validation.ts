@@ -6,6 +6,7 @@ import {
   type ReportStatus,
 } from '@bantayog/shared-validators'
 import { readOpenRequestForAgency } from './assistance-request.js'
+import { openSosOf } from './team-event.js'
 import {
   coversTown,
   isActiveTeamStatus,
@@ -145,13 +146,7 @@ export async function validateDispatchTransaction({
     municipalityId: responder.municipalityId,
   }
 
-  // Sending the same person again writes a new dispatch over the old one. An SOS
-  // nobody has answered must survive that.
-  const earlier = dispatchSnap.data()
-  const openSos =
-    earlier?.sosOpen === true
-      ? { sosOpen: true, sosTriggeredAt: earlier.sosTriggeredAt, sosByUid: earlier.sosByUid }
-      : {}
+  const openSos = openSosOf(dispatchSnap.data())
 
   return { report, responder: validatedResponder, from, otherTeams, request, openSos }
 }

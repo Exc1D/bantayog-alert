@@ -174,11 +174,16 @@ describe('a dispatch nobody answers', () => {
         actor: admin,
         now: at(start + HOUR_MS),
       })
-      expect(await dispatch()).toMatchObject({ status: 'pending', assignedTo: { uid: 'r2' } })
+      const next = `${reportId}_r2`
+      expect(await dispatch()).toMatchObject({ status: 'needs_admin', assignedTo: { uid: 'r1' } })
+      expect(await readDispatch(db, next)).toMatchObject({
+        status: 'pending',
+        assignedTo: { uid: 'r2' },
+      })
 
       // The second responder does not answer either: back to the admin.
       await monitorDispatchDeadlinesCore(db, { now: start + 2 * HOUR_MS, config })
-      expect((await dispatch()).status).toBe('needs_admin')
+      expect((await readDispatch(db, next)).status).toBe('needs_admin')
     })
   })
 
@@ -200,8 +205,9 @@ describe('a dispatch nobody answers', () => {
       mocks.sendFcmToResponder.mockClear()
 
       const missedAt = start + HOUR_MS
+      const next = id.replace('_r1', '_r2')
       await monitorDispatchDeadlinesCore(db, { now: missedAt, config })
-      expect(await readDispatch(db, id)).toMatchObject({
+      expect(await readDispatch(db, next)).toMatchObject({
         status: 'pending',
         assignedTo: { uid: 'r2', agencyId: 'bfp-daet', municipalityId: 'daet' },
         acknowledgementDeadlineAt: missedAt + window,
@@ -209,14 +215,14 @@ describe('a dispatch nobody answers', () => {
       })
       expect(mocks.sendFcmToResponder).toHaveBeenCalledTimes(1)
       expect(mocks.sendFcmToResponder).toHaveBeenCalledWith(
-        expect.objectContaining({ uid: 'r2', data: expect.objectContaining({ dispatchId: id }) }),
+        expect.objectContaining({ uid: 'r2', data: expect.objectContaining({ dispatchId: next }) }),
       )
 
       // Still r2's turn just before the new deadline, and the admin's right after it.
       await monitorDispatchDeadlinesCore(db, { now: missedAt + window - 1, config })
-      expect((await readDispatch(db, id)).status).toBe('pending')
+      expect((await readDispatch(db, next)).status).toBe('pending')
       await monitorDispatchDeadlinesCore(db, { now: missedAt + window + 1, config })
-      expect((await readDispatch(db, id)).status).toBe('needs_admin')
+      expect((await readDispatch(db, next)).status).toBe('needs_admin')
     })
   })
 
@@ -244,7 +250,7 @@ describe('a dispatch nobody answers', () => {
       const id = await dispatchNewReport(db, 'r1')
 
       await monitorDispatchDeadlinesCore(db, { now: start + HOUR_MS, config })
-      expect((await readDispatch(db, id)).assignedTo.uid).toBe('fire')
+      expect((await readDispatch(db, id)).replacedBy.uid).toBe('fire')
     })
   })
 
@@ -264,7 +270,7 @@ describe('a dispatch nobody answers', () => {
 
       await monitorDispatchDeadlinesCore(db, { now: start + HOUR_MS, config })
       const statuses = await Promise.all(ids.map(async (id) => (await readDispatch(db, id)).status))
-      expect(statuses.sort()).toEqual(['needs_admin', 'pending'])
+      expect(statuses.sort()).toEqual(['needs_admin', 'superseded'])
     })
   })
 })

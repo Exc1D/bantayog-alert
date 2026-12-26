@@ -123,6 +123,7 @@ export async function acceptDispatchCore(
           reportId,
           from: 'pending',
           to: 'accepted',
+          responderUid: deps.actor.uid,
           actorUid: deps.actor.uid,
           actorRole: 'responder',
           agencyId,

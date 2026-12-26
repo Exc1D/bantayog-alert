@@ -135,14 +135,23 @@ describe('escalateDispatchCore', () => {
       })
 
       expect(result.status).toBe('pending')
-      expect(result.dispatchId).toBe('d1')
+      expect(result.dispatchId).toBe('r1_responder-2')
 
-      const dispatch = (await db.collection('dispatches').doc('d1').get()).data()!
+      const dispatch = (await db.collection('dispatches').doc('r1_responder-2').get()).data()!
       expect(dispatch.status).toBe('pending')
       expect(dispatch.escalationCount).toBe(2)
       expect(dispatch.assignedTo.uid).toBe('responder-2')
       expect(dispatch.previouslyNotifiedResponderUids).toContain('responder-1')
       expect(dispatch.escalationReason).toBe('admin_override')
+
+      // The first person keeps their own record, with the answer they never gave.
+      const first = (await db.collection('dispatches').doc('d1').get()).data()!
+      expect(first).toMatchObject({
+        status: 'needs_admin',
+        assignedTo: { uid: 'responder-1' },
+        dispatchedAt: ts,
+        replacedBy: { uid: 'responder-2' },
+      })
 
       const events = await db.collection('dispatch_events').get()
       const escalationEvent = events.docs.find((d: any) => d.data().type === 'escalation_attempted')
@@ -154,7 +163,7 @@ describe('escalateDispatchCore', () => {
       expect(sendFcmToResponder).toHaveBeenCalledWith(
         expect.objectContaining({
           uid: 'responder-2',
-          title: 'Dispatch escalated',
+          title: 'New dispatch',
         }),
       )
 
@@ -164,7 +173,7 @@ describe('escalateDispatchCore', () => {
       expect(notificationEvent).toBeDefined()
       expect(notificationEvent!.data().fcmResult).toBe('sent')
 
-      const dispatchDoc = (await db.collection('dispatches').doc('d1').get()).data()!
+      const dispatchDoc = (await db.collection('dispatches').doc('r1_responder-2').get()).data()!
       expect(dispatchDoc.fcmResult).toBe('sent')
     })
   })
@@ -296,7 +305,7 @@ describe('escalateDispatchCore', () => {
         now,
       })
 
-      const dispatch = (await db.collection('dispatches').doc('d1').get()).data()!
+      const dispatch = (await db.collection('dispatches').doc('r1_responder-2').get()).data()!
       // critical severity = 5-minute acknowledgement window
       expect(dispatch.acknowledgementDeadlineAt).toBe(ts + 60_000 + 300_000)
     })
@@ -356,7 +365,7 @@ describe('escalateDispatchCore', () => {
         })
 
         expect(result.status).toBe('pending')
-        const dispatch = (await db.collection('dispatches').doc('d1').get()).data()!
+        const dispatch = (await db.collection('dispatches').doc('r1_responder-2').get()).data()!
         expect(dispatch.assignedTo.uid).toBe('responder-2')
         expect(dispatch.previouslyNotifiedResponderUids).not.toContain('responder-2')
         expect(dispatch.escalationCount).toBe(1)

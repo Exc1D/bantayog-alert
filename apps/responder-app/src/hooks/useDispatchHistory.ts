@@ -9,6 +9,7 @@ const TERMINAL_STATUSES: DispatchStatus[] = [
   'declined',
   'timed_out',
   'cancelled',
+  'superseded',
   'unable_to_complete',
 ]
 

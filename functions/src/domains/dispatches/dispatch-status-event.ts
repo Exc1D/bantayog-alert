@@ -4,7 +4,7 @@ interface DispatchStatusEvent {
   dispatchId: string
   reportId: string
   /** The responder on this dispatch. Admins only see events for their own municipality or agency. */
-  assignedTo: { agencyId: string; municipalityId: string }
+  assignedTo: { uid: string; agencyId: string; municipalityId: string }
   from: string | null
   to: string
   actorUid: string
@@ -26,6 +26,7 @@ export function writeDispatchStatusEvent(
   tx.set(db.collection('dispatch_events').doc(), {
     type: 'status_changed',
     ...event,
+    responderUid: assignedTo.uid,
     agencyId: assignedTo.agencyId,
     municipalityId: assignedTo.municipalityId,
     schemaVersion: 1,

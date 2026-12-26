@@ -23,6 +23,7 @@ import { declineAgencyHelpCore, requestAgencyHelpCore } from '../agency-help.js'
 import { cancelDispatchCore } from '../cancel-dispatch.js'
 import { declineDispatchCore } from '../decline-dispatch.js'
 import { dispatchResponderCore } from '../dispatch-responder.js'
+import { escalateDispatchCore } from '../escalate-dispatch.js'
 import { markHandledCore } from '../mark-handled.js'
 
 const db = adminTestDb('admin-control-test')
@@ -334,6 +335,80 @@ describe('the history of an incident', () => {
     await expect(history(labo)).rejects.toMatchObject({ code: 'FORBIDDEN' })
     await ask()
     expect((await history(fire)).map(({ what }) => what)).toEqual(['agency_asked'])
+  })
+})
+
+describe('replacing a team', () => {
+  const replace = (from: string, newResponderUid: string, actor: typeof ana | typeof fire = ana) =>
+    escalateDispatchCore(db, { dispatchId: `r1_${from}`, newResponderUid, actor, ...key() })
+  const teams = async () =>
+    Object.fromEntries((await db.collection('dispatches').get()).docs.map((d) => [d.id, d.data()]))
+  async function seedTwoFireTeams() {
+    await seed()
+    await db.doc('responders/bfp2').set({
+      ...(await read('responders/bfp1')),
+      displayName: 'Mia Santos',
+    })
+  }
+
+  test('keeps a record for each person, and the history names the right one', async () => {
+    await seedTwoFireTeams()
+    await send(ana, 'bfp1')
+    await replace('bfp1', 'bfp2')
+    await declineDispatchCore(db, {
+      dispatchId: 'r1_bfp2',
+      declineReason: 'Far away',
+      actor: { uid: 'bfp2', claims: { role: 'responder' } },
+      ...key(),
+    })
+    await send(ana, 'bfp1')
+
+    expect(await teams()).toMatchObject({
+      r1_bfp1: { status: 'pending', assignedTo: { uid: 'bfp1' } },
+      r1_bfp2: { status: 'declined', assignedTo: { uid: 'bfp2' } },
+    })
+    const { lines } = await incidentHistoryCore(db, { reportId: 'r1', actor: ana, now: key().now })
+    expect(lines.slice(1).map(({ what, team, insteadOf }) => [what, team, insteadOf])).toEqual([
+      ['pending', 'Ben Fuego', undefined],
+      ['handed_over', 'Mia Santos', 'Ben Fuego'],
+      ['declined', 'Mia Santos', undefined],
+      ['pending', 'Ben Fuego', undefined],
+    ])
+  })
+
+  test('leaves the trouble of the first person with the first person', async () => {
+    await seedTwoFireTeams()
+    await send(ana, 'bfp1')
+    await onScene('bfp1')
+    await db.doc('dispatches/r1_bfp1').update({ backupRequestedAt: START })
+    await sos('bfp1')
+    await replace('bfp1', 'bfp2')
+    const { r1_bfp1: first, r1_bfp2: next } = await teams()
+    expect(first).toMatchObject({ status: 'superseded', sosOpen: true })
+    expect(next).not.toHaveProperty('sosOpen')
+    expect(next).not.toHaveProperty('backupRequestedAt')
+    expect(next?.dispatchedAt).toBeGreaterThan(first?.dispatchedAt as number)
+    expect(await read('reports/r1')).toMatchObject({
+      status: 'assigned',
+      currentDispatchId: 'r1_bfp2',
+    })
+  })
+
+  test('refuses someone who is already on the incident', async () => {
+    await seedTwoFireTeams()
+    await send(ana, 'bfp1')
+    await send(ana, 'bfp2')
+    await expect(replace('bfp1', 'bfp2')).rejects.toThrow('already on this incident')
+  })
+
+  test('the agency still counts as going, so it cannot also say no', async () => {
+    await seedTwoFireTeams()
+    const { requestId } = await ask()
+    await send(fire, 'bfp1', { requestId })
+    await replace('bfp1', 'bfp2', fire)
+    await expect(
+      declineAgencyHelpCore(db, { requestId, reason: 'All out', actor: fire, ...key() }),
+    ).rejects.toThrow('already accepted')
   })
 })
 

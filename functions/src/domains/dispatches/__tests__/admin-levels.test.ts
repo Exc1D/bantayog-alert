@@ -110,9 +110,18 @@ describe('what each admin level can do', () => {
         actor: province,
         ...key(),
       })
-      expect((await read('dispatches/r1_bfp1'))?.assignedTo).toMatchObject({ uid: 'bfp2' })
+      expect(await read('dispatches/r1_bfp1')).toMatchObject({
+        status: 'superseded',
+        assignedTo: { uid: 'bfp1' },
+        replacedBy: { uid: 'bfp2' },
+      })
+      expect(await read('dispatches/r1_bfp2')).toMatchObject({ status: 'pending' })
+      expect(await read('reports/r1')).toMatchObject({
+        status: 'assigned',
+        currentDispatchId: 'r1_bfp2',
+      })
       await cancelDispatchCore(db, {
-        dispatchId: 'r1_bfp1',
+        dispatchId: 'r1_bfp2',
         reason: 'admin_error',
         actor: province,
         ...key(),

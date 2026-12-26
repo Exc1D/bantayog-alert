@@ -14,11 +14,17 @@ export interface HistoryLine {
   who?: string
   /** The responder it happened to. */
   team?: string
+  /** The responder they were sent in place of. */
+  insteadOf?: string
   agencyId?: string
   reason?: string
 }
 
-type Entry = Omit<HistoryLine, 'who' | 'team'> & { whoUid?: string; teamUid?: string }
+type Entry = Omit<HistoryLine, 'who' | 'team' | 'insteadOf'> & {
+  whoUid?: string
+  teamUid?: string
+  insteadOfUid?: string
+}
 
 const text = (value: unknown) => (typeof value === 'string' && value ? value : undefined)
 
@@ -60,23 +66,29 @@ function reportEntry(data: DocumentData): Entry | null {
   return entry(data, what, { whoUid: data.actor })
 }
 
-/** A dispatch keeps its ID when it is handed over, so its person changes on the way. */
+/** Every event says who it happened to, so nobody is ever credited with another's work. */
 function teamEntries(reportId: string, events: DocumentData[]): Entry[] {
-  const holder = new Map<string, string>()
-  return events
-    .sort((a, b) => millis(a.at) - millis(b.at))
-    .flatMap((data) => {
-      const id = String(data.dispatchId)
-      const now = holder.get(id) ?? id.slice(reportId.length + 1)
-      if (data.type === 'escalation_attempted') {
-        const next = String(data.toResponderUid)
-        holder.set(id, next)
-        return [entry(data, 'handed_over', { whoUid: data.actorUid, teamUid: next })]
-      }
-      const what = data.type === 'status_changed' ? text(data.to) : text(data.type)
-      if (!what || what.startsWith('notification') || what === 'deadline_exceeded') return []
-      return [entry(data, what, { whoUid: data.actorUid, teamUid: data.responderUid ?? now })]
-    })
+  return events.flatMap((data) => {
+    if (data.type === 'escalation_attempted') {
+      const insteadOfUid = text(data.fromResponderUid)
+      return [
+        {
+          ...entry(data, 'handed_over', { whoUid: data.actorUid, teamUid: data.toResponderUid }),
+          // An agency is not told who another agency had sent.
+          ...(insteadOfUid && data.fromAgencyId === data.agencyId && { insteadOfUid }),
+        },
+      ]
+    }
+    const what = data.type === 'status_changed' ? text(data.to) : text(data.type)
+    if (!what || what.startsWith('notification')) return []
+    // Events from before they named the responder say it only this way.
+    const unnamed: unknown =
+      data.actorRole === 'responder'
+        ? data.actorUid
+        : String(data.dispatchId).slice(reportId.length + 1)
+    const teamUid: unknown = data.responderUid ?? unnamed
+    return [entry(data, what, { whoUid: data.actorUid, teamUid })]
+  })
 }
 
 async function namesOf(db: Firestore, uids: string[]): Promise<Map<string, string>> {
@@ -149,15 +161,25 @@ export async function incidentHistoryCore(
       : [{ at: millis(data.submittedAt ?? data.createdAt), what: 'report_submitted' }, ...all]
   const names = await namesOf(db, [
     ...new Set(
-      own.flatMap(({ whoUid, teamUid }) => [whoUid, teamUid].filter((u) => u !== undefined)),
+      own.flatMap((line) =>
+        [line.whoUid, line.teamUid, line.insteadOfUid].filter((uid) => uid !== undefined),
+      ),
     ),
   ])
+  // Someone's silence comes before whoever was sent because of it.
+  const first = ({ what }: Entry) => Number(what !== 'deadline_exceeded')
   const lines = own
-    .sort((a, b) => a.at - b.at)
-    .map(({ whoUid, teamUid, ...line }): HistoryLine => {
+    .sort((a, b) => a.at - b.at || first(a) - first(b))
+    .map(({ whoUid, teamUid, insteadOfUid, ...line }): HistoryLine => {
       const who = whoUid && names.get(whoUid)
       const team = teamUid && names.get(teamUid)
-      return { ...line, ...(who && { who }), ...(team && { team }) }
+      const insteadOf = insteadOfUid && names.get(insteadOfUid)
+      return {
+        ...line,
+        ...(who && { who }),
+        ...(team && { team }),
+        ...(insteadOf && { insteadOf }),
+      }
     })
   return { lines }
 }

@@ -27,3 +27,10 @@ export function writeTeamEvent(
     schemaVersion: 1,
   })
 }
+
+/** An SOS nobody has answered must survive a new dispatch written over the old one. */
+export function openSosOf(earlier: DocumentData | undefined): Record<string, unknown> {
+  return earlier?.sosOpen === true
+    ? { sosOpen: true, sosTriggeredAt: earlier.sosTriggeredAt, sosByUid: earlier.sosByUid }
+    : {}
+}

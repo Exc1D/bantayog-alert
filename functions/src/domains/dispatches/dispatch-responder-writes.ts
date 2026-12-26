@@ -119,7 +119,7 @@ export function writeDispatchDocs(args: WriteDispatchDocsArgs): void {
   writeDispatchStatusEvent(tx, db, {
     dispatchId,
     reportId: deps.reportId,
-    assignedTo: responder,
+    assignedTo: { ...responder, uid: deps.responderUid },
     from: null,
     to: 'pending',
     actorUid: deps.actor.uid,

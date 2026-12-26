@@ -140,7 +140,11 @@ export async function cancelDispatchCore(db: Firestore, deps: CancelDispatchCore
         writeDispatchStatusEvent(tx, db, {
           dispatchId: deps.dispatchId,
           reportId: dispatch.reportId as string,
-          assignedTo: dispatch.assignedTo as { agencyId: string; municipalityId: string },
+          assignedTo: dispatch.assignedTo as {
+            uid: string
+            agencyId: string
+            municipalityId: string
+          },
           from,
           to,
           actorUid: deps.actor.uid,
