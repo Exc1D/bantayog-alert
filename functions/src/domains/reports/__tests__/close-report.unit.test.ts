@@ -52,27 +52,15 @@ function createMockDb(seed?: MockDbSeed) {
       ? [{ id: seed.dispatch.dispatchId, data: () => ({ ...seed.dispatch }) }]
       : []
 
+  const stored = new Map<string, object | undefined>([
+    [`reports/${reportSeed?.reportId ?? ''}`, reportSeed],
+    [`dispatches/${seed?.dispatch?.dispatchId ?? ''}`, seed?.dispatch],
+    [`report_ops/${seed?.reportOps?.reportId ?? ''}`, seed?.reportOps],
+  ])
   const txGetFn = vi.fn((ref: { path?: string }) => {
     if (ref.path === 'query:active-teams') return Promise.resolve({ docs: activeTeam })
-    if (reportSeed && ref.path === `reports/${reportSeed.reportId}`) {
-      return Promise.resolve({
-        exists: true,
-        data: () => ({ ...reportSeed }),
-      })
-    }
-    if (seed?.dispatch && ref.path === `dispatches/${seed.dispatch.dispatchId}`) {
-      return Promise.resolve({
-        exists: true,
-        data: () => ({ ...seed.dispatch }),
-      })
-    }
-    if (seed?.reportOps && ref.path === `report_ops/${seed.reportOps.reportId}`) {
-      return Promise.resolve({
-        exists: true,
-        data: () => ({ ...seed.reportOps }),
-      })
-    }
-    return Promise.resolve({ exists: false, data: () => null })
+    const data = stored.get(ref.path ?? '')
+    return Promise.resolve({ exists: data !== undefined, data: () => (data ? { ...data } : null) })
   })
   const txUpdateFn = vi.fn().mockResolvedValue(undefined)
   const txSetFn = vi.fn().mockResolvedValue(undefined)

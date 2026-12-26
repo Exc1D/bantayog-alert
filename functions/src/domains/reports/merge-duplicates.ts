@@ -101,11 +101,8 @@ export async function mergeDuplicatesCore(
           allIds.map((id) => tx.get(db.collection('report_ops').doc(id))),
         )
 
-        // Fail fast if any missing
-        for (const snap of opsSnaps) {
-          if (!snap.exists) {
-            return { success: false, errorCode: 'not-found' }
-          }
+        if (opsSnaps.some((snap) => !snap.exists)) {
+          return { success: false, errorCode: 'not-found' }
         }
 
         const opsData: MergeOpsRow[] = opsSnaps.map((s) => {
@@ -123,17 +120,7 @@ export async function mergeDuplicatesCore(
           allIds.map((id) => tx.get(db.collection('reports').doc(id))),
         )
 
-        for (const snap of reportSnaps) {
-          if (!snap.exists) {
-            return { success: false, errorCode: 'not-found' }
-          }
-        }
-
-        const primarySnap = reportSnaps.find((s) => s.id === primaryReportId)
-        if (!primarySnap) {
-          return { success: false, errorCode: 'not-found' }
-        }
-        if (!primarySnap.data()) {
+        if (reportSnaps.some((snap) => !snap.exists)) {
           return { success: false, errorCode: 'not-found' }
         }
 

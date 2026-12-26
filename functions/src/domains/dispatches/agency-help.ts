@@ -44,6 +44,39 @@ interface Actor {
   claims: AdminClaims
 }
 
+function assertCanAskForHelp(status: ReportStatus): void {
+  const checked = !['draft_inbox', 'new', 'awaiting_verify'].includes(status)
+  if (checked && status !== 'resolved' && !isTerminalReportStatus(status)) return
+  throw new BantayogError(
+    BantayogErrorCode.FAILED_PRECONDITION,
+    `Cannot ask for help on a ${status} report`,
+  )
+}
+
+/**
+ * The agency cannot read reports, so the request carries what it needs to
+ * decide. Never the reporter's name or number.
+ */
+function incidentCopy(
+  report: Record<string, unknown>,
+  lifeSafety: Awaited<ReturnType<typeof readResponderBrief>>['lifeSafety'],
+  nowMs: number,
+) {
+  const text = (value: unknown, otherwise: string) =>
+    typeof value === 'string' ? value : otherwise
+  const { lat, lng } = (report.publicLocation ?? {}) as { lat?: unknown; lng?: unknown }
+  return {
+    reportType: text(report.reportType, 'other'),
+    severity: text(report.severity, 'medium'),
+    description: text(report.description, '').slice(0, 5000),
+    municipalityLabel: text(report.municipalityLabel, text(report.municipalityId, '')),
+    barangayId: text(report.barangayId, ''),
+    submittedAt: typeof report.submittedAt === 'number' ? report.submittedAt : nowMs,
+    ...(typeof lat === 'number' && typeof lng === 'number' && { location: { lat, lng } }),
+    ...(lifeSafety && { lifeSafety }),
+  }
+}
+
 export async function requestAgencyHelpCore(
   db: Firestore,
   deps: z.infer<typeof requestSchema> & { actor: Actor; now: Timestamp },
@@ -72,14 +105,7 @@ export async function requestAgencyHelpCore(
         if (!coversTown(deps.actor.claims, report.municipalityId)) {
           throw new BantayogError(BantayogErrorCode.FORBIDDEN, 'Report not in your municipality')
         }
-        const status = report.status as ReportStatus
-        const checked = !['draft_inbox', 'new', 'awaiting_verify'].includes(status)
-        if (!checked || status === 'resolved' || isTerminalReportStatus(status)) {
-          throw new BantayogError(
-            BantayogErrorCode.FAILED_PRECONDITION,
-            `Cannot ask for help on a ${status} report`,
-          )
-        }
+        assertCanAskForHelp(report.status as ReportStatus)
 
         // One request per agency per incident, so a double tap cannot ask twice.
         const requestId = deps.reportId + '_' + deps.agencyId
@@ -93,10 +119,6 @@ export async function requestAgencyHelpCore(
         }
         const brief = await readResponderBrief(tx, db, deps.reportId)
         const shortCode: unknown = agencySnap.data()?.shortCode
-
-        // The agency cannot read reports, so the request carries what it needs
-        // to decide. Never the reporter's name or number.
-        const location = report.publicLocation as { lat?: unknown; lng?: unknown } | undefined
         tx.set(
           ref,
           agencyAssistanceRequestDocSchema.parse({
@@ -112,19 +134,7 @@ export async function requestAgencyHelpCore(
             createdAt: nowMs,
             expiresAt: nowMs + REQUEST_LIFETIME_MS,
             schemaVersion: 1,
-            incident: {
-              reportType: String(report.reportType ?? 'other'),
-              severity: String(report.severity ?? 'medium'),
-              description: String(report.description ?? '').slice(0, 5000),
-              municipalityLabel: String(report.municipalityLabel ?? report.municipalityId),
-              barangayId: String(report.barangayId ?? ''),
-              submittedAt: typeof report.submittedAt === 'number' ? report.submittedAt : nowMs,
-              ...(typeof location?.lat === 'number' &&
-                typeof location.lng === 'number' && {
-                  location: { lat: location.lat, lng: location.lng },
-                }),
-              ...(brief.lifeSafety && { lifeSafety: brief.lifeSafety }),
-            },
+            incident: incidentCopy(report, brief.lifeSafety, nowMs),
           }),
         )
         return { requestId: ref.id, status: 'pending' as const }

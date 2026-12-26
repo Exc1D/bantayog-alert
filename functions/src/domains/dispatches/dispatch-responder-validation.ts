@@ -46,6 +46,18 @@ function assertResponderAvailable(responder: Record<string, unknown>, responderU
   )
 }
 
+/** The report's status, if a team may be sent to it now. */
+function sendableStatus(status: unknown, hasOtherTeams: boolean): ReportStatus {
+  const from = status as ReportStatus
+  // Without another team the report must still be able to become 'assigned'.
+  const canSend = hasOtherTeams || from === 'assigned' || isValidReportTransition(from, 'assigned')
+  if (typeof status === 'string' && SENDABLE_STATUSES.includes(status) && canSend) return from
+  throw new BantayogError(
+    BantayogErrorCode.INVALID_STATUS_TRANSITION,
+    `Cannot dispatch from status ${String(status)}`,
+  )
+}
+
 interface ValidateDispatchTransactionArgs {
   tx: Transaction
   db: Firestore
@@ -116,23 +128,7 @@ export async function validateDispatchTransaction({
 
   assertResponderAvailable(responder, deps.responderUid)
 
-  const rawStatus = report.status
-  if (typeof rawStatus !== 'string') {
-    throw new BantayogError(
-      BantayogErrorCode.INVALID_STATUS_TRANSITION,
-      'Report status is not a string',
-    )
-  }
-  const to = 'assigned' as const
-  const from = rawStatus as ReportStatus
-  // Without another team the report must still be able to become 'assigned'.
-  const canSend = otherTeams.length > 0 || from === to || isValidReportTransition(from, to)
-  if (!SENDABLE_STATUSES.includes(rawStatus) || !canSend) {
-    throw new BantayogError(
-      BantayogErrorCode.INVALID_STATUS_TRANSITION,
-      `Cannot dispatch from status ${rawStatus}`,
-    )
-  }
+  const from = sendableStatus(report.status, otherTeams.length > 0)
   if (isActiveTeamStatus(dispatchSnap.data()?.status)) {
     throw new BantayogError(
       BantayogErrorCode.INVALID_STATUS_TRANSITION,
