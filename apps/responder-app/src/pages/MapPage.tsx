@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '@bantayog/shared-ui'
+import { MAP_TILES } from '@bantayog/shared-ui/map-tiles'
 import { MapContainer, TileLayer, Marker, Popup, useMap, useMapEvent } from 'react-leaflet'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import {
@@ -303,7 +304,7 @@ export function MapPage() {
       >
         <TileLayer
           attribution='&amp;copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a><span title="Map data may be unavailable while offline" />'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          {...MAP_TILES}
         />
         {tileError && (
           <div
