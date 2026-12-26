@@ -160,7 +160,17 @@ export function lifeSafetyFromOps(ops: unknown): DispatchLifeSafety | undefined 
  * What changed for a team that is already going. Someone has to call them: a
  * message on a phone in a pocket is not enough. Worst first.
  */
-export const teamNewsSchema = z.enum(['trapped', 'hurt', 'people', 'place', 'landmark'])
+export const teamNewsSchema = z.enum([
+  'trapped',
+  'hurt',
+  // The caller who spoke of people in danger meant another incident.
+  'taken_out',
+  'people',
+  'place',
+  // It is not certain any more that the pin is right.
+  'unsure',
+  'landmark',
+])
 export type TeamNews = z.infer<typeof teamNewsSchema>
 
 const dispatchIncidentSchema = z.object({

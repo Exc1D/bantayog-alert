@@ -14,6 +14,8 @@ export function writeReportEvent(
       | 'separated'
       | 'separated_from'
       | 'place_joined'
+      | 'place_chosen'
+      | 'place_kept'
       | 'place_set'
       | 'landmark_set'
       | 'place_put_back'

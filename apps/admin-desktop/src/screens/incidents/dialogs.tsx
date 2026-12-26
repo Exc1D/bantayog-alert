@@ -20,11 +20,12 @@ import {
   isWorking,
   keepFirst,
   likelySame,
+  placesToChoose,
   safeToJoin,
   worstOf,
   type Incident,
 } from '../../lib/incidents'
-import { ago, distance, peopleAtRisk, typeName } from '../../lib/words'
+import { ago, distance, peopleAtRisk, placeLine, typeName } from '../../lib/words'
 import { Button, Dialog, DialogButtons, Select, TextArea, Tick } from '../../ui/ui'
 import { useAction } from '../../ui/Notices'
 import { PlaceNotSure } from './PlaceNotSure'
@@ -114,6 +115,80 @@ const inWords = (one: Incident) =>
 const SHOWN_OTHERS = 12
 const DAY_MS = 24 * 60 * 60_000
 
+const NOT_KNOWN = 'not-known'
+
+/**
+ * The second step, only when the callers mean different places: which pin does
+ * the joined incident get? Nobody has to know. Then the place stays in doubt.
+ */
+function PlaceStep({
+  keep,
+  places,
+  isDanger,
+  busy,
+  onJoin,
+  onBack,
+  onClose,
+}: {
+  keep: Incident
+  places: Incident[]
+  isDanger: boolean
+  busy: boolean
+  onJoin: (placeFrom?: string) => void
+  onBack: () => void
+  onClose: () => void
+}) {
+  const now = useNow(60_000)
+  const [chosen, setChosen] = useState(NOT_KNOWN)
+  const options = places.map((one) => {
+    const { barangay, description, landmark, reportedAt } = one
+    const said = description && `“${description}”`
+    return {
+      value: one.id,
+      label: placeLine(one),
+      hint: [
+        one.id === keep.id && 'The place we have now',
+        barangay && landmark && `Near: ${landmark}`,
+        `Caller of ${ago(reportedAt, now)}${said ? `: ${said}` : ''}`,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    }
+  })
+  return (
+    <Dialog
+      title={isDanger ? 'Where are the people who need help?' : 'Where is it?'}
+      onClose={onClose}
+    >
+      <Options
+        name="The callers mean different places. The team goes where you say."
+        options={[
+          {
+            value: NOT_KNOWN,
+            label: 'We do not know yet',
+            hint: 'It will say “Place not sure” until someone finds out.',
+          },
+          ...options,
+        ]}
+        value={chosen}
+        onChange={setChosen}
+      />
+      <DialogButtons>
+        <Button onClick={onBack}>Go back</Button>
+        <Button
+          look="act"
+          busy={busy}
+          onClick={() => {
+            onJoin(chosen === NOT_KNOWN ? undefined : chosen)
+          }}
+        >
+          Join them
+        </Button>
+      </DialogButtons>
+    </Dialog>
+  )
+}
+
 /** Only between two pins that both show where the people are. */
 const kmApart = (a: Incident, b: Incident) =>
   a.place && b.place && !a.doubt && !b.doubt ? kmBetween(a.place, b.place) : undefined
@@ -195,6 +270,31 @@ export function JoinDialog({ incident, onClose }: Props) {
   const [keep, ...gone] = keepFirst(together, teamsOn)
   const alsoHasTeam = gone.find((one) => teamsOn(one.id).some(isWorking))
   const inDanger = gone.filter(isLifeAtRisk)
+  const places = keep && !alsoHasTeam ? placesToChoose(keep, gone) : []
+  const [askPlace, setAskPlace] = useState(false)
+  const join = async (placeFrom?: string) => {
+    if (!keep) return
+    const ids = gone.map((one) => one.id)
+    if (await run(() => joinReports(keep.id, ids, placeFrom), 'Joined into one incident.')) {
+      onClose()
+      void navigate(`/incidents/${keep.id}`)
+    }
+  }
+  if (askPlace && keep && places.length > 0) {
+    return (
+      <PlaceStep
+        keep={keep}
+        places={places}
+        isDanger={together.some(isLifeAtRisk)}
+        busy={busy}
+        onJoin={(placeFrom) => void join(placeFrom)}
+        onBack={() => {
+          setAskPlace(false)
+        }}
+        onClose={onClose}
+      />
+    )
+  }
   return (
     <Dialog title="Which reports are the same?" onClose={onClose}>
       {others.length === 0 ? (
@@ -241,16 +341,11 @@ export function JoinDialog({ incident, onClose }: Props) {
           busy={busy}
           disabled={gone.length === 0 || alsoHasTeam !== undefined}
           onClick={() => {
-            if (!keep) return
-            const ids = gone.map((one) => one.id)
-            void run(() => joinReports(keep.id, ids), 'Joined into one incident.').then((ok) => {
-              if (!ok) return
-              onClose()
-              void navigate(`/incidents/${keep.id}`)
-            })
+            if (places.length > 0) setAskPlace(true)
+            else void join()
           }}
         >
-          Join them
+          {places.length > 0 ? 'Next: the place' : 'Join them'}
         </Button>
       </DialogButtons>
     </Dialog>

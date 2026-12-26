@@ -48,7 +48,7 @@ Three levels, each with everything its job needs and nothing it cannot use:
   worked out from the deadline, not stored.
 - A pin is not always where the people are: the citizen may be calling for someone
   else. Every copy of an incident says how far its pin can be trusted
-  (`pin`: `exact`, `caller` or `town`) and gives the `landmark` in words. While in
+  (`pin`: `exact`, `caller`, `town` or `disputed`) and gives the `landmark` in words. While in
   doubt the app shows no distances and never calls two reports the same.
   `setIncidentPlace` lets the town or province correct both. It never blocks sending.
   The landmark is never written on `reports`, which citizens can read.
@@ -61,10 +61,14 @@ Three levels, each with everything its job needs and nothing it cannot use:
 - Mistakes can be taken back: a report marked not real can be opened again
   (`reopenReport`) and a joined one separated (`separateReport`).
 - Joining never hides danger. The report that stays keeps the worst that any
-  caller said and the surest pin (`report_ops.joined`, by report, and
-  `report_ops.ownPlace`), so separating gives back exactly what each one said.
-  The highest count of people is kept; counts are never added up.
-  `lifeSafetyFromOps` is the one reading of it.
+  caller said (`report_ops.joined`, by report, and `report_ops.ownPlace`), so
+  separating gives back exactly what each one said. The highest count of people
+  is kept; counts are never added up. `lifeSafetyFromOps` is the one reading of it.
+- Joining never moves the pin by itself. "The same flood" can be a kilometre wide,
+  and a neighbour's good pin is not where the trapped family is. When the pins
+  disagree the app asks "Where are the people who need help?" (`placeFrom`).
+  Without an answer the place is in doubt (`report_ops.placeDisputed`, pin
+  `disputed`). The server has the same rule for an app that does not ask.
 - When the facts or the place change while a team is going, the copy on their
   dispatch is written again, their phone is alerted, and the office is asked to
   call them (`dispatches.tell`) until someone presses "They know".

@@ -4,6 +4,8 @@ import { db } from '../app/firebase'
 
 type Fields = Record<string, unknown>
 
+const RETRY_MS = 5_000
+
 /**
  * The office's record of each report: who is at risk, and whether the pin is
  * right. Listening to it would cost a read for every change of status, so it is
@@ -13,6 +15,7 @@ export function useOps(
   reports: { id: string; data: Fields }[],
 ): (id: string) => Fields | undefined {
   const [ops, setOps] = useState<Map<string, Fields>>(() => new Map())
+  const [retries, setRetries] = useState(0)
   const asked = useRef(new Set<string>())
   const wanted = reports
     .map(({ id, data }) => `${id} ${String(Number(data.opsChangedAt ?? 0))}`)
@@ -29,8 +32,12 @@ export function useOps(
         .catch((err: unknown) => {
           asked.current.delete(one)
           console.error('[live] report_ops', err)
+          // Without it nobody sees that people are trapped, so it is never given up.
+          setTimeout(() => {
+            setRetries((count) => count + 1)
+          }, RETRY_MS)
         })
     }
-  }, [wanted])
+  }, [wanted, retries])
   return useCallback((id: string) => ops.get(id), [ops])
 }

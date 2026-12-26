@@ -6,8 +6,10 @@ import { z } from 'zod'
  * middle of the town. A team sent to that pin goes to the wrong place.
  *
  * exact: where the people are. caller: where the caller is. town: only the town.
+ * disputed: where one caller said, while another who told of people in danger
+ * meant a different place, and nobody has said yet which one is right.
  */
-export const pinSchema = z.enum(['exact', 'caller', 'town'])
+export const pinSchema = z.enum(['exact', 'caller', 'town', 'disputed'])
 export type Pin = z.infer<typeof pinSchema>
 
 export interface ReportPlace {
@@ -27,14 +29,32 @@ export function kmBetween(
   return Math.hypot(x, y) * 6371
 }
 
+/** Two pins this close are one place for a team that arrives there. */
+const ONE_PLACE_KM = 0.15
+
+interface PinnedAt {
+  place?: { lat: number; lng: number } | undefined
+  /** The pin may be wrong. */
+  doubt: boolean
+}
+
+/**
+ * Two reports become one incident: do they mean the same place? A pin in doubt
+ * can be anywhere, so it never agrees with another.
+ */
+export const isOnePlace = (a: PinnedAt, b: PinnedAt): boolean =>
+  !a.doubt &&
+  !b.doubt &&
+  a.place !== undefined &&
+  b.place !== undefined &&
+  kmBetween(a.place, b.place) <= ONE_PLACE_KM
+
 export const MAX_LANDMARK = 200
 
 /** The one reading of report_ops for "can this pin be trusted, and what is near it". */
 export function placeFromOps(ops: unknown): ReportPlace {
-  const { requiresLocationFollowUp, triage, nearestLandmark } = (ops ?? {}) as Record<
-    string,
-    unknown
-  >
+  const { requiresLocationFollowUp, placeDisputed, triage, nearestLandmark } = (ops ??
+    {}) as Record<string, unknown>
   const { locationConfidence } = (triage ?? {}) as { locationConfidence?: unknown }
   const landmark =
     typeof nearestLandmark === 'string' ? nearestLandmark.trim().slice(0, MAX_LANDMARK) : ''
@@ -42,9 +62,11 @@ export function placeFromOps(ops: unknown): ReportPlace {
     pin:
       requiresLocationFollowUp !== true
         ? 'exact'
-        : locationConfidence === 'manual'
-          ? 'town'
-          : 'caller',
+        : placeDisputed === true
+          ? 'disputed'
+          : locationConfidence === 'manual'
+            ? 'town'
+            : 'caller',
     ...(landmark && { landmark }),
   }
 }

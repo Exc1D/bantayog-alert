@@ -21,6 +21,11 @@ describe('PlaceNote', () => {
     expect(note).toHaveTextContent('Near: Tapat ng Shell')
   })
 
+  it('warns when the callers mean different places', () => {
+    show({ incident: { ...incident, pin: 'disputed' } })
+    expect(screen.getByRole('alert')).toHaveTextContent('The callers mean different places.')
+  })
+
   it('warns when the pin is only the town', () => {
     show({ incident: { ...incident, pin: 'town' } })
     expect(screen.getByRole('alert')).toHaveTextContent('only the middle of the town')

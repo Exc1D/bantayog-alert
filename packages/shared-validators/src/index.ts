@@ -83,7 +83,7 @@ export type {
   CommandChannelThreadDoc,
   CommandChannelMessageDoc,
 } from './coordination.js'
-export { kmBetween, MAX_LANDMARK, pinSchema, placeFromOps } from './place.js'
+export { isOnePlace, kmBetween, MAX_LANDMARK, pinSchema, placeFromOps } from './place.js'
 export type { Pin, ReportPlace } from './place.js'
 export { hazardZoneDocSchema, hazardZoneHistoryDocSchema } from './hazard.js'
 export type { HazardZoneDoc, HazardZoneHistoryDoc } from './hazard.js'

@@ -330,6 +330,38 @@ describe('town admin', () => {
     expect(dialog).toHaveTextContent('people trapped and hurt. 5 need help')
   })
 
+  describe('joining reports that mean different places', () => {
+    const trapped = { trapped: true, injured: false, peopleNeedingHelp: 3 }
+    const lost = { lifeSafety: trapped, doubt: 'caller' as const, barangay: '', landmark: 'Shell' }
+    const near = incident({ id: 'i2', place: { lat: 14.11, lng: 122.95 }, barangay: 'Lag-on' })
+    const compare = async () => {
+      data.live = live(TOWN, { incidents: [incident(lost), near] })
+      const { user } = open('/incidents/i1')
+      await user.click(await button('Same as another'))
+      const dialog = within(await screen.findByRole('dialog'))
+      expect(dialog.queryByRole('radio')).toBeNull()
+      await user.click(dialog.getByRole('checkbox'))
+      await user.click(dialog.getByRole('button', { name: 'Next: the place' }))
+      const title = 'Where are the people who need help?'
+      const ask = within(await screen.findByRole('dialog', { name: title }))
+      expect(ask.getByRole('radio', { name: /We do not know yet/ })).toBeChecked()
+      return { user, dialog: ask }
+    }
+
+    it('leaves the place in doubt when nobody knows', async () => {
+      const { user, dialog } = await compare()
+      await user.click(dialog.getByRole('button', { name: 'Join them' }))
+      expect(data.actions.joinReports).toHaveBeenCalledWith('i1', ['i2'], undefined)
+    })
+
+    it('uses the pin that a person chose', async () => {
+      const { user, dialog } = await compare()
+      await user.click(dialog.getByRole('radio', { name: /Lag-on, Daet/ }))
+      await user.click(dialog.getByRole('button', { name: 'Join them' }))
+      expect(data.actions.joinReports).toHaveBeenCalledWith('i1', ['i2'], 'i2')
+    })
+  })
+
   it('says who did not answer after someone else said yes', async () => {
     data.live = live(TOWN, {
       incidents: [incident({ status: 'assigned' })],
@@ -450,7 +482,7 @@ describe('town admin', () => {
     await user.click(await button(/Compare and join/))
     await user.click(await button('Join them'))
     await waitFor(() => {
-      expect(data.actions.joinReports).toHaveBeenCalledWith('i1', ['i2', 'i3'])
+      expect(data.actions.joinReports).toHaveBeenCalledWith('i1', ['i2', 'i3'], undefined)
     })
   })
 

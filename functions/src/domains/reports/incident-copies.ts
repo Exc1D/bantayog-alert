@@ -56,26 +56,41 @@ function newsBetween(before: Known, after: Known): TeamNews[] {
   const [from, to] = [placeOf(before), placeOf(after)]
   const trapped = is?.trapped === true && was?.trapped !== true
   const hurt = is?.injured === true && was?.injured !== true
+  const takenOut =
+    (was?.trapped === true && is?.trapped !== true) ||
+    (was?.injured === true && is?.injured !== true)
   const moved = JSON.stringify(from.location) !== JSON.stringify(to.location)
-  const described = from.landmark !== to.landmark || from.doubt !== to.doubt
+  const described = from.landmark !== to.landmark || (from.doubt && !to.doubt)
   const news: Record<TeamNews, boolean> = {
     trapped,
     hurt,
-    people: !trapped && !hurt && aboutPeople(was) !== aboutPeople(is),
+    taken_out: takenOut,
+    people: !trapped && !hurt && !takenOut && aboutPeople(was) !== aboutPeople(is),
     place: moved,
+    unsure: to.doubt && !from.doubt,
     landmark: !moved && described,
   }
   return teamNewsSchema.options.filter((one) => news[one])
 }
 
+/** The history then keeps the place as it was, to put it back. */
+export const isAboutPlace = (news: TeamNews[]) =>
+  news.some((one) => one === 'place' || one === 'unsure' || one === 'landmark')
+
 /** News nobody has told them yet stays, unless it is no longer true. */
-function untold(dispatch: DocumentData, news: TeamNews[], life: DispatchLifeSafety | undefined) {
+function untold(
+  dispatch: DocumentData,
+  news: TeamNews[],
+  life: DispatchLifeSafety | undefined,
+  doubt: boolean,
+) {
   const { what: earlier = [] } = (dispatch.tell ?? {}) as { what?: TeamNews[] }
   return teamNewsSchema.options.filter(
     (one) =>
       (earlier.includes(one) || news.includes(one)) &&
       (one !== 'trapped' || life?.trapped) &&
-      (one !== 'hurt' || life?.injured),
+      (one !== 'hurt' || life?.injured) &&
+      (one !== 'unsure' || doubt),
   )
 }
 
@@ -104,7 +119,9 @@ export function writeCopies(
       incident,
       lifeSafety: lifeSafety ?? FieldValue.delete(),
       ...(going.includes(doc) &&
-        news.length > 0 && { tell: { at, what: untold(dispatch, news, lifeSafety) } }),
+        news.length > 0 && {
+          tell: { at, what: untold(dispatch, news, lifeSafety, placeOf(after).doubt) },
+        }),
       // Nobody waits long for an answer once lives are at risk.
       ...(dispatch.status === 'pending' &&
         atRisk && {
@@ -119,6 +136,7 @@ export function writeCopies(
       incident: {
         ...copy,
         severity: incident.severity,
+        barangayId: incident.barangayId,
         ...place,
         ...(incident.location && { location: incident.location }),
         ...(lifeSafety && { lifeSafety }),
@@ -146,8 +164,10 @@ export function writeCopies(
 const TITLES: Record<TeamNews, string> = {
   trapped: 'People are trapped now',
   hurt: 'People are hurt now',
+  taken_out: 'A report of people in danger was taken out',
   people: 'News about the people there',
   place: 'The place has changed',
+  unsure: 'The place is not certain any more',
   landmark: 'More about the place',
 }
 
@@ -173,11 +193,12 @@ export function writeKnown(
   { report, ops }: Known,
   { at, more = {}, moreOps = {} }: { at: number; more?: DocumentData; moreOps?: DocumentData },
 ): void {
-  const { location, landmark, doubt } = placeOf({ report, ops })
+  const { location, landmark, doubt, barangayId } = placeOf({ report, ops })
   const orNone = (value: unknown) => value ?? FieldValue.delete()
   tx.update(db.collection('reports').doc(reportId), {
     ...(report.severity !== undefined && { severity: report.severity }),
     publicLocation: orNone(location),
+    ...(barangayId && { barangayId }),
     // The admin app reads report_ops once per incident. This tells it to look again.
     opsChangedAt: at,
     ...more,
@@ -187,6 +208,8 @@ export function writeKnown(
     nearestLandmark: landmark,
     requiresLocationFollowUp: doubt,
     ...(location && { locationGeohash: ngeohash.encode(location.lat, location.lng, 6) }),
+    placeDisputed: orNone(ops.placeDisputed),
+    placeFrom: orNone(ops.placeFrom),
     joined: orNone(ops.joined),
     ownPlace: orNone(ops.ownPlace),
     updatedAt: at,

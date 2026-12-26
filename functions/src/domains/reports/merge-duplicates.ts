@@ -24,6 +24,7 @@ import {
   validateMergeOpsRows,
 } from './merge-duplicates-policy.js'
 import {
+  isAboutPlace,
   pushNews,
   readCopies,
   writeCopies,
@@ -32,12 +33,11 @@ import {
 } from './incident-copies.js'
 import {
   alone,
-  factsOf,
-  joinedOf,
+  hasSurePin,
+  joinAll,
   photosOf,
   placeOf,
   withJoined,
-  type Joined,
   type Known,
 } from './joined-reports.js'
 import { writeReportEvent } from './report-event.js'
@@ -67,6 +67,8 @@ export const inputSchema = z
   .object({
     primaryReportId: z.string().min(1),
     duplicateReportIds: z.array(z.string().min(1)).min(1).max(50),
+    /** The report whose pin is right for everyone. Left out when nobody knows. */
+    placeFrom: z.string().min(1).optional(),
     idempotencyKey: z.uuid(),
   })
   .refine((data) => hasUniqueDuplicateReportIds(data.duplicateReportIds), {
@@ -77,6 +79,11 @@ export const inputSchema = z
     message: 'primaryReportId cannot be in duplicateReportIds',
     path: ['duplicateReportIds'],
   })
+  .refine(
+    ({ placeFrom, primaryReportId, duplicateReportIds }) =>
+      placeFrom === undefined || [primaryReportId, ...duplicateReportIds].includes(placeFrom),
+    { message: 'placeFrom must be one of the reports', path: ['placeFrom'] },
+  )
 
 export interface MergeDuplicatesActor {
   uid: string
@@ -123,7 +130,7 @@ export async function mergeDuplicatesCore(
     }
   }
 
-  const { primaryReportId, duplicateReportIds, idempotencyKey } = input
+  const { primaryReportId, duplicateReportIds, placeFrom, idempotencyKey } = input
   const allIds = [primaryReportId, ...duplicateReportIds]
 
   const { result: cached } = await withIdempotency(
@@ -185,22 +192,31 @@ export async function mergeDuplicatesCore(
           }),
         )
         const [before = { report: {}, ops: {} }, ...going] = known
-        // Joining must never hide who is in danger, or trade a sure pin for a bad one.
-        const joined: Joined = { ...joinedOf(before.ops) }
-        going.forEach((one, i) => {
-          joined[duplicateReportIds[i] ?? ''] = factsOf(one)
-          Object.assign(joined, joinedOf(one.ops))
-        })
-        const after = withJoined(before, joined)
+        const source = known[allIds.indexOf(placeFrom ?? '')]
+        // The pin that was chosen was moved or doubted by someone else meanwhile.
+        if (placeFrom !== undefined && (!source || !hasSurePin(source))) {
+          return { success: false, errorCode: 'failed-precondition' }
+        }
+        // Joining must never hide who is in danger, or where they are.
+        const { joined, from: pinFrom } = joinAll(
+          { id: primaryReportId, ...before },
+          going.map((one, i) => ({ id: duplicateReportIds[i] ?? '', ...one })),
+          placeFrom,
+        )
+        const after = withJoined(before, joined, pinFrom)
         tell = writeCopies(tx, copies, { before, after, at })
         const { news } = tell
-        const isPlaceNew = news.includes('place') || news.includes('landmark')
         const [from, to] = [placeOf(before), placeOf(after)]
+        const about = { reportId: primaryReportId, actor: actor.uid, at }
+        const isChosen = placeFrom !== undefined && placeFrom !== primaryReportId
+        if (placeFrom === primaryReportId) {
+          writeReportEvent(tx, db, { eventType: 'place_kept', ...about })
+        }
         const placeEventId =
-          isPlaceNew &&
+          isAboutPlace(news) &&
           writeReportEvent(tx, db, {
-            eventType: 'place_joined',
-            ...{ reportId: primaryReportId, actor: actor.uid, at, before: from },
+            eventType: isChosen ? 'place_chosen' : 'place_joined',
+            ...{ ...about, before: from, news },
             ...(to.landmark !== from.landmark && { reason: to.landmark }),
             ...(news.includes('place') &&
               from.location &&

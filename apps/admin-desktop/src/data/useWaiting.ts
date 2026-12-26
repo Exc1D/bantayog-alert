@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { requestState } from '../lib/incidents'
-import { alarmKeys, troubleKey } from '../lib/troubles'
+import { alarmKeys, isRinging, troubleKey } from '../lib/troubles'
 import { useLive } from './LiveData'
 import { useLook, useTroubled, useWatch } from './useLook'
 import { useNow } from './useNow'
@@ -16,7 +16,9 @@ export function useWaiting(): { waiting: number; keys: string[]; arrivals: strin
     if (scope.level === 'agency') {
       const asked = requests.filter((request) => requestState(request, now) === 'pending')
       const wrong = troubled.flatMap(({ id, troubles }) =>
-        troubles.map((trouble) => troubleKey(id, trouble)),
+        troubles
+          .filter((trouble) => isRinging(trouble, now))
+          .map((trouble) => troubleKey(id, trouble)),
       )
       const keys = [...asked.map((request) => request.id), ...wrong]
       const waiting = new Set([

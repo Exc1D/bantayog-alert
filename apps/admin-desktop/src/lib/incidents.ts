@@ -1,5 +1,6 @@
 import type { DispatchLifeSafety, Pin, TeamNews } from '@bantayog/shared-validators'
 import {
+  isOnePlace,
   kmBetween,
   lifeSafetyFromOps,
   pinSchema,
@@ -439,6 +440,26 @@ export function worstOf(reports: Incident[]): Pick<Incident, 'lifeSafety'> {
       ...(most > 0 && { peopleNeedingHelp: most }),
     },
   }
+}
+
+const pinOf = ({ place, doubt }: Incident) => ({ place, doubt: doubt !== undefined })
+
+/**
+ * The places to choose from before `gone` is joined into `keep`, or none when
+ * there is nothing to ask. A neighbour's good pin is not where the trapped
+ * family is, so only a person can say that it is. The server has the same rule
+ * and leaves the place in doubt when nobody answers.
+ */
+export function placesToChoose(keep: Incident, gone: Incident[]): Incident[] {
+  const inDanger = gone.filter(isLifeAtRisk)
+  const isSettled = !keep.doubt && inDanger.every((one) => isOnePlace(pinOf(keep), pinOf(one)))
+  if (isSettled) return []
+  // One line for each place, from the caller who told of people in danger.
+  return [keep, ...inDanger, ...gone]
+    .filter(({ place, doubt }) => place && !doubt)
+    .reduce<
+      Incident[]
+    >((places, one) => (places.some((other) => isOnePlace(pinOf(other), pinOf(one))) ? places : [...places, one]), [])
 }
 
 /**

@@ -8,7 +8,7 @@ import {
 } from '@bantayog/shared-validators'
 import { ADMIN_ROLES, coversTown, type AdminClaims } from '../dispatches/dispatch-scope.js'
 import { adminCallable, type AdminDeps } from '../shared/admin-callable.js'
-import { placeOf, type Known, type KnownPlace } from './joined-reports.js'
+import { isSamePlace, placeOf, type Known, type KnownPlace } from './joined-reports.js'
 import { millis, reportedAt } from './report-time.js'
 
 const schema = z.object({ reportId: z.string().min(1).max(128) }).strict()
@@ -97,8 +97,6 @@ function reportEntry(data: DocumentData, putBack?: PutBack): Entry | null {
  */
 function waysBack(events: DocumentData[], known: Known) {
   const seen = text(known.ops.placeEventId)
-  const same = ({ location, landmark, doubt }: KnownPlace) =>
-    JSON.stringify([location?.lat, location?.lng, landmark, doubt])
   const changes = events
     .filter((data) => data.before !== undefined)
     .sort((a, b) => millis(a.at) - millis(b.at))
@@ -106,15 +104,15 @@ function waysBack(events: DocumentData[], known: Known) {
   const ways = new Map<string, PutBack>()
   if (!seen || last?.eventId !== seen) return ways
   const canUndo = last.eventType !== 'place_put_back'
-  const offered = new Set([same(placeOf(known))])
+  const offered = [placeOf(known)]
   if (canUndo) {
     ways.set(seen, { change: seen, seen, undo: true })
-    offered.add(same(last.before as KnownPlace))
+    offered.push(last.before as KnownPlace)
   }
   changes.forEach(({ eventId, before }, i) => {
-    const place = same(before as KnownPlace)
-    if (offered.has(place)) return
-    offered.add(place)
+    const place = before as KnownPlace
+    if (offered.some((one) => isSamePlace(one, place))) return
+    offered.push(place)
     const at = i === 0 ? CAME_IN : String(changes[i - 1]?.eventId)
     ways.set(at, { change: String(eventId), seen, undo: false })
   })

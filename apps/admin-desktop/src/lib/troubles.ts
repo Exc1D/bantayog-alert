@@ -109,10 +109,10 @@ export const teamsToTell = (teams: Team[], now: number) =>
 const WORST_FIRST: TroubleKind[] = [
   'sos',
   'backup',
-  'tell',
   'could_not_finish',
   'said_no',
   'silent',
+  'tell',
   'agency_no',
   'agency_silent',
   'no_team',
@@ -171,7 +171,7 @@ export const isNews = ({ kind }: Trouble) => kind === 'tell'
 
 export const isSos = ({ troubles }: Pick<Look, 'troubles'>) => troubles[0]?.kind === 'sos'
 
-export const isLostTeam = ({ kind }: Trouble) =>
+const isLostTeam = ({ kind }: Trouble) =>
   kind === 'silent' || kind === 'said_no' || kind === 'could_not_finish'
 
 /**
@@ -222,6 +222,9 @@ export const isForLevel = (trouble: Trouble, incident: Incident, watch: Watch) =
 /** Whoever joined the reports or moved the pin is on the phone already. */
 const CALL_FIRST = 2 * MINUTE
 
+export const isRinging = (trouble: Trouble, now: number) =>
+  !isNews(trouble) || now - trouble.at >= CALL_FIRST
+
 /**
  * What rings for this incident. Each reason has its own key, so opening an
  * incident does not silence the next thing that goes wrong with it.
@@ -230,7 +233,7 @@ export function alarmKeys(incident: Incident, look: Look, watch: Watch): string[
   const urgent = isUrgent(incident)
   const keys = look.troubles
     .filter((trouble) => trouble.kind !== 'no_team' || urgent)
-    .filter((trouble) => !isNews(trouble) || watch.now - trouble.at >= CALL_FIRST)
+    .filter((trouble) => isRinging(trouble, watch.now))
     .filter((trouble) => isForLevel(trouble, incident, watch))
     .map((trouble) => troubleKey(incident.id, trouble))
   if (look.stage !== 'check' || !urgent) return keys

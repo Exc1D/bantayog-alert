@@ -6,7 +6,7 @@ import { useLive } from '../../data/LiveData'
 import { useNow } from '../../data/useNow'
 import { useTeamsSentTo } from '../../data/useIncident'
 import { useNames, useTroubled } from '../../data/useLook'
-import { pastWord, toCases, type Case } from '../../lib/cases'
+import { needsSomeone, pastWord, toCases, type Case } from '../../lib/cases'
 import { isWorking, requestState, type HelpRequest } from '../../lib/incidents'
 import { townName } from '../../lib/scope'
 import { troubleKey } from '../../lib/troubles'
@@ -92,7 +92,8 @@ function NoDialog({ request, onClose }: { request: HelpRequest; onClose: () => v
 function AnswerHead({ found }: { found: Case }) {
   const now = useNow(1_000)
   const names = useNames()
-  const { request, troubles } = found
+  const { request } = found
+  const troubles = needsSomeone(found)
   const town = townName(found.townId)
   const asked = request && requestState(request, now) === 'pending'
   return (
@@ -121,7 +122,7 @@ function AnswerHead({ found }: { found: Case }) {
 function CannotSend({ found, open }: { found: Case; open: HelpRequest | undefined }) {
   const [refusing, setRefusing] = useState(false)
   const [busy, run] = useAction()
-  const lost = found.troubles.flatMap(({ kind, team }) =>
+  const lost = needsSomeone(found).flatMap(({ kind, team }) =>
     team && kind !== 'sos' ? [{ kind: 'team' as const, id: team.dispatchId }] : [],
   )
   // Nobody can be excused from an SOS. It ends when someone answers it.
@@ -169,7 +170,7 @@ function Answer({ found }: { found: Case }) {
       <section aria-label="Next step" className="rounded-2xl border-2 border-info/70 bg-panel p-4">
         <AnswerHead found={found} />
         <div className="mt-3">
-          <CallSilent troubles={found.troubles} />
+          <CallSilent troubles={needsSomeone(found)} />
           <ChooseTeam choices={choices} picked={picked} onPick={pick} />
         </div>
       </section>
@@ -204,7 +205,8 @@ function useHeard({ id, request }: Case) {
 function CaseStep({ found }: { found: Case }) {
   const now = useNow()
   const { request, group, teams } = found
-  const finished = found.troubles.every(({ kind }) => kind === 'sos') && !teams.some(isWorking)
+  const lost = needsSomeone(found)
+  const finished = lost.every(({ kind }) => kind === 'sos') && !teams.some(isWorking)
   if (group === 'answer' && !openRequest(found, now) && finished) {
     return (
       <p className="rounded-xl border border-line bg-panel px-4 py-3 font-semibold">
@@ -212,6 +214,9 @@ function CaseStep({ found }: { found: Case }) {
       </p>
     )
   }
+  // Our team is going, and only has to be told something. That has its own box.
+  const asked = request && requestState(request, now) === 'pending'
+  if (group === 'answer' && !asked && lost.length === 0) return null
   if (group === 'answer') return <Answer key={request?.id ?? found.id} found={found} />
   if (group !== 'past') return null
   return (
@@ -249,14 +254,14 @@ function CaseDetail({ found }: { found: Case }) {
 }
 
 const LISTS = [
-  { id: 'answer', title: 'Answer now', hint: 'Send someone or say no.' },
+  { id: 'answer', title: 'Answer now', hint: 'A town or a team waits for you.' },
   { id: 'moving', title: 'Our teams out', hint: 'Your people were sent.' },
   { id: 'past', title: 'Last 24 hours', hint: 'Finished or refused.' },
 ] as const
 
 function caseLine(found: Case, names: Names, now: number): string {
-  if (found.troubles.length > 0) return 'Send someone else'
-  if (found.group === 'answer' && found.request) {
+  if (needsSomeone(found).length > 0) return 'Send someone else'
+  if (found.request && requestState(found.request, now) === 'pending') {
     return `Answer within ${countdown(found.request.expiresAt, now)}`
   }
   if (found.group === 'past') return pastWord(found, now)

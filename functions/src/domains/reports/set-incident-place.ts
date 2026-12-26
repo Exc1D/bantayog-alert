@@ -9,7 +9,7 @@ import {
 import { coversTown } from '../dispatches/dispatch-scope.js'
 import { adminCallable, onceForAdmin, type AdminDeps } from '../shared/admin-callable.js'
 import { pushNews, readCopies, writeCopies, writeKnown } from './incident-copies.js'
-import { placeOf, type Known, type KnownPlace } from './joined-reports.js'
+import { joinedOf, placeOf, settle, type Known, type KnownPlace } from './joined-reports.js'
 import { writeReportEvent } from './report-event.js'
 
 const locationSchema = z
@@ -39,6 +39,8 @@ const beforeSchema = z.object({
   location: locationSchema.optional(),
   landmark: z.string(),
   doubt: z.boolean(),
+  disputed: z.literal(true).optional(),
+  barangayId: z.string().optional(),
 })
 
 /** The place as it must be. Nobody undoes a change that they have not seen. */
@@ -48,9 +50,11 @@ async function changedPlace(
   { reportId, location, landmark = '', putBack, seen = putBack }: z.infer<typeof schema>,
   known: Known,
 ): Promise<KnownPlace> {
-  const now = placeOf(known)
+  const { disputed, ...now } = placeOf(known)
   if (putBack === undefined) {
-    return { ...now, landmark, ...(location && { location, doubt: false }) }
+    return location
+      ? { ...now, landmark, location, doubt: false }
+      : { ...now, landmark, ...(disputed && { disputed }) }
   }
   const event = (await tx.get(db.collection('report_events').doc(putBack))).data()
   const before = beforeSchema.safeParse(event?.before)
@@ -60,8 +64,13 @@ async function changedPlace(
       'The place was changed again after that. Look at it first',
     )
   }
-  const { location: old, ...rest } = before.data
-  return { ...now, ...rest, ...(old && { location: old }) }
+  const { location: old, disputed: was, barangayId, landmark: words, doubt } = before.data
+  return {
+    ...{ ...now, landmark: words, doubt },
+    ...(old && { location: old }),
+    ...(was && { disputed: was }),
+    ...(barangayId && { barangayId }),
+  }
 }
 
 const OVER = ['closed', 'rejected', 'cancelled', 'cancelled_false_report', 'merged_as_duplicate']
@@ -92,18 +101,29 @@ export async function setIncidentPlaceCore(db: Firestore, deps: AdminDeps<z.infe
       }
       const before: Known = { report, ops: opsSnap.data() ?? {} }
       const old = placeOf(before)
-      const { location, landmark, doubt } = await changedPlace(tx, db, deps, before)
+      const place = await changedPlace(tx, db, deps, before)
+      const { location, landmark, doubt, disputed, barangayId } = place
       const at = deps.now.toMillis()
       // A person has said where it is. Only words leave a joined pin what it was.
-      const { ownPlace, ...ops } = before.ops
+      const { ownPlace, placeDisputed: _, placeFrom, ...ops } = before.ops
       const isPinSet = deps.location !== undefined || putBack !== undefined
       const after: Known = {
-        report: { ...report, ...(location && { publicLocation: location }) },
+        report: {
+          ...report,
+          ...(location && { publicLocation: location }),
+          ...(barangayId && { barangayId }),
+        },
         ops: {
           ...ops,
           nearestLandmark: landmark,
           requiresLocationFollowUp: doubt,
-          ...(!isPinSet && ownPlace !== undefined && { ownPlace: { ...ownPlace, landmark } }),
+          ...(disputed && { placeDisputed: true }),
+          ...(isPinSet
+            ? ops.joined !== undefined && { joined: settle(joinedOf(ops), () => true) }
+            : {
+                ...(placeFrom !== undefined && { placeFrom }),
+                ...(ownPlace !== undefined && { ownPlace: { ...ownPlace, landmark } }),
+              }),
         },
       }
       const tell = writeCopies(tx, copies, { before, after, at })

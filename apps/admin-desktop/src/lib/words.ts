@@ -4,7 +4,7 @@ import {
   type DispatchLifeSafety,
   type TeamNews,
 } from '@bantayog/shared-validators'
-import { isLostTeam, type Trouble } from './troubles'
+import type { Trouble, TroubleKind } from './troubles'
 import { isLate, type Team } from './incidents'
 
 /** Every phrase the screens share, so the same thing is never called two names. */
@@ -58,8 +58,10 @@ const LOST = {
 }
 
 const NEWS: Record<Exclude<TeamNews, 'trapped' | 'hurt'>, string> = {
+  taken_out: 'A report of people in danger was taken out',
   people: 'We know more about the people there',
   place: 'The place has changed',
+  unsure: 'The pin may be wrong',
   landmark: 'We know more about the place',
 }
 
@@ -68,14 +70,30 @@ export function newsText(what: TeamNews[]): string {
   const how = [what.includes('trapped') && 'trapped', what.includes('hurt') && 'hurt']
     .filter(Boolean)
     .join(' and ')
-  const rest = what.flatMap((one) => (one === 'trapped' || one === 'hurt' ? [] : NEWS[one]))
+  // The new words are shown beside it. More words do not make a doubtful pin better.
+  const isDoubtful = what.includes('unsure')
+  const rest = what.flatMap((one) =>
+    one === 'trapped' || one === 'hurt' || (one === 'landmark' && isDoubtful) ? [] : NEWS[one],
+  )
   return [...(how ? [`People are ${how} now`] : []), ...rest].join('. ')
 }
 
-/** On a list there is room for the worst of it only. */
-const worstNews = (what: TeamNews[]) => {
+/** On a list there is room for the worst of it only: "people are trapped now" */
+function worstNews(what: TeamNews[]): string {
   const people = what.filter((one) => one === 'trapped' || one === 'hurt')
-  return people.length > 0 ? people : what.slice(0, 1)
+  const news = newsText(people.length > 0 ? people : what.slice(0, 1))
+  return news.charAt(0).toLowerCase() + news.slice(1)
+}
+
+/** One call for everyone who needs the same news: "Tell Ana and Ben: people are trapped now" */
+function tellText(troubles: Trouble[], names: Names): string[] {
+  const calls = new Map<string, string[]>()
+  for (const { kind, team } of troubles) {
+    if (kind !== 'tell' || !team) continue
+    const news = worstNews(team.tell?.what ?? [])
+    calls.set(news, [...(calls.get(news) ?? []), names.team(team)])
+  }
+  return [...calls].map(([news, who]) => `Tell ${listOf(who)}: ${news}`)
 }
 
 /** One thing that went wrong, in a sentence that names who. */
@@ -84,7 +102,7 @@ export function troubleText({ kind, team, request }: Trouble, names: Names): str
   return {
     sos: `${team?.sosByUid ? names.team({ ...team, responderUid: team.sosByUid }) : who} pressed SOS`,
     backup: `${who} asks for backup`,
-    tell: `${newsText(worstNews(team?.tell?.what ?? []))}. Tell ${who}`,
+    tell: `Tell ${who}: ${worstNews(team?.tell?.what ?? [])}`,
     silent: `${who} ${LOST.silent}`,
     said_no: `${who} ${LOST.said_no}`,
     could_not_finish: `${who} ${LOST.could_not_finish}`,
@@ -105,20 +123,25 @@ function listOf(names: string[]): string {
 /**
  * The line at the top of an incident in trouble. Says of each person what
  * happened: someone who did not answer may still pick up the phone, someone who
- * said no will not. "Ana and Ben did not answer. Carlo said no".
+ * said no will not. "Ana and Ben did not answer. Carlo said no". One problem
+ * never hides another: whoever reads only the list must know them all.
  */
 export function headline(troubles: Trouble[], names: Names): string | null {
-  const [worst] = troubles
-  if (!worst) return null
-  if (!isLostTeam(worst)) return troubleText(worst, names)
-  return (['could_not_finish', 'said_no', 'silent'] as const)
-    .flatMap((what) => {
-      const who = troubles.flatMap(({ kind, team }) =>
-        kind === what && team ? [names.team(team)] : [],
-      )
-      return who.length > 0 ? [`${listOf(who)} ${LOST[what]}`] : []
-    })
-    .join('. ')
+  const lost = (['could_not_finish', 'said_no', 'silent'] as const).flatMap((what) => {
+    const who = troubles.flatMap(({ kind, team }) =>
+      kind === what && team ? [names.team(team)] : [],
+    )
+    return who.length > 0 ? [`${listOf(who)} ${LOST[what]}`] : []
+  })
+  const said = (kinds: TroubleKind[]) =>
+    troubles.filter(({ kind }) => kinds.includes(kind)).map((one) => troubleText(one, names))
+  const all = [
+    ...said(['sos', 'backup']),
+    ...lost,
+    ...tellText(troubles, names),
+    ...said(['agency_no', 'agency_silent', 'no_team']),
+  ]
+  return all.length > 0 ? all.join('. ') : null
 }
 
 /** What to do about it: "Carlo said no. Send someone else". */
@@ -154,10 +177,17 @@ export function placeLine({
   return [spot, town].filter(Boolean).join(', ') || 'Place not known'
 }
 
+/** The same in the middle of a sentence: "at Bagasbas, Daet", "near the Shell station, Daet" */
+export const whereLine = (place: Parameters<typeof placeLine>[0]) =>
+  place.barangay || !place.landmark
+    ? `at ${placeLine(place)}`
+    : placeLine(place).replace(/^Near/, 'near')
+
 /** Why the pin cannot be trusted, in the words of whoever has to decide. */
 export const PLACE_DOUBT = {
   caller: 'The caller is not with them. The pin shows where the caller is.',
   town: 'The caller is not there. The pin is only the middle of the town.',
+  disputed: 'The callers mean different places, and we do not know yet who is right.',
 }
 
 /** "+639171234567" the way people here write and read it out: "0917 123 4567" */

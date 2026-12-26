@@ -13,7 +13,7 @@ import { dispatchResponderCore } from '../../dispatches/dispatch-responder.js'
 import { markHandledCore } from '../../dispatches/mark-handled.js'
 import { eraseReporterDetails } from '../../dispatches/responder-brief.js'
 import { incidentHistoryCore } from '../incident-history.js'
-import { mergeDuplicatesCore } from '../merge-duplicates.js'
+import { inputSchema, mergeDuplicatesCore } from '../merge-duplicates.js'
 import { separateReportCore } from '../separate-report.js'
 import { setIncidentPlaceCore } from '../set-incident-place.js'
 
@@ -70,12 +70,14 @@ const send = (reportId = 'r1') =>
   dispatchResponderCore(db, { reportId, responderUid: 'res1', actor: ana, ...key() })
 const ask = () =>
   requestAgencyHelpCore(db, { reportId: 'r1', agencyId: 'bfp', actor: ana, ...key() })
-const join = (keep: string, ...gone: string[]) =>
+const join = (keep: string, ...gone: string[]) => joinAt(undefined, keep, ...gone)
+/** With the answer to "Where are the people who need help?" */
+const joinAt = (placeFrom: string | undefined, keep: string, ...gone: string[]) =>
   mergeDuplicatesCore(
     db,
     {
-      primaryReportId: keep,
-      duplicateReportIds: gone,
+      ...{ primaryReportId: keep, duplicateReportIds: gone },
+      ...(placeFrom && { placeFrom }),
       idempotencyKey: crypto.randomUUID(),
     },
     { uid: 'ana', claims: { ...ana.claims, role: 'municipal_admin', active: true, auth_time: 0 } },
@@ -200,7 +202,7 @@ describe('joining a worse report', () => {
     await separate('r2')
     expect((await team())?.lifeSafety).toEqual({ trapped: false, injured: true })
     expect(await team()).toMatchObject({ incident: { severity: 'medium' } })
-    expect((await team())?.tell?.what).toEqual(['hurt', 'people'])
+    expect((await team())?.tell?.what).toEqual(['hurt', 'taken_out'])
     expect((await agency())?.incident.lifeSafety).toEqual({ trapped: false, injured: true })
     expect(await read('reports/r1')).toMatchObject({ severity: 'medium' })
     await separate('r3')
@@ -258,11 +260,103 @@ describe('telling the team', () => {
 })
 
 describe('the place of joined reports', () => {
-  test('is the sure pin, even when the report that stays is not sure', async () => {
+  test('is never taken from a neighbour unless a person says so', async () => {
     await seedReport('r1', { status: 'verified', triage: ROOF, ...DOUBT })
     await seedReport('r2')
     await send()
     await join('r1', 'r2')
+    expect((await team())?.incident).toMatchObject({ pin: 'caller', location: ELSEWHERE })
+    expect(await team()).not.toHaveProperty('tell')
+    expect(await read('report_ops/r1')).toMatchObject({ requiresLocationFollowUp: true })
+  })
+
+  test('is not certain any more when trapped people may be somewhere else', async () => {
+    for (const [name, where] of Object.entries({ far: { location: ELSEWHERE }, doubt: DOUBT })) {
+      await seedReport('r1', { status: 'verified' })
+      await seedReport('r2', { triage: ROOF, ...where })
+      await send()
+      await join('r1', 'r2')
+      const { incident, tell } = (await team()) ?? {}
+      expect(incident, name).toMatchObject({ pin: 'disputed', location: SURE })
+      expect(tell?.what, name).toEqual(expect.arrayContaining(['trapped', 'unsure']))
+      expect(await history(), name).toContainEqual(
+        expect.objectContaining({ what: 'place_joined', news: expect.arrayContaining(['unsure']) }),
+      )
+      await separate('r2')
+      expect((await team())?.incident, name).toMatchObject({ pin: 'exact', location: SURE })
+      expect((await team())?.tell?.what, name).not.toContain('unsure')
+      for (const c of await db.listCollections())
+        if (!['responders', 'users', 'agencies'].includes(c.id)) await db.recursiveDelete(c)
+    }
+  })
+
+  test('stays certain when the trapped people are right there', async () => {
+    await seedReport('r1', { status: 'verified' })
+    await seedReport('r2', { triage: ROOF, location: { ...SURE, lat: SURE.lat + 0.0005 } })
+    await join('r1', 'r2')
+    expect(await read('report_ops/r1')).toMatchObject({ requiresLocationFollowUp: false })
+  })
+
+  test('stays when a person says that they are all there, also after a later join', async () => {
+    await seedReport('r1', { status: 'verified' })
+    await seedReport('r2', { triage: ROOF, ...DOUBT })
+    await seedReport('r3')
+    await send()
+    await joinAt('r1', 'r1', 'r2')
+    const sure = { pin: 'exact', location: SURE, landmark: 'Tapat ng Shell' }
+    expect((await team())?.incident).toMatchObject(sure)
+    expect(await history()).toContainEqual(
+      expect.objectContaining({ what: 'place_kept', who: 'Ana Reyes' }),
+    )
+    await join('r1', 'r3')
+    expect((await team())?.incident).toMatchObject(sure)
+  })
+
+  test('is in doubt again when the report with the chosen pin is taken out', async () => {
+    await seedReport('r1', { status: 'verified' })
+    await seedReport('r2', { triage: ROOF, ...DOUBT })
+    await seedReport('r3', { location: ELSEWHERE })
+    await joinAt('r3', 'r1', 'r2', 'r3')
+    expect((await read('reports/r1'))?.publicLocation).toEqual(ELSEWHERE)
+    await separate('r3')
+    expect((await read('reports/r1'))?.publicLocation).toEqual(SURE)
+    expect(await read('report_ops/r1')).toMatchObject({
+      ...{ requiresLocationFollowUp: true, placeDisputed: true },
+    })
+  })
+
+  test('cannot be chosen from a report whose pin is in doubt, or from another one', async () => {
+    await seedReport('r1', { status: 'verified' })
+    await seedReport('r2', DOUBT)
+    expect(await joinAt('r2', 'r1', 'r2')).toMatchObject({ errorCode: 'failed-precondition' })
+    const ids = { primaryReportId: 'r1', duplicateReportIds: ['r2'], ...key() }
+    expect(inputSchema.safeParse({ ...ids, placeFrom: 'r9' }).success).toBe(false)
+  })
+
+  test('moves with the pin that was chosen inside a joined report', async () => {
+    await seedReport('r1', { status: 'verified', ...DOUBT })
+    await seedReport('r2', DOUBT)
+    await seedReport('r3')
+    await joinAt('r3', 'r2', 'r3')
+    await joinAt('r2', 'r1', 'r2')
+    expect((await read('reports/r1'))?.publicLocation).toEqual(SURE)
+  })
+
+  test('is the one a person chose, with its barangay', async () => {
+    await seedReport(
+      'r1',
+      { status: 'verified', triage: ROOF, ...DOUBT },
+      { barangayId: 'unknown' },
+    )
+    await seedReport('r2')
+    await send()
+    await ask()
+    await joinAt('r2', 'r1', 'r2')
+    expect((await team())?.incident).toMatchObject({ barangayId: 'Bagasbas' })
+    expect((await agency())?.incident).toMatchObject({ barangayId: 'Bagasbas' })
+    expect(await history()).toContainEqual(
+      expect.objectContaining({ what: 'place_chosen', who: 'Ana Reyes' }),
+    )
     const sure = { pin: 'exact', location: SURE, landmark: 'Tapat ng Shell' }
     expect((await team())?.incident).toMatchObject(sure)
     expect((await team())?.tell).toMatchObject({ what: ['place'] })
@@ -270,7 +364,7 @@ describe('the place of joined reports', () => {
 
     await separate('r2')
     const old = { pin: 'caller', location: ELSEWHERE, landmark: 'Tapat ng Shell' }
-    expect((await team())?.incident).toMatchObject(old)
+    expect((await team())?.incident).toMatchObject({ ...old, barangayId: 'unknown' })
     expect((await read('reports/r1'))?.publicLocation).toEqual(ELSEWHERE)
     expect((await read('reports/r2'))?.publicLocation).toEqual(SURE)
   })
@@ -291,7 +385,7 @@ describe('the place of joined reports', () => {
     const found = { lat: 14.12, lng: 122.96 }
     await seedReport('r1', { status: 'verified', ...DOUBT })
     await seedReport('r2')
-    await join('r1', 'r2')
+    await joinAt('r2', 'r1', 'r2')
     await setIncidentPlaceCore(db, {
       ...{ reportId: 'r1', location: found, landmark: 'Likod ng simbahan' },
       ...{ actor: ana, ...key() },
@@ -304,10 +398,10 @@ describe('the place of joined reports', () => {
   test('can be put back to any place it had, if nobody changed it meanwhile', async () => {
     await seedReport('r1', { status: 'verified', ...DOUBT })
     await seedReport('r2')
-    await join('r1', 'r2')
+    await joinAt('r2', 'r1', 'r2')
     const buttons = async () =>
       (await history()).flatMap(({ what, putBack }) => (putBack ? [[what, putBack.undo]] : []))
-    expect(await buttons()).toEqual([['place_joined', true]])
+    expect(await buttons()).toEqual([['place_chosen', true]])
 
     const found = { lat: 14.12, lng: 122.96 }
     await setIncidentPlaceCore(db, {
@@ -334,7 +428,7 @@ describe('the place of joined reports', () => {
     })
     // Now it is at the first place again, so only the other two are offered, once each.
     expect(await buttons()).toEqual([
-      ['place_joined', false],
+      ['place_chosen', false],
       ['place_set', false],
     ])
   })

@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { BantayogError, BantayogErrorCode } from '@bantayog/shared-validators'
 import { coversTown } from '../dispatches/dispatch-scope.js'
 import { adminCallable, onceForAdmin, type AdminDeps } from '../shared/admin-callable.js'
-import { pushNews, readCopies, writeCopies, writeKnown } from './incident-copies.js'
+import { isAboutPlace, pushNews, readCopies, writeCopies, writeKnown } from './incident-copies.js'
 import { joinedOf, photosOf, placeOf, withJoined, type Known } from './joined-reports.js'
 import { writeReportEvent } from './report-event.js'
 import { reportedAt } from './report-time.js'
@@ -63,7 +63,7 @@ export function separateReportCore(db: Firestore, deps: AdminDeps<z.infer<typeof
       const after = withJoined(before, stay)
       const teams = writeCopies(tx, copies, { before, after, at })
       const { news } = teams
-      const isPlaceBack = news.includes('place') || news.includes('landmark')
+      const isPlaceBack = isAboutPlace(news)
       const eventId = writeReportEvent(tx, db, {
         eventType: 'separated_from',
         ...{ reportId: keptId, actor: actor.uid, at },

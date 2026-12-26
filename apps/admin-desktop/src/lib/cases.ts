@@ -15,7 +15,7 @@ type About = What & Pick<Incident, 'id' | 'townId' | 'lifeSafety'>
 /** One incident as an agency sees it: a town's request, its own team, or both. */
 export interface Case extends About {
   group: 'answer' | 'moving' | 'past'
-  /** What went wrong with our own people, and nobody has dealt with. */
+  /** What went wrong with our own people, or they do not know yet. */
   troubles: Trouble[]
   request?: HelpRequest
   teams: Team[]
@@ -48,13 +48,16 @@ export function ownTroubles({ teams, requests, sos }: Around, now: number): Trou
   const saidNoAt = request?.status === 'declined' ? (request.answeredAt ?? 0) : 0
   return troublesWith({ teams, sos, requests: [] }, now).filter(
     ({ kind, at, team }) =>
-      // News for a team is not a reason to send another one.
-      !isNews({ kind, at }) &&
-      (kind === 'sos' ||
-        // The town keeps an old problem on its own list. An agency has moved on.
-        (Math.max(team?.movedOnAt ?? 0, saidNoAt) < at && now - at < DAY)),
+      kind === 'sos' ||
+      kind === 'tell' ||
+      // The town keeps an old problem on its own list. An agency has moved on.
+      (Math.max(team?.movedOnAt ?? 0, saidNoAt) < at && now - at < DAY),
   )
 }
+
+/** What sending someone else solves. News for a team needs only a call. */
+export const needsSomeone = ({ troubles }: Pick<Case, 'troubles'>) =>
+  troubles.filter((trouble) => !isNews(trouble))
 
 function toCase(id: string, around: Around, now: number): Case {
   const { teams, requests } = around

@@ -11,6 +11,7 @@ import {
   peopleAtRisk,
   phoneNumber,
   placeLine,
+  whereLine,
   doneStatus,
   teamStatus,
   typeName,
@@ -68,6 +69,8 @@ describe('words on screen', () => {
     expect(placeLine({ ...at, barangay: '' })).toBe('Near Shell, Daet')
     expect(placeLine({ ...at, barangay: 'Bagasbas' })).toBe('Bagasbas, Daet')
     expect(placeLine({ barangay: '', town: '' })).toBe('Place not known')
+    expect(whereLine({ ...at, barangay: '' })).toBe('near Shell, Daet')
+    expect(whereLine({ ...at, barangay: 'Bagasbas' })).toBe('at Bagasbas, Daet')
   })
 
   it('says of each person what happened, never only that a team could not go', () => {
@@ -84,7 +87,18 @@ describe('words on screen', () => {
     expect(headline([no, ...silent('Ben')], names)).toBe('Ana said no. Ben did not answer')
     expect(headline(silent('A', 'B', 'C'), names)).toBe('A, B and C did not answer')
     expect(headline(silent('A', 'B', 'C', 'D'), names)).toBe('4 people did not answer')
-    expect(headline([lost('backup', 'Ana'), no], names)).toBe('Ana asks for backup')
+    expect(headline([lost('backup', 'Ana'), no], names)).toBe('Ana asks for backup. Ana said no')
+    // News for one team never covers up another that did not answer.
+    const tell = (who: string): Trouble => ({
+      ...lost('tell', who),
+      team: { ...team(who), tell: { at: 1, what: ['trapped', 'place'] } },
+    })
+    expect(headline([...silent('Ben'), tell('Ana'), tell('Cruz')], names)).toBe(
+      'Ben did not answer. Tell Ana and Cruz: people are trapped now',
+    )
+    expect(headline([lost('sos', 'Ana'), tell('Ana')], names)).toBe(
+      'Ana pressed SOS. Tell Ana: people are trapped now',
+    )
     expect(headline([], names)).toBeNull()
   })
 })

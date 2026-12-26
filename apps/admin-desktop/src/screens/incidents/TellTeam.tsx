@@ -5,7 +5,7 @@ import { useNames } from '../../data/useLook'
 import { useNow } from '../../data/useNow'
 import type { Team } from '../../lib/incidents'
 import { teamsToTell } from '../../lib/troubles'
-import { newsText } from '../../lib/words'
+import { newsText, peopleAtRisk, rescueDetails } from '../../lib/words'
 import { useAction } from '../../ui/Notices'
 import { Button } from '../../ui/ui'
 import { CallResponder } from './CallResponder'
@@ -16,6 +16,12 @@ function OneTeam({ team, tell }: { team: Team; tell: NonNullable<Team['tell']> }
   const [busy, run] = useAction()
   const person = responder(team.responderUid) ?? team.person
   const isWorse = tell.what.includes('trapped') || tell.what.includes('hurt')
+  const landmark = team.incident?.landmark
+  const isAboutPlace = tell.what.some((one) => ['place', 'unsure', 'landmark'].includes(one))
+  const isAboutPeople = tell.what.includes('taken_out') || tell.what.includes('people')
+  const now = [peopleAtRisk(team.lifeSafety), ...rescueDetails(team.lifeSafety)]
+    .filter(Boolean)
+    .join('. ')
   return (
     <section
       aria-label={`Tell ${name}`}
@@ -24,7 +30,15 @@ function OneTeam({ team, tell }: { team: Team; tell: NonNullable<Team['tell']> }
       <p className="flex items-center gap-2 text-[17px] font-bold">
         <PhoneCall size={20} className="shrink-0" aria-hidden="true" /> {newsText(tell.what)}
       </p>
+      {isAboutPlace && landmark && (
+        <p className="text-[15px]">
+          Near: <strong>{landmark}</strong>
+        </p>
+      )}
       <p className="mb-3 text-[15px]">
+        {isAboutPeople && (
+          <strong>{now ? `It now says: ${now}. ` : 'Nobody is known to be in danger now. '}</strong>
+        )}
         Call {name} and tell them. Their app shows it too, but they may not be looking.
       </p>
       <div className="space-y-2">

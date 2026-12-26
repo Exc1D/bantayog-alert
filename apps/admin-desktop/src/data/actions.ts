@@ -179,9 +179,19 @@ export type NotRealReason = 'obviously_false' | 'test_submission' | 'insufficien
 export const markNotReal = (reportId: string, reason: NotRealReason) =>
   once((key) => callables.rejectReport({ reportId, reason, ...key }))
 
-export async function joinReports(keep: string, duplicates: string[]): Promise<void> {
+/** `placeFrom`: the report whose pin is right for everyone, if somebody knows. */
+export async function joinReports(
+  keep: string,
+  duplicates: string[],
+  placeFrom?: string,
+): Promise<void> {
   const result = await once((key) =>
-    callables.mergeDuplicates({ primaryReportId: keep, duplicateReportIds: duplicates, ...key }),
+    callables.mergeDuplicates({
+      primaryReportId: keep,
+      duplicateReportIds: duplicates,
+      ...(placeFrom && { placeFrom }),
+      ...key,
+    }),
   )
   if (!result.success) throw new Error(result.errorCode)
 }

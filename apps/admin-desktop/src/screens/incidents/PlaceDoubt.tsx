@@ -181,6 +181,11 @@ export function PlaceDoubt({
   askTown?: string
 }) {
   if (!incident.doubt || DONE_STATUSES.includes(incident.status ?? '')) return null
+  const callWhom = askTown
+    ? `Call ${askTown}`
+    : incident.doubt === 'disputed'
+      ? 'Call each caller below'
+      : 'Call the citizen'
   return (
     <section
       aria-label="Place not sure"
@@ -190,7 +195,7 @@ export function PlaceDoubt({
       <div className="min-w-0 flex-1 basis-72">
         <p className="text-[17px] font-bold text-warn">The pin may be wrong</p>
         <p className="text-[15px]">
-          {PLACE_DOUBT[incident.doubt]} Call {askTown ?? 'the citizen'} and ask where they are.
+          {PLACE_DOUBT[incident.doubt]} {callWhom} and ask where they are.
         </p>
       </div>
       {!askTown && <SetPlace incident={incident} label="Set the place" look="warn" />}

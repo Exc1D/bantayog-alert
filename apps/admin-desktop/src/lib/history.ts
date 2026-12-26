@@ -48,7 +48,9 @@ const LINES: Record<string, Words> = {
   merge_duplicates: ({ who }) => `${who} joined other reports into this one`,
   separated: ({ who }) => `${who} made it its own incident again`,
   separated_from: ({ who }) => `${who} took a joined report out again`,
-  place_joined: ({ moved }) => `The place came from a joined report${moved}`,
+  place_joined: ({ who }) => `${who} joined a report that says more about the place`,
+  place_chosen: ({ who, moved }) => `${who} chose the place of a joined report${moved}`,
+  place_kept: ({ who }) => `${who} said that everyone is at the place we had`,
   place_set: ({ who, moved }) => `${who} set the place on the map${moved}`,
   place_put_back: ({ who, moved }) => `${who} put the old place back${moved}`,
   landmark_set: ({ who }) => `${who} wrote down the place`,
@@ -97,8 +99,9 @@ export function historyWords(line: HistoryLine, agencyName: (id: string) => stri
     moved: line.movedKm ? `, moved ${distance(line.movedKm)}` : '',
   })
   if (!words) return null
-  // The place has a line of its own.
-  const people = (line.news ?? []).filter((one) => one !== 'place' && one !== 'landmark')
+  // The place has a line of its own, and "took a joined report out" has said the rest.
+  const about = what === 'place_joined' ? ['unsure'] : ['trapped', 'hurt', 'people']
+  const people = (line.news ?? []).filter((one) => about.includes(one))
   const all = people.length > 0 ? `${words}. ${newsText(people)}` : words
   return isWritten(line) ? `${all}: “${line.reason ?? ''}”` : all
 }

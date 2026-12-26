@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { toCases, pastWord } from './cases'
+import { needsSomeone, toCases, pastWord } from './cases'
 import { toHelpRequest, toTeam } from './incidents'
 
 const NOW = 1_800_000_000_000
@@ -41,6 +41,14 @@ it('puts a promise nobody is keeping back at the top', () => {
     group: 'answer',
     troubles: [{ kind: 'said_no' }],
   })
+})
+
+it('has to call its own team when they do not know yet', () => {
+  const news = { ...team('en_route'), tell: { at: NOW, what: ['trapped' as const] } }
+  const about = { requests: [request('accepted')], teams: [news], sos: [] }
+  const [found] = toCases(['i1'], () => about, NOW + 2 * MIN)
+  expect(found).toMatchObject({ group: 'answer', troubles: [{ kind: 'tell' }] })
+  expect(found && needsSomeone(found)).toEqual([])
 })
 
 it('lets it go once the agency said it has nobody else', () => {

@@ -69,7 +69,12 @@ export const callables = {
   >('reopenReport'),
   // Backend core returns expected domain failures as data; transport/auth failures still reject.
   mergeDuplicates: callable<
-    { primaryReportId: string; duplicateReportIds: string[]; idempotencyKey: IdempotencyKey },
+    {
+      primaryReportId: string
+      duplicateReportIds: string[]
+      placeFrom?: string
+      idempotencyKey: IdempotencyKey
+    },
     { success: true; mergedCount: number } | { success: false; errorCode: string }
   >('mergeDuplicates'),
   unpublishReport: callable<

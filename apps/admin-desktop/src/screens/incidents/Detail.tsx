@@ -25,7 +25,15 @@ import {
   type What,
 } from '../../lib/incidents'
 import { alarmKeys } from '../../lib/troubles'
-import { ago, clock, peopleAtRisk, placeLine, rescueDetails, typeName } from '../../lib/words'
+import {
+  ago,
+  clock,
+  peopleAtRisk,
+  placeLine,
+  rescueDetails,
+  typeName,
+  whereLine,
+} from '../../lib/words'
 import { Button, DangerWord, Dialog, DialogButtons, Empty, TypeIcon } from '../../ui/ui'
 import { useAction } from '../../ui/Notices'
 import { useWide } from '../../ui/useWide'
@@ -226,7 +234,7 @@ function SameIncidentHint({ incident }: { incident: Incident }) {
         ) : (
           <>
             <span className="font-bold text-warn">This may be the same incident</span> as the{' '}
-            {typeName(same.type).toLowerCase()} at {placeLine(same)}, reported{' '}
+            {typeName(same.type).toLowerCase()} {whereLine(same)}, reported{' '}
             {ago(same.reportedAt, now)}.
           </>
         )}
