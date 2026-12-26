@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type FocusEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { PhoneCall } from 'lucide-react'
 import { useLive } from '../../data/LiveData'
@@ -92,6 +92,39 @@ function ChoiceRow({
   )
 }
 
+/**
+ * The best choice changes while distances and answers arrive. The list may not
+ * move under a finger, so it keeps its order while it is pointed at or has the
+ * focus. Whoever is new comes last.
+ */
+function useSteady(choices: Choice[]) {
+  const [held, setHeld] = useState<string[] | null>(null)
+  const steady = () => {
+    if (!held) return choices
+    const at = ({ responder }: Choice) => {
+      const place = held.indexOf(responder.uid)
+      return place === -1 ? held.length : place
+    }
+    return [...choices].sort((a, b) => at(a) - at(b))
+  }
+  const hold = () => {
+    setHeld((before) => before ?? choices.map(({ responder }) => responder.uid))
+  }
+  return {
+    steady: steady(),
+    handlers: {
+      onPointerEnter: hold,
+      onFocus: hold,
+      onPointerLeave: ({ currentTarget }: { currentTarget: Element }) => {
+        if (!currentTarget.contains(document.activeElement)) setHeld(null)
+      },
+      onBlur: ({ currentTarget, relatedTarget }: FocusEvent) => {
+        if (!currentTarget.contains(relatedTarget)) setHeld(null)
+      },
+    },
+  }
+}
+
 export function ChooseTeam({
   choices,
   picked,
@@ -105,6 +138,7 @@ export function ChooseTeam({
 }) {
   const { scope } = useLive()
   const [all, setAll] = useState(false)
+  const { steady, handlers } = useSteady(choices)
   if (choices.length === 0) {
     return (
       <div className="rounded-lg border border-dashed border-line p-4">
@@ -119,21 +153,21 @@ export function ChooseTeam({
       </div>
     )
   }
-  const shown = all ? choices : choices.slice(0, SHOWN)
+  const shown = all ? steady : steady.slice(0, SHOWN)
   const toggle = (uid: string) => {
     if (one) onPick([uid])
     else onPick(picked.includes(uid) ? picked.filter((id) => id !== uid) : [...picked, uid])
   }
   return (
-    <fieldset>
+    <fieldset {...handlers}>
       <legend className="sr-only">{one ? 'Choose one person' : 'Choose who goes'}</legend>
       <div className="space-y-2">
-        {shown.map((choice, i) => (
+        {shown.map((choice) => (
           <ChoiceRow
             key={choice.responder.uid}
             choice={choice}
             one={one}
-            reason={i === 0 ? reasonFor(choice, scope.level) : null}
+            reason={choice === choices[0] ? reasonFor(choice, scope.level) : null}
             picked={picked.includes(choice.responder.uid)}
             onToggle={() => {
               toggle(choice.responder.uid)
