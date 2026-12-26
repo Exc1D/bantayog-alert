@@ -137,42 +137,45 @@ describe('situation updates service', () => {
     const onNext = vi.fn()
     const unsubscribe = vi.fn()
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    mockOnSnapshot.mockImplementation((_q: unknown, next: (snap: unknown) => void) => {
-      next({
-        docs: [
-          {
-            id: 'old',
-            data: () => ({
-              authorUid: 'citizen-1',
-              createdAt: 100,
-              municipalityId: 'daet',
-              municipalityLabel: 'Daet',
-              hazardType: 'typhoon',
-              condition: 'heavy_rain',
-              body: 'Older update',
-              visibility: 'public',
-            }),
-          },
-          { id: 'bad', data: () => ({ body: 'missing fields' }) },
-          {
-            id: 'new',
-            data: () => ({
-              authorUid: 'citizen-2',
-              createdAt: 300,
-              municipalityId: 'labo',
-              municipalityLabel: 'Labo',
-              barangayLabel: 'Talobatib',
-              hazardType: 'flood',
-              condition: 'flooding',
-              body: 'Newer update',
-              visibility: 'public',
-              reportedCount: 0,
-            }),
-          },
-        ],
-      })
-      return unsubscribe
-    })
+    mockOnSnapshot.mockImplementation(
+      (_q: unknown, _options: unknown, next: (snap: unknown) => void) => {
+        next({
+          metadata: { fromCache: false },
+          docs: [
+            {
+              id: 'old',
+              data: () => ({
+                authorUid: 'citizen-1',
+                createdAt: 100,
+                municipalityId: 'daet',
+                municipalityLabel: 'Daet',
+                hazardType: 'typhoon',
+                condition: 'heavy_rain',
+                body: 'Older update',
+                visibility: 'public',
+              }),
+            },
+            { id: 'bad', data: () => ({ body: 'missing fields' }) },
+            {
+              id: 'new',
+              data: () => ({
+                authorUid: 'citizen-2',
+                createdAt: 300,
+                municipalityId: 'labo',
+                municipalityLabel: 'Labo',
+                barangayLabel: 'Talobatib',
+                hazardType: 'flood',
+                condition: 'flooding',
+                body: 'Newer update',
+                visibility: 'public',
+                reportedCount: 0,
+              }),
+            },
+          ],
+        })
+        return unsubscribe
+      },
+    )
 
     const result = subscribeSituationUpdates(onNext)
 

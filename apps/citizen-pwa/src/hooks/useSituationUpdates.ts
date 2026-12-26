@@ -45,6 +45,7 @@ export function useSituationUpdates(filters: SituationUpdateFilters): {
           ? allUpdates.filter((update) => update.municipalityLabel === filters.municipality)
           : allUpdates
         setUpdates(filtered)
+        setError(null)
         setLastUpdatedAt(Date.now())
         setLoading(false)
       },

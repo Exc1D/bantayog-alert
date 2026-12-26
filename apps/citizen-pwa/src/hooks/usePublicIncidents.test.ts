@@ -36,8 +36,10 @@ vi.mock('firebase/storage', () => ({
 import { usePublicIncidents } from './usePublicIncidents.js'
 import type { Filters } from '../components/MapTab/types.js'
 
-function makeSnap(docs: object[]) {
+function makeSnap(docs: object[], fromCache = false) {
   return {
+    empty: docs.length === 0,
+    metadata: { fromCache },
     docs: docs.map((d, i) => ({
       id: 'id-' + String(i),
       data: () => d,
@@ -75,12 +77,14 @@ describe('usePublicIncidents', () => {
       publicLocation: { lat: 14.1, lng: 122.9 },
       submittedAt: 1000,
     }
-    mockOnSnapshot.mockImplementation((_q: unknown, onNext: (snap: object) => void) => {
-      onNext(makeSnap([doc]))
-      return () => {
-        return void 0
-      }
-    })
+    mockOnSnapshot.mockImplementation(
+      (_q: unknown, _options: unknown, onNext: (snap: object) => void) => {
+        onNext(makeSnap([doc]))
+        return () => {
+          return void 0
+        }
+      },
+    )
     const { result } = renderHook(() => usePublicIncidents(defaultFilters))
     expect(result.current.loading).toBe(false)
     expect(result.current.incidents).toHaveLength(1)
@@ -109,12 +113,14 @@ describe('usePublicIncidents', () => {
         submittedAt: 900,
       },
     ]
-    mockOnSnapshot.mockImplementation((_q: unknown, onNext: (snap: object) => void) => {
-      onNext(makeSnap(docs))
-      return () => {
-        return void 0
-      }
-    })
+    mockOnSnapshot.mockImplementation(
+      (_q: unknown, _options: unknown, onNext: (snap: object) => void) => {
+        onNext(makeSnap(docs))
+        return () => {
+          return void 0
+        }
+      },
+    )
     const filters: Filters = { municipality: 'Daet' }
     const { result } = renderHook(() => usePublicIncidents(filters))
     expect(result.current.incidents).toHaveLength(1)
@@ -140,12 +146,14 @@ describe('usePublicIncidents', () => {
       return Promise.resolve('unexpected-media')
     })
 
-    mockOnSnapshot.mockImplementation((_q: unknown, next: (snap: object) => void) => {
-      onNext = next
-      return () => {
-        return void 0
-      }
-    })
+    mockOnSnapshot.mockImplementation(
+      (_q: unknown, _options: unknown, next: (snap: object) => void) => {
+        onNext = next
+        return () => {
+          return void 0
+        }
+      },
+    )
 
     const baseDoc = {
       reportType: 'flood',
@@ -179,7 +187,7 @@ describe('usePublicIncidents', () => {
   it('sets error when onSnapshot calls onError', () => {
     const fakeErr = new Error('permission denied')
     mockOnSnapshot.mockImplementation(
-      (_q: unknown, _onNext: unknown, onErr: (err: Error) => void) => {
+      (_q: unknown, _options: unknown, _onNext: unknown, onErr: (err: Error) => void) => {
         onErr(fakeErr)
         return () => {
           return void 0
@@ -194,13 +202,15 @@ describe('usePublicIncidents', () => {
   it('clears stale error after a successful resubscribe', async () => {
     const fakeErr = new Error('permission denied')
     mockOnSnapshot
-      .mockImplementationOnce((_q: unknown, _onNext: unknown, onErr: (err: Error) => void) => {
-        onErr(fakeErr)
-        return () => {
-          return void 0
-        }
-      })
-      .mockImplementationOnce((_q: unknown, onNext: (snap: object) => void) => {
+      .mockImplementationOnce(
+        (_q: unknown, _options: unknown, _onNext: unknown, onErr: (err: Error) => void) => {
+          onErr(fakeErr)
+          return () => {
+            return void 0
+          }
+        },
+      )
+      .mockImplementationOnce((_q: unknown, _options: unknown, onNext: (snap: object) => void) => {
         onNext(
           makeSnap([
             {
@@ -233,6 +243,22 @@ describe('usePublicIncidents', () => {
     await waitFor(() => {
       expect(result.current.error).toBeNull()
     })
+  })
+
+  it('reports a problem, not an all-clear, when only the offline phone answered', async () => {
+    mockOnSnapshot.mockImplementation(
+      (_q: unknown, _options: unknown, onNext: (snap: object) => void) => {
+        onNext(makeSnap([], true))
+        return () => {
+          return void 0
+        }
+      },
+    )
+    const { result } = renderHook(() => usePublicIncidents(defaultFilters))
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false)
+    })
+    expect(result.current.error).toBeInstanceOf(Error)
   })
 
   it('falls back to empty data when firebase is not configured', async () => {

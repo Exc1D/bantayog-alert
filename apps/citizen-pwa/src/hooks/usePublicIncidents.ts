@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from 'react'
-import { collection, query, where, orderBy, limit, onSnapshot } from 'firebase/firestore'
+import { collection, query, where, orderBy, limit } from 'firebase/firestore'
 import { getStorage, ref, getDownloadURL } from 'firebase/storage'
 import { db, hasFirebaseConfig } from '../services/firebase.js'
+import { onConfirmedSnapshot } from '../services/confirmed-snapshot.js'
 import type { PublicIncident, Filters } from '../components/MapTab/types.js'
 import {
   filterPublicIncidentsByMunicipality,
@@ -65,7 +66,7 @@ export function usePublicIncidents(filters: Filters): {
       limit(100),
     )
 
-    const unsub = onSnapshot(
+    const unsub = onConfirmedSnapshot(
       q,
       (snap) => {
         const snapshotVersion = ++versionRef.current
