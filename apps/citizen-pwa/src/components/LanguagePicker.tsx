@@ -12,7 +12,7 @@ export function LanguagePicker() {
   return (
     <fieldset className="m-0 border-0 p-0">
       <legend className="sr-only">{t('language.heading')}</legend>
-      <div className="flex gap-1 rounded-full bg-white p-1 ring-1 ring-surface-200">
+      <div className="flex gap-1 rounded-full bg-white p-1 ring-1 ring-surface-200 large:flex-col large:rounded-[32px]">
         {LANGUAGE_OPTIONS.map((option) => (
           <label
             key={option.value}

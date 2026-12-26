@@ -81,13 +81,13 @@ export function ShareTown({
   const source = sourceOf(status, checkedAt)
   if (!source) return null
 
-  const { title, body = '' } = statusMessage(status, { place, now, checkedAt }, t)
+  const { title, body = '', warning = '' } = statusMessage(status, { place, now, checkedAt }, t)
   const card = {
     town: `${place}, Camarines Norte`,
     title,
-    warning: status.kind === 'quiet' ? t('home.share.noDanger') : '',
+    warning,
     body: detailsOf(status, body, t),
-    source: t(source.key, { time: WHEN.format(source.at) }),
+    source: t(source.key, { time: WHEN.format(source.at), shared: WHEN.format(now) }),
     notMap: t('home.scene.notMap'),
     checkAgain: t('home.share.check'),
   }

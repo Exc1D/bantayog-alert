@@ -96,7 +96,7 @@ describe('CheckStep', () => {
   it('sends only after the person agrees', () => {
     const { onSubmit } = renderStep()
     expect(send()).toHaveAttribute('aria-disabled', 'true')
-    expect(screen.getByText('Tick the box, then send.')).toBeInTheDocument()
+    expect(screen.getByText('Tick the box above, then send.')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('checkbox', { name: /I consent to sharing/ }))
     fireEvent.click(send())
     expect(onSubmit).toHaveBeenCalledOnce()

@@ -70,7 +70,19 @@ export function Onboarding() {
           title={t('onboarding.hello')}
           sky={skyForHour(new Date().getHours())}
           mood="happy"
-          controls={<LanguagePicker />}
+          controls={
+            <>
+              <LanguagePicker />
+              <a
+                href="tel:911"
+                aria-label={t('fast.call911')}
+                className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-danger-600 px-4 text-base font-bold text-white no-underline"
+              >
+                <Phone size={18} aria-hidden="true" />
+                911
+              </a>
+            </>
+          }
         >
           <p className="mt-1">{t('onboarding.whichTown')}</p>
           <TownSelect

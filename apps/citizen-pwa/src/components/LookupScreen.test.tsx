@@ -10,7 +10,7 @@ const { mockLoadReports, mockHttpsCallable, mockUseOnlineStatus } = vi.hoisted((
   mockHttpsCallable: vi.fn(),
   mockUseOnlineStatus: vi.fn(),
 }))
-vi.mock('../hooks/useTownWatch.js', () => ({ useTownWatch: () => 'calm' }))
+vi.mock('../hooks/useTownWatch.js', () => ({ useTownWatch: () => ({ level: 'calm' }) }))
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom')
   return { ...actual, useNavigate: () => mockNavigate }

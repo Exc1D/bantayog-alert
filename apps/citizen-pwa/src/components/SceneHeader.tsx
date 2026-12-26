@@ -13,7 +13,7 @@ const TITLE_CLASS =
 
 /** Every screen shares the sky of an official alert, here or in the next town. */
 function useShared({ sky, mood, gifts }: Look): Look {
-  const watch = useTownWatch(useHomeTown())
+  const { level: watch } = useTownWatch(useHomeTown())
   if (watch === 'calm') return { sky, mood, gifts }
   return {
     sky: watch === 'emergency' || sky === 'emergency' ? 'emergency' : 'active',

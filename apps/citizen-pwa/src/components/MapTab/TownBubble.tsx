@@ -64,7 +64,7 @@ export function TownBubble({
   credit: ReactNode
 }) {
   const { t } = useLanguage()
-  const { title, body } = statusMessage(status, { place, now, checkedAt }, t)
+  const { title, body, warning } = statusMessage(status, { place, now, checkedAt }, t)
   // The alert opens in full, and the pins tell the rest. Only an old list needs saying.
   const isObvious = status.kind === 'alert' || (status.kind === 'active' && !status.isStale)
   return (
@@ -79,13 +79,16 @@ export function TownBubble({
       <section
         role="status"
         data-status={status.kind}
-        className="relative rounded-[26px] bg-white px-5 pb-4 pt-3 text-surface-900 shadow-lg"
+        className="relative rounded-[26px] bg-white px-5 pb-4 pt-3 text-surface-900 shadow-lg large:max-h-[42dvh] large:overflow-y-auto"
       >
         <h1 className="m-0 font-display text-[min(1.375rem,7.5vw)] font-extrabold leading-tight">
           {title}
         </h1>
         {body && !isObvious ? (
           <p className="m-0 mt-0.5 line-clamp-2 text-[0.9375rem] leading-snug">{body}</p>
+        ) : null}
+        {warning ? (
+          <p className="m-0 mt-0.5 text-[0.9375rem] font-bold leading-snug">{warning}</p>
         ) : null}
         {status.kind === 'alert' ? (
           <Link

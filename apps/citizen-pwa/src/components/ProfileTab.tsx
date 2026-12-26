@@ -247,7 +247,7 @@ export function ProfileTab() {
   const { language } = useLanguage()
   const reports = useMyActiveReports()
   const { name, isRegistered, leave } = useAccount()
-  const isEmergency = useTownWatch(useHomeTown()) !== 'calm'
+  const isEmergency = useTownWatch(useHomeTown()).level !== 'calm'
 
   return (
     <div lang={language} className="h-full overflow-y-auto bg-white">

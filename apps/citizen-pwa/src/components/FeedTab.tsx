@@ -5,7 +5,7 @@ import { useHomeTown } from '../hooks/useHomeTown.js'
 import { useNow } from '../hooks/useNow.js'
 import { useLanguage } from '../hooks/useLanguage.js'
 import { useMe } from '../hooks/useMe.js'
-import { useTownWatch } from '../hooks/useTownWatch.js'
+import { useTownWatch, type TownWatch } from '../hooks/useTownWatch.js'
 import { useOnlineStatus } from '../hooks/useOnlineStatus.js'
 import { usePublicIncidents } from '../hooks/usePublicIncidents.js'
 import { useSituationUpdates } from '../hooks/useSituationUpdates.js'
@@ -19,9 +19,11 @@ import { Stories } from './FeedTab/Stories.js'
 import { FeedCard } from './FeedTab/FeedCard.js'
 import { canAgreeWith, groupPosts } from './FeedTab/group-posts.js'
 import { useAgree, type Agreement } from './FeedTab/useAgree.js'
+import { TownToday } from './FeedTab/TownToday.js'
 import { ErrorNote } from './ErrorNote.js'
 import type { BantayMood } from './HomeTab/Bantay.js'
 import { DoneThisWeek } from './HomeTab/HappeningList.js'
+import { NearbyAlertRow } from './HomeTab/NearbyAlertRow.js'
 import { isActiveIncident } from './HomeTab/town-status.js'
 import { skyForHour, type Sky } from './HomeTab/TownScene.js'
 import type { PublicIncident } from './MapTab/types.js'
@@ -57,6 +59,33 @@ function skyFor(state: FeedState, now: number): Sky {
   return skyForHour(new Date(now).getHours())
 }
 
+const STATUS_CLASS = 'm-0 bg-white px-4 py-2.5 text-base leading-snug text-surface-900'
+
+function FeedFailed({ onRetry }: { onRetry: () => void }) {
+  const { t } = useLanguage()
+  return (
+    <div role="alert" className={STATUS_CLASS}>
+      <p className="m-0 font-bold">{t('feed.error')}</p>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="mt-1 min-h-11 border-0 bg-transparent p-0 text-base font-bold text-brand-600 underline underline-offset-4"
+      >
+        {t('common.tryAgain')}
+      </button>
+    </div>
+  )
+}
+
+function MaybeOld() {
+  const { t } = useLanguage()
+  return (
+    <p role="status" className={STATUS_CLASS}>
+      {t('home.now.stale')}
+    </p>
+  )
+}
+
 /** Only what the posts cannot say themselves: none yet, not loaded, or maybe old. */
 function FeedStatus({
   isEmpty,
@@ -74,26 +103,23 @@ function FeedStatus({
   onRetry: () => void
 }) {
   const { t } = useLanguage()
-  if (isLoading && isEmpty) return <p role="status">{t('feed.loading')}…</p>
-  if (hasFailed && isEmpty) {
+  const isMaybeOld = hasFailed || !isOnline
+  if (!isEmpty) return isMaybeOld ? <MaybeOld /> : null
+  if (isLoading) {
     return (
-      <div role="alert">
-        <p className="font-bold">{t('feed.error')}</p>
-        <button
-          type="button"
-          onClick={onRetry}
-          className="mt-1 min-h-11 border-0 bg-transparent p-0 text-base font-bold text-brand-600 underline underline-offset-4"
-        >
-          {t('common.tryAgain')}
-        </button>
-      </div>
+      <p role="status" className={STATUS_CLASS}>
+        {t('feed.loading')}…
+      </p>
     )
   }
+  if (hasFailed) return <FeedFailed onRetry={onRetry} />
   return (
-    <div role="status">
-      {isEmpty ? <p>{t('feed.none', { place })}</p> : null}
-      {hasFailed || !isOnline ? <p>{t('home.now.stale')}</p> : null}
-    </div>
+    <>
+      <p role="status" className={STATUS_CLASS}>
+        {t('feed.none', { place })}
+      </p>
+      {isMaybeOld ? <MaybeOld /> : null}
+    </>
   )
 }
 
@@ -107,6 +133,9 @@ interface PostProps {
   agreementWith: (update: SituationUpdate) => Agreement
   onAgree: (update: SituationUpdate) => void
   onUndo: () => void
+  homeTown: string | undefined
+  /** Nobody can vouch for a town with an official alert, here or next door. */
+  isWatchCalm: boolean
 }
 
 /** A checked report of the same hazard in the same barangay, if staff have one. */
@@ -125,38 +154,43 @@ function pinFor(
   )?.id
 }
 
-function PostCards({
-  updates,
-  isOneTown,
-  isEmergency,
-  myUid,
-  incidents,
-  reportingId,
-  onReport,
-  agreementWith,
-  onAgree,
-  onUndo,
-}: PostProps & { isOneTown: boolean }) {
-  return groupPosts(updates).map((group, index, groups) => {
+/** Only a neighbor can say "same here", and no pile of them may look like an all-clear. */
+function canSaySame(
+  post: SituationUpdate,
+  { myUid, homeTown, isWatchCalm, incidents }: PostProps,
+): boolean {
+  if (!canAgreeWith(post) || post.authorUid === myUid) return false
+  if (homeTown && post.municipalityId !== homeTown) return false
+  if (post.condition !== 'safe') return true
+  return (
+    isWatchCalm &&
+    !incidents.some(
+      (incident) =>
+        isActiveIncident(incident) && incident.municipalityLabel === post.municipalityLabel,
+    )
+  )
+}
+
+function PostCards({ isOneTown, ...props }: PostProps & { isOneTown: boolean }) {
+  return groupPosts(props.updates).map((group, index, groups) => {
     const { lead } = group
-    const isMine = lead.authorUid === myUid
     return (
       <FeedCard
         key={lead.id}
         group={group}
         isOneTown={isOneTown}
-        isEmergency={isEmergency}
+        isEmergency={props.isEmergency}
         position={index + 1}
         setSize={groups.length}
-        isReporting={reportingId === lead.id}
-        pinId={pinFor(lead, incidents)}
-        agreement={canAgreeWith(lead) && !isMine ? agreementWith(lead) : null}
+        isReporting={props.reportingId === lead.id}
+        pinId={pinFor(lead, props.incidents)}
+        agreement={canSaySame(lead, props) ? props.agreementWith(lead) : null}
         onAgree={() => {
-          onAgree(lead)
+          props.onAgree(lead)
         }}
-        onUndo={onUndo}
+        onUndo={props.onUndo}
         onReport={() => {
-          onReport(lead)
+          props.onReport(lead)
         }}
       />
     )
@@ -298,6 +332,11 @@ function FollowOfficial() {
   )
 }
 
+function OfficialRow({ level, nearbyTitle }: TownWatch) {
+  if (level === 'emergency') return <FollowOfficial />
+  return nearbyTitle ? <NearbyAlertRow title={nearbyTitle} /> : null
+}
+
 function FeedNotice({ notice }: { notice: MessageKey | null }) {
   const { t } = useLanguage()
   if (!notice) return null
@@ -352,40 +391,104 @@ function useFlag(onResult: (notice: MessageKey) => void) {
   return { reportingId, flag }
 }
 
+type Condition = SituationUpdate['condition'] | ''
+
+/** The form to post with: closed to a bar until someone wants it. */
+function useComposer(onOpen: () => void) {
+  const [isOpen, setIsOpen] = useState(false)
+  const [startWith, setStartWith] = useState<Condition>('')
+  const ref = useRef<HTMLDivElement>(null)
+  return {
+    ref,
+    isOpen,
+    startWith,
+    open: (condition: Condition) => {
+      onOpen()
+      setStartWith(condition)
+      setIsOpen(true)
+      ref.current?.scrollIntoView({ block: 'start' })
+    },
+    /** Someone started typing: it must not close under their fingers. */
+    keepOpen: () => {
+      setIsOpen(true)
+    },
+    close: () => {
+      setStartWith('')
+      setIsOpen(false)
+    },
+  }
+}
+
+function ComposerArea({
+  composer: { ref, isOpen, startWith, open, keepOpen, close },
+  isPinned,
+  isEmergency,
+  ...form
+}: {
+  composer: ReturnType<typeof useComposer>
+  /** On an empty feed the question is already open, and there is nothing to go back to. */
+  isPinned: boolean
+  isEmergency: boolean
+  townId: string
+  isOnline: boolean
+  canSaySafe: boolean
+  needsAccount: boolean
+  onPosted: () => void
+}) {
+  return (
+    <div ref={ref} className="scroll-mt-2">
+      {isOpen || isPinned ? (
+        <Composer
+          key={startWith}
+          {...form}
+          isAvailable={hasFirebaseConfig()}
+          startWith={startWith}
+          onStart={keepOpen}
+          onClose={isPinned ? null : close}
+        />
+      ) : (
+        <ComposerBar isEmergency={isEmergency} onOpen={open} />
+      )}
+    </div>
+  )
+}
+
+/** What staff know about the town on screen. */
+function useTownReports(town: string, days: number) {
+  const { incidents: all, loading, error } = usePublicIncidents({ municipality: town }, days)
+  const incidents = all.filter(
+    // The last town's reports stay for a moment after the town changes.
+    ({ municipalityLabel }) => !town || municipalityLabel === town,
+  )
+  // Finished work is not news: on a quiet day it has its own list, marked done.
+  const active = incidents.filter(isActiveIncident)
+  return { incidents, active, isClear: !loading && !error && active.length === 0 }
+}
+
 export function FeedTab() {
   const { language, t } = useLanguage()
   const homeTown = useHomeTown()
   const [townId, setTownId] = useState(homeTown ?? '')
   const [notice, setNotice] = useState<MessageKey | null>(null)
-  const [isComposerOpen, setIsComposerOpen] = useState(false)
-  const [startWith, setStartWith] = useState<SituationUpdate['condition'] | ''>('')
-  const composerRef = useRef<HTMLDivElement>(null)
+  const composer = useComposer(() => {
+    setNotice(null)
+  })
   const now = useNow()
   const { navigatorOnline } = useOnlineStatus()
   const town = MUNICIPALITY_LABELS[townId] ?? ''
   const place = town || t('town.province')
   const watch = useTownWatch(townId || homeTown)
-  const isEmergency = watch === 'emergency'
+  const isEmergency = watch.level === 'emergency'
   const { today, visible, elsewhere, isLoading, hasFailed, retry } = useTodaysPosts(town, now)
   const state = feedStateFor(visible, isLoading, hasFailed)
   const isEmpty = visible.length === 0
   // An empty page is an invitation: the first question is already on it.
   const isQuietAndEmpty = state === 'quiet' && isEmpty
-  const nearby = usePublicIncidents({ municipality: town }, isQuietAndEmpty ? 7 : 1)
-  const incidents = nearby.incidents.filter(
-    // The last town's reports stay for a moment after the town changes.
-    ({ municipalityLabel }) => !town || municipalityLabel === town,
-  )
+  const isWatchCalm = watch.level === 'calm'
+  const { incidents, active, isClear } = useTownReports(town, isQuietAndEmpty ? 7 : 1)
   const { uid: myUid, needsAccount } = useMe()
   const { agreementWith, agree, undo } = useAgree(today, myUid)
   const { reportingId, flag } = useFlag(setNotice)
-
-  function openComposer(condition: SituationUpdate['condition'] | ''): void {
-    setNotice(null)
-    setStartWith(condition)
-    setIsComposerOpen(true)
-    composerRef.current?.scrollIntoView({ block: 'start' })
-  }
 
   const postProps = {
     isEmergency,
@@ -401,9 +504,11 @@ export function FeedTab() {
     onAgree: (update: SituationUpdate) => {
       const canSend = navigatorOnline && hasFirebaseConfig() && !needsAccount
       if (canSend && update.municipalityId === homeTown) agree(update)
-      else openComposer(update.condition)
+      else composer.open(update.condition)
     },
     onUndo: undo,
+    homeTown,
+    isWatchCalm,
   }
 
   return (
@@ -418,60 +523,39 @@ export function FeedTab() {
         <TownTabs townId={townId} homeTown={homeTown} onChange={setTownId} />
 
         <div className="grid grid-cols-1 gap-2 bg-[#DDE4E3]">
-          {isEmergency ? <FollowOfficial /> : null}
-          {isEmpty || hasFailed || !navigatorOnline ? (
-            <div className="bg-white px-4 py-2.5 text-base leading-snug text-surface-900 [&_p]:m-0">
-              <FeedStatus
-                isEmpty={isEmpty}
-                place={place}
-                isLoading={isLoading}
-                hasFailed={hasFailed}
-                isOnline={navigatorOnline}
-                onRetry={retry}
-              />
-            </div>
-          ) : null}
-          <FeedNotice notice={notice} />
-          <div ref={composerRef} className="scroll-mt-2">
-            {isComposerOpen || isQuietAndEmpty ? (
-              <Composer
-                key={startWith}
-                isAvailable={hasFirebaseConfig()}
-                isOnline={navigatorOnline}
-                townId={townId}
-                startWith={startWith}
-                canSaySafe={watch === 'calm'}
-                needsAccount={needsAccount}
-                onStart={() => {
-                  setIsComposerOpen(true)
-                }}
-                onPosted={() => {
-                  setNotice('feed.notice.posted')
-                  setStartWith('')
-                  setIsComposerOpen(false)
-                }}
-                onClose={
-                  isQuietAndEmpty
-                    ? null
-                    : () => {
-                        setIsComposerOpen(false)
-                      }
-                }
-              />
-            ) : (
-              <ComposerBar isEmergency={isEmergency} onOpen={openComposer} />
-            )}
-          </div>
-          <Stories
-            incidents={incidents.filter(({ submittedAt }) => now - submittedAt <= FEED_WINDOW_MS)}
-            isOneTown={town !== ''}
-            now={now}
+          <OfficialRow {...watch} />
+          <FeedStatus
+            isEmpty={isEmpty}
+            place={place}
+            isLoading={isLoading}
+            hasFailed={hasFailed}
+            isOnline={navigatorOnline}
+            onRetry={retry}
           />
+          <FeedNotice notice={notice} />
+          <ComposerArea
+            composer={composer}
+            isPinned={isQuietAndEmpty}
+            townId={townId}
+            isOnline={navigatorOnline}
+            isEmergency={isEmergency}
+            canSaySafe={isWatchCalm}
+            needsAccount={needsAccount}
+            onPosted={() => {
+              composer.close()
+              setNotice('feed.notice.posted')
+            }}
+          />
+          <Stories incidents={active} isOneTown={town !== ''} now={now} />
           {isEmpty ? (
             <QuietDay elsewhere={elsewhere} place={place} now={now} {...postProps} />
           ) : (
             <Posts updates={visible} isOneTown={town !== ''} {...postProps} />
           )}
+          {/* Nothing playful beside trouble, here or next door. The picture is the home town's. */}
+          {isQuietAndEmpty && isWatchCalm && isClear && townId && townId === homeTown ? (
+            <TownToday townId={townId} now={now} />
+          ) : null}
         </div>
       </div>
     </div>

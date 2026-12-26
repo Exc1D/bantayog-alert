@@ -177,6 +177,7 @@ const PLACES: Record<NonNullable<TownView['stands']> | 'hill', string> = {
   hill: 'translate(84 278) scale(1.8)',
   horizon: 'translate(118 212) scale(2.3 1.25)',
   water: 'translate(98 238) scale(1.55)',
+  pier: 'translate(121 238) scale(2.4)',
 }
 
 function Watchtower({ lamp }: { lamp: string }) {
@@ -272,8 +273,10 @@ function Flowers() {
 }
 
 function NeighborBoat() {
+  // On a town's own shore the boat keeps clear of the pier.
+  const hasShore = Boolean(TOWN_VIEWS[useHomeTown() ?? '']?.Shore)
   return (
-    <g className="scene-bob" transform="translate(-36 0)">
+    <g className="scene-bob" transform={hasShore ? 'translate(-104 48)' : 'translate(-36 0)'}>
       <path d="M196 200 V180 L180 198 Z" fill="#6A4FD0" />
       <path d="M178 201 H212 Q208 209 195 209 Q182 209 178 201Z" fill="#FFF1D6" />
     </g>
@@ -369,6 +372,7 @@ const SMALL_PHONE: Record<NonNullable<TownView['stands']> | 'hill', string> = {
   hill: 'short:scale-[.66]',
   horizon: 'short:translate-y-[10px] short:scale-x-[.56] short:scale-y-[.46]',
   water: 'short:-translate-y-[14px] short:scale-x-[.62] short:scale-y-[.44]',
+  pier: 'short:scale-x-[.8] short:scale-y-[.62]',
 }
 
 function PlacedLandmark({ view, sky }: { view: TownView; sky: Sky }) {
@@ -378,6 +382,29 @@ function PlacedLandmark({ view, sky }: { view: TownView; sky: Sky }) {
         <view.Landmark />
       </g>
     </g>
+  )
+}
+
+/** What Bantay stands on: his hill with two houses, or the town's own shore. */
+function Ground({ sky, hasLandmark }: { sky: Sky; hasLandmark: boolean }) {
+  const p = PALETTES[sky]
+  const Shore = TOWN_VIEWS[useHomeTown() ?? '']?.Shore
+  if (Shore && hasLandmark) {
+    return (
+      <g style={{ filter: DIMMED[sky] }}>
+        <Shore palette={p} />
+      </g>
+    )
+  }
+  return (
+    <>
+      <path d="M0 232 Q70 206 150 226 Q250 250 390 214 V300 H0 Z" fill={p.hill} />
+      <path d="M0 268 Q120 240 240 262 Q320 274 390 256 V300 H0 Z" fill={p.hillShade} />
+      <g style={{ filter: DIMMED[sky] }}>
+        <House x={174} y={238} roof="#2F7DE1" lamp={p.lamp} />
+        <House x={212} y={234} roof="#F2793D" lamp={p.lamp} />
+      </g>
+    </>
   )
 }
 
@@ -445,12 +472,7 @@ export function TownScene({
       </g>
       <path d="M0 184 L52 140 L96 176 L150 132 L214 184 L262 156 L310 184 Z" fill={p.far} />
       <Distance sky={sky} hasLandmark={hasLandmark} />
-      <path d="M0 232 Q70 206 150 226 Q250 250 390 214 V300 H0 Z" fill={p.hill} />
-      <path d="M0 268 Q120 240 240 262 Q320 274 390 256 V300 H0 Z" fill={p.hillShade} />
-      <g style={{ filter: DIMMED[sky] }}>
-        <House x={174} y={238} roof="#2F7DE1" lamp={p.lamp} />
-        <House x={212} y={234} roof="#F2793D" lamp={p.lamp} />
-      </g>
+      <Ground sky={sky} hasLandmark={hasLandmark} />
       <OnTheHill sky={sky} hasLandmark={hasLandmark} />
       {isFlooded ? <FloodWater /> : null}
       {gifts.map((gift) => {

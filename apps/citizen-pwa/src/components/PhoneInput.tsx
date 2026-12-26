@@ -19,6 +19,8 @@ export function PhoneInput({
   isDisabled: boolean
 }) {
   const { t } = useLanguage()
+  // A failed text message is not the number's fault.
+  const isWrong = problem === 'login.invalidPhone'
   return (
     <>
       <p className="m-0 mb-4 text-base leading-snug text-surface-900">{t('auth.phoneNote')}</p>
@@ -36,8 +38,8 @@ export function PhoneInput({
           }}
           maxLength={20}
           placeholder="0917 123 4567"
-          aria-invalid={problem !== null}
-          className={`${FIELD_CLASS} ${problem ? '!border-danger-600' : ''}`}
+          aria-invalid={isWrong}
+          className={`${FIELD_CLASS} ${isWrong ? '!border-danger-600' : ''}`}
           disabled={isDisabled}
         />
       </label>

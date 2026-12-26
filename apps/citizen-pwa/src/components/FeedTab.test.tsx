@@ -57,7 +57,7 @@ const EMERGENCY = {
       severity: 'high',
       publishedAt: Date.now() - 60_000,
       publishedBy: 'mdrrmo',
-      affectedMunicipalityIds: ['daet'],
+      municipalityIds: ['daet'],
     },
   ],
   loading: false,
@@ -236,6 +236,28 @@ describe('FeedTab', () => {
     expect(screen.queryByRole('button', { name: 'No problem here' })).not.toBeInTheDocument()
   })
 
+  it('names the official alert next door, above the posts', () => {
+    mockAlerts.mockReturnValue(EMERGENCY)
+    setHomeTown('labo')
+    renderFeed()
+    expect(screen.getByRole('link', { name: /^Official alert nearby/ })).toHaveAttribute(
+      'href',
+      '/alerts',
+    )
+    expect(screen.queryByRole('heading', { name: 'Labo today' })).not.toBeInTheDocument()
+  })
+
+  it('fills a calm day with the town and its question, never beside trouble', () => {
+    const { unmount } = renderFeed()
+    expect(screen.getByRole('heading', { name: 'Daet today' })).toBeInTheDocument()
+    expect(screen.getByText('The first Rizal monument')).toBeInTheDocument()
+    unmount()
+
+    mockIncidents.mockReturnValue({ incidents: [INCIDENT] })
+    renderFeed()
+    expect(screen.queryByRole('heading', { name: 'Daet today' })).not.toBeInTheDocument()
+  })
+
   it('never lets Bantay play while an official emergency covers the town', () => {
     const { container, unmount } = renderFeed()
     expect(container.querySelector('header')).toHaveAttribute('data-calm', 'true')
@@ -291,6 +313,13 @@ describe('Posts people can act on', () => {
       'href',
       '/map?municipality=Daet&pin=inc-1',
     )
+  })
+
+  it('leaves finished work out of the checked reports', () => {
+    mockIncidents.mockReturnValue({ incidents: [{ ...INCIDENT, status: 'resolved' }] })
+    setFeed({ updates: [post()] })
+    renderFeed()
+    expect(screen.queryByRole('heading', { name: 'Checked by staff' })).not.toBeInTheDocument()
   })
 
   it('opens the map only on a checked report of the same thing in the same barangay', () => {
@@ -362,6 +391,25 @@ describe('Same here', () => {
     consoleError.mockRestore()
   })
 
+  it('is only for neighbors: not for a post from another town', () => {
+    setHomeTown('labo')
+    renderFeed()
+    fireEvent.click(screen.getByRole('button', { name: 'All towns' }))
+    expect(screen.getByRole('article')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Same here' })).not.toBeInTheDocument()
+  })
+
+  it('lets nobody pile onto "no problem" while staff have an active report', () => {
+    setFeed({ updates: [post({ condition: 'safe', body: 'All good here.' })] })
+    const { unmount } = renderFeed()
+    expect(screen.getByRole('button', { name: 'Same here' })).toBeInTheDocument()
+    unmount()
+
+    mockIncidents.mockReturnValue({ incidents: [INCIDENT] })
+    renderFeed()
+    expect(screen.queryByRole('button', { name: 'Same here' })).not.toBeInTheDocument()
+  })
+
   it('remembers what I already said, and does not ask me to agree with myself', () => {
     setFeed({
       updates: [post(), post({ id: 'mine', authorUid: 'me', body: 'Flooding' })],
@@ -377,12 +425,6 @@ describe('Same here', () => {
   })
 
   it.each([
-    [
-      'this phone lives in another town',
-      () => {
-        setHomeTown('labo')
-      },
-    ],
     [
       'there is no signal',
       () => mockUseOnlineStatus.mockReturnValue({ isOnline: false, navigatorOnline: false }),

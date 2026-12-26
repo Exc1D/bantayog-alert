@@ -10,7 +10,7 @@ const { mockToast, mockLinkWithPhoneNumber } = vi.hoisted(() => ({
   mockLinkWithPhoneNumber: vi.fn(),
 }))
 
-vi.mock('../hooks/useTownWatch.js', () => ({ useTownWatch: () => 'calm' }))
+vi.mock('../hooks/useTownWatch.js', () => ({ useTownWatch: () => ({ level: 'calm' }) }))
 vi.mock('firebase/auth', () => ({
   linkWithPhoneNumber: (...args: unknown[]) => mockLinkWithPhoneNumber(...args),
   // A function, not an arrow: the page constructs it with `new`.

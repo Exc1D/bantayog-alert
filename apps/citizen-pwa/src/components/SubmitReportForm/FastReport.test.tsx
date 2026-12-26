@@ -95,7 +95,7 @@ describe('FastReport', () => {
     fireEvent.change(screen.getByLabelText('Your mobile number'), {
       target: { value: '09171234567' },
     })
-    expect(screen.getByText('Tick the box, then send.')).toBeInTheDocument()
+    expect(screen.getByText('Tick the box above, then send.')).toBeInTheDocument()
     expect(send()).toHaveAttribute('aria-disabled', 'true')
   })
 

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Bell, ChevronRight, Siren } from 'lucide-react'
+import { Bell } from 'lucide-react'
 import { setHomeTown } from '../../hooks/useHomeTown.js'
 import { usePageTitle } from '../../hooks/usePageTitle.js'
 import { useLanguage } from '../../hooks/useLanguage.js'
@@ -13,6 +13,7 @@ import { TownSelect } from '../TownSelect.js'
 import { Bantay, type BantayMood } from './Bantay.js'
 import { Backpack } from './Backpack.js'
 import type { TownGift } from './daily-questions.js'
+import { NearbyAlertRow } from './NearbyAlertRow.js'
 import { ShareTown } from './ShareTown.js'
 import { LivePins } from './LivePins.js'
 import { GO_BAG_ITEMS, GO_BAG_SECTION_ID, type GoBag } from './go-bag.js'
@@ -47,7 +48,7 @@ function AlertsBell({ unreadCount }: { unreadCount: number }) {
       {unreadCount > 0 ? (
         <span
           data-testid="home-alert-badge"
-          className="absolute -right-1 -top-1 flex h-6 min-w-6 items-center justify-center rounded-full border-2 border-white bg-danger-600 px-1 text-xs font-bold text-white"
+          className="absolute -right-1 -top-1 flex h-6 min-w-6 items-center justify-center rounded-full border-2 border-white bg-danger-600 px-1 text-xs font-bold text-white large:h-[22px] large:min-w-[22px] large:text-[12px]"
         >
           {unreadCount > 9 ? '9+' : unreadCount}
         </span>
@@ -119,26 +120,6 @@ function StatusAction({
   }
 }
 
-/** A storm next door is news here too. */
-function NearbyAlertRow({ title }: { title: string }) {
-  const { t } = useLanguage()
-  return (
-    <Link
-      to="/alerts"
-      className="mt-3 flex min-h-[52px] items-center gap-2.5 rounded-2xl bg-[#FFE9E3] px-3 py-2 leading-tight text-surface-900 no-underline"
-    >
-      <Siren size={22} aria-hidden="true" className="shrink-0 text-danger-600" />
-      <span className="min-w-0 flex-1">
-        <span className="block text-[0.8125rem] font-bold text-danger-600">
-          {t('home.now.alertNearby')}
-        </span>
-        <span className="block text-[0.9375rem] font-bold">{title}</span>
-      </span>
-      <ChevronRight size={20} aria-hidden="true" className="shrink-0" />
-    </Link>
-  )
-}
-
 /** An official deadline is never cut off. Only a very long alert leaves its end to its own page. */
 const WHOLE_BODY = 260
 
@@ -156,7 +137,7 @@ function StatusBubble({
   hasBag: boolean
 }) {
   const { t } = useLanguage()
-  const { title, body } = statusMessage(status, { place, now, checkedAt }, t)
+  const { title, body, warning } = statusMessage(status, { place, now, checkedAt }, t)
   return (
     <div
       role="status"
@@ -174,9 +155,16 @@ function StatusBubble({
           {body}
         </p>
       ) : null}
+      {warning ? (
+        <p className="m-0 mt-1 text-[0.9375rem] font-bold leading-snug text-surface-900">
+          {warning}
+        </p>
+      ) : null}
       <StatusAction status={status} place={place} hasBag={hasBag} />
       {'alertElsewhere' in status && status.alertElsewhere ? (
-        <NearbyAlertRow title={status.alertElsewhere.title} />
+        <div className="mt-3 overflow-hidden rounded-2xl">
+          <NearbyAlertRow title={status.alertElsewhere.title} />
+        </div>
       ) : null}
       {/* The bubble's tail points at Bantay. */}
       <svg

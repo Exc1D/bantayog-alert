@@ -415,7 +415,7 @@ export function CitizenShell({ children }: { children: ReactNode }) {
                           <Icon size={22} strokeWidth={2.5} className="text-white" />
                         </motion.span>
                       </span>
-                      <span className="max-w-[19vw] truncate text-[min(0.8125rem,3.9vw)] font-bold leading-none text-danger-600">
+                      <span className="max-w-[19vw] truncate text-[min(0.8125rem,3.9vw)] font-bold leading-[1.25] text-danger-600">
                         {label}
                       </span>
                     </motion.button>

@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react'
+import type { Language } from '../../utils/translations.js'
 import type { Palette } from './TownScene.js'
 
 // What each town is known for, so the view from the hill is the person's own.
@@ -12,12 +13,16 @@ interface BackdropProps {
 }
 
 export interface TownView {
+  /** What people see in the picture. */
+  name: Record<Language, string>
   Landmark: () => ReactElement
   Backdrop: (props: BackdropProps) => ReactElement
   /** Fields and a river below the hill instead of the sea. */
   isInland?: boolean
+  /** Instead of Bantay's usual hill and its two houses. */
+  Shore?: (props: { palette: Palette }) => ReactElement
   /** Left out when the landmark stands on Bantay's hill, in front of everything. */
-  stands?: 'horizon' | 'water'
+  stands?: 'horizon' | 'water' | 'pier'
 }
 
 const STONE = '#FFF7E6'
@@ -165,50 +170,109 @@ function Headland({ palette }: BackdropProps) {
   )
 }
 
-const BOARDWALK_LAMPS: readonly [x: number, y: number, height: number][] = [
-  [-39, -3, 46],
-  [39, -3, 46],
-  [-25, -22, 32],
-  [25, -22, 32],
+const BOARDWALK_LAMPS: readonly [x: number, y: number][] = [
+  [-43, -19.5],
+  [-35, -17],
+  [-10, -19],
+  [-3, -17.5],
+  [21, -14.6],
+  [31, -13.2],
 ]
+const PILES = [-43, -35, -24, -13, -3, 8, 19, 29]
 
-/** The Boardwalk: planks over Mambulao Bay, out to a roofed deck. */
+/** The Boardwalk: a concrete pier with white rails and lamps, and a blue arched roof at the bend. */
 function Boardwalk() {
   return (
     <g>
-      <path d="M-34 0 V10 M-20 0 V10 M20 0 V10 M34 0 V10" stroke="#5E3B1C" strokeWidth="5" />
-      <path d="M-42 0 L-13 -44 H13 L42 0 V5 H-42Z" fill="#C98B4B" />
+      {/* The roofed deck stands behind the rail. */}
       <path
-        d="M-37 -7 H37 M-32.5 -14 H32.5 M-28 -21 H28 M-24 -27 H24 M-20.5 -32 H20.5 M-17.5 -37 H17.5"
-        stroke="#9A6330"
-        strokeWidth="1.8"
-      />
-      <path d="M-42 0 H42 V5 H-42Z" fill={WOOD} />
-      <path d="M-16 -44 V-62 M16 -44 V-62 M-6 -44 V-62 M6 -44 V-62" stroke={WOOD} strokeWidth="3" />
-      <path d="M-19 -47 H19 V-43 H-19Z" fill={STONE} />
-      <path d="M-25 -60 L-9 -77 H9 L25 -60Z" fill={RED} />
-      <path d="M-9 -77 L0 -88 L9 -77Z" fill={GOLD} />
-      <path
-        d="M-42 -14 L-15 -51 M42 -14 L15 -51 M-42 -7 L-15 -47 M42 -7 L15 -47"
+        d="M7 -30 V-17 M19 -30 V-16 M30 -30 V-15 M40 -29 V-14"
         stroke={STONE}
-        strokeWidth="2.2"
-        strokeLinecap="round"
+        strokeWidth="1.6"
       />
-      {BOARDWALK_LAMPS.map(([x, y, height]) => (
+      <path d="M5 -29 Q7 -41 14 -41 H31 Q40 -40 43 -28 L20 -29Z" fill="#2F6FC4" />
+      <path d="M21 -41 Q27 -37 28 -29 M29 -41 Q35 -37 36 -28.5" stroke="#5E9BE6" fill="none" />
+      <path d="M4 -29 Q6 -41 13 -41 Q20 -40 21 -29 Q13 -33 4 -29Z" fill="#39B3E8" />
+      <path
+        d="M4 -29 Q6 -41 13 -41 Q20 -40 21 -29 Q13 -33 4 -29Z M9 -31 L10 -40 M13 -31.5 V-41 M17 -31 L16.5 -40"
+        fill="none"
+        stroke="#1F4F94"
+        strokeWidth=".9"
+      />
+      <path
+        d={PILES.map((x) => `M${String(x)} -13 V1`).join(' ')}
+        stroke="#6B655C"
+        strokeWidth="2.4"
+      />
+      <path d="M-45 -17 L-3 -16.5 L46 -11 V-6 L-3 -11.5 L-45 -12Z" fill="#8C857A" />
+      <path d="M-45 -17 L-3 -16.5 L46 -11 V-9.4 L-3 -14.9 L-45 -15.4Z" fill="#C9C1B2" />
+      <g fill="none" stroke={STONE}>
+        <path d="M-45 -23 L-3 -22.5 L46 -17" strokeWidth="1.1" />
+        <path d="M-45 -20 L-3 -19.5 L46 -14" strokeWidth="5" strokeDasharray=".6 1.5" />
+      </g>
+      {BOARDWALK_LAMPS.map(([x, y]) => (
         <g key={x} transform={`translate(${String(x)} ${String(y)})`}>
-          <path d={`M0 0 V-${String(height)}`} stroke="#25292A" strokeWidth="2.6" />
-          <circle cy={-height} r={height / 8} fill="#FFE27A" stroke="#25292A" strokeWidth="1.4" />
+          <path d="M-1.4 3 V-16 H1.4 V3Z" fill={STONE} />
+          <path d="M.4 3 V-16 H1.4 V3Z" fill={STONE_SHADE} />
+          <path d="M-2.2 -16 H2.2 V-14.4 H-2.2Z" fill={STONE_SHADE} />
+          <circle cy="-18" r="2.1" fill="#FFF3B0" stroke={STONE} strokeWidth=".7" />
         </g>
       ))}
     </g>
   )
 }
 
-function LongIsland({ palette }: BackdropProps) {
+/** The green hills across Mambulao Bay. */
+function BayHills({ palette }: BackdropProps) {
   return (
     <g>
-      <path d="M100 192 Q126 172 160 176 Q206 166 246 192Z" fill={palette.hill} />
-      <path d="M94 192 H252 L236 198 H108Z" fill="#FFF1D6" />
+      <path
+        d="M-5 188 V156 Q22 146 46 158 Q74 156 98 168 Q150 170 210 176 Q300 168 395 172 V188Z"
+        fill={palette.hillShade}
+      />
+      <path
+        d="M-5 188 V172 Q40 164 84 176 Q160 180 240 182 Q320 176 395 180 V188Z"
+        fill={palette.hill}
+      />
+    </g>
+  )
+}
+
+const SEAWALL: readonly [x: number, y: number, size: number][] = [
+  [6, 273, 9],
+  [24, 275, 8],
+  [40, 270, 9],
+  [58, 272, 8],
+  [75, 267, 9],
+  [93, 268, 8],
+  [110, 262, 9],
+  [128, 262, 8],
+  [145, 255, 9],
+  [162, 252, 8],
+  [178, 245, 9],
+  [194, 239, 8],
+  [208, 231, 9],
+  [223, 223, 8],
+]
+const ROCKS = ['#A99F90', '#C4BBAB', '#938A7C']
+
+/** The seawall and the grass along the road, where people stand to look at the bay. */
+function Seaside({ palette }: { palette: Palette }) {
+  return (
+    <g>
+      <path
+        d="M0 270 Q110 270 170 246 Q226 212 262 208 Q330 200 390 204 V300 H0Z"
+        fill={palette.hill}
+      />
+      <path d="M0 290 Q150 288 250 262 Q330 244 390 244 V300 H0Z" fill={palette.hillShade} />
+      {SEAWALL.map(([x, y, size], index) => (
+        <path
+          key={x}
+          d="M-1 .5 L-.7 -.5 L.2 -.7 L.9 -.3 L1 .5Z"
+          transform={`translate(${String(x)} ${String(y)}) scale(${String(size * 1.15)})`}
+          fill={ROCKS[index % ROCKS.length]}
+        />
+      ))}
     </g>
   )
 }
@@ -457,16 +521,72 @@ function HangingBridge() {
 }
 
 export const TOWN_VIEWS: Record<string, TownView> = {
-  basud: { Landmark: CoconutGrove, Backdrop: Forest },
-  capalonga: { Landmark: Shrine, Backdrop: Mangroves },
-  daet: { Landmark: RizalMonument, Backdrop: Surf },
-  'jose-panganiban': { Landmark: Boardwalk, Backdrop: LongIsland },
-  labo: { Landmark: MountLabo, Backdrop: RiceFields, isInland: true, stands: 'horizon' },
-  mercedes: { Landmark: FishingBoat, Backdrop: SevenIslands, stands: 'water' },
-  paracale: { Landmark: GoldAndChurch, Backdrop: Headland },
-  'san-lorenzo-ruiz': { Landmark: TallFalls, Backdrop: RidgeOfTrees, isInland: true },
-  'san-vicente': { Landmark: WideFalls, Backdrop: RidgeOfTrees, isInland: true },
-  'santa-elena': { Landmark: GatewayArch, Backdrop: TwinRocks },
-  talisay: { Landmark: HangingBridge, Backdrop: RiceFields, isInland: true },
-  vinzons: { Landmark: IslandCamp, Backdrop: WhiteSandIsland },
+  basud: {
+    name: { en: 'Coconut groves', fil: 'Mga niyugan' },
+    Landmark: CoconutGrove,
+    Backdrop: Forest,
+  },
+  capalonga: {
+    name: { en: 'Shrine of the Black Nazarene', fil: 'Dambana ng Itim na Nazareno' },
+    Landmark: Shrine,
+    Backdrop: Mangroves,
+  },
+  daet: {
+    name: { en: 'The first Rizal monument', fil: 'Ang unang monumento ni Rizal' },
+    Landmark: RizalMonument,
+    Backdrop: Surf,
+  },
+  'jose-panganiban': {
+    name: { en: 'The Boardwalk', fil: 'Ang Boardwalk' },
+    Landmark: Boardwalk,
+    Backdrop: BayHills,
+    Shore: Seaside,
+    stands: 'pier',
+  },
+  labo: {
+    name: { en: 'Mount Labo', fil: 'Bundok Labo' },
+    Landmark: MountLabo,
+    Backdrop: RiceFields,
+    isInland: true,
+    stands: 'horizon',
+  },
+  mercedes: {
+    name: { en: 'Boats of the fish port', fil: 'Mga bangka sa pantalan ng isda' },
+    Landmark: FishingBoat,
+    Backdrop: SevenIslands,
+    stands: 'water',
+  },
+  paracale: {
+    name: { en: 'Gold in the pabirik', fil: 'Ginto sa pabirik' },
+    Landmark: GoldAndChurch,
+    Backdrop: Headland,
+  },
+  'san-lorenzo-ruiz': {
+    name: { en: 'Nacali Falls', fil: 'Talon ng Nacali' },
+    Landmark: TallFalls,
+    Backdrop: RidgeOfTrees,
+    isInland: true,
+  },
+  'san-vicente': {
+    name: { en: 'Mananap Falls', fil: 'Talon ng Mananap' },
+    Landmark: WideFalls,
+    Backdrop: RidgeOfTrees,
+    isInland: true,
+  },
+  'santa-elena': {
+    name: { en: 'Welcome arch', fil: 'Arko ng pagsalubong' },
+    Landmark: GatewayArch,
+    Backdrop: TwinRocks,
+  },
+  talisay: {
+    name: { en: 'Hanging bridge', fil: 'Hanging bridge' },
+    Landmark: HangingBridge,
+    Backdrop: RiceFields,
+    isInland: true,
+  },
+  vinzons: {
+    name: { en: 'Calaguas', fil: 'Calaguas' },
+    Landmark: IslandCamp,
+    Backdrop: WhiteSandIsland,
+  },
 }

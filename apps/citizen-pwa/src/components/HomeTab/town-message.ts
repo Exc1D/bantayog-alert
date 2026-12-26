@@ -18,6 +18,8 @@ export function moodFor(status: TownStatus): BantayMood {
 interface Message {
   title: string
   body?: string
+  /** An empty list only says that nobody has reported. */
+  warning?: string
 }
 
 type Translate = ReturnType<typeof useLanguage>['t']
@@ -80,6 +82,7 @@ export function statusMessage(
       return {
         title: t('home.now.quietTitle', { place }),
         body: t('home.now.quietBody', { time: CLOCK.format(checkedAt ?? now) }),
+        warning: t('home.now.noDanger'),
       }
     case 'active':
       return activeMessage(status, place, now, t)
