@@ -13,7 +13,6 @@ interface SerializableStep1 {
 
 interface SerializableStep2 {
   location: { lat: number; lng: number }
-  reporterName: string
   reporterMsisdn: string
   locationMethod: 'gps' | 'manual'
   locationConfidence: LocationConfidence

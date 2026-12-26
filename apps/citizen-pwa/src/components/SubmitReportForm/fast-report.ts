@@ -1,26 +1,19 @@
 import type { MessageKey } from '../../utils/translations.js'
-import { CAMARINES_NORTE_MUNICIPALITIES, normalizeMsisdn } from '@bantayog/shared-validators'
 import { pickRescueDetails, type RescueDetails } from '../../services/rescue-details.js'
+import { toCallablePhone } from './PhoneField.js'
+import { isWithThem, toReportPlace, whatPlaceNeeds, type PlaceAnswer } from './place.js'
 import type { Step1Data, Step2Data } from './useReportWizard.js'
-
-export type FastLocation =
-  | { method: 'gps'; location: { lat: number; lng: number } }
-  | { method: 'manual'; municipalityId: string; barangay?: string; landmark?: string }
 
 export interface FastReportAnswers {
   trapped: boolean
   injured: boolean
-  /** Optional: an untyped fast report is filed as "other". */
-  reportType?: string
+  /** '' when skipped: the report is then filed as "other". */
+  reportType: string
   rescue: RescueDetails
   notes: string
-  location: FastLocation | null
+  place: PlaceAnswer
   phone: string
 }
-
-export type FastReportResult =
-  | { status: 'ok'; step1: Step1Data; step2: Step2Data }
-  | { status: 'error'; field: 'who' | 'location' | 'phone'; messageKey: MessageKey }
 
 /**
  * The fast path asks for no free text, so the queue still needs a readable
@@ -42,33 +35,35 @@ export function describeFastReport({
   return `Fast report: ${who} ${what}.${howMany}`
 }
 
+/** The one thing rescuers cannot do without that is still missing. */
+export function whatFastReportNeeds(answers: FastReportAnswers): MessageKey | null {
+  if (!answers.trapped && !answers.injured) return 'fast.missingWho'
+  const placeNeeds = whatPlaceNeeds(answers.place)
+  if (placeNeeds) return placeNeeds
+  if (!answers.phone.trim()) return 'contact.missingPhone'
+  return toCallablePhone(answers.phone) ? null : 'contact.badPhone'
+}
+
 /**
- * Turns the fast screen's answers into the same Step1Data/Step2Data the full
- * wizard produces, so both paths share one draft, outbox and SMS fallback.
+ * Turns the fast screen's answers into the same data the full form produces,
+ * so both paths share one draft, outbox and SMS fallback. Null while
+ * something from whatFastReportNeeds is missing.
  */
-export function buildFastReport(answers: FastReportAnswers): FastReportResult {
-  if (!answers.trapped && !answers.injured) {
-    return { status: 'error', field: 'who', messageKey: 'fast.errorWho' }
-  }
+export function buildFastReport(
+  answers: FastReportAnswers,
+): { step1: Step1Data; step2: Step2Data } | null {
+  const place = toReportPlace(answers.place)
+  const reporterMsisdn = toCallablePhone(answers.phone)
+  if (whatFastReportNeeds(answers) || !place || !reporterMsisdn) return null
 
-  const step2Location = resolveLocation(answers.location, answers.rescue.reporterOnScene)
-  if (!step2Location) {
-    return { status: 'error', field: 'location', messageKey: 'fast.errorLocation' }
+  const rescue = {
+    ...pickRescueDetails(answers.rescue),
+    ...isWithThem(answers.place.choice),
   }
-
-  const phone = tryNormalizeMsisdn(answers.phone)
-  if (!phone) {
-    return { status: 'error', field: 'phone', messageKey: 'fast.errorPhone' }
-  }
-
-  const rescue = pickRescueDetails(answers.rescue)
   const notes = answers.notes.trim()
-  // An empty string means the citizen skipped the question.
-  const reportType = answers.reportType?.trim() ? answers.reportType : 'other'
   return {
-    status: 'ok',
     step1: {
-      reportType,
+      reportType: answers.reportType || 'other',
       description: describeFastReport({ ...answers, rescue }),
       peopleTrapped: answers.trapped,
       peopleInjured: answers.injured,
@@ -76,46 +71,6 @@ export function buildFastReport(answers: FastReportAnswers): FastReportResult {
       ...(Object.keys(rescue).length > 0 ? { rescue } : {}),
       photoFile: null,
     },
-    // reporterName is never sent to the server, so the fast path does not ask.
-    step2: { ...step2Location, reporterName: '', reporterMsisdn: phone },
-  }
-}
-
-function resolveLocation(
-  location: FastLocation | null,
-  reporterOnScene: boolean | undefined,
-): Omit<Step2Data, 'reporterName' | 'reporterMsisdn'> | null {
-  if (!location) return null
-  if (location.method === 'gps') {
-    return {
-      location: location.location,
-      locationMethod: 'gps',
-      // A GPS fix is where the phone is. Unless the reporter says they are with
-      // the people, it is only near them; the server then asks for a follow-up.
-      locationConfidence: reporterOnScene === true ? 'exact' : 'approximate',
-    }
-  }
-
-  const municipality = CAMARINES_NORTE_MUNICIPALITIES.find((m) => m.id === location.municipalityId)
-  if (!municipality) return null
-  const barangay = location.barangay?.trim()
-  const landmark = location.landmark?.trim()
-  return {
-    location: municipality.centroid,
-    locationMethod: 'manual',
-    locationConfidence: 'manual',
-    municipalityId: municipality.id,
-    municipalityLabel: municipality.label,
-    ...(barangay ? { barangayId: barangay } : {}),
-    ...(landmark ? { nearestLandmark: landmark } : {}),
-  }
-}
-
-function tryNormalizeMsisdn(raw: string): string | null {
-  if (!raw.trim()) return null
-  try {
-    return normalizeMsisdn(raw)
-  } catch {
-    return null
+    step2: { ...place, reporterMsisdn },
   }
 }

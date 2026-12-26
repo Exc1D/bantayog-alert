@@ -23,53 +23,29 @@ test('verify report type and severity across views', async ({ page }) => {
   const reportTypeButton = page.locator('button:has-text("Fire"), button:has-text("Flood")')
   await expect(reportTypeButton.first()).toBeVisible()
 
-  // 3. Select Fire type
-  const fireBtn = page.locator('button:has-text("Fire")')
-  const floodBtn = page.locator('button:has-text("Flood")')
-  if (await fireBtn.isVisible().catch(() => false)) {
-    await fireBtn.click()
-  } else {
-    await floodBtn.click()
-  }
+  // 3. What happened
+  await page.getByRole('button', { name: 'Fire', exact: true }).click()
+  await page.getByRole('button', { name: 'No one', exact: true }).click()
+  await page.locator('#report-description').fill('Test report. Please ignore.')
+  await page.getByRole('button', { name: 'Continue' }).click()
 
-  await page.click('button:has-text("Continue")')
+  // 4. Where, and how to reach the reporter
+  await page.getByRole('button', { name: 'Somewhere else' }).click()
+  await page.getByLabel('Town').selectOption({ label: 'Daet' })
+  await page.locator('#reporter-msisdn').fill('+63 912 345 6789')
+  await page.getByRole('button', { name: 'Continue' }).click()
 
-  // 4. Pick municipality manually
-  const manualBtn = page.locator('button:has-text("Pick my municipality manually")')
-  if (await manualBtn.isVisible().catch(() => false)) {
-    await manualBtn.click({ force: true })
-  }
+  // 5. Check and send
+  await page.getByRole('checkbox', { name: /i confirm this report is accurate/i }).check()
+  await page.getByRole('button', { name: 'Send to MDRRMO' }).click()
 
-  // Select municipality
-  const muniSelect = page.locator('#report-municipality')
-  if (await muniSelect.isVisible().catch(() => false)) {
-    await muniSelect.selectOption({ index: 1 })
-  }
-
-  // 5. Fill contact
-  await page.fill('#reporter-name', 'Maria Test')
-  await page.fill('#reporter-msisdn', '+63 912 345 6789')
-
-  // Skip "anyone hurt" if present
-  const noHurtBtn = page.locator('button:has-text("No")')
-  if (await noHurtBtn.isVisible().catch(() => false)) {
-    await noHurtBtn.click()
-  }
-
-  // 6. Review and submit
-  await page.click('button:has-text("Review Report")')
-  await page.check('input#consent-checkbox')
-  await page.click('button:has-text("Submit Report")')
-
-  // Get reference
-  let refCode = ''
-  const refEl = page.locator('text=/BA-/').first()
-  if (await refEl.isVisible({ timeout: 5000 }).catch(() => false)) {
-    refCode = (await refEl.textContent()) ?? ''
-  }
+  // 6. Get reference
+  const trackingLink = page.getByRole('link', { name: 'Follow my report' })
+  await expect(trackingLink).toBeVisible({ timeout: 20_000 })
+  const refCode = (await trackingLink.getAttribute('href'))?.split('/').pop() ?? ''
 
   // 7. Go to Map tab - check for pins
-  await page.locator('nav button:has-text("Map")').click()
+  await page.goto(`${BASE}/map`, { waitUntil: 'networkidle', timeout: 15000 })
   await page.waitForLoadState('networkidle')
 
   // Count map markers
@@ -81,30 +57,9 @@ test('verify report type and severity across views', async ({ page }) => {
   await page.goto(`${BASE}/profile`, { waitUntil: 'networkidle', timeout: 15000 })
   await page.waitForLoadState('networkidle')
 
-  // Scroll to My Reports
-  const myReports = page.locator('h2:has-text("My Reports")')
-  if (await myReports.isVisible().catch(() => false)) {
-    await myReports.scrollIntoViewIfNeeded()
-  }
-  await expect(page.locator('p.font-bold').first()).toBeVisible()
-
-  // 9. Check report card
-  const typeText = await page
-    .locator('p.font-bold')
-    .first()
-    .textContent({ timeout: 3000 })
-    .catch(() => 'NOT FOUND')
-
-  // Severity dot - assert it's rendered
-  const sevDot = page.locator('span.w-2.h-2.rounded-full').first()
-  await expect(sevDot).toBeVisible()
-
-  // Status badge
-  const statusBadge = page.locator('span.rounded-full.text-xs.font-bold').first()
-  await expect(statusBadge).toBeVisible()
-  const statusText = await statusBadge.textContent()
-  expect(statusText).toBeTruthy()
-
-  expect(refCode).toBeTruthy()
-  expect(typeText).toMatch(/(Fire|Flood)/)
+  // 9. The report is listed, by type, and opens its tracking page
+  await expect(page.getByRole('heading', { name: 'My reports' })).toBeVisible()
+  const card = page.locator(`a[href="/track/${refCode}"]`)
+  await expect(card).toBeVisible()
+  await expect(card).toContainText('Fire')
 })
