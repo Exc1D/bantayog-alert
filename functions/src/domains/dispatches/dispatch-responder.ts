@@ -14,6 +14,7 @@ import {
   validateDispatchTransaction,
   type DispatchResponderCoreDeps,
 } from './dispatch-responder-validation.js'
+import { describeIncident, dispatchIncident } from './dispatch-incident.js'
 import { writeDispatchDocs } from './dispatch-responder-writes.js'
 import { readResponderBrief } from './responder-brief.js'
 import { ADMIN_ROLES, answerDeadlineMs, toAdminClaims } from './dispatch-scope.js'
@@ -170,6 +171,7 @@ export async function dispatchResponderCore(
           from,
           to: 'assigned',
           brief,
+          report,
           otherTeams,
           request,
         })
@@ -194,13 +196,14 @@ export async function dispatchResponderCore(
           reportId: deps.reportId,
           correlationId,
           responder,
+          incident: dispatchIncident(report),
         }
       })
 
       const fcm = await sendFcmToResponder({
         uid: deps.responderUid,
         title: 'New dispatch',
-        body: `Report ${deps.reportId.slice(0, 8)} — see app for details`,
+        body: `${describeIncident(dispatchResult.incident)}. Open the app to answer.`,
         data: {
           dispatchId: dispatchResult.dispatchId,
           reportId: deps.reportId,

@@ -54,6 +54,16 @@ export function managesResponder(
   return coversTown(claims, responder.municipalityId)
 }
 
+/** Whoever runs the incident controls its teams, even one lent by another town. */
+export function managesDispatch(
+  claims: AdminClaims,
+  dispatch: { municipalityId?: unknown; assignedTo?: Parameters<typeof managesResponder>[1] },
+): boolean {
+  return (
+    managesResponder(claims, dispatch.assignedTo) || coversTown(claims, dispatch.municipalityId)
+  )
+}
+
 /** People trapped or hurt always get the shortest answer time. */
 export function answerDeadlineMs(
   report: Record<string, unknown> | undefined,

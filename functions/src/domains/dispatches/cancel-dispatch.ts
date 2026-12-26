@@ -19,17 +19,12 @@ import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
 import { writeDispatchStatusEvent } from './dispatch-status-event.js'
 import {
   ADMIN_ROLES,
-  managesResponder,
+  managesDispatch,
   readActiveTeams,
   reportAfterTeamLeft,
   toAdminClaims,
   type AdminClaims,
 } from './dispatch-scope.js'
-
-interface AssignedTo {
-  agencyId?: string
-  municipalityId?: string
-}
 
 const CANCEL_REASONS = [
   'responder_unavailable',
@@ -77,7 +72,7 @@ export async function cancelDispatchCore(db: Firestore, deps: CancelDispatchCore
         if (!dispatch) {
           throw new BantayogError(BantayogErrorCode.NOT_FOUND, 'Dispatch data unavailable')
         }
-        if (!managesResponder(deps.actor.claims, dispatch.assignedTo as AssignedTo | undefined)) {
+        if (!managesDispatch(deps.actor.claims, dispatch)) {
           throw new BantayogError(BantayogErrorCode.FORBIDDEN, 'Dispatch is not one of yours')
         }
 

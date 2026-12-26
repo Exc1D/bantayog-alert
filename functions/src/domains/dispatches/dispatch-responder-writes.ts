@@ -2,6 +2,7 @@ import type { Transaction, DocumentReference } from 'firebase-admin/firestore'
 import type { ReportStatus } from '@bantayog/shared-validators'
 import type { ActiveTeam } from './dispatch-scope.js'
 import type { DispatchResponderCoreDeps } from './dispatch-responder-validation.js'
+import { dispatchIncident } from './dispatch-incident.js'
 import { writeDispatchContact, type ResponderBrief } from './responder-brief.js'
 import { writeDispatchStatusEvent } from './dispatch-status-event.js'
 
@@ -19,6 +20,7 @@ interface WriteDispatchDocsArgs {
   from: ReportStatus
   to: 'assigned'
   brief: ResponderBrief
+  report: Record<string, unknown>
   otherTeams: ActiveTeam[]
   request: { ref: DocumentReference; dispatchIds: string[] } | null
 }
@@ -38,6 +40,7 @@ export function writeDispatchDocs(args: WriteDispatchDocsArgs): void {
     from,
     to,
     brief,
+    report,
     otherTeams,
     request,
   } = args
@@ -49,7 +52,8 @@ export function writeDispatchDocs(args: WriteDispatchDocsArgs): void {
     dispatchId,
     reportId: deps.reportId,
     status: 'pending',
-    municipalityId: responder.municipalityId,
+    // The incident's town, which may have borrowed this responder from another.
+    municipalityId: report.municipalityId,
     assignedTo: {
       uid: deps.responderUid,
       agencyId: responder.agencyId,
@@ -68,6 +72,7 @@ export function writeDispatchDocs(args: WriteDispatchDocsArgs): void {
     idempotencyPayloadHash,
     schemaVersion: 1,
     ...(brief.lifeSafety && { lifeSafety: brief.lifeSafety }),
+    incident: dispatchIncident(report),
   })
   writeDispatchContact(tx, db, {
     dispatchRef,

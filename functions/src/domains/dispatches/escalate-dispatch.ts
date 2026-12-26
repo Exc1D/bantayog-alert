@@ -11,6 +11,7 @@ import { readResponderBrief, writeDispatchContact } from './responder-brief.js'
 import {
   ADMIN_ROLES,
   answerDeadlineMs,
+  managesDispatch,
   managesResponder,
   toAdminClaims,
   type AdminClaims,
@@ -81,7 +82,7 @@ export async function escalateDispatchCore(db: Firestore, deps: EscalateDispatch
           )
         }
 
-        if (!managesResponder(deps.actor.claims, dispatch.assignedTo ?? dispatch)) {
+        if (!managesDispatch(deps.actor.claims, dispatch)) {
           throw new BantayogError(BantayogErrorCode.FORBIDDEN, 'not one of your dispatches')
         }
 

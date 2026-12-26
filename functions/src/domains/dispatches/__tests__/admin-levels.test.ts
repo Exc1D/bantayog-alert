@@ -125,7 +125,20 @@ describe('what each admin level can do', () => {
 
     test('may send a neighbouring town to help', async () => {
       await seed()
-      await expect(send(province, 'labo1')).resolves.toMatchObject({ status: 'pending' })
+      await send(province, 'labo1')
+      expect(await read('dispatches/r1_labo1')).toMatchObject({
+        municipalityId: 'daet',
+        assignedTo: { municipalityId: 'labo' },
+        incident: { reportType: 'fire', municipalityLabel: 'Daet', barangayId: 'Bagasbas' },
+      })
+      // The town running the incident can stand the borrowed team down.
+      await cancelDispatchCore(db, {
+        dispatchId: 'r1_labo1',
+        reason: 'admin_error',
+        actor: town,
+        ...key(),
+      })
+      expect(await read('dispatches/r1_labo1')).toMatchObject({ status: 'cancelled' })
     })
   })
 

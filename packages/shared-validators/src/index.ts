@@ -51,6 +51,7 @@ export type {
 } from './reports.js'
 export {
   dispatchDocSchema,
+  type DispatchIncident,
   dispatchLifeSafetySchema,
   lifeSafetyFromTriage,
   dispatchStatusSchema,

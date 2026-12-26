@@ -112,6 +112,15 @@ export function lifeSafetyFromTriage(triageValue: unknown): DispatchLifeSafety |
   }
 }
 
+const dispatchIncidentSchema = z.object({
+  reportType: z.string(),
+  severity: z.string(),
+  municipalityLabel: z.string(),
+  barangayId: z.string(),
+})
+
+export type DispatchIncident = z.infer<typeof dispatchIncidentSchema>
+
 export const dispatchDocSchema = z
   .object({
     reportId: z.string().min(1),
@@ -143,6 +152,7 @@ export const dispatchDocSchema = z
     idempotencyPayloadHash: z.string().length(64),
     schemaVersion: z.number().int().positive(),
     lifeSafety: dispatchLifeSafetySchema.optional(),
+    incident: dispatchIncidentSchema.optional(),
   })
   .strict()
 

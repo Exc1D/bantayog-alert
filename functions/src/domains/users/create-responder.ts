@@ -161,6 +161,8 @@ export async function createResponderCore(
           tx.set(responderRef, {
             uid,
             displayName: deps.displayName,
+            // Their own agency cannot read users/, and has to be able to call them.
+            phone: deps.phone,
             accountStatus: 'active',
             agencyId: deps.agencyId,
             municipalityId: municipalityId ?? null,
