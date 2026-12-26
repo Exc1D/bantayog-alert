@@ -15,6 +15,12 @@ import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
 import { bantayogErrorToHttps, requireAuth } from '../shared/https-error.js'
 // fallow-ignore-next-line code-duplication
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
+import {
+  ADMIN_ROLES,
+  managesResponder,
+  toAdminClaims,
+  type AdminClaims,
+} from '../dispatches/dispatch-scope.js'
 
 const log = logDimension('responderRoster')
 
@@ -45,7 +51,7 @@ const bulkAvailabilityOverrideSchema = z
 interface SuspendRevokeDeps {
   uid: string
   idempotencyKey: string
-  actor: { uid: string; claims: { role: string; agencyId?: string; accountStatus?: string } }
+  actor: { uid: string; claims: AdminClaims }
   now: Timestamp
   targetStatus: 'suspended' | 'revoked'
 }
@@ -129,14 +135,12 @@ async function suspendOrRevokeResponderCore(
 
         const responder = responderSnap.data() as {
           agencyId?: string
+          municipalityId?: string
           accountStatus?: string
         }
 
-        if (responder.agencyId !== actor.claims.agencyId) {
-          throw new BantayogError(
-            BantayogErrorCode.FORBIDDEN,
-            'Responder belongs to a different agency',
-          )
+        if (!managesResponder(actor.claims, responder)) {
+          throw new BantayogError(BantayogErrorCode.FORBIDDEN, 'Responder is not one of yours')
         }
 
         if (responder.accountStatus === targetStatus) {
@@ -185,16 +189,7 @@ function createResponderStatusCallable(
       timeoutSeconds: 10,
     },
     async (request: CallableRequest<unknown>) => {
-      const actor = requireAuth(request, ['agency_admin'])
-
-      const actorClaims = actor.claims as {
-        role: string
-        agencyId?: string
-        accountStatus?: string
-      }
-      if (actorClaims.accountStatus !== 'active') {
-        throw new HttpsError('permission-denied', 'admin account not active')
-      }
+      const actor = requireAuth(request, ADMIN_ROLES)
 
       const parsed = schema.safeParse(request.data)
       if (!parsed.success) throw new HttpsError('invalid-argument', 'malformed payload')
@@ -205,7 +200,7 @@ function createResponderStatusCallable(
           idempotencyKey: parsed.data.idempotencyKey,
           actor: {
             uid: actor.uid,
-            claims: actorClaims,
+            claims: toAdminClaims(actor.claims),
           },
           now: Timestamp.now(),
           targetStatus,
@@ -226,7 +221,7 @@ interface BulkAvailabilityOverrideDeps {
   uids: string[]
   status: string
   idempotencyKey: string
-  actor: { uid: string; claims: { role: string; agencyId?: string; accountStatus?: string } }
+  actor: { uid: string; claims: AdminClaims }
   now: Timestamp
 }
 
@@ -275,8 +270,8 @@ async function bulkAvailabilityOverrideCore(
         }
 
         for (const doc of chunkSnap.docs) {
-          const data = doc.data() as { agencyId?: string }
-          if (data.agencyId !== actor.claims.agencyId) {
+          const data = doc.data() as { agencyId?: string; municipalityId?: string }
+          if (!managesResponder(actor.claims, data)) {
             skippedUids.push(doc.id)
             continue
           }
@@ -329,12 +324,7 @@ export const bulkAvailabilityOverride = onCall(
     timeoutSeconds: 10,
   },
   async (request: CallableRequest<unknown>) => {
-    const actor = requireAuth(request, ['agency_admin'])
-
-    const actorClaims = actor.claims as { role: string; agencyId?: string; accountStatus?: string }
-    if (actorClaims.accountStatus !== 'active') {
-      throw new HttpsError('permission-denied', 'admin account not active')
-    }
+    const actor = requireAuth(request, ADMIN_ROLES)
 
     const parsed = bulkAvailabilityOverrideSchema.safeParse(request.data)
     if (!parsed.success) throw new HttpsError('invalid-argument', 'malformed payload')
@@ -346,7 +336,7 @@ export const bulkAvailabilityOverride = onCall(
         idempotencyKey: parsed.data.idempotencyKey,
         actor: {
           uid: actor.uid,
-          claims: actorClaims,
+          claims: toAdminClaims(actor.claims),
         },
         now: Timestamp.now(),
       })

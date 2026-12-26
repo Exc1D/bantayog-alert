@@ -47,7 +47,13 @@ function createMockDb(seed?: MockDbSeed) {
         ) as MockDbSeed['report'])
       : undefined)
 
+  const activeTeam =
+    seed?.dispatch && !['resolved', 'cancelled'].includes(seed.dispatch.status)
+      ? [{ id: seed.dispatch.dispatchId, data: () => ({ ...seed.dispatch }) }]
+      : []
+
   const txGetFn = vi.fn((ref: { path?: string }) => {
+    if (ref.path === 'query:active-teams') return Promise.resolve({ docs: activeTeam })
     if (reportSeed && ref.path === `reports/${reportSeed.reportId}`) {
       return Promise.resolve({
         exists: true,
@@ -94,7 +100,7 @@ function createMockDb(seed?: MockDbSeed) {
       d.path = `${name}/${id ?? 'auto-id'}`
       return d
     },
-    where: vi.fn(() => ({ where: vi.fn(), get: vi.fn().mockResolvedValue({ docs: [] }) })),
+    where: () => ({ where: () => ({ path: 'query:active-teams' }) }),
   }))
 
   const runTransaction = vi.fn(async (callback: (tx: MockTx) => Promise<unknown>) =>

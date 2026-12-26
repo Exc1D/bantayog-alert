@@ -46,7 +46,7 @@ afterAll(async () => {
 })
 
 describe('verifyReportCore', () => {
-  itif(available)('advances new → awaiting_verify and writes report_event', async () => {
+  itif(available)('verifies a new report in one step and writes report_event', async () => {
     await testEnv!.withSecurityRulesDisabled(async (ctx) => {
       const db = ctx.firestore() as any
       const { reportId } = await seedReportAtStatus(db, 'new', { municipalityId: 'daet' })
@@ -66,10 +66,10 @@ describe('verifyReportCore', () => {
         now: Timestamp.now(),
       })
 
-      expect(result.status).toBe('awaiting_verify')
+      expect(result.status).toBe('verified')
       expect(result.updatedAt).toBeDefined()
       const report = (await db.collection('reports').doc(reportId).get()).data()
-      expect(report.status).toBe('awaiting_verify')
+      expect(report.status).toBe('verified')
       expect(report.updatedAt).toBeDefined()
       expect(report.updatedAt).toBe(result.updatedAt)
 
@@ -77,7 +77,7 @@ describe('verifyReportCore', () => {
       expect(events.docs).toHaveLength(1)
       expect(events.docs[0].data()).toMatchObject({
         from: 'new',
-        to: 'awaiting_verify',
+        to: 'verified',
         actor: 'admin-1',
       })
     })
@@ -186,8 +186,8 @@ describe('verifyReportCore', () => {
         now: Timestamp.now(),
       })
 
-      expect(first.status).toBe('awaiting_verify')
-      expect(second.status).toBe('awaiting_verify')
+      expect(first.status).toBe('verified')
+      expect(second.status).toBe('verified')
       const events = await db.collection('report_events').where('reportId', '==', reportId).get()
       expect(events.docs).toHaveLength(1) // no double event
     })
@@ -237,9 +237,9 @@ describe('verifyReportCore error paths', () => {
         now: Timestamp.now(),
       })
 
-      expect(result.status).toBe('awaiting_verify')
+      expect(result.status).toBe('verified')
       const report = (await db.collection('reports').doc(reportId).get()).data()
-      expect(report.status).toBe('awaiting_verify')
+      expect(report.status).toBe('verified')
     })
   })
 

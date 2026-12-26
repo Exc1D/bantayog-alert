@@ -4,6 +4,7 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Timestamp } from 'firebase-admin/firestore'
 import { guardInitTestEnvironment } from '../../../__tests__/helpers/emulator-guard.js'
+import { adminTestDb } from '../../../__tests__/helpers/admin-test-db.js'
 import {
   seedActiveAccount,
   seedReportAtStatus,
@@ -103,7 +104,7 @@ async function dispatchNewReport(db: any, responderUid: string): Promise<string>
 }
 
 async function readDispatch(db: any, id: string): Promise<Record<string, any>> {
-  return (await db.collection('dispatches').doc(id).get()).data()
+  return (await db.collection('dispatches').doc(id).get()).data()!
 }
 
 beforeEach(async () => {
@@ -124,8 +125,8 @@ describe('a dispatch nobody answers', () => {
       skip()
       return
     }
-    await env.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore() as any
+    await env.withSecurityRulesDisabled(async () => {
+      const db = adminTestDb('overdue-dispatch-test')
       state.db = db
 
       await createResponder(db, 'r1', '+639171234561')
@@ -145,7 +146,7 @@ describe('a dispatch nobody answers', () => {
         now: at(start),
       })
       const dispatch = async () =>
-        (await db.collection('dispatches').doc(dispatchId).get()).data() as Record<string, unknown>
+        (await db.collection('dispatches').doc(dispatchId).get()).data()! as Record<string, unknown>
 
       // Still inside the acknowledgement window: leave it alone.
       await monitorDispatchDeadlinesCore(db, { now: start + 60_000, config })
@@ -188,8 +189,8 @@ describe('a dispatch nobody answers', () => {
       skip()
       return
     }
-    await env.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore() as any
+    await env.withSecurityRulesDisabled(async () => {
+      const db = adminTestDb('overdue-dispatch-test')
       state.db = db
       await createResponder(db, 'r1', '+639171234561')
       await createResponder(db, 'r2', '+639171234562')
@@ -224,8 +225,8 @@ describe('a dispatch nobody answers', () => {
       skip()
       return
     }
-    await env.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore() as any
+    await env.withSecurityRulesDisabled(async () => {
+      const db = adminTestDb('overdue-dispatch-test')
       state.db = db
       await createResponder(db, 'r1', '+639171234561')
       await createResponder(db, 'busy', '+639171234562')
@@ -252,8 +253,8 @@ describe('a dispatch nobody answers', () => {
       skip()
       return
     }
-    await env.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore() as any
+    await env.withSecurityRulesDisabled(async () => {
+      const db = adminTestDb('overdue-dispatch-test')
       state.db = db
       await createResponder(db, 'r1', '+639171234561')
       await createResponder(db, 'r2', '+639171234562')

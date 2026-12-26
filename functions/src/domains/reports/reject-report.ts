@@ -95,11 +95,11 @@ export async function rejectReportCore(db: Firestore, deps: RejectReportCoreDeps
         }
         const from = report.status as string
         const to = 'cancelled_false_report' as const
-        if (from !== 'awaiting_verify') {
+        if (from !== 'new' && from !== 'awaiting_verify') {
           console.error(`rejectReport status blocked: report=${deps.reportId} from=${from}`)
           throw new BantayogError(
             BantayogErrorCode.FAILED_PRECONDITION,
-            `rejectReport is only valid from awaiting_verify, got ${from}`,
+            `rejectReport is only valid before a report is verified, got ${from}`,
             { reportId: deps.reportId, from },
           )
         }

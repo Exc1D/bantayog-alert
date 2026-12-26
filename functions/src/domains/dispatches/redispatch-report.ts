@@ -20,9 +20,9 @@ import {
   assertVerifiedReportStatus,
   buildRedispatchDispatchData,
   getActorMunicipalityIds,
-  getRedispatchDeadlineMs,
 } from './redispatch-policy.js'
 import { readResponderBrief, writeDispatchContact } from './responder-brief.js'
+import { answerDeadlineMs } from './dispatch-scope.js'
 import { writeDispatchStatusEvent } from './dispatch-status-event.js'
 
 const redispatchIdSchema = z.string().min(1).max(128)
@@ -134,7 +134,7 @@ export async function redispatchReportCore(
         })
 
         // Create new dispatch.
-        const deadlineMs = getRedispatchDeadlineMs(report.severityDerived)
+        const deadlineMs = answerDeadlineMs(report, brief.lifeSafety)
 
         const newDispatchData = buildRedispatchDispatchData({
           newDispatchId,

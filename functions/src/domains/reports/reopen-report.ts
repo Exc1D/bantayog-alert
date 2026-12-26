@@ -35,7 +35,7 @@ interface ReopenReportCoreDeps {
   now: Timestamp
 }
 
-async function reopenReportCore(
+export async function reopenReportCore(
   db: Firestore,
   deps: ReopenReportCoreDeps,
 ): Promise<{ reportId: string; status: 'reopened' }> {

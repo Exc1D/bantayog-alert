@@ -1,7 +1,7 @@
-/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument */
 import { describe, it, expect, beforeEach, beforeAll, afterAll, vi } from 'vitest'
 import { type RulesTestEnvironment } from '@firebase/rules-unit-testing'
 import { guardInitTestEnvironment } from '../../../__tests__/helpers/emulator-guard.js'
+import { adminTestDb } from '../../../__tests__/helpers/admin-test-db.js'
 import { Timestamp } from 'firebase-admin/firestore'
 
 vi.mock('firebase-admin/database', () => ({
@@ -45,8 +45,8 @@ describe('advanceDispatchCore', () => {
     const env = testEnv
     if (!available || !env) return skip('Firestore emulator unavailable')
 
-    await env.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore() as any
+    await env.withSecurityRulesDisabled(async () => {
+      const db = adminTestDb('advance-dispatch-test')
       const { reportId } = await seedReportAtStatus(db, 'on_scene', { municipalityId: 'daet' })
       const { dispatchId } = await seedDispatch(db, {
         reportId,
@@ -70,11 +70,11 @@ describe('advanceDispatchCore', () => {
 
       expect(result.status).toBe('acknowledged')
 
-      const dispatch = (await db.collection('dispatches').doc(dispatchId).get()).data()
+      const dispatch = (await db.collection('dispatches').doc(dispatchId).get()).data()!
       expect(dispatch.status).toBe('acknowledged')
       expect(dispatch.acknowledgedAt).toBeDefined()
 
-      const report = (await db.collection('reports').doc(reportId).get()).data()
+      const report = (await db.collection('reports').doc(reportId).get()).data()!
       expect(report.status).toBe('acknowledged')
 
       const evts = await db
@@ -82,7 +82,7 @@ describe('advanceDispatchCore', () => {
         .where('dispatchId', '==', dispatchId)
         .get()
       expect(evts.docs).toHaveLength(1)
-      expect(evts.docs[0].data()).toMatchObject({
+      expect(evts.docs[0]!.data()).toMatchObject({
         type: 'status_changed',
         municipalityId: 'daet',
         agencyId: 'bfp-daet',
@@ -107,8 +107,8 @@ describe('advanceDispatchCore', () => {
     const env = testEnv
     if (!available || !env) return skip('Firestore emulator unavailable')
 
-    await env.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore() as any
+    await env.withSecurityRulesDisabled(async () => {
+      const db = adminTestDb('advance-dispatch-test')
       const { reportId } = await seedReportAtStatus(db, 'assigned', { municipalityId: 'daet' })
       const { dispatchId } = await seedDispatch(db, {
         reportId,
@@ -138,8 +138,8 @@ describe('advanceDispatchCore', () => {
     const env = testEnv
     if (!available || !env) return skip('Firestore emulator unavailable')
 
-    await env.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore() as any
+    await env.withSecurityRulesDisabled(async () => {
+      const db = adminTestDb('advance-dispatch-test')
       await seedActiveAccount(env, {
         uid: 'r1',
         role: 'responder',
@@ -162,8 +162,8 @@ describe('advanceDispatchCore', () => {
     const env = testEnv
     if (!available || !env) return skip('Firestore emulator unavailable')
 
-    await env.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore() as any
+    await env.withSecurityRulesDisabled(async () => {
+      const db = adminTestDb('advance-dispatch-test')
       const { reportId } = await seedReportAtStatus(db, 'on_scene', { municipalityId: 'daet' })
       const { dispatchId } = await seedDispatch(db, {
         reportId,
@@ -193,8 +193,8 @@ describe('advanceDispatchCore', () => {
     const env = testEnv
     if (!available || !env) return skip('Firestore emulator unavailable')
 
-    await env.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore() as any
+    await env.withSecurityRulesDisabled(async () => {
+      const db = adminTestDb('advance-dispatch-test')
       const { reportId } = await seedReportAtStatus(db, 'assigned', { municipalityId: 'daet' })
       const { dispatchId } = await seedDispatch(db, {
         reportId,
@@ -219,13 +219,13 @@ describe('advanceDispatchCore', () => {
 
       expect(result.status).toBe('resolved')
 
-      const dispatch = (await db.collection('dispatches').doc(dispatchId).get()).data()
+      const dispatch = (await db.collection('dispatches').doc(dispatchId).get()).data()!
       expect(dispatch.status).toBe('resolved')
       expect(dispatch.resolutionSummary).toBe('Fire extinguished')
       expect(dispatch.lastStatusAt).toBeDefined()
       expect(dispatch.resolvedAt).toBeDefined()
 
-      const report = (await db.collection('reports').doc(reportId).get()).data()
+      const report = (await db.collection('reports').doc(reportId).get()).data()!
       expect(report.status).toBe('resolved')
 
       const reportEvents = await db
@@ -259,8 +259,8 @@ describe('advanceDispatchCore', () => {
     const env = testEnv
     if (!available || !env) return skip('Firestore emulator unavailable')
 
-    await env.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore() as any
+    await env.withSecurityRulesDisabled(async () => {
+      const db = adminTestDb('advance-dispatch-test')
       const { reportId } = await seedReportAtStatus(db, 'closed', { municipalityId: 'daet' })
       const { dispatchId } = await seedDispatch(db, {
         reportId,
@@ -284,7 +284,7 @@ describe('advanceDispatchCore', () => {
         }),
       ).rejects.toMatchObject({ code: 'FAILED_PRECONDITION' })
 
-      const dispatch = (await db.collection('dispatches').doc(dispatchId).get()).data()
+      const dispatch = (await db.collection('dispatches').doc(dispatchId).get()).data()!
       expect(dispatch.status).toBe('accepted')
     })
   })

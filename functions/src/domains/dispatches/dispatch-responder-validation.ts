@@ -1,30 +1,39 @@
-import type { Transaction, Timestamp } from 'firebase-admin/firestore'
+import type { Firestore, Transaction, Timestamp } from 'firebase-admin/firestore'
 import {
   BantayogError,
   BantayogErrorCode,
   isValidReportTransition,
+  type ReportStatus,
 } from '@bantayog/shared-validators'
+import { readOpenRequestForAgency } from './assistance-request.js'
+import {
+  coversTown,
+  isActiveTeamStatus,
+  managesResponder,
+  readActiveTeams,
+  type ActiveTeam,
+  type AdminClaims,
+} from './dispatch-scope.js'
 
 export interface DispatchResponderCoreDeps {
   reportId: string
   responderUid: string
+  /** The town's request this answers. Required for an agency admin. */
+  requestId?: string
   idempotencyKey: string
-  actor: {
-    uid: string
-    claims: { role?: string; municipalityId?: string; permittedMunicipalityIds?: string[] }
-  }
+  actor: { uid: string; claims: AdminClaims }
   now: Timestamp
 }
 
-function getActorMunicipalityIds(deps: DispatchResponderCoreDeps): string[] {
-  if (deps.actor.claims.municipalityId) {
-    return [deps.actor.claims.municipalityId]
-  }
-  if (deps.actor.claims.permittedMunicipalityIds?.length) {
-    return deps.actor.claims.permittedMunicipalityIds
-  }
-  return []
-}
+// A report that already has a team can take another: fire truck and ambulance.
+const SENDABLE_STATUSES: readonly string[] = [
+  'verified',
+  'reopened',
+  'assigned',
+  'acknowledged',
+  'en_route',
+  'on_scene',
+]
 
 // The responder sets this in their own app. Read inside the transaction, so
 // someone who just went off duty is not dispatched from a stale admin screen.
@@ -39,27 +48,35 @@ function assertResponderAvailable(responder: Record<string, unknown>, responderU
 
 interface ValidateDispatchTransactionArgs {
   tx: Transaction
+  db: Firestore
   deps: DispatchResponderCoreDeps
   reportRef: FirebaseFirestore.DocumentReference
   responderRef: FirebaseFirestore.DocumentReference
+  dispatchRef: FirebaseFirestore.DocumentReference
 }
 
 export async function validateDispatchTransaction({
   tx,
+  db,
   deps,
   reportRef,
   responderRef,
+  dispatchRef,
 }: ValidateDispatchTransactionArgs): Promise<{
   report: Record<string, unknown>
   responder: { agencyId: string; municipalityId: string } & Record<string, unknown>
-  from: 'verified'
+  from: ReportStatus
+  otherTeams: ActiveTeam[]
+  request: Awaited<ReturnType<typeof readOpenRequestForAgency>> | null
 }> {
-  const [reportSnap, responderSnap] = await Promise.all([tx.get(reportRef), tx.get(responderRef)])
-
-  const actorMuniIds = getActorMunicipalityIds(deps)
-  if (actorMuniIds.length === 0) {
-    throw new BantayogError(BantayogErrorCode.INVALID_ARGUMENT, 'municipalityId is required')
-  }
+  const [reportSnap, responderSnap, dispatchSnap, otherTeams] = await Promise.all([
+    tx.get(reportRef),
+    tx.get(responderRef),
+    tx.get(dispatchRef),
+    readActiveTeams(tx, db, deps.reportId, dispatchRef.id),
+  ])
+  const { claims } = deps.actor
+  const isAgency = claims.role === 'agency_admin'
 
   if (!reportSnap.exists) {
     throw new BantayogError(BantayogErrorCode.NOT_FOUND, 'Report not found')
@@ -76,12 +93,20 @@ export async function validateDispatchTransaction({
   if (typeof responder.municipalityId !== 'string' || !responder.municipalityId) {
     throw new BantayogError(BantayogErrorCode.INVALID_ARGUMENT, 'Responder missing municipalityId')
   }
-  if (!actorMuniIds.includes(report.municipalityId)) {
+  if (!isAgency && !coversTown(claims, report.municipalityId)) {
     throw new BantayogError(BantayogErrorCode.FORBIDDEN, 'Report not in your municipality')
   }
-  if (!actorMuniIds.includes(responder.municipalityId)) {
-    throw new BantayogError(BantayogErrorCode.FORBIDDEN, 'Responder not in your municipality')
+  if (!managesResponder(claims, responder)) {
+    throw new BantayogError(BantayogErrorCode.FORBIDDEN, 'Responder is not one of yours')
   }
+  const request = isAgency
+    ? await readOpenRequestForAgency(tx, db, {
+        requestId: deps.requestId,
+        reportId: deps.reportId,
+        claims,
+        nowMs: deps.now.toMillis(),
+      })
+    : null
   if (responder.isActive !== true) {
     throw new BantayogError(BantayogErrorCode.INVALID_STATUS_TRANSITION, 'Responder is not active')
   }
@@ -99,13 +124,21 @@ export async function validateDispatchTransaction({
     )
   }
   const to = 'assigned' as const
-  if (rawStatus !== 'verified' || !isValidReportTransition(rawStatus, to)) {
+  const from = rawStatus as ReportStatus
+  // Without another team the report must still be able to become 'assigned'.
+  const canSend = otherTeams.length > 0 || from === to || isValidReportTransition(from, to)
+  if (!SENDABLE_STATUSES.includes(rawStatus) || !canSend) {
     throw new BantayogError(
       BantayogErrorCode.INVALID_STATUS_TRANSITION,
       `Cannot dispatch from status ${rawStatus}`,
     )
   }
-  const from = 'verified' as const
+  if (isActiveTeamStatus(dispatchSnap.data()?.status)) {
+    throw new BantayogError(
+      BantayogErrorCode.INVALID_STATUS_TRANSITION,
+      'This responder is already on this incident',
+    )
+  }
 
   // After validation, we know these fields exist and have correct types.
   // Spread first so validated fields always win if keys overlap.
@@ -115,5 +148,5 @@ export async function validateDispatchTransaction({
     municipalityId: responder.municipalityId,
   }
 
-  return { report, responder: validatedResponder, from }
+  return { report, responder: validatedResponder, from, otherTeams, request }
 }

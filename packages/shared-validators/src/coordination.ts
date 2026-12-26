@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { dispatchLifeSafetySchema } from './dispatches.js'
 
 export const agencyAssistanceRequestDocSchema = z
   .object({
@@ -18,6 +19,21 @@ export const agencyAssistanceRequestDocSchema = z
     escalatedAt: z.number().int().optional(),
     expiresAt: z.number().int(),
     schemaVersion: z.number().int().positive(),
+    // Agencies cannot read reports, so the request carries the incident.
+    // Never the reporter's name or number.
+    incident: z
+      .object({
+        reportType: z.string().min(1),
+        severity: z.string().min(1),
+        description: z.string().max(5000),
+        municipalityLabel: z.string().min(1),
+        barangayId: z.string(),
+        submittedAt: z.number().int(),
+        location: z.object({ lat: z.number(), lng: z.number() }).strict().optional(),
+        lifeSafety: dispatchLifeSafetySchema.optional(),
+      })
+      .strict()
+      .optional(),
   })
   .strict()
   // Assistance windows must have a positive duration — expiresAt is set by the

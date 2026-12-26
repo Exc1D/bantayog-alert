@@ -33,6 +33,8 @@ export const REPORT_TRANSITIONS: readonly [ReportStatus, ReportStatus][] = [
   ['draft_inbox', 'new'],
   ['draft_inbox', 'rejected'],
   ['new', 'awaiting_verify'],
+  ['new', 'verified'],
+  ['new', 'cancelled_false_report'],
   ['new', 'merged_as_duplicate'],
   ['awaiting_verify', 'verified'],
   ['awaiting_verify', 'merged_as_duplicate'],

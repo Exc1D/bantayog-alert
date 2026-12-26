@@ -1,7 +1,7 @@
-/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument */
 import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest'
 import { type RulesTestEnvironment } from '@firebase/rules-unit-testing'
 import { guardInitTestEnvironment } from '../../../__tests__/helpers/emulator-guard.js'
+import { adminTestDb } from '../../../__tests__/helpers/admin-test-db.js'
 const itif = (condition: boolean) => (condition ? it : it.skip)
 
 // Mock rtdb before importing callable modules that depend on firebase-admin.ts
@@ -55,8 +55,8 @@ describe('dispatchResponderCore', () => {
   itif(available)(
     'copies the reporter callback number and life-safety answers onto the dispatch',
     async () => {
-      await testEnv!.withSecurityRulesDisabled(async (ctx) => {
-        const db = ctx.firestore() as any
+      await testEnv!.withSecurityRulesDisabled(async () => {
+        const db = adminTestDb('dispatch-responder-test')
 
         const { reportId } = await seedReportAtStatus(db, 'verified', { municipalityId: 'daet' })
         await db
@@ -97,7 +97,7 @@ describe('dispatchResponderCore', () => {
           now: Timestamp.now(),
         })
 
-        const dispatch = (await db.collection('dispatches').doc(result.dispatchId).get()).data()
+        const dispatch = (await db.collection('dispatches').doc(result.dispatchId).get()).data()!
         // Agency admins can read the dispatch, so the number must not be on it.
         expect(JSON.stringify(dispatch)).not.toContain('+639171234567')
         const contact = await db.collection('dispatch_contacts').doc(result.dispatchId).get()
@@ -118,8 +118,8 @@ describe('dispatchResponderCore', () => {
   itif(available)(
     'creates dispatch, transitions report → assigned, writes both event streams',
     async () => {
-      await testEnv!.withSecurityRulesDisabled(async (ctx) => {
-        const db = ctx.firestore() as any
+      await testEnv!.withSecurityRulesDisabled(async () => {
+        const db = adminTestDb('dispatch-responder-test')
 
         const { reportId } = await seedReportAtStatus(db, 'verified', { municipalityId: 'daet' })
         await seedActiveAccount(testEnv!, {
@@ -149,7 +149,7 @@ describe('dispatchResponderCore', () => {
         expect(result.status).toBe('pending')
         expect(result.dispatchId).toBeDefined()
 
-        const dispatch = (await db.collection('dispatches').doc(result.dispatchId).get()).data()
+        const dispatch = (await db.collection('dispatches').doc(result.dispatchId).get()).data()!
         expect(dispatch).toMatchObject({
           dispatchId: result.dispatchId,
           reportId,
@@ -169,7 +169,7 @@ describe('dispatchResponderCore', () => {
         )
         expect(dispatch.idempotencyPayloadHash).toMatch(/^[0-9a-f]{64}$/)
 
-        const report = (await db.collection('reports').doc(reportId).get()).data()
+        const report = (await db.collection('reports').doc(reportId).get()).data()!
         expect(report.status).toBe('assigned')
 
         const reportEvents = await db
@@ -217,8 +217,8 @@ describe('dispatchResponderCore', () => {
   )
 
   itif(available)('sets acknowledgementDeadlineAt according to severity', async () => {
-    await testEnv!.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore() as any
+    await testEnv!.withSecurityRulesDisabled(async () => {
+      const db = adminTestDb('dispatch-responder-test')
       const { reportId } = await seedReportAtStatus(db, 'verified', {
         municipalityId: 'daet',
         severity: 'high',
@@ -246,7 +246,7 @@ describe('dispatchResponderCore', () => {
         },
         now,
       })
-      const dispatch = (await db.collection('dispatches').doc(result.dispatchId).get()).data()
+      const dispatch = (await db.collection('dispatches').doc(result.dispatchId).get()).data()!
       expect(dispatch.acknowledgementDeadlineAt - now.toMillis()).toBeCloseTo(5 * 60 * 1000, -3)
     })
   })
@@ -254,8 +254,8 @@ describe('dispatchResponderCore', () => {
 
 describe('dispatchResponderCore error paths', () => {
   itif(available)('PERMISSION_DENIED when responder is in another municipality', async () => {
-    await testEnv!.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore() as any
+    await testEnv!.withSecurityRulesDisabled(async () => {
+      const db = adminTestDb('dispatch-responder-test')
       const { reportId } = await seedReportAtStatus(db, 'verified', { municipalityId: 'daet' })
       await seedActiveAccount(testEnv!, {
         uid: 'admin-1',
@@ -285,8 +285,8 @@ describe('dispatchResponderCore error paths', () => {
   })
 
   itif(available)('INVALID_STATUS_TRANSITION when report is not verified', async () => {
-    await testEnv!.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore() as any
+    await testEnv!.withSecurityRulesDisabled(async () => {
+      const db = adminTestDb('dispatch-responder-test')
       const { reportId } = await seedReportAtStatus(db, 'new', { municipalityId: 'daet' })
       await seedActiveAccount(testEnv!, {
         uid: 'admin-1',
@@ -318,8 +318,8 @@ describe('dispatchResponderCore error paths', () => {
   itif(available).each(['unavailable', 'on_break', 'off_duty'])(
     'INVALID_STATUS_TRANSITION when responder is %s',
     async (availabilityStatus) => {
-      await testEnv!.withSecurityRulesDisabled(async (ctx) => {
-        const db = ctx.firestore() as any
+      await testEnv!.withSecurityRulesDisabled(async () => {
+        const db = adminTestDb('dispatch-responder-test')
         const { reportId } = await seedReportAtStatus(db, 'verified', { municipalityId: 'daet' })
         await seedActiveAccount(testEnv!, {
           uid: 'admin-1',

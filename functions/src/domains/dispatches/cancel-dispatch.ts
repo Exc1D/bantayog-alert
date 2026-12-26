@@ -17,6 +17,19 @@ import { isAccountActive } from '../ops/admin-auth.js'
 import { getAdminCallableCorsOrigins } from '../shared/callable-config.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
 import { writeDispatchStatusEvent } from './dispatch-status-event.js'
+import {
+  ADMIN_ROLES,
+  managesResponder,
+  readActiveTeams,
+  reportAfterTeamLeft,
+  toAdminClaims,
+  type AdminClaims,
+} from './dispatch-scope.js'
+
+interface AssignedTo {
+  agencyId?: string
+  municipalityId?: string
+}
 
 const CANCEL_REASONS = [
   'responder_unavailable',
@@ -38,7 +51,7 @@ export interface CancelDispatchCoreDeps {
   dispatchId: string
   reason: CancelReason
   idempotencyKey: string
-  actor: { uid: string; claims: { role?: string; municipalityId?: string } }
+  actor: { uid: string; claims: AdminClaims }
   now: Timestamp
 }
 
@@ -64,11 +77,8 @@ export async function cancelDispatchCore(db: Firestore, deps: CancelDispatchCore
         if (!dispatch) {
           throw new BantayogError(BantayogErrorCode.NOT_FOUND, 'Dispatch data unavailable')
         }
-        if (
-          (dispatch.assignedTo as { municipalityId?: string } | null | undefined)
-            ?.municipalityId !== deps.actor.claims.municipalityId
-        ) {
-          throw new BantayogError(BantayogErrorCode.FORBIDDEN, 'Dispatch not in your municipality')
+        if (!managesResponder(deps.actor.claims, dispatch.assignedTo as AssignedTo | undefined)) {
+          throw new BantayogError(BantayogErrorCode.FORBIDDEN, 'Dispatch is not one of yours')
         }
 
         const from = dispatch.status as string
@@ -87,6 +97,12 @@ export async function cancelDispatchCore(db: Firestore, deps: CancelDispatchCore
         // Read report before any writes (Firestore transaction invariant).
         const reportRef = db.collection('reports').doc(dispatch.reportId as string)
         const reportSnap = await tx.get(reportRef)
+        const otherTeams = await readActiveTeams(
+          tx,
+          db,
+          dispatch.reportId as string,
+          deps.dispatchId,
+        )
         const reportCurrentDispatchId = reportSnap.exists
           ? (reportSnap.data()?.currentDispatchId as string | undefined)
           : undefined
@@ -106,9 +122,9 @@ export async function cancelDispatchCore(db: Firestore, deps: CancelDispatchCore
         })
 
         if (!isReportTerminal && reportCurrentDispatchId === deps.dispatchId) {
+          const next = reportAfterTeamLeft(otherTeams)
           tx.update(reportRef, {
-            status: 'verified',
-            currentDispatchId: null,
+            ...next,
             lastStatusAt: deps.now.toMillis(),
             lastStatusBy: deps.actor.uid,
           })
@@ -117,7 +133,7 @@ export async function cancelDispatchCore(db: Firestore, deps: CancelDispatchCore
             eventId: revertEv.id,
             reportId: dispatch.reportId,
             from: 'assigned',
-            to: 'verified',
+            to: next.status,
             actor: deps.actor.uid,
             actorRole: deps.actor.claims.role ?? 'municipal_admin',
             at: deps.now.toMillis(),
@@ -171,8 +187,8 @@ export const cancelDispatch = onCall(
     if (!req.auth) throw new HttpsError('unauthenticated', 'sign-in required')
     const claims = req.auth.token as Record<string, unknown> | null
     if (!claims) throw new HttpsError('unauthenticated', 'token required')
-    if (claims.role !== 'municipal_admin' && claims.role !== 'provincial_superadmin') {
-      throw new HttpsError('permission-denied', 'municipal_admin or provincial_superadmin required')
+    if (!(ADMIN_ROLES as readonly unknown[]).includes(claims.role)) {
+      throw new HttpsError('permission-denied', 'admin required')
     }
     if (!isAccountActive(claims)) throw new HttpsError('permission-denied', 'account is not active')
     const parsed = InputSchema.safeParse(req.data)
@@ -190,13 +206,7 @@ export const cancelDispatch = onCall(
         idempotencyKey: parsed.data.idempotencyKey,
         actor: {
           uid: req.auth.uid,
-          claims: {
-            // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-            ...(claims.role !== undefined && { role: claims.role }),
-            ...(claims.municipalityId !== undefined && {
-              municipalityId: claims.municipalityId as string,
-            }),
-          },
+          claims: toAdminClaims(claims),
         },
         now: Timestamp.now(),
       })

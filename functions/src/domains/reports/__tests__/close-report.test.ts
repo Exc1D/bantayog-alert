@@ -1,7 +1,8 @@
-/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument */
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, beforeEach, beforeAll, afterAll, vi } from 'vitest'
 import { type RulesTestEnvironment } from '@firebase/rules-unit-testing'
 import { guardInitTestEnvironment } from '../../../__tests__/helpers/emulator-guard.js'
+import { adminTestDb } from '../../../__tests__/helpers/admin-test-db.js'
 const itif = (condition: boolean) => (condition ? it : it.skip)
 import { Timestamp } from 'firebase-admin/firestore'
 
@@ -43,8 +44,8 @@ afterAll(async () => {
 
 describe('closeReportCore', () => {
   itif(available)('transitions a resolved report to closed', async () => {
-    await testEnv!.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore() as any
+    await testEnv!.withSecurityRulesDisabled(async () => {
+      const db = adminTestDb('close-report-test')
       const { reportId } = await seedReportAtStatus(db, 'resolved', { municipalityId: 'daet' })
       await seedActiveAccount(testEnv!, {
         uid: 'admin-1',
@@ -69,8 +70,8 @@ describe('closeReportCore', () => {
   })
 
   itif(available)('denies admin from another municipality', async () => {
-    await testEnv!.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore() as any
+    await testEnv!.withSecurityRulesDisabled(async () => {
+      const db = adminTestDb('close-report-test')
       const { reportId } = await seedReportAtStatus(db, 'resolved', { municipalityId: 'daet' })
       await seedActiveAccount(testEnv!, {
         uid: 'admin-mercedes',
@@ -93,8 +94,8 @@ describe('closeReportCore', () => {
   })
 
   itif(available)('rejects close on a non-existent report (NOT_FOUND)', async () => {
-    await testEnv!.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore() as any
+    await testEnv!.withSecurityRulesDisabled(async () => {
+      const db = adminTestDb('close-report-test')
       await seedActiveAccount(testEnv!, {
         uid: 'admin-1',
         role: 'municipal_admin',
@@ -116,8 +117,8 @@ describe('closeReportCore', () => {
   })
 
   itif(available)('rejects close on a non-resolved report', async () => {
-    await testEnv!.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore() as any
+    await testEnv!.withSecurityRulesDisabled(async () => {
+      const db = adminTestDb('close-report-test')
       const { reportId } = await seedReportAtStatus(db, 'verified', { municipalityId: 'daet' })
       await seedActiveAccount(testEnv!, {
         uid: 'admin-1',
@@ -140,8 +141,8 @@ describe('closeReportCore', () => {
   })
 
   itif(available)('appends a report_events entry from:resolved to:closed', async () => {
-    await testEnv!.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore() as any
+    await testEnv!.withSecurityRulesDisabled(async () => {
+      const db = adminTestDb('close-report-test')
       const { reportId } = await seedReportAtStatus(db, 'resolved', { municipalityId: 'daet' })
       await seedActiveAccount(testEnv!, {
         uid: 'admin-1',
@@ -173,8 +174,8 @@ describe('closeReportCore', () => {
   })
 
   itif(available)('stores closureSummary when provided', async () => {
-    await testEnv!.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore() as any
+    await testEnv!.withSecurityRulesDisabled(async () => {
+      const db = adminTestDb('close-report-test')
       const { reportId } = await seedReportAtStatus(db, 'resolved', { municipalityId: 'daet' })
       await seedActiveAccount(testEnv!, {
         uid: 'admin-1',
@@ -199,8 +200,8 @@ describe('closeReportCore', () => {
   })
 
   itif(available)('is idempotent — replay with same key returns closed without error', async () => {
-    await testEnv!.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore() as any
+    await testEnv!.withSecurityRulesDisabled(async () => {
+      const db = adminTestDb('close-report-test')
       const { reportId } = await seedReportAtStatus(db, 'resolved', { municipalityId: 'daet' })
       await seedActiveAccount(testEnv!, {
         uid: 'admin-1',

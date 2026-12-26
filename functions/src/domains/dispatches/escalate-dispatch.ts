@@ -6,7 +6,15 @@ import { adminDb } from '../../admin-init.js'
 import { withIdempotency } from '../../idempotency/guard.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
 import { notifyReassignedResponder } from './notify-reassigned-responder.js'
-import { getRedispatchDeadlineMs } from './redispatch-policy.js'
+import { bantayogErrorToHttps } from '../shared/https-error.js'
+import { readResponderBrief, writeDispatchContact } from './responder-brief.js'
+import {
+  ADMIN_ROLES,
+  answerDeadlineMs,
+  managesResponder,
+  toAdminClaims,
+  type AdminClaims,
+} from './dispatch-scope.js'
 
 const TERMINAL_ESCALATION_STATUSES = new Set(['resolved', 'cancelled', 'superseded'])
 
@@ -24,7 +32,7 @@ export interface EscalateDispatchCoreDeps {
   idempotencyKey: string
   actor: {
     uid: string
-    claims: { role?: string; municipalityId?: string }
+    claims: AdminClaims
   }
   now: Timestamp
 }
@@ -73,19 +81,8 @@ export async function escalateDispatchCore(db: Firestore, deps: EscalateDispatch
           )
         }
 
-        // Authz: municipal_admin can only escalate in their municipality
-        // provincial_superadmin can escalate anywhere
-        const role = deps.actor.claims.role
-        const municipalityId = dispatch.municipalityId
-        if (role === 'municipal_admin') {
-          const adminMuni = deps.actor.claims.municipalityId
-          if (municipalityId !== adminMuni) {
-            throw new BantayogError(BantayogErrorCode.FORBIDDEN, 'not your municipality')
-          }
-        } else if (role === 'provincial_superadmin') {
-          // superadmin can escalate any dispatch
-        } else {
-          throw new BantayogError(BantayogErrorCode.FORBIDDEN, 'admin required')
+        if (!managesResponder(deps.actor.claims, dispatch.assignedTo ?? dispatch)) {
+          throw new BantayogError(BantayogErrorCode.FORBIDDEN, 'not one of your dispatches')
         }
 
         // Verify new responder is active
@@ -96,21 +93,30 @@ export async function escalateDispatchCore(db: Firestore, deps: EscalateDispatch
         }
         const responder = responderSnap.data() as {
           accountStatus?: string
+          availabilityStatus?: string
           agencyId?: string
           municipalityId?: string
         }
         if (responder.accountStatus !== 'active') {
           throw new BantayogError(BantayogErrorCode.FAILED_PRECONDITION, 'responder is not active')
         }
+        if (responder.availabilityStatus !== 'available') {
+          throw new BantayogError(
+            BantayogErrorCode.FAILED_PRECONDITION,
+            'responder is not available',
+          )
+        }
+        if (!managesResponder(deps.actor.claims, responder)) {
+          throw new BantayogError(BantayogErrorCode.FORBIDDEN, 'responder is not one of yours')
+        }
 
         // Read the report before any write so the SLA deadline can be recomputed
         // from severity; the new responder gets a fresh acknowledgement window.
-        let severityDerived: unknown
-        if (dispatch.reportId) {
-          const reportSnap = await tx.get(db.collection('reports').doc(dispatch.reportId))
-          severityDerived = (reportSnap.data() as { severityDerived?: unknown } | undefined)
-            ?.severityDerived
-        }
+        const reportId = dispatch.reportId ?? ''
+        const report = reportId
+          ? (await tx.get(db.collection('reports').doc(reportId))).data()
+          : undefined
+        const brief = reportId ? await readResponderBrief(tx, db, reportId) : undefined
 
         // Exclude previously notified
         const previouslyNotified = new Set(dispatch.previouslyNotifiedResponderUids ?? [])
@@ -144,8 +150,19 @@ export async function escalateDispatchCore(db: Firestore, deps: EscalateDispatch
           monitorLeaseAt: deps.now.toMillis(),
           status: 'pending',
           statusUpdatedAt: deps.now.toMillis(),
-          acknowledgementDeadlineAt: deps.now.toMillis() + getRedispatchDeadlineMs(severityDerived),
+          acknowledgementDeadlineAt:
+            deps.now.toMillis() + answerDeadlineMs(report, brief?.lifeSafety),
         })
+
+        // The reporter's number follows the job, and leaves whoever had it before.
+        if (brief) {
+          writeDispatchContact(tx, db, {
+            dispatchRef,
+            reportId,
+            responderUid: parsed.newResponderUid,
+            reporterPhone: brief.reporterPhone,
+          })
+        }
 
         tx.set(db.collection('dispatch_events').doc(), {
           type: 'escalation_attempted',
@@ -202,7 +219,7 @@ export const escalateDispatch = onCall(
     const claims = req.auth.token as Record<string, unknown> | null
     if (!claims) throw new HttpsError('unauthenticated', 'token required')
     const role = claims.role as string | undefined
-    if (role !== 'municipal_admin' && role !== 'provincial_superadmin') {
+    if (!(ADMIN_ROLES as readonly unknown[]).includes(role)) {
       throw new HttpsError('permission-denied', 'admin required')
     }
     if (claims.accountStatus !== 'active') {
@@ -211,18 +228,17 @@ export const escalateDispatch = onCall(
     const parsed = InputSchema.safeParse(req.data)
     if (!parsed.success) throw new HttpsError('invalid-argument', 'malformed payload')
 
-    return await escalateDispatchCore(adminDb, {
-      dispatchId: parsed.data.dispatchId,
-      newResponderUid: parsed.data.newResponderUid,
-      idempotencyKey: parsed.data.idempotencyKey,
-      actor: {
-        uid: req.auth.uid,
-        claims: {
-          role: claims.role as string,
-          municipalityId: claims.municipalityId as string,
-        },
-      },
-      now: Timestamp.now(),
-    })
+    try {
+      return await escalateDispatchCore(adminDb, {
+        dispatchId: parsed.data.dispatchId,
+        newResponderUid: parsed.data.newResponderUid,
+        idempotencyKey: parsed.data.idempotencyKey,
+        actor: { uid: req.auth.uid, claims: toAdminClaims(claims) },
+        now: Timestamp.now(),
+      })
+    } catch (err: unknown) {
+      if (err instanceof BantayogError) throw bantayogErrorToHttps(err)
+      throw err
+    }
   },
 )

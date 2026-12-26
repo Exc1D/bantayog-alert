@@ -172,20 +172,23 @@ describe('mergeDuplicates', () => {
     expectError(result, 'invalid-argument')
   })
 
-  emulatorIt('rejects report IDs that do not share a duplicateClusterId', async () => {
-    await seedReport('r1', { duplicateClusterId: 'cluster-a' })
-    await seedReport('r2', { duplicateClusterId: 'cluster-b' })
-    const result = await mergeDuplicatesCore(
-      adminDb,
-      {
-        primaryReportId: 'r1',
-        duplicateReportIds: ['r2'],
-        idempotencyKey: uuid(3),
-      },
-      muniAdminActor,
-    )
-    expectError(result, 'failed-precondition')
-  })
+  emulatorIt(
+    'merges reports a person says are the same, even without a shared cluster',
+    async () => {
+      await seedReport('r1', { duplicateClusterId: 'cluster-a' })
+      await seedReport('r2', { duplicateClusterId: 'cluster-b' })
+      const result = await mergeDuplicatesCore(
+        adminDb,
+        {
+          primaryReportId: 'r1',
+          duplicateReportIds: ['r2'],
+          idempotencyKey: uuid(3),
+        },
+        muniAdminActor,
+      )
+      expect(result).toEqual({ success: true, mergedCount: 1 })
+    },
+  )
 
   emulatorIt('sets status merged_as_duplicate on all non-primary reports', async () => {
     await seedReport('r-primary')

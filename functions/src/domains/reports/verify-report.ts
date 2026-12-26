@@ -85,10 +85,9 @@ export async function verifyReportCore(
         }
 
         const from = report.status as ReportStatus
-        let to: ReportStatus
-        if (from === 'new') to = 'awaiting_verify'
-        else if (from === 'awaiting_verify') to = 'verified'
-        else {
+        // One decision by one person: a report is either real or it is not.
+        const to = 'verified' as const
+        if (from !== 'new' && from !== 'awaiting_verify') {
           console.error(
             `verifyReport status transition blocked: report=${deps.reportId} from=${from}`,
           )
@@ -120,11 +119,9 @@ export async function verifyReportCore(
         if (scrubbedDescription) {
           updates.description = scrubbedDescription
         }
-        if (to === 'verified') {
-          updates.verifiedBy = deps.actor.uid
-          updates.verifiedAt = deps.now.toMillis()
-          updates.visibilityClass = scrubbedDescription ? 'public_alertable' : 'internal'
-        }
+        updates.verifiedBy = deps.actor.uid
+        updates.verifiedAt = deps.now.toMillis()
+        updates.visibilityClass = scrubbedDescription ? 'public_alertable' : 'internal'
         tx.update(reportRef, updates)
 
         const eventRef = db.collection('report_events').doc()

@@ -2,7 +2,8 @@ import { Transaction } from 'firebase-admin/firestore'
 import { adminDb } from '../../admin-init.js'
 import { getMonitorConfig, LEASE_EXPIRY_MS } from './monitor-config.js'
 import { notifyReassignedResponder } from './notify-reassigned-responder.js'
-import { getRedispatchDeadlineMs } from './redispatch-policy.js'
+import { answerDeadlineMs } from './dispatch-scope.js'
+import { readResponderBrief, writeDispatchContact } from './responder-brief.js'
 import { logDimension } from '@bantayog/shared-validators'
 
 const log = logDimension('monitorDispatchDeadlines')
@@ -335,7 +336,7 @@ export async function monitorDispatchDeadlinesCore(
           const reportSnap = reportId
             ? await tx.get(db.collection('reports').doc(reportId))
             : undefined
-          const severity: unknown = reportSnap?.data()?.severityDerived
+          const brief = reportId ? await readResponderBrief(tx, db, reportId) : undefined
 
           const newEscalationCount = (data.escalationCount ?? 0) + 1
           const correlationId = crypto.randomUUID()
@@ -355,8 +356,19 @@ export async function monitorDispatchDeadlinesCore(
             monitorRunId,
             status: 'pending',
             statusUpdatedAt: now,
-            acknowledgementDeadlineAt: now + getRedispatchDeadlineMs(severity),
+            acknowledgementDeadlineAt:
+              now + answerDeadlineMs(reportSnap?.data(), brief?.lifeSafety),
           })
+
+          // The reporter's number follows the job, and leaves whoever had it before.
+          if (brief) {
+            writeDispatchContact(tx, db, {
+              dispatchRef,
+              reportId,
+              responderUid: candidate.uid,
+              reporterPhone: brief.reporterPhone,
+            })
+          }
 
           writeDeadlineExceededEvent(tx, db, dispatchDoc.id, assignedTo, newEscalationCount, now)
           writeEscalationAttemptedEvent(

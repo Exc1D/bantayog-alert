@@ -7,7 +7,6 @@ import {
   isValidReportTransition,
   logDimension,
   type ReportStatus,
-  type DispatchStatus,
 } from '@bantayog/shared-validators'
 import { adminDb } from '../../admin-init.js'
 import { withIdempotency } from '../../idempotency/guard.js'
@@ -16,16 +15,7 @@ import { bantayogErrorToHttps } from '../shared/https-error.js'
 import { isAccountActive } from '../ops/admin-auth.js'
 import { getAdminCallableCorsOrigins } from '../shared/callable-config.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
-
-const DISPATCH_TERMINAL_STATES: readonly DispatchStatus[] = [
-  'resolved',
-  'declined',
-  'timed_out',
-  'cancelled',
-  'superseded',
-  'unable_to_complete',
-  'needs_admin',
-]
+import { readActiveTeams } from '../dispatches/dispatch-scope.js'
 
 export const closeReportRequestSchema = z.object({
   reportId: z.string().min(1).max(128),
@@ -115,23 +105,22 @@ export async function closeReportCore(
           )
         }
 
-        // Cancel any active dispatch so responders cannot advance it after closure.
-        const currentDispatchId = reportData.currentDispatchId as string | undefined
-        if (currentDispatchId) {
-          const dispatchRef = db.collection('dispatches').doc(currentDispatchId)
-          const dispatchSnap = await tx.get(dispatchRef)
-          if (dispatchSnap.exists) {
-            const dispatchStatus =
-              (dispatchSnap.data() as { status?: DispatchStatus }).status ?? 'pending'
-            if (!DISPATCH_TERMINAL_STATES.includes(dispatchStatus)) {
-              tx.update(dispatchRef, {
-                status: 'cancelled',
-                lastStatusAt: deps.now.toMillis(),
-                cancelledBy: deps.actor.uid,
-                cancelReason: 'report_closed',
-              })
-            }
-          }
+        // All reads before the first write: Firestore rejects a transaction that
+        // reads after writing, which failed every close.
+        const reportOpsRef = db.collection('report_ops').doc(deps.reportId)
+        const [reportOpsSnap, activeTeams] = await Promise.all([
+          tx.get(reportOpsRef),
+          readActiveTeams(tx, db, deps.reportId),
+        ])
+
+        // Stand down every team so nobody can advance after closure.
+        for (const team of activeTeams) {
+          tx.update(db.collection('dispatches').doc(team.dispatchId), {
+            status: 'cancelled',
+            lastStatusAt: deps.now.toMillis(),
+            cancelledBy: deps.actor.uid,
+            cancelReason: 'report_closed',
+          })
         }
 
         const updates: Record<string, unknown> = {
@@ -146,8 +135,6 @@ export async function closeReportCore(
         tx.update(reportRef, updates)
 
         // Sync report_ops so downstream queries do not drift.
-        const reportOpsRef = db.collection('report_ops').doc(deps.reportId)
-        const reportOpsSnap = await tx.get(reportOpsRef)
         if (reportOpsSnap.exists) {
           tx.update(reportOpsRef, {
             status: to,

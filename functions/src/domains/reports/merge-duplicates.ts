@@ -24,6 +24,8 @@ import {
   validateMergeOpsRows,
 } from './merge-duplicates-policy.js'
 
+const STATUSES_WITH_A_TEAM = new Set(['assigned', 'acknowledged', 'en_route', 'on_scene'])
+
 const log = logDimension('mergeDuplicates')
 
 export const inputSchema = z
@@ -111,7 +113,6 @@ export async function mergeDuplicatesCore(
           return {
             id: s.id,
             municipalityId: d?.municipalityId,
-            duplicateClusterId: d?.duplicateClusterId,
           }
         })
 
@@ -135,6 +136,13 @@ export async function mergeDuplicatesCore(
         if (!primarySnap.data()) {
           return { success: false, errorCode: 'not-found' }
         }
+
+        // Merging would strand a team that was already sent to the duplicate.
+        const hasTeam = reportSnaps.some(
+          (snap) =>
+            snap.id !== primaryReportId && STATUSES_WITH_A_TEAM.has(String(snap.data()?.status)),
+        )
+        if (hasTeam) return { success: false, errorCode: 'failed-precondition' }
 
         const reportRows: MergeReportRow[] = reportSnaps.map((snap) => ({
           id: snap.id,

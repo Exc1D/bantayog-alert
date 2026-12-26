@@ -243,7 +243,7 @@ describe('mergeDuplicatesCore', () => {
     expect(result).toEqual({ success: false, errorCode: 'invalid-argument' })
   })
 
-  it('rejects when reports do not share a duplicateClusterId', async () => {
+  it('merges reports without a shared duplicateClusterId', async () => {
     mockDb = createMockDb({
       ops: {
         r1: { municipalityId: 'daet', duplicateClusterId: 'cluster-a' },
@@ -261,6 +261,25 @@ describe('mergeDuplicatesCore', () => {
         primaryReportId: 'r1',
         duplicateReportIds: ['r2'],
         idempotencyKey: '00000000-0000-4000-8000-000000000001',
+      },
+      baseActor,
+    )
+
+    expect(result).toEqual({ success: true, mergedCount: 1 })
+  })
+
+  it('refuses to merge away a report that already has a team', async () => {
+    mockDb = createMockDb({
+      ops: { r1: { municipalityId: 'daet' }, r2: { municipalityId: 'daet' } },
+      reports: { r1: { status: 'new' }, r2: { status: 'en_route' } },
+    })
+
+    const result = await mergeDuplicatesCore(
+      mockDb,
+      {
+        primaryReportId: 'r1',
+        duplicateReportIds: ['r2'],
+        idempotencyKey: '00000000-0000-4000-8000-000000000002',
       },
       baseActor,
     )

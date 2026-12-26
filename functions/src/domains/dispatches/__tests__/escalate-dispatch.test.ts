@@ -1,8 +1,9 @@
-/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unnecessary-type-assertion */
+/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unnecessary-type-assertion */
 import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest'
 import { type RulesTestEnvironment } from '@firebase/rules-unit-testing'
 import { Timestamp } from 'firebase-admin/firestore'
 import { guardInitTestEnvironment } from '../../../__tests__/helpers/emulator-guard.js'
+import { adminTestDb } from '../../../__tests__/helpers/admin-test-db.js'
 import { seedActiveAccount, staffClaims } from '../../../__tests__/helpers/seed-factories.js'
 
 const itif = (condition: boolean) => (condition ? it : it.skip)
@@ -107,8 +108,8 @@ async function seedDispatchNeedsAdminNoAssignedTo(
 describe('escalateDispatchCore', () => {
   // fallow-ignore-next-line code-duplication
   itif(available)('allows municipal_admin to escalate dispatch in their municipality', async () => {
-    await testEnv!.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore() as any
+    await testEnv!.withSecurityRulesDisabled(async () => {
+      const db = adminTestDb('escalate-dispatch-test')
       await seedResponder(db, 'responder-1', 'daet', 'active')
       await seedResponder(db, 'responder-2', 'daet', 'active')
       await seedDispatchNeedsAdmin(db, 'd1', {
@@ -170,8 +171,8 @@ describe('escalateDispatchCore', () => {
 
   // fallow-ignore-next-line code-duplication
   itif(available)('rejects municipal_admin escalating dispatch in other municipality', async () => {
-    await testEnv!.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore() as any
+    await testEnv!.withSecurityRulesDisabled(async () => {
+      const db = adminTestDb('escalate-dispatch-test')
       await seedResponder(db, 'responder-1', ' OTHER: ', 'active')
       await seedResponder(db, 'responder-2', ' OTHER: ', 'active')
       await seedDispatchNeedsAdmin(db, 'd1', {
@@ -196,13 +197,13 @@ describe('escalateDispatchCore', () => {
           },
           now: Timestamp.now(),
         }),
-      ).rejects.toThrow('not your municipality')
+      ).rejects.toThrow('not one of your dispatches')
     })
   })
 
   itif(available)('allows provincial_superadmin to escalate any dispatch', async () => {
-    await testEnv!.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore() as any
+    await testEnv!.withSecurityRulesDisabled(async () => {
+      const db = adminTestDb('escalate-dispatch-test')
       await seedResponder(db, 'responder-1', ' OTHER: ', 'active')
       await seedResponder(db, 'responder-2', ' OTHER: ', 'active')
       await seedDispatchNeedsAdmin(db, 'd1', {
@@ -231,8 +232,8 @@ describe('escalateDispatchCore', () => {
 
   // fallow-ignore-next-line code-duplication
   itif(available)('rejects escalating terminal-status dispatches', async () => {
-    await testEnv!.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore() as any
+    await testEnv!.withSecurityRulesDisabled(async () => {
+      const db = adminTestDb('escalate-dispatch-test')
       await seedResponder(db, 'responder-1', 'daet', 'active')
       await seedResponder(db, 'responder-2', 'daet', 'active')
       await seedDispatchNeedsAdmin(db, 'd1', {
@@ -268,8 +269,8 @@ describe('escalateDispatchCore', () => {
 
   // fallow-ignore-next-line code-duplication
   itif(available)('recomputes acknowledgementDeadlineAt from report severity', async () => {
-    await testEnv!.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore() as any
+    await testEnv!.withSecurityRulesDisabled(async () => {
+      const db = adminTestDb('escalate-dispatch-test')
       await seedResponder(db, 'responder-1', 'daet', 'active')
       await seedResponder(db, 'responder-2', 'daet', 'active')
       await seedDispatchNeedsAdmin(db, 'd1', {
@@ -302,8 +303,8 @@ describe('escalateDispatchCore', () => {
   })
 
   itif(available)('rejects escalating to already-notified responder', async () => {
-    await testEnv!.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore() as any
+    await testEnv!.withSecurityRulesDisabled(async () => {
+      const db = adminTestDb('escalate-dispatch-test')
       await seedResponder(db, 'responder-1', 'daet', 'active')
       await seedDispatchNeedsAdmin(db, 'd1', {
         municipalityId: 'daet',
@@ -333,8 +334,8 @@ describe('escalateDispatchCore', () => {
   itif(available)(
     'does not add newResponderUid to previouslyNotified when assignedTo is missing',
     async () => {
-      await testEnv!.withSecurityRulesDisabled(async (ctx) => {
-        const db = ctx.firestore() as any
+      await testEnv!.withSecurityRulesDisabled(async () => {
+        const db = adminTestDb('escalate-dispatch-test')
         await seedResponder(db, 'responder-2', 'daet', 'active')
         await seedDispatchNeedsAdminNoAssignedTo(db, 'd1', { municipalityId: 'daet' })
         await seedActiveAccount(testEnv!, {

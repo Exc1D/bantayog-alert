@@ -207,7 +207,6 @@ describe(`Report lifecycle integration [${SLUG}]`, { timeout: 60000 }, () => {
     expect(state.reportId).not.toBe('')
     await seedResponder()
 
-    // verify is a two-step: new → awaiting_verify → verified
     await verifyReportCore(adminDb, {
       reportId: state.reportId,
       actor: {
@@ -215,17 +214,6 @@ describe(`Report lifecycle integration [${SLUG}]`, { timeout: 60000 }, () => {
         claims: { role: 'provincial_superadmin', municipalityId: MUNICIPALITY_ID },
       },
       now: TIMESTAMP,
-      scrubbedDescription: `Verified report ${SLUG}`,
-      idempotencyKey: randomUUID(),
-    })
-
-    await verifyReportCore(adminDb, {
-      reportId: state.reportId,
-      actor: {
-        uid: UID_ADMIN,
-        claims: { role: 'provincial_superadmin', municipalityId: MUNICIPALITY_ID },
-      },
-      now: Timestamp.fromMillis(NOW + 1),
       scrubbedDescription: `Verified report ${SLUG}`,
       idempotencyKey: randomUUID(),
     })

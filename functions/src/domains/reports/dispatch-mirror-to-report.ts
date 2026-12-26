@@ -15,6 +15,7 @@ import { logger } from 'firebase-functions'
 import type { Firestore } from 'firebase-admin/firestore'
 import type { DispatchStatus, ReportStatus } from '@bantayog/shared-validators'
 import { dispatchToReportState } from '@bantayog/shared-validators'
+import { readActiveTeams, reportAfterTeamLeft } from '../dispatches/dispatch-scope.js'
 
 export type MirrorAction =
   | { action: 'skip'; reason: string }
@@ -140,15 +141,15 @@ export async function dispatchMirrorToReportCore(
 
     // Handle terminal dispatch failure states to revert report back to verified
     if (after.status === 'timed_out' || after.status === 'declined') {
+      const next = reportAfterTeamLeft(await readActiveTeams(tx, db, reportRef.id, dispatchId))
       tx.update(reportRef, {
-        status: 'verified',
-        currentDispatchId: null,
+        ...next,
         lastStatusAt: FieldValue.serverTimestamp(),
       })
       tx.create(db.collection('report_events').doc(), {
         reportId: after.reportId,
         from: currentStatus,
-        to: 'verified',
+        to: next.status,
         actor: 'system:dispatchMirrorToReport',
         at: FieldValue.serverTimestamp(),
         correlationId,

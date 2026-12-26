@@ -34,20 +34,17 @@ describe('merge duplicates policy', () => {
 
   it('rejects invalid merge ops rows with stable error codes', () => {
     expect(
-      validateMergeOpsRows(
-        [
-          { id: 'r1', municipalityId: 'daet', duplicateClusterId: 'cluster-1' },
-          { id: 'r2', duplicateClusterId: 'cluster-1' },
-        ],
-        { role: 'municipal_admin', municipalityId: 'daet' },
-      ),
+      validateMergeOpsRows([{ id: 'r1', municipalityId: 'daet' }, { id: 'r2' }], {
+        role: 'municipal_admin',
+        municipalityId: 'daet',
+      }),
     ).toEqual({ success: false, errorCode: 'failed-precondition' })
 
     expect(
       validateMergeOpsRows(
         [
-          { id: 'r1', municipalityId: 'daet', duplicateClusterId: 'cluster-1' },
-          { id: 'r2', municipalityId: 'basud', duplicateClusterId: 'cluster-1' },
+          { id: 'r1', municipalityId: 'daet' },
+          { id: 'r2', municipalityId: 'basud' },
         ],
         { role: 'municipal_admin', municipalityId: 'daet' },
       ),
@@ -56,18 +53,8 @@ describe('merge duplicates policy', () => {
     expect(
       validateMergeOpsRows(
         [
-          { id: 'r1', municipalityId: 'daet', duplicateClusterId: 'cluster-1' },
-          { id: 'r2', municipalityId: 'daet', duplicateClusterId: 'cluster-2' },
-        ],
-        { role: 'municipal_admin', municipalityId: 'daet' },
-      ),
-    ).toEqual({ success: false, errorCode: 'failed-precondition' })
-
-    expect(
-      validateMergeOpsRows(
-        [
-          { id: 'r1', municipalityId: 'daet', duplicateClusterId: 'cluster-1' },
-          { id: 'r2', municipalityId: 'daet', duplicateClusterId: 'cluster-1' },
+          { id: 'r1', municipalityId: 'daet' },
+          { id: 'r2', municipalityId: 'daet' },
         ],
         { role: 'municipal_admin', municipalityId: 'basud' },
       ),
@@ -76,27 +63,14 @@ describe('merge duplicates policy', () => {
     expect(
       validateMergeOpsRows(
         [
-          { id: 'r1', municipalityId: ' ', duplicateClusterId: 'cluster-1' },
-          { id: 'r2', municipalityId: ' ', duplicateClusterId: 'cluster-1' },
+          { id: 'r1', municipalityId: ' ' },
+          { id: 'r2', municipalityId: ' ' },
         ],
         { role: 'provincial_superadmin' },
       ),
     ).toEqual({ success: false, errorCode: 'failed-precondition' })
 
-    expect(
-      validateMergeOpsRows(
-        [
-          { id: 'r1', municipalityId: 'daet', duplicateClusterId: ' ' },
-          { id: 'r2', municipalityId: 'daet', duplicateClusterId: ' ' },
-        ],
-        { role: 'provincial_superadmin' },
-      ),
-    ).toEqual({ success: false, errorCode: 'failed-precondition' })
-
-    for (const malformedRow of [
-      { id: 'r1', municipalityId: 7, duplicateClusterId: 'cluster-1' },
-      { id: 'r1', municipalityId: 'daet', duplicateClusterId: 7 },
-    ]) {
+    for (const malformedRow of [{ id: 'r1', municipalityId: 7 }]) {
       expect(
         validateMergeOpsRows([malformedRow], {
           role: 'provincial_superadmin',

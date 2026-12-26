@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest'
 import { type RulesTestEnvironment } from '@firebase/rules-unit-testing'
 import { guardInitTestEnvironment } from '../../../__tests__/helpers/emulator-guard.js'
+import { adminTestDb } from '../../../__tests__/helpers/admin-test-db.js'
 import { Timestamp, type Firestore } from 'firebase-admin/firestore'
 
 const itif = (condition: boolean) => (condition ? it : it.skip)
@@ -78,8 +79,8 @@ async function seedDispatchActive({
   responderUid,
   status,
 }: SeedDispatchActiveOpts): Promise<void> {
-  await env.withSecurityRulesDisabled(async (ctx) => {
-    const db = ctx.firestore()
+  await env.withSecurityRulesDisabled(async () => {
+    const db = adminTestDb('mark-dispatch-unable-to-complete-test')
     await db
       .collection('dispatches')
       .doc(dispatchId)
@@ -104,8 +105,8 @@ async function seedReport(
   reportId: string,
   status: string,
 ): Promise<void> {
-  await env.withSecurityRulesDisabled(async (ctx) => {
-    const db = ctx.firestore()
+  await env.withSecurityRulesDisabled(async () => {
+    const db = adminTestDb('mark-dispatch-unable-to-complete-test')
     await db.collection('reports').doc(reportId).set({
       reportId,
       status,
@@ -135,8 +136,8 @@ describe('markDispatchUnableToCompleteCore', () => {
         municipalityId: 'daet',
       })
 
-      await testEnv!.withSecurityRulesDisabled(async (ctx) => {
-        const db = ctx.firestore() as unknown as Firestore
+      await testEnv!.withSecurityRulesDisabled(async () => {
+        const db = adminTestDb('mark-dispatch-unable-to-complete-test')
         const result = await markDispatchUnableToCompleteCore(db, {
           dispatchId: 'dispatch-1',
           reason: 'Equipment failure',
@@ -148,12 +149,12 @@ describe('markDispatchUnableToCompleteCore', () => {
         expect(result.status).toBe('unable_to_complete')
         expect(result.dispatchId).toBe('dispatch-1')
 
-        const dispatch = (await db.collection('dispatches').doc('dispatch-1').get()).data()
-        expect(dispatch?.status).toBe('unable_to_complete')
-        expect(dispatch?.unableToCompleteReason).toBe('Equipment failure')
+        const dispatch = (await db.collection('dispatches').doc('dispatch-1').get()).data()!
+        expect(dispatch.status).toBe('unable_to_complete')
+        expect(dispatch.unableToCompleteReason).toBe('Equipment failure')
 
-        const report = (await db.collection('reports').doc('report-1').get()).data()
-        expect(report?.status).toBe('verified')
+        const report = (await db.collection('reports').doc('report-1').get()).data()!
+        expect(report.status).toBe('verified')
       })
     },
   )
@@ -173,8 +174,8 @@ describe('markDispatchUnableToCompleteCore', () => {
       municipalityId: 'daet',
     })
 
-    await testEnv!.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore() as unknown as Firestore
+    await testEnv!.withSecurityRulesDisabled(async () => {
+      const db = adminTestDb('mark-dispatch-unable-to-complete-test')
       await expect(
         markDispatchUnableToCompleteCore(db, {
           dispatchId: 'dispatch-2',
@@ -202,8 +203,8 @@ describe('markDispatchUnableToCompleteCore', () => {
       municipalityId: 'daet',
     })
 
-    await testEnv!.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore() as unknown as Firestore
+    await testEnv!.withSecurityRulesDisabled(async () => {
+      const db = adminTestDb('mark-dispatch-unable-to-complete-test')
       const key = crypto.randomUUID()
       const first = await markDispatchUnableToCompleteCore(db, {
         dispatchId: 'dispatch-3',
@@ -254,8 +255,8 @@ describe('markDispatchUnableToCompleteCore', () => {
       municipalityId: 'daet',
     })
 
-    await testEnv!.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore() as unknown as Firestore
+    await testEnv!.withSecurityRulesDisabled(async () => {
+      const db = adminTestDb('mark-dispatch-unable-to-complete-test')
       await expect(
         markDispatchUnableToCompleteCore(db, {
           dispatchId: 'dispatch-4',
@@ -285,8 +286,8 @@ describe('markDispatchUnableToCompleteCore', () => {
         municipalityId: 'daet',
       })
 
-      await testEnv!.withSecurityRulesDisabled(async (ctx) => {
-        const db = ctx.firestore() as unknown as Firestore
+      await testEnv!.withSecurityRulesDisabled(async () => {
+        const db = adminTestDb('mark-dispatch-unable-to-complete-test')
         const result = await markDispatchUnableToCompleteCore(db, {
           dispatchId: 'dispatch-5',
           reason: 'Equipment failure',
@@ -297,11 +298,11 @@ describe('markDispatchUnableToCompleteCore', () => {
 
         expect(result.status).toBe('unable_to_complete')
 
-        const dispatch = (await db.collection('dispatches').doc('dispatch-5').get()).data()
-        expect(dispatch?.status).toBe('unable_to_complete')
+        const dispatch = (await db.collection('dispatches').doc('dispatch-5').get()).data()!
+        expect(dispatch.status).toBe('unable_to_complete')
 
-        const report = (await db.collection('reports').doc('report-5').get()).data()
-        expect(report?.status).toBe('closed')
+        const report = (await db.collection('reports').doc('report-5').get()).data()!
+        expect(report.status).toBe('closed')
       })
     },
   )

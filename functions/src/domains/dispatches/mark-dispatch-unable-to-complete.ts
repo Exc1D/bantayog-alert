@@ -13,6 +13,7 @@ import { bantayogErrorToHttps, requireAuth } from '../shared/https-error.js'
 import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
 import { readActiveAssignedDispatch } from './assigned-dispatch.js'
+import { readActiveTeams, reportAfterTeamLeft } from './dispatch-scope.js'
 import { writeDispatchStatusEvent } from './dispatch-status-event.js'
 
 const markDispatchUnableToCompleteSchema = z
@@ -68,6 +69,14 @@ export async function markDispatchUnableToCompleteCore(
         const currentReportStatus = (reportSnap.data() as { status?: ReportStatus }).status
         const isReportTerminal = currentReportStatus && isTerminalReportStatus(currentReportStatus)
 
+        const otherTeams = await readActiveTeams(tx, db, dispatch.reportId, dispatchId)
+        const currentDispatchId = (reportSnap.data() as { currentDispatchId?: string | null })
+          .currentDispatchId
+        // A second team giving up must not take the incident from the first.
+        const leadsReport =
+          !isReportTerminal && (!currentDispatchId || currentDispatchId === dispatchId)
+        const next = reportAfterTeamLeft(otherTeams)
+
         tx.update(db.collection('dispatches').doc(dispatchId), {
           status: 'unable_to_complete',
           unableToCompleteReason: reason,
@@ -75,10 +84,9 @@ export async function markDispatchUnableToCompleteCore(
           lastStatusAt: now.toMillis(),
         })
 
-        if (!isReportTerminal) {
+        if (leadsReport) {
           tx.update(reportRef, {
-            status: 'verified',
-            currentDispatchId: null,
+            ...next,
             lastStatusAt: now.toMillis(),
           })
         }
@@ -99,11 +107,11 @@ export async function markDispatchUnableToCompleteCore(
           correlationId,
         })
 
-        if (!isReportTerminal) {
+        if (leadsReport) {
           tx.set(db.collection('report_events').doc(), {
             reportId: dispatch.reportId,
             from: currentReportStatus ?? 'assigned',
-            to: 'verified',
+            to: next.status,
             actor: actor.uid,
             actorRole: 'responder',
             at: nowMs,
