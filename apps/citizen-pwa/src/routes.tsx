@@ -10,7 +10,7 @@ import { CitizenShell } from './components/CitizenShell.js'
 import { HomeTab } from './components/HomeTab/index.js'
 import { SubmitReportForm } from './components/SubmitReportForm/index.js'
 import { useUIStore } from './lib/store.js'
-import { ErrorBoundary } from './components/ErrorBoundary.js'
+import { CrashScreen, ErrorBoundary } from './components/ErrorBoundary.js'
 import { useResumeRegistration } from './hooks/useResumeRegistration.js'
 
 /* ── Retry helper for lazy-loaded chunks ── */
@@ -96,6 +96,8 @@ const router = createBrowserRouter([
   {
     path: '/',
     element: <RootLayout />,
+    // The router catches a screen's crash itself, before ErrorBoundary sees it.
+    errorElement: <CrashScreen />,
     children: [
       {
         index: true,
