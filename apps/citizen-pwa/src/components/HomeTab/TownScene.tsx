@@ -347,8 +347,9 @@ function Distance({ sky, hasLandmark }: { sky: Sky; hasLandmark: boolean }) {
 /** The landmark, unless it is out in the distance or the header is too small for it. */
 function OnTheHill({ sky, hasLandmark }: { sky: Sky; hasLandmark: boolean }) {
   const view = TOWN_VIEWS[useHomeTown() ?? '']
-  if (!view || view.stands || !hasLandmark) return <PalmTree />
-  return <PlacedLandmark view={view} sky={sky} />
+  if (!view || !hasLandmark || view.stands === 'horizon') return <PalmTree />
+  // A palm here would stand right in front of a boat or an island.
+  return view.stands ? null : <PlacedLandmark view={view} sky={sky} />
 }
 
 function PlacedLandmark({ view, sky }: { view: TownView; sky: Sky }) {

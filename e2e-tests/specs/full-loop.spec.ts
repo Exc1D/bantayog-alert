@@ -155,7 +155,7 @@ async function createCitizenReport(page: Page): Promise<{
   const trackingLink = page.getByRole('link', { name: 'Follow my report' })
   const publicRef = (await trackingLink.getAttribute('href'))?.split('/').pop() ?? ''
   expect(publicRef).toMatch(/^[a-z0-9]{8}$/)
-  await expect(page.getByRole('button', { name: /copy secret code/i })).toBeVisible({
+  await expect(page.getByRole('button', { name: 'Keep a copy' })).toBeVisible({
     timeout: 20_000,
   })
   const secret = (await page.locator('code').first().textContent())?.trim() ?? ''
