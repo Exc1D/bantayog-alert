@@ -1,4 +1,6 @@
 import type { Firestore, Transaction } from 'firebase-admin/firestore'
+import type { TeamNews } from '@bantayog/shared-validators'
+import type { KnownPlace } from './joined-reports.js'
 
 /** Something that happened to an incident besides a status change, for its history. */
 export function writeReportEvent(
@@ -11,6 +13,7 @@ export function writeReportEvent(
       | 'agency_answer_handled'
       | 'separated'
       | 'separated_from'
+      | 'place_joined'
       | 'place_set'
       | 'landmark_set'
       | 'place_put_back'
@@ -20,8 +23,10 @@ export function writeReportEvent(
     agencyId?: string
     reason?: string
     /** How the place was before, so that it can be put back. */
-    before?: { location?: { lat: number; lng: number }; landmark: string; doubt: boolean }
+    before?: KnownPlace
     movedKm?: number
+    /** What it changed for the people who are going there. */
+    news?: TeamNews[]
   },
 ): string {
   const ref = db.collection('report_events').doc()

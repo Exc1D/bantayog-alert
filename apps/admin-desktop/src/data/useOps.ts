@@ -7,7 +7,7 @@ type Fields = Record<string, unknown>
 /**
  * The office's record of each report: who is at risk, and whether the pin is
  * right. Listening to it would cost a read for every change of status, so it is
- * read once, and once more whenever someone sets the place.
+ * read once, and once more whenever someone sets the place or joins reports.
  */
 export function useOps(
   reports: { id: string; data: Fields }[],
@@ -15,7 +15,7 @@ export function useOps(
   const [ops, setOps] = useState<Map<string, Fields>>(() => new Map())
   const asked = useRef(new Set<string>())
   const wanted = reports
-    .map(({ id, data }) => `${id} ${String(Number(data.placeSetAt ?? 0))}`)
+    .map(({ id, data }) => `${id} ${String(Number(data.opsChangedAt ?? 0))}`)
     .join(',')
   useEffect(() => {
     for (const one of wanted.split(',')) {

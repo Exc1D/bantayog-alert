@@ -2,8 +2,7 @@ import { lazy, Suspense, useState } from 'react'
 import { MapPin, MapPinOff } from 'lucide-react'
 import { MAX_LANDMARK } from '@bantayog/shared-validators'
 import { putPlaceBack, setPlace } from '../../data/actions'
-import { useLive } from '../../data/LiveData'
-import { DONE_STATUSES, isWorking, type Incident, type Place } from '../../lib/incidents'
+import { DONE_STATUSES, type Incident, type Place } from '../../lib/incidents'
 import { outsideTown, townName } from '../../lib/scope'
 import { PLACE_DOUBT } from '../../lib/words'
 import { Button, Dialog, DialogButtons, TextArea, Tick } from '../../ui/ui'
@@ -13,22 +12,10 @@ const PlaceMap = lazy(() => import('./PlaceMap'))
 
 type Placed = Pick<Incident, 'id' | 'townId' | 'place' | 'doubt' | 'landmark'>
 
-function savedWords(change: { newPin?: Place | undefined; going: boolean; doubt: unknown }) {
-  const { newPin, going, doubt } = change
-  if (newPin) {
-    return `Place saved.${going ? ' Call the team that is going, their map may show the old place.' : ''}`
-  }
-  return [
-    'Words saved.',
-    doubt && 'The pin is still not sure.',
-    going && 'Call the team that is going.',
-  ]
-    .filter(Boolean)
-    .join(' ')
-}
+const savedWords = (newPin: Place | undefined, doubt: unknown) =>
+  newPin ? 'Place saved.' : `Words saved.${doubt ? ' The pin is still not sure.' : ''}`
 
 function SetPlaceDialog({ incident, onClose }: { incident: Placed; onClose: () => void }) {
-  const { teamsOn } = useLive()
   const [landmark, setLandmark] = useState(incident.landmark ?? '')
   const [place, setPlaceTo] = useState(incident.place)
   const [moved, setMoved] = useState(false)
@@ -42,7 +29,6 @@ function SetPlaceDialog({ incident, onClose }: { incident: Placed; onClose: () =
     setMoved(true)
     setSure(false)
   }
-  const going = teamsOn(incident.id).some(isWorking)
   const newPin = sure && place && (moved || incident.doubt) ? place : undefined
   const newWords = landmark.trim() !== (incident.landmark ?? '')
   const farOff = newPin && outsideTown(newPin, incident.townId)
@@ -53,7 +39,7 @@ function SetPlaceDialog({ incident, onClose }: { incident: Placed; onClose: () =
       change = (await setPlace(incident.id, landmark, newPin)).eventId
     })
     if (!ok) return
-    notices.done(savedWords({ newPin, going, doubt: incident.doubt }), {
+    notices.done(savedWords(newPin, incident.doubt), {
       label: 'Put it back',
       run: () => putPlaceBack(incident.id, change),
     })

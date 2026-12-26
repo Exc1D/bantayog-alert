@@ -1,4 +1,3 @@
-import ngeohash from 'ngeohash'
 import type { Firestore, Transaction } from 'firebase-admin/firestore'
 import { z } from 'zod'
 import {
@@ -6,12 +5,11 @@ import {
   BantayogErrorCode,
   kmBetween,
   MAX_LANDMARK,
-  placeFromOps,
 } from '@bantayog/shared-validators'
-import { dispatchIncident } from '../dispatches/dispatch-incident.js'
-import { coversTown, readActiveTeams } from '../dispatches/dispatch-scope.js'
-import { sendFcmToResponder } from '../ops/fcm-send.js'
+import { coversTown } from '../dispatches/dispatch-scope.js'
 import { adminCallable, onceForAdmin, type AdminDeps } from '../shared/admin-callable.js'
+import { pushNews, readCopies, writeCopies, writeKnown } from './incident-copies.js'
+import { placeOf, type Known, type KnownPlace } from './joined-reports.js'
 import { writeReportEvent } from './report-event.js'
 
 const locationSchema = z
@@ -24,14 +22,16 @@ const schema = z
     /** Where the people really are. Left out when only the words are known. */
     location: locationSchema.optional(),
     landmark: z.string().trim().max(MAX_LANDMARK).optional(),
-    /** Instead of the two above: the last change to take back, by its event. */
+    /** Instead of the two above: the change to take back, by its event. */
     putBack: z.string().min(1).max(128).optional(),
+    /** With that: the last change that was on the screen. Left out when it is the same. */
+    seen: z.string().min(1).max(128).optional(),
     idempotencyKey: z.uuid(),
   })
   .strict()
-  .refine(({ location, landmark, putBack }) =>
+  .refine(({ location, landmark, putBack, seen }) =>
     putBack === undefined
-      ? landmark !== undefined
+      ? landmark !== undefined && seen === undefined
       : landmark === undefined && location === undefined,
   )
 
@@ -41,31 +41,27 @@ const beforeSchema = z.object({
   doubt: z.boolean(),
 })
 
-interface Change {
-  landmark: string
-  location?: z.infer<typeof locationSchema>
-  /** Whether the pin still has to be confirmed. Left out to keep it as it is. */
-  doubt?: boolean
-}
-
-/** What to change it to. Only the very last change can be taken back. */
-async function changeFor(
+/** The place as it must be. Nobody undoes a change that they have not seen. */
+async function changedPlace(
   tx: Transaction,
   db: Firestore,
-  { reportId, location, landmark = '', putBack }: z.infer<typeof schema>,
-  lastPlaceEvent: unknown,
-): Promise<Change> {
-  if (putBack === undefined) return { landmark, ...(location && { location, doubt: false }) }
+  { reportId, location, landmark = '', putBack, seen = putBack }: z.infer<typeof schema>,
+  known: Known,
+): Promise<KnownPlace> {
+  const now = placeOf(known)
+  if (putBack === undefined) {
+    return { ...now, landmark, ...(location && { location, doubt: false }) }
+  }
   const event = (await tx.get(db.collection('report_events').doc(putBack))).data()
   const before = beforeSchema.safeParse(event?.before)
-  if (event?.reportId !== reportId || !before.success || lastPlaceEvent !== putBack) {
+  if (event?.reportId !== reportId || !before.success || known.ops.placeEventId !== seen) {
     throw new BantayogError(
       BantayogErrorCode.CONFLICT,
       'The place was changed again after that. Look at it first',
     )
   }
   const { location: old, ...rest } = before.data
-  return { ...rest, ...(old && { location: old }) }
+  return { ...now, ...rest, ...(old && { location: old }) }
 }
 
 const OVER = ['closed', 'rejected', 'cancelled', 'cancelled_false_report', 'merged_as_duplicate']
@@ -81,14 +77,10 @@ export async function setIncidentPlaceCore(db: Firestore, deps: AdminDeps<z.infe
     const done = await db.runTransaction(async (tx) => {
       const reportRef = db.collection('reports').doc(reportId)
       const opsRef = db.collection('report_ops').doc(reportId)
-      const copies = (collection: string) =>
-        tx.get(db.collection(collection).where('reportId', '==', reportId))
-      const [reportSnap, opsSnap, dispatches, requests, active] = await Promise.all([
+      const [reportSnap, opsSnap, copies] = await Promise.all([
         tx.get(reportRef),
         tx.get(opsRef),
-        copies('dispatches'),
-        copies('agency_assistance_requests'),
-        readActiveTeams(tx, db, reportId),
+        readCopies(tx, db, reportId),
       ])
       const report = reportSnap.data()
       if (!report) throw new BantayogError(BantayogErrorCode.NOT_FOUND, 'Report not found')
@@ -98,60 +90,35 @@ export async function setIncidentPlaceCore(db: Firestore, deps: AdminDeps<z.infe
       if (OVER.includes(String(report.status))) {
         throw new BantayogError(BantayogErrorCode.FAILED_PRECONDITION, 'Report is already closed')
       }
-      const ops = opsSnap.data()
-      const change = await changeFor(tx, db, deps, ops?.placeEventId)
-      const { location, landmark, doubt } = change
+      const before: Known = { report, ops: opsSnap.data() ?? {} }
+      const old = placeOf(before)
+      const { location, landmark, doubt } = await changedPlace(tx, db, deps, before)
       const at = deps.now.toMillis()
-      const found = {
-        nearestLandmark: landmark,
-        ...(doubt !== undefined && { requiresLocationFollowUp: doubt }),
-        ...(location && { locationGeohash: ngeohash.encode(location.lat, location.lng, 6) }),
+      // A person has said where it is. Only words leave a joined pin what it was.
+      const { ownPlace, ...ops } = before.ops
+      const isPinSet = deps.location !== undefined || putBack !== undefined
+      const after: Known = {
+        report: { ...report, ...(location && { publicLocation: location }) },
+        ops: {
+          ...ops,
+          nearestLandmark: landmark,
+          requiresLocationFollowUp: doubt,
+          ...(!isPinSet && ownPlace !== undefined && { ownPlace: { ...ownPlace, landmark } }),
+        },
       }
-      const place = placeFromOps({ ...ops, ...found })
-      const old = locationSchema.safeParse(report.publicLocation).data
-      const incident = dispatchIncident(
-        { ...report, ...(location && { publicLocation: location }) },
-        place,
-      )
-
-      // The admin app reads report_ops once per incident. This tells it to look again.
-      tx.update(reportRef, { placeSetAt: at, ...(location && { publicLocation: location }) })
-      for (const dispatch of dispatches.docs) tx.update(dispatch.ref, { incident })
-      for (const request of requests.docs) {
-        const { landmark: _, ...copy } = (request.data().incident ?? {}) as Record<string, unknown>
-        tx.update(request.ref, {
-          incident: { ...copy, ...place, ...(location && { location }) },
-        })
-      }
+      const tell = writeCopies(tx, copies, { before, after, at })
       const eventId = writeReportEvent(tx, db, {
-        eventType: putBack ? 'place_put_back' : location ? 'place_set' : 'landmark_set',
+        eventType: putBack ? 'place_put_back' : deps.location ? 'place_set' : 'landmark_set',
         ...{ reportId, actor: actor.uid, at },
         ...(landmark && { reason: landmark }),
-        ...(location && old && { movedKm: kmBetween(old, location) }),
-        before: {
-          ...(old && { location: old }),
-          landmark: placeFromOps(ops).landmark ?? '',
-          doubt: ops?.requiresLocationFollowUp === true,
-        },
+        ...(isPinSet && old.location && location && { movedKm: kmBetween(old.location, location) }),
+        before: old,
       })
-      tx.set(opsRef, { ...found, placeEventId: eventId, updatedAt: at }, { merge: true })
-      return { active, eventId, change }
+      writeKnown(tx, db, reportId, after, { at, moreOps: { placeEventId: eventId } })
+      return { eventId, tell }
     })
-
-    const { active, eventId, change } = done
-    await Promise.all(
-      active.map(({ dispatchId, assignedTo }) =>
-        sendFcmToResponder({
-          uid: assignedTo.uid,
-          title: change.location ? 'The place has changed' : 'More about the place',
-          body: [change.landmark && `Near: ${change.landmark}`, 'Open the app to see where to go.']
-            .filter(Boolean)
-            .join('. '),
-          data: { dispatchId, reportId },
-        }),
-      ),
-    )
-    return { reportId, eventId }
+    await pushNews(done.tell)
+    return { reportId, eventId: done.eventId }
   })
 }
 

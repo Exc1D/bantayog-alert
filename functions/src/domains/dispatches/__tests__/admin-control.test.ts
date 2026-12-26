@@ -692,7 +692,7 @@ describe('a place that is not where the people are', () => {
     const first = await setPlace(ana, { location: FOUND })
     const read1 = await incidentHistoryCore(db, { reportId: 'r1', actor: ana, now: key().now })
     const line = read1.lines.find(({ what }) => what === 'place_set')
-    expect(line?.putBack).toBe(first.eventId)
+    expect(line?.putBack).toMatchObject({ change: first.eventId, undo: true })
     expect(line?.movedKm).toBeCloseTo(15.5, 0)
 
     const back = await putBack(first.eventId)
@@ -703,7 +703,11 @@ describe('a place that is not where the people are', () => {
     expect((await read('report_ops/r1'))?.requiresLocationFollowUp).toBe(true)
     const read2 = await incidentHistoryCore(db, { reportId: 'r1', actor: ana, now: key().now })
     expect(read2.lines.at(-1)).toMatchObject({ what: 'place_put_back' })
-    expect(read2.lines.some((one) => one.putBack)).toBe(false)
+    // Undoing it is done. What was undone can be had again from its own line.
+    expect(read2.lines.at(-1)).not.toHaveProperty('putBack')
+    expect(read2.lines.find(({ what }) => what === 'place_set')?.putBack).toEqual({
+      ...{ change: back.eventId, seen: back.eventId, undo: false },
+    })
 
     await setPlace(ana)
     await expect(putBack(first.eventId)).rejects.toThrow('changed again')

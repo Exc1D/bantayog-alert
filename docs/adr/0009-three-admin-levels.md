@@ -60,6 +60,15 @@ Three levels, each with everything its job needs and nothing it cannot use:
   is safe or has help (`answerSos`), even if the team was stopped meanwhile.
 - Mistakes can be taken back: a report marked not real can be opened again
   (`reopenReport`) and a joined one separated (`separateReport`).
+- Joining never hides danger. The report that stays keeps the worst that any
+  caller said and the surest pin (`report_ops.joined`, by report, and
+  `report_ops.ownPlace`), so separating gives back exactly what each one said.
+  The highest count of people is kept; counts are never added up.
+  `lifeSafetyFromOps` is the one reading of it.
+- When the facts or the place change while a team is going, the copy on their
+  dispatch is written again, their phone is alerted, and the office is asked to
+  call them (`dispatches.tell`) until someone presses "They know".
+- Any place an incident ever had can be put back from its history.
 - `incidentHistory` names the staff behind each step. It never names citizens,
   and an agency gets only the lines about itself.
 - When a reply is lost, the app says it does not know and looks the dispatch up by
@@ -81,8 +90,11 @@ Three levels, each with everything its job needs and nothing it cannot use:
   them to stop.
 - Erasing a reporter's details also removes the landmark and the details about the
   people at risk from the copies on dispatches and agency requests.
+  Every incident the report was ever joined into is found by `report_events.alsoAbout`
+  and cleaned as well.
 - Requests and dispatches made before this change carry no `pin` and show as exact,
   except that the responder app still warns when the reporter was not at the scene.
+- Reports joined before this change add nothing to the one that stayed.
 - Joining reports keeps the time of the first call (`firstReportedAt`). Reports
   joined before this change keep the time they had.
 - Dispatches made before this change carry no `sosOpen`. An SOS pressed before the

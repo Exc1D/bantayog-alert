@@ -113,6 +113,56 @@ export function lifeSafetyFromTriage(triageValue: unknown): DispatchLifeSafety |
   }
 }
 
+const isRecord = (value: unknown): value is Record<string, unknown> => asRecord(value) !== undefined
+
+const distinct = <T>(values: T[]): T[] => [...new Set(values)]
+
+/** The facts of a report, made worse by whatever the reports joined into it say. */
+function worstTriage(own: unknown, joined: Record<string, unknown>[]): unknown {
+  if (joined.length === 0) return own
+  const all = [asRecord(own) ?? {}, ...joined]
+  const details = all.map(pickRescueDetails)
+  const counts = details.flatMap(({ peopleNeedingHelp }) => peopleNeedingHelp ?? [])
+  const groups = distinct(details.flatMap(({ vulnerableGroups }) => vulnerableGroups ?? []))
+  // The schema lists the most dangerous position first.
+  const position = peoplePositionSchema.options.find((option) =>
+    details.some(({ peoplePosition }) => peoplePosition === option),
+  )
+  const reasons = distinct(
+    all.flatMap(({ urgencyReason: words }) =>
+      typeof words === 'string' && words.trim() ? [words.trim()] : [],
+    ),
+  )
+  return {
+    // Where the caller is belongs to the number the team gets: the first caller's.
+    ...asRecord(own),
+    peopleTrapped: all.some(({ peopleTrapped }) => peopleTrapped === true),
+    peopleInjured: all.some(({ peopleInjured }) => peopleInjured === true),
+    // Two callers count the same people, so the counts are never added up.
+    ...(counts.length > 0 && { peopleNeedingHelp: Math.max(...counts) }),
+    ...(groups.length > 0 && { vulnerableGroups: groups }),
+    ...(position && { peoplePosition: position }),
+    ...(reasons.length > 0 && { urgencyReason: reasons.join('. ') }),
+  }
+}
+
+/**
+ * The one reading of report_ops for "who is at risk here". A report that others
+ * were joined into keeps the worst that any of them said, in `joined`, by report.
+ */
+export function lifeSafetyFromOps(ops: unknown): DispatchLifeSafety | undefined {
+  const { triage, joined } = asRecord(ops) ?? {}
+  const others = Object.values(asRecord(joined) ?? {}).map((one) => asRecord(one)?.triage)
+  return lifeSafetyFromTriage(worstTriage(triage, others.filter(isRecord)))
+}
+
+/**
+ * What changed for a team that is already going. Someone has to call them: a
+ * message on a phone in a pocket is not enough. Worst first.
+ */
+export const teamNewsSchema = z.enum(['trapped', 'hurt', 'people', 'place', 'landmark'])
+export type TeamNews = z.infer<typeof teamNewsSchema>
+
 const dispatchIncidentSchema = z.object({
   reportType: z.string(),
   severity: z.string(),

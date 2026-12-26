@@ -8,7 +8,7 @@ import {
   type What,
 } from './incidents'
 import { townName } from './scope'
-import { troublesWith, type Around, type Trouble } from './troubles'
+import { isNews, troublesWith, type Around, type Trouble } from './troubles'
 
 type About = What & Pick<Incident, 'id' | 'townId' | 'lifeSafety'>
 
@@ -48,9 +48,11 @@ export function ownTroubles({ teams, requests, sos }: Around, now: number): Trou
   const saidNoAt = request?.status === 'declined' ? (request.answeredAt ?? 0) : 0
   return troublesWith({ teams, sos, requests: [] }, now).filter(
     ({ kind, at, team }) =>
-      kind === 'sos' ||
-      // The town keeps an old problem on its own list. An agency has moved on.
-      (Math.max(team?.movedOnAt ?? 0, saidNoAt) < at && now - at < DAY),
+      // News for a team is not a reason to send another one.
+      !isNews({ kind, at }) &&
+      (kind === 'sos' ||
+        // The town keeps an old problem on its own list. An agency has moved on.
+        (Math.max(team?.movedOnAt ?? 0, saidNoAt) < at && now - at < DAY)),
   )
 }
 

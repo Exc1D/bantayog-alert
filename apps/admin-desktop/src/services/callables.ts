@@ -120,7 +120,10 @@ export const callables = {
     { requestId: string }
   >('declineAgencyHelp'),
   markHandled: callable<
-    { kind: 'team' | 'request'; id: string; idempotencyKey: IdempotencyKey },
+    { id: string; idempotencyKey: IdempotencyKey } & (
+      | { kind: 'team' | 'request' }
+      | { kind: 'told'; newsAt: number }
+    ),
     { id: string }
   >('markHandled'),
   answerSos: callable<
@@ -138,6 +141,8 @@ export const callables = {
       location?: { lat: number; lng: number }
       /** Instead: the change to take back. */
       putBack?: string
+      /** With that: the last change that was on the screen. */
+      seen?: string
       idempotencyKey: IdempotencyKey
     },
     { reportId: string; eventId: string }

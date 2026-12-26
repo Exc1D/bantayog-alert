@@ -20,24 +20,30 @@ function useLastChange(incidentId: string): string {
   const incident = incidents.find(({ id }) => id === incidentId)
   return JSON.stringify([
     [incident?.status, incident?.changedAt, incident?.isPublic],
-    [incident?.place, incident?.landmark, incident?.doubt],
+    [incident?.place, incident?.landmark, incident?.doubt, incident?.lifeSafety],
     teams.map((team) => [team.dispatchId, team.sentAt, teamNow(team, now)]),
-    teams.map((team) => [team.backupAt, team.handledAt, team.movedOnAt]),
+    teams.map((team) => [team.backupAt, team.handledAt, team.movedOnAt, team.tell?.at]),
     requests.map((request) => [request.id, requestState(request, now), request.handledAt]),
     sos.map((team) => [team.dispatchId, team.sosAt]),
   ])
 }
 
-function PutBack({ incidentId, change }: { incidentId: string; change: string }) {
+function PutBack({
+  incidentId,
+  way: { change, seen, undo },
+}: {
+  incidentId: string
+  way: NonNullable<HistoryLine['putBack']>
+}) {
   const [busy, run] = useAction()
   return (
     <Button
       busy={busy}
       onClick={() => {
-        void run(() => putPlaceBack(incidentId, change), 'The old place is back.')
+        void run(() => putPlaceBack(incidentId, change, seen), 'The old place is back.')
       }}
     >
-      Put the old place back
+      {undo ? 'Put the old place back' : 'Put this place back'}
     </Button>
   )
 }
@@ -106,7 +112,7 @@ export function History({
                       {words}
                       {line.putBack && canChange && (
                         <span className="mt-1 block">
-                          <PutBack incidentId={incidentId} change={line.putBack} />
+                          <PutBack incidentId={incidentId} way={line.putBack} />
                         </span>
                       )}
                     </span>

@@ -1,7 +1,7 @@
 import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https'
-import { Timestamp } from 'firebase-admin/firestore'
+import { FieldValue, Timestamp, type Firestore, type Transaction } from 'firebase-admin/firestore'
 import { z } from 'zod'
-import { BantayogError, logDimension } from '@bantayog/shared-validators'
+import { BantayogError, kmBetween, logDimension } from '@bantayog/shared-validators'
 import type { UserRole } from '@bantayog/shared-types'
 import { adminDb } from '../../admin-init.js'
 import { bantayogErrorToHttps } from '../shared/https-error.js'
@@ -23,9 +23,43 @@ import {
   validateMergeActorClaims,
   validateMergeOpsRows,
 } from './merge-duplicates-policy.js'
+import {
+  pushNews,
+  readCopies,
+  writeCopies,
+  writeKnown,
+  type TeamsToTell,
+} from './incident-copies.js'
+import {
+  alone,
+  factsOf,
+  joinedOf,
+  photosOf,
+  placeOf,
+  withJoined,
+  type Joined,
+  type Known,
+} from './joined-reports.js'
+import { writeReportEvent } from './report-event.js'
 import { reportedAt } from './report-time.js'
 
 const STATUSES_WITH_A_TEAM = new Set(['assigned', 'acknowledged', 'en_route', 'on_scene'])
+
+/** Reports that were joined into one of these before. They move along with it. */
+async function readJoinedBefore(tx: Transaction, db: Firestore, ids: string[]) {
+  const found: { id: string; mergedInto: unknown; photos: string[] }[] = []
+  // Firestore takes 30 values in one "in".
+  for (let i = 0; i < ids.length; i += 30) {
+    const snap = await tx.get(
+      db.collection('reports').where('mergedInto', 'in', ids.slice(i, i + 30)),
+    )
+    for (const doc of snap.docs) {
+      const data = doc.data()
+      found.push({ id: doc.id, mergedInto: data.mergedInto, photos: photosOf(data) })
+    }
+  }
+  return found
+}
 
 const log = logDimension('mergeDuplicates')
 
@@ -96,7 +130,8 @@ export async function mergeDuplicatesCore(
     db,
     { key: `mergeDuplicates:${actor.uid}:${idempotencyKey}`, payload: input },
     async (): Promise<MergeDuplicatesResult> => {
-      return db.runTransaction(async (tx): Promise<MergeDuplicatesResult> => {
+      let tell: TeamsToTell | undefined
+      const result = await db.runTransaction(async (tx): Promise<MergeDuplicatesResult> => {
         // Read report_ops inside transaction
         const opsSnaps = await Promise.all(
           allIds.map((id) => tx.get(db.collection('report_ops').doc(id))),
@@ -138,12 +173,46 @@ export async function mergeDuplicatesCore(
           reportedAt: reportedAt(snap.data()),
         }))
 
-        tx.update(db.collection('reports').doc(primaryReportId), {
-          ...buildPrimaryMergeReportUpdate(primaryReportId, reportRows),
-          updatedAt: Timestamp.now(),
+        const [copies, joinedBefore] = await Promise.all([
+          readCopies(tx, db, primaryReportId),
+          readJoinedBefore(tx, db, duplicateReportIds),
+        ])
+        const at = Date.now()
+        const known = allIds.map(
+          (_, i): Known => ({
+            report: reportSnaps[i]?.data() ?? {},
+            ops: opsSnaps[i]?.data() ?? {},
+          }),
+        )
+        const [before = { report: {}, ops: {} }, ...going] = known
+        // Joining must never hide who is in danger, or trade a sure pin for a bad one.
+        const joined: Joined = { ...joinedOf(before.ops) }
+        going.forEach((one, i) => {
+          joined[duplicateReportIds[i] ?? ''] = factsOf(one)
+          Object.assign(joined, joinedOf(one.ops))
         })
-        tx.update(db.collection('report_ops').doc(primaryReportId), {
-          updatedAt: Timestamp.now(),
+        const after = withJoined(before, joined)
+        tell = writeCopies(tx, copies, { before, after, at })
+        const { news } = tell
+        const isPlaceNew = news.includes('place') || news.includes('landmark')
+        const [from, to] = [placeOf(before), placeOf(after)]
+        const placeEventId =
+          isPlaceNew &&
+          writeReportEvent(tx, db, {
+            eventType: 'place_joined',
+            ...{ reportId: primaryReportId, actor: actor.uid, at, before: from },
+            ...(to.landmark !== from.landmark && { reason: to.landmark }),
+            ...(news.includes('place') &&
+              from.location &&
+              to.location && { movedKm: kmBetween(from.location, to.location) }),
+          })
+        writeKnown(tx, db, primaryReportId, after, {
+          at,
+          more: {
+            ...buildPrimaryMergeReportUpdate(primaryReportId, reportRows),
+            updatedAt: Timestamp.now(),
+          },
+          moreOps: { ...(placeEventId && { placeEventId }), updatedAt: Timestamp.now() },
         })
 
         const eventRef = db.collection('report_events').doc()
@@ -157,17 +226,42 @@ export async function mergeDuplicatesCore(
             correlationId,
             duplicateReportIds,
           }),
+          // What they said is in this one now, and must be found again to erase it.
+          alsoAbout: [...duplicateReportIds, ...joinedBefore.map(({ id }) => id)],
+          ...(news.length > 0 && { news }),
         })
 
-        for (const dupId of duplicateReportIds) {
-          tx.update(db.collection('reports').doc(dupId), {
-            ...buildMergeDuplicateReportUpdate(primaryReportId),
-            updatedAt: Timestamp.now(),
+        duplicateReportIds.forEach((dupId, i) => {
+          const one = going[i] ?? { report: {}, ops: {} }
+          const its = joinedBefore.filter(({ mergedInto }) => mergedInto === dupId)
+          const update = { ...buildMergeDuplicateReportUpdate(primaryReportId) }
+          if (its.length === 0) {
+            tx.update(db.collection('reports').doc(dupId), {
+              ...update,
+              updatedAt: Timestamp.now(),
+            })
+            tx.update(db.collection('report_ops').doc(dupId), {
+              status: update.status,
+              updatedAt: Timestamp.now(),
+            })
+            return
+          }
+          // It goes back to what it said itself. The others now belong to the one that stays.
+          writeKnown(tx, db, dupId, alone(one), {
+            at,
+            more: {
+              ...update,
+              firstReportedAt: FieldValue.delete(),
+              mediaRefs: photosOf(one.report).filter(
+                (photo) => !its.some(({ photos }) => photos.includes(photo)),
+              ),
+              updatedAt: Timestamp.now(),
+            },
+            moreOps: { status: update.status, updatedAt: Timestamp.now() },
           })
-          tx.update(db.collection('report_ops').doc(dupId), {
-            status: 'merged_as_duplicate',
-            updatedAt: Timestamp.now(),
-          })
+        })
+        for (const { id } of joinedBefore) {
+          tx.update(db.collection('reports').doc(id), { mergedInto: primaryReportId })
         }
 
         log({
@@ -179,6 +273,8 @@ export async function mergeDuplicatesCore(
 
         return { success: true, mergedCount: duplicateReportIds.length }
       })
+      if (tell) await pushNews(tell)
+      return result
     },
   ).catch((err: unknown): { result: MergeDuplicatesResult; fromCache: boolean } => {
     if (err instanceof IdempotencyInProgressError) {

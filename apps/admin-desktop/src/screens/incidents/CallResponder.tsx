@@ -54,7 +54,8 @@ export function CallResponder({
     >
       <Phone size={big ? 20 : 16} className="shrink-0" aria-hidden="true" />
       <span>
-        <span className={named ? '' : 'sr-only'}>Call {responder.name}</span> {phoneNumber(phone)}
+        <span className={named ? '' : 'sr-only'}>Call {responder.name}</span>{' '}
+        <span className="whitespace-nowrap">{phoneNumber(phone)}</span>
       </span>
     </a>
   )

@@ -1,5 +1,6 @@
+import type { TeamNews } from '@bantayog/shared-validators'
 import { isCode } from './incidents'
-import { distance } from './words'
+import { distance, newsText } from './words'
 
 /** One line of an incident's history, as the server sends it. */
 export interface HistoryLine {
@@ -12,8 +13,10 @@ export interface HistoryLine {
   agencyId?: string
   reason?: string
   movedKm?: number
-  /** On the last change of the place: what to send to take it back. */
-  putBack?: string
+  /** What it changed for the people who are going there. */
+  news?: TeamNews[]
+  /** What to send to get back the place as it was at this moment. */
+  putBack?: { change: string; seen: string; undo: boolean }
 }
 
 const SOS_ANSWERS: Record<string, string> = {
@@ -45,6 +48,7 @@ const LINES: Record<string, Words> = {
   merge_duplicates: ({ who }) => `${who} joined other reports into this one`,
   separated: ({ who }) => `${who} made it its own incident again`,
   separated_from: ({ who }) => `${who} took a joined report out again`,
+  place_joined: ({ moved }) => `The place came from a joined report${moved}`,
   place_set: ({ who, moved }) => `${who} set the place on the map${moved}`,
   place_put_back: ({ who, moved }) => `${who} put the old place back${moved}`,
   landmark_set: ({ who }) => `${who} wrote down the place`,
@@ -72,6 +76,7 @@ const LINES: Record<string, Words> = {
     `${who} answered the SOS of ${team}. ${SOS_ANSWERS[reason] ?? ''}`.trim(),
   agency_has_nobody: ({ who, team, agency }) =>
     `${who} said ${agency} has nobody to send in place of ${team}`,
+  team_told: ({ who, team }) => `${who} told ${team} what changed`,
   problem_handled: ({ who, team }) => `${who} decided nobody is needed in place of ${team}`,
 }
 
@@ -92,5 +97,8 @@ export function historyWords(line: HistoryLine, agencyName: (id: string) => stri
     moved: line.movedKm ? `, moved ${distance(line.movedKm)}` : '',
   })
   if (!words) return null
-  return isWritten(line) ? `${words}: “${line.reason ?? ''}”` : words
+  // The place has a line of its own.
+  const people = (line.news ?? []).filter((one) => one !== 'place' && one !== 'landmark')
+  const all = people.length > 0 ? `${words}. ${newsText(people)}` : words
+  return isWritten(line) ? `${all}: “${line.reason ?? ''}”` : all
 }

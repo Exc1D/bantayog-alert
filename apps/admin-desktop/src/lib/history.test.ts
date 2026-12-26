@@ -31,3 +31,13 @@ it('quotes people, but never a code', () => {
 it('leaves out what nobody needs to read', () => {
   expect(words({ what: 'reindexed' })).toBeNull()
 })
+
+it('says what joining reports changed for the people who are going', () => {
+  const line = { at: 1, what: 'merge_duplicates', who: 'Ana Reyes', reason: '1' }
+  expect(historyWords({ ...line, news: ['trapped', 'place'] }, String)).toBe(
+    'Ana Reyes joined other reports into this one. People are trapped now',
+  )
+  expect(historyWords({ at: 1, what: 'team_told', who: 'Ana Reyes', team: 'Carlo' }, String)).toBe(
+    'Ana Reyes told Carlo what changed',
+  )
+})

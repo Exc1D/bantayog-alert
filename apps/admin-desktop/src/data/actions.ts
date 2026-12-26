@@ -128,6 +128,10 @@ export const answerSos = (dispatchId: string, outcome: 'safe' | 'help_there') =>
 export const markHandled = (all: { kind: 'team' | 'request'; id: string }[]) =>
   Promise.all(all.map((one) => once((key) => callables.markHandled({ ...one, ...key }))))
 
+/** Somebody called the team. `newsAt` says which news they were told. */
+export const markTold = (dispatchId: string, newsAt: number) =>
+  once((key) => callables.markHandled({ kind: 'told', id: dispatchId, newsAt, ...key }))
+
 export const separateReport = (reportId: string) =>
   once((key) => callables.separateReport({ reportId, ...key }))
 
@@ -142,8 +146,9 @@ export const setPlace = (reportId: string, landmark: string, place?: Place) =>
     }),
   )
 
-export const putPlaceBack = (reportId: string, change: string) =>
-  once((key) => callables.setIncidentPlace({ reportId, putBack: change, ...key }))
+/** `seen` is the last change on the screen, so that a later one is never undone unseen. */
+export const putPlaceBack = (reportId: string, change: string, seen = change) =>
+  once((key) => callables.setIncidentPlace({ reportId, putBack: change, seen, ...key }))
 
 export const loadHistory = async (reportId: string) =>
   (await callables.incidentHistory({ reportId })).lines

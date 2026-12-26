@@ -100,7 +100,7 @@ export function QueueItem({ row, selected }: { row: QueueRow; selected: boolean 
           )}
           {row.problem ? (
             <span className="mt-0.5 flex items-center gap-1.5 text-[14px] font-semibold text-warn">
-              <AlertTriangle size={15} aria-hidden="true" /> {row.problem}
+              <AlertTriangle size={15} className="shrink-0" aria-hidden="true" /> {row.problem}
             </span>
           ) : (
             row.note && <span className="mt-0.5 block text-[14px] text-info">{row.note}</span>

@@ -1,6 +1,11 @@
-import type { DocumentReference, Firestore, Transaction } from 'firebase-admin/firestore'
+import type {
+  DocumentReference,
+  Firestore,
+  QuerySnapshot,
+  Transaction,
+} from 'firebase-admin/firestore'
 import {
-  lifeSafetyFromTriage,
+  lifeSafetyFromOps,
   msisdnPhSchema,
   placeFromOps,
   type DispatchLifeSafety,
@@ -34,7 +39,7 @@ export function buildResponderBrief(privateData: unknown, opsData: unknown): Res
     place: placeFromOps(opsData),
   }
 
-  const lifeSafety = lifeSafetyFromTriage(asRecord(opsData)?.triage)
+  const lifeSafety = lifeSafetyFromOps(opsData)
   if (lifeSafety) brief.lifeSafety = lifeSafety
 
   return brief
@@ -111,7 +116,8 @@ export function writeDispatchContact(
  * report_ops.triage loses the citizen's own words (urgencyReason can name or
  * describe people) and vulnerableGroups (health status: pregnant, PWD). The
  * operational fields stay so the incident record still shows the rescue.
- * The landmark goes for the same reason: "in front of Nena's house".
+ * The landmark goes for the same reason: "in front of Nena's house". So do the
+ * same words in every incident this report was ever joined into.
  *
  * The responder's copy of the callback number goes, including the one that
  * dispatches held before dispatch_contacts existed. The life-safety copy keeps
@@ -121,7 +127,10 @@ export function writeDispatchContact(
 export async function eraseReporterDetails(db: Firestore, reportId: string): Promise<void> {
   const opsRef = db.collection('report_ops').doc(reportId)
   const ops = (await opsRef.get()).data()
+  await eraseFromJoined(db, reportId, ops)
   if (ops?.nearestLandmark) await opsRef.update({ nearestLandmark: '' })
+  const ownPlace = asRecord(ops?.ownPlace)
+  if (ownPlace) await opsRef.update({ ownPlace: { ...ownPlace, landmark: '' } })
   const triage = asRecord(ops?.triage)
   if (triage && SENSITIVE_TRIAGE_FIELDS.some((field) => field in triage)) {
     // Rewrite the map rather than FieldValue.delete(): same result, and it
@@ -164,6 +173,90 @@ export async function eraseReporterDetails(db: Firestore, reportId: string): Pro
     })
   }
 }
+
+/** The incidents a report was joined into carry what it said, also after it was taken out. */
+async function eraseFromJoined(
+  db: Firestore,
+  reportId: string,
+  ops: Record<string, unknown> | undefined,
+): Promise<void> {
+  const joins = await db
+    .collection('report_events')
+    .where('alsoAbout', 'array-contains', reportId)
+    .get()
+  const words = typeof ops?.nearestLandmark === 'string' ? ops.nearestLandmark.trim() : ''
+  const clean = (text: unknown) =>
+    typeof text === 'string' && words
+      ? text.replaceAll(words, '').replace(/^[. ]+|[. ]+$/g, '')
+      : (text ?? null)
+  for (const keptId of new Set(joins.docs.map((event) => event.data().reportId as string))) {
+    const keptRef = db.collection('report_ops').doc(keptId)
+    const kept = (await keptRef.get()).data() ?? {}
+    const cleaned = {
+      nearestLandmark: clean(kept.nearestLandmark) ?? '',
+      ...withoutWordsOf(reportId, kept.joined),
+    }
+    await keptRef.set(cleaned, { mergeFields: Object.keys(cleaned) })
+    await cleanPlaceEvents(db, keptId, clean)
+    await rewriteCopies(db, keptId, { ...kept, ...cleaned })
+  }
+}
+
+function withoutWordsOf(reportId: string, joinedValue: unknown) {
+  const joined = asRecord(joinedValue)
+  const its = asRecord(joined?.[reportId])
+  if (!its) return {}
+  const place = { ...asRecord(its.place), landmark: '' }
+  const triage = without(asRecord(its.triage) ?? {}, SENSITIVE_TRIAGE_FIELDS)
+  return { joined: { ...joined, [reportId]: { ...its, place, triage } } }
+}
+
+async function cleanPlaceEvents(
+  db: Firestore,
+  reportId: string,
+  clean: (text: unknown) => unknown,
+): Promise<void> {
+  const events = await db.collection('report_events').where('reportId', '==', reportId).get()
+  for (const event of events.docs) {
+    const { before, reason } = event.data()
+    const place = asRecord(before)
+    if (!place) continue
+    await event.ref.update({
+      reason: clean(reason),
+      before: { ...place, landmark: clean(place.landmark) },
+    })
+  }
+}
+
+/** Teams and agencies keep what the other callers of the incident said. */
+async function rewriteCopies(
+  db: Firestore,
+  reportId: string,
+  ops: Record<string, unknown>,
+): Promise<void> {
+  const life = lifeSafetyFromOps(ops)
+  const { landmark } = placeFromOps(ops)
+  const copyOf = (incident: Record<string, unknown>) => ({
+    ...without(incident, ['landmark']),
+    ...(landmark && { landmark }),
+  })
+  const about = (name: string) => db.collection(name).where('reportId', '==', reportId).get()
+  for (const { ref, data } of await about('dispatches').then(readAll)) {
+    const incident = asRecord(data.incident)
+    await ref.update({
+      ...(incident && { incident: copyOf(incident) }),
+      ...(life && { lifeSafety: life }),
+    })
+  }
+  for (const { ref, data } of await about('agency_assistance_requests').then(readAll)) {
+    const incident = asRecord(data.incident)
+    if (!incident) continue
+    await ref.update({ incident: { ...copyOf(incident), ...(life && { lifeSafety: life }) } })
+  }
+}
+
+const readAll = (snap: QuerySnapshot) =>
+  snap.docs.map((doc) => ({ ref: doc.ref, data: doc.data() }))
 
 const without = (record: Record<string, unknown>, keys: readonly string[]) =>
   Object.fromEntries(Object.entries(record).filter(([key]) => !keys.includes(key)))

@@ -21,6 +21,7 @@ import {
   keepFirst,
   likelySame,
   safeToJoin,
+  worstOf,
   type Incident,
 } from '../../lib/incidents'
 import { ago, distance, peopleAtRisk, typeName } from '../../lib/words'
@@ -220,7 +221,8 @@ export function JoinDialog({ incident, onClose }: Props) {
         )}
         {keep && gone.length > 0 && !alsoHasTeam && (
           <p>
-            {gone.length + 1} reports become one: <strong>{inWords(keep)}</strong>
+            {gone.length + 1} reports become one:{' '}
+            <strong>{inWords({ ...keep, ...worstOf(together) })}</strong>
           </p>
         )}
         {inDanger.map((one) => (

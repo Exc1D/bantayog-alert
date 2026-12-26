@@ -3,7 +3,7 @@ import { separateReport } from '../../data/actions'
 import { useJoined } from '../../data/useIncident'
 import { useNow } from '../../data/useNow'
 import type { Incident } from '../../lib/incidents'
-import { ago, count, placeLine } from '../../lib/words'
+import { ago, count, peopleAtRisk, placeLine, rescueDetails } from '../../lib/words'
 import { Button } from '../../ui/ui'
 import { useAction } from '../../ui/Notices'
 import { PlaceNotSure } from './PlaceNotSure'
@@ -12,8 +12,11 @@ import { Reporter } from './Reporter'
 function JoinedReport({ report }: { report: Incident }) {
   const now = useNow(60_000)
   const [busy, run] = useAction()
+  const { lifeSafety } = report
+  const said = [peopleAtRisk(lifeSafety), ...rescueDetails(lifeSafety)].filter(Boolean).join('. ')
   return (
     <li className="rounded-xl border border-line bg-base p-3">
+      {said && <p className="font-bold text-alarm">{said}</p>}
       <p>{report.description ? `“${report.description}”` : 'The caller wrote nothing more.'}</p>
       <p className="mt-0.5 text-[13px] text-quiet">
         {placeLine({ ...report, landmark: undefined })} · {ago(report.reportedAt, now)}

@@ -3,6 +3,8 @@ import { z } from 'zod'
 import { BantayogError, BantayogErrorCode } from '@bantayog/shared-validators'
 import { coversTown } from '../dispatches/dispatch-scope.js'
 import { adminCallable, onceForAdmin, type AdminDeps } from '../shared/admin-callable.js'
+import { pushNews, readCopies, writeCopies, writeKnown } from './incident-copies.js'
+import { joinedOf, photosOf, placeOf, withJoined, type Known } from './joined-reports.js'
 import { writeReportEvent } from './report-event.js'
 import { reportedAt } from './report-time.js'
 
@@ -13,19 +15,14 @@ const schema = z
   })
   .strict()
 
-const photosOf = (report: Record<string, unknown> | undefined): string[] =>
-  Array.isArray(report?.mediaRefs)
-    ? report.mediaRefs.filter((ref): ref is string => typeof ref === 'string')
-    : []
-
 /**
  * Undoes one join. The report goes back to "Needs checking" as its own
  * incident, because whoever joined it was wrong about it once already.
  */
 export function separateReportCore(db: Firestore, deps: AdminDeps<z.infer<typeof schema>>) {
   const { reportId, actor } = deps
-  return onceForAdmin(db, 'separateReport', deps, () =>
-    db.runTransaction(async (tx) => {
+  return onceForAdmin(db, 'separateReport', deps, async () => {
+    const tell = await db.runTransaction(async (tx) => {
       const ref = db.collection('reports').doc(reportId)
       const opsRef = db.collection('report_ops').doc(reportId)
       const [snap, opsSnap] = await Promise.all([tx.get(ref), tx.get(opsRef)])
@@ -40,12 +37,13 @@ export function separateReportCore(db: Firestore, deps: AdminDeps<z.infer<typeof
           'This report is not joined to another',
         )
       }
-      const keptRef = db.collection('reports').doc(report.mergedInto)
-      const [keptSnap, joined] = await Promise.all([
-        tx.get(keptRef),
-        tx.get(db.collection('reports').where('mergedInto', '==', keptRef.id)),
+      const keptId = report.mergedInto
+      const [keptSnap, keptOps, joined, copies] = await Promise.all([
+        tx.get(db.collection('reports').doc(keptId)),
+        tx.get(db.collection('report_ops').doc(keptId)),
+        tx.get(db.collection('reports').where('mergedInto', '==', keptId)),
+        readCopies(tx, db, keptId),
       ])
-      const kept = keptSnap.data()
       const at = deps.now.toMillis()
 
       tx.update(ref, {
@@ -55,28 +53,44 @@ export function separateReportCore(db: Firestore, deps: AdminDeps<z.infer<typeof
         lastStatusBy: actor.uid,
       })
       if (opsSnap.exists) tx.update(opsRef, { status: 'new', updatedAt: at })
-      const itsPhotos = photosOf(report)
-      if (kept) {
-        const others = joined.docs.filter((d) => d.id !== reportId).map((d) => reportedAt(d.data()))
-        const own = reportedAt({ ...kept, firstReportedAt: undefined })
-        tx.update(keptRef, {
-          firstReportedAt: Math.min(own, ...others),
-          // The join copied these photos across. They show something else.
+      writeReportEvent(tx, db, { eventType: 'separated', reportId, actor: actor.uid, at })
+
+      const kept = keptSnap.data()
+      if (!kept) return null
+      // Everything this report added to the other one goes with it.
+      const before: Known = { report: kept, ops: keptOps.data() ?? {} }
+      const { [reportId]: _, ...stay } = joinedOf(before.ops)
+      const after = withJoined(before, stay)
+      const teams = writeCopies(tx, copies, { before, after, at })
+      const { news } = teams
+      const isPlaceBack = news.includes('place') || news.includes('landmark')
+      const eventId = writeReportEvent(tx, db, {
+        eventType: 'separated_from',
+        ...{ reportId: keptId, actor: actor.uid, at },
+        ...(news.length > 0 && { news }),
+        ...(isPlaceBack && { before: placeOf(before) }),
+      })
+      const others = joined.docs.filter((d) => d.id !== reportId).map((d) => d.data())
+      const own = reportedAt({ ...kept, firstReportedAt: undefined })
+      // The join copied its photos across. They show something else.
+      const itsPhotos = photosOf(report).filter(
+        (photo) => !others.some((other) => photosOf(other).includes(photo)),
+      )
+      writeKnown(tx, db, keptId, after, {
+        at,
+        more: {
+          firstReportedAt: Math.min(own, ...others.map(reportedAt)),
           ...(itsPhotos.length > 0 && {
             mediaRefs: photosOf(kept).filter((photo) => !itsPhotos.includes(photo)),
           }),
-        })
-      }
-      writeReportEvent(tx, db, { eventType: 'separated', reportId, actor: actor.uid, at })
-      writeReportEvent(tx, db, {
-        eventType: 'separated_from',
-        reportId: keptRef.id,
-        actor: actor.uid,
-        at,
+        },
+        moreOps: isPlaceBack ? { placeEventId: eventId } : {},
       })
-      return { reportId, status: 'new' as const }
-    }),
-  )
+      return teams
+    })
+    if (tell) await pushNews(tell)
+    return { reportId, status: 'new' as const }
+  })
 }
 
 export const separateReport = adminCallable({

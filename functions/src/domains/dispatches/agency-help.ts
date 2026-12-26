@@ -16,7 +16,7 @@ import { readResponderBrief, type ResponderBrief } from './responder-brief.js'
 /** After this the town is told nobody answered, and can ask someone else. */
 const REQUEST_LIFETIME_MS = 30 * 60 * 1000
 /** People trapped or hurt cannot wait half an hour to hear that nobody is coming. */
-const URGENT_LIFETIME_MS = 5 * 60 * 1000
+export const URGENT_LIFETIME_MS = 5 * 60 * 1000
 
 const REQUEST_TYPES = ['BFP', 'PNP', 'PCG', 'RED_CROSS', 'DPWH'] as const
 

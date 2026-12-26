@@ -53,7 +53,9 @@ export {
   dispatchDocSchema,
   type DispatchIncident,
   dispatchLifeSafetySchema,
-  lifeSafetyFromTriage,
+  lifeSafetyFromOps,
+  teamNewsSchema,
+  type TeamNews,
   dispatchStatusSchema,
   advanceDispatchRequestSchema,
 } from './dispatches.js'

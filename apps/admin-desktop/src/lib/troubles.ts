@@ -20,6 +20,7 @@ import {
 export type TroubleKind =
   | 'sos'
   | 'backup'
+  | 'tell'
   | 'silent'
   | 'said_no'
   | 'could_not_finish'
@@ -98,9 +99,17 @@ function howTheyAnswered(request: HelpRequest, now: number): Trouble | null {
   return state === 'expired' ? { kind: 'agency_silent', at: request.expiresAt, request } : null
 }
 
+/** Teams that are going and do not know yet what has changed. */
+export const teamsToTell = (teams: Team[], now: number) =>
+  teams.filter(
+    (team): team is Team & Required<Pick<Team, 'tell'>> =>
+      team.tell !== undefined && isWorking(team) && !isLate(team, now),
+  )
+
 const WORST_FIRST: TroubleKind[] = [
   'sos',
   'backup',
+  'tell',
   'could_not_finish',
   'said_no',
   'silent',
@@ -113,17 +122,21 @@ const WORST_FIRST: TroubleKind[] = [
 export function troublesWith(around: Around, now: number): Trouble[] {
   const teams = around.teams.filter(({ status }) => !['cancelled', 'superseded'].includes(status))
   const since = { ...around, teams }
-  return [
-    ...teams.map((team) => whatWentWrong(team, now)),
-    ...around.requests.map((request) => howTheyAnswered(request, now)),
-  ]
-    .filter((trouble) => trouble !== null)
-    .filter(({ at, team, request }) => {
-      const handledAt = (team ?? request)?.handledAt ?? 0
-      return handledAt < at && !actedSince(at, since, now)
-    })
-    .concat(around.sos.map((team) => ({ kind: 'sos', at: team.sosAt ?? 0, team })))
-    .sort((a, b) => WORST_FIRST.indexOf(a.kind) - WORST_FIRST.indexOf(b.kind) || a.at - b.at)
+  return (
+    [
+      ...teams.map((team) => whatWentWrong(team, now)),
+      ...around.requests.map((request) => howTheyAnswered(request, now)),
+    ]
+      .filter((trouble) => trouble !== null)
+      .filter(({ at, team, request }) => {
+        const handledAt = (team ?? request)?.handledAt ?? 0
+        return handledAt < at && !actedSince(at, since, now)
+      })
+      // Sending someone else does not tell the first team anything.
+      .concat(teamsToTell(teams, now).map((team) => ({ kind: 'tell', at: team.tell.at, team })))
+      .concat(around.sos.map((team) => ({ kind: 'sos', at: team.sosAt ?? 0, team })))
+      .sort((a, b) => WORST_FIRST.indexOf(a.kind) - WORST_FIRST.indexOf(b.kind) || a.at - b.at)
+  )
 }
 
 export interface Look {
@@ -152,6 +165,9 @@ export function lookAt(incident: Incident, around: Around, now: number): Look {
     overdue: stage === 'check' && waited >= patience(incident),
   }
 }
+
+/** Solved by one call to the team, not by sending someone. */
+export const isNews = ({ kind }: Trouble) => kind === 'tell'
 
 export const isSos = ({ troubles }: Pick<Look, 'troubles'>) => troubles[0]?.kind === 'sos'
 
@@ -203,6 +219,9 @@ export const isForLevel = (trouble: Trouble, incident: Incident, watch: Watch) =
   trouble.team?.sentByProvince === true ||
   trouble.at + graceOf(incident, watch) <= watch.now
 
+/** Whoever joined the reports or moved the pin is on the phone already. */
+const CALL_FIRST = 2 * MINUTE
+
 /**
  * What rings for this incident. Each reason has its own key, so opening an
  * incident does not silence the next thing that goes wrong with it.
@@ -211,6 +230,7 @@ export function alarmKeys(incident: Incident, look: Look, watch: Watch): string[
   const urgent = isUrgent(incident)
   const keys = look.troubles
     .filter((trouble) => trouble.kind !== 'no_team' || urgent)
+    .filter((trouble) => !isNews(trouble) || watch.now - trouble.at >= CALL_FIRST)
     .filter((trouble) => isForLevel(trouble, incident, watch))
     .map((trouble) => troubleKey(incident.id, trouble))
   if (look.stage !== 'check' || !urgent) return keys

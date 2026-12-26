@@ -49,7 +49,7 @@ function createMockDb(seed: {
         id: reportMatch[1],
       })
     }
-    return Promise.resolve({ exists: false, data: () => null })
+    return Promise.resolve({ exists: false, data: () => null, docs: [] })
   })
 
   const txUpdateFn = vi.fn().mockResolvedValue(undefined)
@@ -58,6 +58,8 @@ function createMockDb(seed: {
   let eventDocCounter = 0
 
   const collectionFn = vi.fn((name: string) => ({
+    // Nobody was sent, asked or joined before.
+    where: () => ({ path: 'query' }),
     doc: (id?: string) => {
       if (name === 'report_events' && id === undefined) {
         eventDocCounter++

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { dispatchDocSchema, dispatchStatusSchema, lifeSafetyFromTriage } from './dispatches.js'
+import {
+  dispatchDocSchema,
+  dispatchStatusSchema,
+  lifeSafetyFromOps,
+  lifeSafetyFromTriage,
+} from './dispatches.js'
 import { isValidDispatchTransition } from './index.js'
 
 const ts = 1713350400000
@@ -265,5 +270,38 @@ describe('DISPATCH_TRANSITIONS — dispatch hardening additions', () => {
 
   it('denies needs_admin → escalated (terminal state)', () => {
     expect(isValidDispatchTransition('needs_admin', 'escalated')).toBe(false)
+  })
+})
+
+describe('lifeSafetyFromOps', () => {
+  const calm = { peopleTrapped: false, peopleInjured: false }
+
+  it('reads a report nobody joined anything into as it is', () => {
+    expect(lifeSafetyFromOps({ triage: calm })).toBeUndefined()
+    expect(lifeSafetyFromOps({ triage: calm, joined: {} })).toBeUndefined()
+    expect(lifeSafetyFromOps(undefined)).toBeUndefined()
+  })
+
+  it('keeps the worst that anyone said, also when the first report said nothing', () => {
+    const joined = {
+      r2: {
+        triage: { ...calm, peopleTrapped: true, peopleNeedingHelp: 3, peoplePosition: 'roof' },
+      },
+      r3: { triage: { ...calm, peopleNeedingHelp: 2, peoplePosition: 'ground_floor' } },
+      r4: { severity: 'high' },
+    }
+    const worst = { trapped: true, injured: false, peopleNeedingHelp: 3, peoplePosition: 'roof' }
+    expect(lifeSafetyFromOps({ triage: calm, joined })).toEqual(worst)
+    expect(lifeSafetyFromOps({ joined })).toEqual(worst)
+  })
+
+  it('says every reason once, and only the first caller can be said to be there', () => {
+    const joined = {
+      r2: { triage: { ...calm, urgencyReason: 'Water is rising', reporterOnScene: true } },
+      r3: { triage: { ...calm, urgencyReason: 'No boat' } },
+    }
+    expect(
+      lifeSafetyFromOps({ triage: { ...calm, urgencyReason: 'Water is rising' }, joined }),
+    ).toEqual({ trapped: false, injured: false, urgencyReason: 'Water is rising. No boat' })
   })
 })

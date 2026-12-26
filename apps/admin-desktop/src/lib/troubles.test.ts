@@ -219,3 +219,28 @@ describe('what rings', () => {
     expect(rings(incident({ status: 'on_scene' }), { sos: [sos] }, 0, 'province')).toHaveLength(1)
   })
 })
+
+describe('news for a team that is going', () => {
+  const news = team({ status: 'en_route', tell: { at: NOW, what: ['trapped'] } })
+  const look = (about: Partial<Around>, minutes = 1) => sent('en_route', about, minutes)
+
+  it('stays at the top of the list, also after someone else was sent', () => {
+    const more = team({ dispatchId: 'd2', status: 'accepted', sentAt: NOW + 30_000 })
+    expect(kinds({ teams: [news, more] })).toEqual(['tell'])
+    expect(look({ teams: [news] }).group).toBe('act')
+  })
+
+  it('is over when the team is', () => {
+    expect(kinds({ teams: [{ ...news, status: 'resolved' }] })).not.toContain('tell')
+  })
+
+  it('rings only when nobody has called them for a while', () => {
+    const rings = (minutes: number) =>
+      alarmKeys(incident({ status: 'en_route' }), look({ teams: [news] }, minutes), {
+        level: 'town',
+        now: NOW + minutes * MIN,
+      })
+    expect(rings(1)).toEqual([])
+    expect(rings(2)).toEqual([`i1:tell:${String(NOW)}`])
+  })
+})

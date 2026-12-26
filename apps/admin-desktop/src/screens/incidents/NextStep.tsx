@@ -16,7 +16,7 @@ import {
   type Stage,
   type Team,
 } from '../../lib/incidents'
-import { lookAt, lostTeams, type Look, type Trouble } from '../../lib/troubles'
+import { isNews, lookAt, lostTeams, type Look, type Trouble } from '../../lib/troubles'
 import { countdown, doneStatus, helpTitle, teamSentence, troubleText } from '../../lib/words'
 import { Button, Tag, TextArea, Tick, type Tone } from '../../ui/ui'
 import { useAction } from '../../ui/Notices'
@@ -24,6 +24,7 @@ import { CallResponder, CallSilent } from './CallResponder'
 import { ChooseTeam, useChoices, usePicked } from './ChooseTeam'
 import { AskAgencyDialog, CloseDialog, JoinDialog, NotRealDialog, ReopenDialog } from './dialogs'
 import { SendButton } from './SendButton'
+import { TellTeam } from './TellTeam'
 import { useSend } from './useSend'
 
 type Asking = 'notReal' | 'join' | 'agency' | 'close' | 'reopen' | null
@@ -470,7 +471,7 @@ function WhileMoving({
   const names = useNames()
   const [adding, setAdding] = useState(false)
   const dismiss = useDismiss(look.troubles)
-  const trouble = look.group === 'act'
+  const trouble = look.troubles.length > 0
   const stopAdding = () => {
     setAdding(false)
   }
@@ -527,7 +528,9 @@ export function NextStep({ incident, teams }: { incident: Incident; teams: Team[
   const [asking, setAsking] = useState<Asking>(null)
   const [held, setHeld] = useState<Look | null>(null)
   const live = lookAt(incident, { ...around(incident.id), teams }, now)
-  const look = held ?? live
+  const all = held ?? live
+  // News for a team has its own box. It never brings the list of people back.
+  const look = { ...all, troubles: all.troubles.filter((one) => !isNews(one)) }
   const step: StepProps = {
     incident,
     teams,
@@ -555,6 +558,7 @@ export function NextStep({ incident, teams }: { incident: Incident; teams: Team[
   const Asked = asking && DIALOGS[asking]
   return (
     <>
+      <TellTeam teams={teams} />
       {card[look.stage]}
       {Asked && (
         <Asked

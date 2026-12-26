@@ -43,6 +43,7 @@ vi.mock('../data/actions', () => {
     ),
     stopTeam: ok(),
     markHandled: ok(),
+    markTold: ok(),
     answerSos: ok(),
     separateReport: ok(),
     setPlace: vi.fn(() => Promise.resolve({ eventId: 'e1' })),
@@ -232,14 +233,65 @@ describe('town admin', () => {
 
   it('puts a wrong place back from the history', async () => {
     vi.mocked(loadHistory).mockResolvedValueOnce([
-      { at: Date.now(), what: 'place_set', who: 'Ana Reyes', movedKm: 0.415, putBack: 'e7' },
+      {
+        at: Date.now(),
+        what: 'place_set',
+        who: 'Ana Reyes',
+        movedKm: 0.415,
+        putBack: { change: 'e7', seen: 'e7', undo: true },
+      },
     ])
     data.live = live(TOWN, { incidents: [incident()] })
     const { user } = open('/incidents/i1')
     await user.click(await screen.findByText(/Everything that happened/))
     expect(await screen.findByText(/set the place on the map, moved 400 m/)).toBeVisible()
     await user.click(await button('Put the old place back'))
-    expect(data.actions.putPlaceBack).toHaveBeenCalledWith('i1', 'e7')
+    expect(data.actions.putPlaceBack).toHaveBeenCalledWith('i1', 'e7', 'e7')
+  })
+
+  it('puts an older place back from the line where the report came in', async () => {
+    vi.mocked(loadHistory).mockResolvedValueOnce([
+      {
+        ...{ at: Date.now(), what: 'report_submitted' },
+        putBack: { change: 'e1', seen: 'e7', undo: false },
+      },
+    ])
+    data.live = live(TOWN, { incidents: [incident()] })
+    const { user } = open('/incidents/i1')
+    await user.click(await screen.findByText(/Everything that happened/))
+    await user.click(await button('Put this place back'))
+    expect(data.actions.putPlaceBack).toHaveBeenCalledWith('i1', 'e1', 'e7')
+  })
+
+  it('asks to call a team that does not know that people are trapped', async () => {
+    const tell = { at: 7, what: ['trapped', 'place'] as const }
+    data.live = live(TOWN, {
+      incidents: [incident({ status: 'assigned' })],
+      teams: [team({ status: 'en_route', tell: { ...tell, what: [...tell.what] } })],
+    })
+    const { user } = open('/incidents/i1')
+    const box = await screen.findByRole('region', { name: 'Tell Responder ana' })
+    expect(box).toHaveTextContent('People are trapped now. The place has changed')
+    expect(within(box).getByRole('link', { name: /Call Responder ana/ })).toBeVisible()
+    // It is one call. Nobody is asked to send someone else.
+    expect(screen.queryByText('Nobody else is needed')).toBeNull()
+    expect(await button('Send another team')).toBeVisible()
+    await user.click(await button('They know'))
+    expect(data.actions.markTold).toHaveBeenCalledWith('d1', 7)
+  })
+
+  it('shows what each joined caller said about the people', async () => {
+    data.joined = [
+      incident({
+        id: 'i2',
+        lifeSafety: { trapped: true, injured: false, peopleNeedingHelp: 3, peoplePosition: 'roof' },
+      }),
+    ]
+    data.live = live(TOWN, { incidents: [incident()] })
+    open('/incidents/i1')
+    const joined = await screen.findByRole('region', { name: 'Joined reports' })
+    expect(joined).toHaveTextContent('People trapped. 3 need help. On the roof')
+    data.joined = []
   })
 
   it('gives no distance to a doubtful pin when joining, and sets those reports apart', async () => {
@@ -259,6 +311,23 @@ describe('town admin', () => {
     expect(texts[1]).toMatch(/Near: Tapat ng Shell.*Place not sure.*distance not known/)
     expect(rows[1]).not.toBeChecked()
     expect(screen.getByText(/We cannot tell how far these are/)).toBeVisible()
+  })
+
+  it('says before joining what the joined incident will say', async () => {
+    const place = { lat: 14.11, lng: 122.95 }
+    const hurt = { trapped: false, injured: true, peopleNeedingHelp: 5 }
+    const trapped = { trapped: true, injured: false, peopleNeedingHelp: 3 }
+    data.live = live(TOWN, {
+      incidents: [
+        incident({ place, lifeSafety: hurt }),
+        incident({ id: 'i2', place, lifeSafety: trapped }),
+      ],
+    })
+    const { user } = open('/incidents/i1')
+    await user.click(await button(/Compare and join/))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('checkbox'))
+    expect(dialog).toHaveTextContent('people trapped and hurt. 5 need help')
   })
 
   it('says who did not answer after someone else said yes', async () => {

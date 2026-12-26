@@ -1,9 +1,10 @@
-import type { DispatchLifeSafety, Pin } from '@bantayog/shared-validators'
+import type { DispatchLifeSafety, Pin, TeamNews } from '@bantayog/shared-validators'
 import {
   kmBetween,
-  lifeSafetyFromTriage,
+  lifeSafetyFromOps,
   pinSchema,
   placeFromOps,
+  teamNewsSchema,
 } from '@bantayog/shared-validators'
 
 /**
@@ -70,6 +71,8 @@ export interface Team {
   /** Someone else was sent, or the incident closed. An agency cannot see that itself. */
   movedOnAt?: number
   sentByProvince?: boolean
+  /** What changed since they were sent, and nobody has told them yet. */
+  tell?: { at: number; what: TeamNews[] }
   /** Their time ran out, and only then someone else took over. */
   wentSilent?: boolean
   /** Who they are, for a town that cannot look up staff of another town. */
@@ -192,7 +195,7 @@ export function toIncident(
 ): Incident {
   const place = toPlace(doc.publicLocation)
   const { pin, landmark } = placeFromOps(ops)
-  const lifeSafety = lifeSafetyFromTriage(ops?.triage)
+  const lifeSafety = lifeSafetyFromOps(ops)
   const mergedInto = text(doc.mergedInto)
   // The first call counts, also when it was joined into this report later.
   const reportedAt = toMillis(doc.firstReportedAt ?? doc.submittedAt ?? doc.createdAt)
@@ -253,6 +256,12 @@ function toOutcome(doc: Record<string, unknown>, uid: string): Partial<Team> {
   }
 }
 
+function toTell(value: unknown): Team['tell'] {
+  const { at, what } = (value ?? {}) as { at?: unknown; what?: unknown }
+  const news = teamNewsSchema.options.filter((one) => Array.isArray(what) && what.includes(one))
+  return news.length > 0 ? { at: toMillis(at), what: news } : undefined
+}
+
 export function toTeam(dispatchId: string, doc: Record<string, unknown>): Team {
   const assignedTo = (doc.assignedTo ?? {}) as Record<string, unknown>
   const incident = doc.incident as Record<string, unknown> | undefined
@@ -264,6 +273,7 @@ export function toTeam(dispatchId: string, doc: Record<string, unknown>): Team {
   const sentAt = toMillis(doc.dispatchedAt)
   const lifeSafety = doc.lifeSafety as LifeSafety | undefined
   const person = toPerson(doc.person)
+  const tell = toTell(doc.tell)
   return {
     dispatchId,
     incidentId: text(doc.reportId),
@@ -279,6 +289,7 @@ export function toTeam(dispatchId: string, doc: Record<string, unknown>): Team {
     ...toOutcome(doc, text(assignedTo.uid)),
     ...(doc.sentByProvince === true && { sentByProvince: true }),
     ...(person && { person }),
+    ...(tell && { tell }),
     ...(incident && { incident: toWhat(incident, lifeSafety) }),
     ...(lifeSafety && { lifeSafety }),
   }
@@ -414,6 +425,20 @@ export function likelySame(incident: Incident, others: Incident[]): Incident[] {
 export function keepFirst(reports: Incident[], teamsOn: (id: string) => Team[]): Incident[] {
   const hasTeam = (one: Incident) => Number(teamsOn(one.id).some(isWorking))
   return [...reports].sort((a, b) => hasTeam(b) - hasTeam(a) || byDanger(a, b))
+}
+
+/** What the joined incident will say about the people, before anything is joined. */
+export function worstOf(reports: Incident[]): Pick<Incident, 'lifeSafety'> {
+  const lives = reports.flatMap(({ lifeSafety }) => lifeSafety ?? [])
+  if (lives.length === 0) return {}
+  const most = Math.max(0, ...lives.map(({ peopleNeedingHelp = 0 }) => peopleNeedingHelp))
+  return {
+    lifeSafety: {
+      trapped: lives.some(({ trapped }) => trapped),
+      injured: lives.some(({ injured }) => injured),
+      ...(most > 0 && { peopleNeedingHelp: most }),
+    },
+  }
 }
 
 /**

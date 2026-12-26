@@ -1,8 +1,14 @@
 import type { DocumentData, Firestore } from 'firebase-admin/firestore'
 import { z } from 'zod'
-import { BantayogError, BantayogErrorCode } from '@bantayog/shared-validators'
+import {
+  BantayogError,
+  BantayogErrorCode,
+  teamNewsSchema,
+  type TeamNews,
+} from '@bantayog/shared-validators'
 import { ADMIN_ROLES, coversTown, type AdminClaims } from '../dispatches/dispatch-scope.js'
 import { adminCallable, type AdminDeps } from '../shared/admin-callable.js'
+import { placeOf, type Known, type KnownPlace } from './joined-reports.js'
 import { millis, reportedAt } from './report-time.js'
 
 const schema = z.object({ reportId: z.string().min(1).max(128) }).strict()
@@ -21,8 +27,18 @@ export interface HistoryLine {
   reason?: string
   /** How far the pin was moved. */
   movedKm?: number
-  /** On the last change of the place: what to send to take it back. */
-  putBack?: string
+  /** What it changed for the people who are going there. */
+  news?: TeamNews[]
+  /** What to send to get back the place as it was at this moment. */
+  putBack?: PutBack
+}
+
+interface PutBack {
+  change: string
+  /** The last change there was, so that a later one is never undone unseen. */
+  seen: string
+  /** On the last change itself: takes that one back. */
+  undo: boolean
 }
 
 type Entry = Omit<HistoryLine, 'who' | 'team' | 'insteadOf'> & {
@@ -58,17 +74,54 @@ function entry(
 // The report follows its team, so these would say everything twice.
 const FROM_THE_TEAM = ['assigned', 'acknowledged', 'en_route', 'on_scene', 'resolved']
 
-function reportEntry(data: DocumentData, lastPlaceEvent?: string): Entry | null {
+function reportEntry(data: DocumentData, putBack?: PutBack): Entry | null {
   const what = text(data.eventType) ?? text(data.to)
   if (!what || what === 'report_submitted' || FROM_THE_TEAM.includes(what)) return null
   // Going back to 'verified' only says that the last team left.
   if (what === 'verified' && FROM_THE_TEAM.includes(String(data.from))) return null
+  const news = teamNewsSchema.options.filter(
+    (one) => Array.isArray(data.news) && data.news.includes(one),
+  )
   return {
     ...entry(data, what, { whoUid: data.actor }),
     ...(typeof data.movedKm === 'number' && { movedKm: data.movedKm }),
-    ...(data.eventId === lastPlaceEvent && what !== 'place_put_back' && { putBack: data.eventId }),
+    ...(news.length > 0 && { news }),
+    ...(putBack && { putBack }),
   }
 }
+
+/**
+ * Every place it ever had can be put back, from the line where it got there: that
+ * is what the next change took away. The last change has an undo instead. Each
+ * place is offered once, and never the one it has now.
+ */
+function waysBack(events: DocumentData[], known: Known) {
+  const seen = text(known.ops.placeEventId)
+  const same = ({ location, landmark, doubt }: KnownPlace) =>
+    JSON.stringify([location?.lat, location?.lng, landmark, doubt])
+  const changes = events
+    .filter((data) => data.before !== undefined)
+    .sort((a, b) => millis(a.at) - millis(b.at))
+  const last = changes.at(-1)
+  const ways = new Map<string, PutBack>()
+  if (!seen || last?.eventId !== seen) return ways
+  const canUndo = last.eventType !== 'place_put_back'
+  const offered = new Set([same(placeOf(known))])
+  if (canUndo) {
+    ways.set(seen, { change: seen, seen, undo: true })
+    offered.add(same(last.before as KnownPlace))
+  }
+  changes.forEach(({ eventId, before }, i) => {
+    const place = same(before as KnownPlace)
+    if (offered.has(place)) return
+    offered.add(place)
+    const at = i === 0 ? CAME_IN : String(changes[i - 1]?.eventId)
+    ways.set(at, { change: String(eventId), seen, undo: false })
+  })
+  return ways
+}
+
+const CAME_IN = 'came_in'
 
 /** Every event says who it happened to, so nobody is ever credited with another's work. */
 function teamEntries(reportId: string, events: DocumentData[]): Entry[] {
@@ -187,9 +240,13 @@ export async function incidentHistoryCore(
     teamEvents.push(...snap.docs.map((d) => d.data()))
   }
 
-  const lastPlaceEvent = text(ops.data()?.placeEventId)
+  const ways = waysBack(
+    reportEvents.docs.map((d) => d.data()),
+    { report: data, ops: ops.data() ?? {} },
+  )
+  const cameIn = ways.get(CAME_IN)
   const all = [
-    ...reportEvents.docs.flatMap((d) => reportEntry(d.data(), lastPlaceEvent) ?? []),
+    ...reportEvents.docs.flatMap((d) => reportEntry(d.data(), ways.get(d.id)) ?? []),
     ...teamEntries(reportId, teamEvents),
     ...silences(dispatches.docs, teamEvents, now.toMillis()),
   ]
@@ -200,7 +257,10 @@ export async function incidentHistoryCore(
   const own: Entry[] =
     role === 'agency_admin'
       ? all.filter((line) => line.agencyId === agencyId).map(hideOthers)
-      : [{ at: reportedAt(data), what: 'report_submitted' }, ...all]
+      : [
+          { at: reportedAt(data), what: 'report_submitted', ...(cameIn && { putBack: cameIn }) },
+          ...all,
+        ]
   const names = await namesOf(db, [
     ...new Set(
       own.flatMap((line) =>
