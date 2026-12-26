@@ -11,7 +11,7 @@ import { reportedAt } from '../reports/report-time.js'
 import { adminCallable, onceForAdmin, type AdminDeps } from '../shared/admin-callable.js'
 import { coversTown, isActiveTeamStatus } from './dispatch-scope.js'
 import { readTeamsInTrouble, writeMovedOn } from './moved-on.js'
-import { readResponderBrief } from './responder-brief.js'
+import { readResponderBrief, type ResponderBrief } from './responder-brief.js'
 
 /** After this the town is told nobody answered, and can ask someone else. */
 const REQUEST_LIFETIME_MS = 30 * 60 * 1000
@@ -61,7 +61,7 @@ function assertCanAskForHelp(status: ReportStatus): void {
  */
 function incidentCopy(
   report: Record<string, unknown>,
-  lifeSafety: Awaited<ReturnType<typeof readResponderBrief>>['lifeSafety'],
+  { lifeSafety, place }: ResponderBrief,
   nowMs: number,
 ) {
   const text = (value: unknown, otherwise: string) =>
@@ -75,6 +75,7 @@ function incidentCopy(
     barangayId: text(report.barangayId, ''),
     submittedAt: reportedAt(report) || nowMs,
     ...(typeof lat === 'number' && typeof lng === 'number' && { location: { lat, lng } }),
+    ...place,
     ...(lifeSafety && { lifeSafety }),
   }
 }
@@ -131,7 +132,7 @@ export async function requestAgencyHelpCore(
           createdAt: nowMs,
           expiresAt: nowMs + (atRisk ? URGENT_LIFETIME_MS : REQUEST_LIFETIME_MS),
           schemaVersion: 1,
-          incident: incidentCopy(report, brief.lifeSafety, nowMs),
+          incident: incidentCopy(report, brief, nowMs),
         }),
       )
       writeReportEvent(tx, db, {

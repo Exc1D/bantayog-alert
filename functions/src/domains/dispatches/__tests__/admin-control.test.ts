@@ -9,6 +9,8 @@ vi.mock('../../ops/fcm-send.js', () => ({
 
 import { adminTestDb } from '../../../__tests__/helpers/admin-test-db.js'
 import { answerSosCore } from '../../agency/answer-sos.js'
+import { eraseReporterDetails } from '../responder-brief.js'
+import { sendFcmToResponder } from '../../ops/fcm-send.js'
 import { requestBackupCore } from '../../agency/request-backup.js'
 import { triggerSosCore } from '../../agency/trigger-sos.js'
 import { officeSeenCore } from '../../ops/office-seen.js'
@@ -18,6 +20,7 @@ import { mergeDuplicatesCore } from '../../reports/merge-duplicates.js'
 import { rejectReportCore } from '../../reports/reject-report.js'
 import { reopenReportCore } from '../../reports/reopen-report.js'
 import { separateReportCore } from '../../reports/separate-report.js'
+import { setIncidentPlaceCore } from '../../reports/set-incident-place.js'
 import { acceptDispatchCore } from '../accept-dispatch.js'
 import { declineAgencyHelpCore, requestAgencyHelpCore } from '../agency-help.js'
 import { cancelDispatchCore } from '../cancel-dispatch.js'
@@ -611,5 +614,102 @@ describe('when an office was last seen', () => {
     expect(forTown.towns).toEqual({})
     const { towns } = await officeSeenCore(db, { actor: province, now: key().now })
     expect(towns).toEqual({ daet: START, labo: START + 5 })
+  })
+})
+
+describe('a place that is not where the people are', () => {
+  const FOUND = { lat: 14.2, lng: 122.8 }
+  const elsewhere = () =>
+    db.doc('report_ops/r1').update({
+      requiresLocationFollowUp: true,
+      nearestLandmark: 'Tapat ng Shell',
+      triage: {
+        peopleTrapped: true,
+        peopleInjured: false,
+        vulnerableGroups: ['child'],
+        locationConfidence: 'approximate',
+        reporterOnScene: false,
+      },
+    })
+  const setPlace = (actor: typeof ana | typeof fire, change: { location?: typeof FOUND } = {}) =>
+    setIncidentPlaceCore(db, {
+      reportId: 'r1',
+      landmark: 'Likod ng simbahan',
+      actor,
+      ...change,
+      ...key(),
+    })
+  const agencyCopy = async () => (await read('agency_assistance_requests/r1_bfp'))?.incident
+  const teamCopy = async () => (await read('dispatches/r1_res1'))?.incident
+
+  test('tells the agency and the team, who cannot read the report', async () => {
+    await seed()
+    await elsewhere()
+    await ask()
+    await send(ana, 'res1')
+    const warned = { pin: 'caller', landmark: 'Tapat ng Shell' }
+    expect(await agencyCopy()).toMatchObject(warned)
+    expect(await teamCopy()).toMatchObject(warned)
+  })
+
+  test('moves the pin everywhere once the town knows better, and tells who is going', async () => {
+    await seed()
+    await elsewhere()
+    await ask()
+    await send(ana, 'res1')
+    vi.mocked(sendFcmToResponder).mockClear()
+    expect(await setPlace(ana, { location: FOUND })).toEqual({ reportId: 'r1', told: 1 })
+
+    const moved = { pin: 'exact', landmark: 'Likod ng simbahan', location: FOUND }
+    expect(await agencyCopy()).toMatchObject(moved)
+    expect(await teamCopy()).toMatchObject(moved)
+    expect((await read('reports/r1'))?.publicLocation).toEqual(FOUND)
+    expect(await read('report_ops/r1')).toMatchObject({
+      requiresLocationFollowUp: false,
+      nearestLandmark: 'Likod ng simbahan',
+      municipalityId: 'daet',
+    })
+    expect(sendFcmToResponder).toHaveBeenCalledWith(
+      expect.objectContaining({ uid: 'res1', title: 'The place has changed' }),
+    )
+    const { lines } = await incidentHistoryCore(db, { reportId: 'r1', actor: ana, now: key().now })
+    expect(lines).toContainEqual(
+      expect.objectContaining({
+        what: 'place_set',
+        who: 'Ana Reyes',
+        reason: 'Likod ng simbahan',
+      }),
+    )
+  })
+
+  test('stays in doubt when only the words are known', async () => {
+    await seed()
+    await elsewhere()
+    await ask()
+    await setPlace(ana)
+    expect(await agencyCopy()).toMatchObject({ pin: 'caller', landmark: 'Likod ng simbahan' })
+    expect((await read('reports/r1'))?.publicLocation).toEqual({ lat: 14.1, lng: 122.9 })
+  })
+
+  test('is only for the town and the province to say', async () => {
+    await seed()
+    await expect(setPlace(labo)).rejects.toThrow('not in your municipality')
+    await expect(setPlace(fire)).rejects.toThrow('not in your municipality')
+    await db.doc('reports/r1').update({ status: 'closed' })
+    await expect(setPlace(ana)).rejects.toThrow('already closed')
+  })
+
+  test('forgets the words of someone who asked to be erased', async () => {
+    await seed()
+    await elsewhere()
+    await ask()
+    await send(ana, 'res1')
+    await eraseReporterDetails(db, 'r1')
+    expect((await read('report_ops/r1'))?.nearestLandmark).toBe('')
+    expect(await teamCopy()).not.toHaveProperty('landmark')
+    const copy = await agencyCopy()
+    expect(copy).not.toHaveProperty('landmark')
+    expect(copy.lifeSafety).toEqual({ trapped: true, injured: false })
+    expect(copy.description).toBe('House on fire')
   })
 })

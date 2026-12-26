@@ -70,7 +70,7 @@ function useProgress(now: number) {
 }
 
 function OpenList({ townId, selectedId }: { townId: string | undefined; selectedId?: string }) {
-  const { incidents, around } = useLive()
+  const { incidents } = useLive()
   const { isSeen } = useOffice()
   const now = useNow()
   const look = useLook(now)
@@ -97,9 +97,7 @@ function OpenList({ townId, selectedId }: { townId: string | undefined; selected
       .filter((one) => one.look.group === group.id)
       .map(({ incident, look: { troubles, overdue } }) => ({
         incident,
-        problem:
-          headline(troubles, around(incident.id).teams, names) ??
-          (overdue ? 'Still not checked' : null),
+        problem: headline(troubles, names) ?? (overdue ? 'Still not checked' : null),
       }))
     const card = ({ incident, problem }: (typeof rows)[number]) => (
       <QueueItem
@@ -160,7 +158,7 @@ function DoneList({ townId, selectedId }: { townId: string | undefined; selected
           : [orderBy('submittedAt', 'desc')]),
         limit(READ_DONE),
       ),
-    toIncident,
+    (id, data) => toIncident(id, data),
   )
   const newest = useMemo(
     () =>

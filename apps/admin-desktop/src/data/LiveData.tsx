@@ -122,29 +122,35 @@ function useAgencies(): Map<string, Agency> {
   return agencies
 }
 
+type Fields = Record<string, unknown>
+
 /**
- * What the citizen said about people at risk. It never changes after the
- * report is sent, so it is read once per incident instead of listened to.
+ * The office's record of each report: who is at risk, and whether the pin is
+ * right. Listening to it would cost a read for every change of status, so it is
+ * read once, and once more whenever someone sets the place.
  */
-function useTriage(ids: string[]): (id: string) => unknown {
-  const [triage, setTriage] = useState<Map<string, unknown>>(() => new Map())
+function useOps(reports: { id: string; data: Fields }[]): (id: string) => Fields | undefined {
+  const [ops, setOps] = useState<Map<string, Fields>>(() => new Map())
   const asked = useRef(new Set<string>())
-  const wanted = ids.join(',')
+  const wanted = reports
+    .map(({ id, data }) => `${id} ${String(Number(data.placeSetAt ?? 0))}`)
+    .join(',')
   useEffect(() => {
-    for (const id of wanted.split(',')) {
-      if (!id || asked.current.has(id)) continue
-      asked.current.add(id)
+    for (const one of wanted.split(',')) {
+      const [id] = one.split(' ')
+      if (!id || asked.current.has(one)) continue
+      asked.current.add(one)
       getDoc(doc(db, 'report_ops', id))
         .then((snapshot) => {
-          setTriage((previous) => new Map(previous).set(id, snapshot.data()?.triage ?? null))
+          setOps((previous) => new Map(previous).set(id, snapshot.data() ?? {}))
         })
         .catch((err: unknown) => {
-          asked.current.delete(id)
+          asked.current.delete(one)
           console.error('[live] report_ops', err)
         })
     }
   }, [wanted])
-  return useCallback((id: string) => triage.get(id), [triage])
+  return useCallback((id: string) => ops.get(id), [ops])
 }
 
 function useOnline(): boolean {
@@ -233,11 +239,11 @@ export function LiveData({ scope, children }: { scope: Scope; children: ReactNod
   const agencies = useAgencies()
   const townsSeen = useOfficeSeen(scope.level)
   const online = useOnline()
-  const triageOf = useTriage(reports.items.map((report) => report.id))
+  const opsOf = useOps(reports.items)
 
   const incidents = useMemo(
-    () => reports.items.map(({ id, data }) => toIncident(id, data, triageOf(id))),
-    [reports.items, triageOf],
+    () => reports.items.map(({ id, data }) => toIncident(id, data, opsOf(id))),
+    [reports.items, opsOf],
   )
   const byIncident = useMemo(() => {
     const map = new Map<string, Around>()

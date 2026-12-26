@@ -127,7 +127,7 @@ export function TroubleBar() {
   )
   const [worst] = others
   if (!worst) return null
-  const { incident, troubles, teams } = worst
+  const { incident, troubles } = worst
   return (
     <div
       role="status"
@@ -135,7 +135,7 @@ export function TroubleBar() {
     >
       <AlertTriangle size={20} className="shrink-0 text-warn" aria-hidden="true" />
       <p className="min-w-0 flex-1">
-        <strong className="text-warn">{headline(troubles, teams, names)}.</strong>{' '}
+        <strong className="text-warn">{headline(troubles, names)}.</strong>{' '}
         {typeName(incident.type)}, {placeLine(incident)}
         {others.length > 1 && (
           <span className="text-soft"> And {count(others.length - 1, 'other')} to act on.</span>

@@ -18,7 +18,7 @@ import { useAction } from '../../ui/Notices'
 import { CallResponder } from './CallResponder'
 import { ChooseTeam, useChoices, usePicked } from './ChooseTeam'
 
-type About = Pick<Incident, 'id' | 'type' | 'place' | 'townId'>
+type About = Pick<Incident, 'id' | 'type' | 'place' | 'doubt' | 'townId'>
 
 function tone(team: Team, late: boolean): Tone {
   if (late || fellThrough(team) || team.wentSilent) return 'warn'

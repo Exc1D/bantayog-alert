@@ -1,5 +1,5 @@
-import type { DispatchLifeSafety } from '@bantayog/shared-validators'
-import { lifeSafetyFromTriage } from '@bantayog/shared-validators'
+import type { DispatchLifeSafety, Pin } from '@bantayog/shared-validators'
+import { lifeSafetyFromTriage, pinSchema, placeFromOps } from '@bantayog/shared-validators'
 
 /**
  * The rules behind the Incidents screen: which group an incident belongs to,
@@ -15,17 +15,25 @@ export interface Place {
   lng: number
 }
 
-export interface Incident {
-  id: string
+/** What it is and where, as far as anyone knows. */
+export interface What {
   type: string
   severity: Severity
-  status: string
-  townId: string
   town: string
   barangay: string
+  place?: Place
+  /** Set when the pin is not where the people are, only where the caller or the town is. */
+  doubt?: Exclude<Pin, 'exact'>
+  /** In words: "Across from the chapel". */
+  landmark?: string
+}
+
+export interface Incident extends What {
+  id: string
+  status: string
+  townId: string
   description: string
   reportedAt: number
-  place?: Place
   isPublic: boolean
   /** When its status last changed. */
   changedAt: number
@@ -64,7 +72,7 @@ export interface Team {
   /** Who took this job over. */
   replacedBy?: Pick<Team, 'responderUid' | 'agencyId'>
   /** What and where, for agencies that cannot read the report itself. */
-  incident?: { type: string; severity: Severity; town: string; barangay: string; place?: Place }
+  incident?: What
   lifeSafety?: LifeSafety
 }
 
@@ -103,7 +111,7 @@ export interface HelpRequest {
   expiresAt: number
   answeredAt?: number
   handledAt?: number
-  incident?: Omit<Incident, 'status' | 'isPublic' | 'id' | 'townId' | 'changedAt' | 'mergedInto'>
+  incident?: What & Pick<Incident, 'description' | 'reportedAt' | 'lifeSafety'>
 }
 
 const WORKING = ['pending', 'accepted', 'acknowledged', 'en_route', 'on_scene', 'escalated']
@@ -142,25 +150,61 @@ function toPlace(value: unknown): Place | undefined {
   return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : undefined
 }
 
-export function toIncident(id: string, doc: Record<string, unknown>, triage?: unknown): Incident {
+/** Reports sent by GPS have no barangay. The server writes that as "unknown". */
+const toBarangay = (value: unknown) => (value === 'unknown' ? '' : text(value))
+
+function toWhere(pin: unknown, words: unknown): Pick<What, 'doubt' | 'landmark'> {
+  const known = pinSchema.safeParse(pin).data
+  const landmark = text(words)
+  return {
+    ...(known && known !== 'exact' && { doubt: known }),
+    ...(landmark && { landmark }),
+  }
+}
+
+/** Someone trapped is never less than high danger, whatever the caller chose. */
+const dangerOf = (severity: unknown, lifeSafety: LifeSafety | undefined): Severity =>
+  lifeSafety?.trapped ? 'high' : toSeverity(severity)
+
+/** The copy of an incident that agencies get, on a request or on their own team. */
+function toWhat(copy: Record<string, unknown>, lifeSafety: LifeSafety | undefined): What {
+  const place = toPlace(copy.location)
+  return {
+    type: text(copy.reportType) || 'other',
+    severity: dangerOf(copy.severity, lifeSafety),
+    town: text(copy.municipalityLabel),
+    barangay: toBarangay(copy.barangayId),
+    ...(place && { place }),
+    ...toWhere(copy.pin, copy.landmark),
+  }
+}
+
+/** `ops` is the office's own record of the report: who is at risk, and if the pin is right. */
+export function toIncident(
+  id: string,
+  doc: Record<string, unknown>,
+  ops?: Record<string, unknown>,
+): Incident {
   const place = toPlace(doc.publicLocation)
-  const lifeSafety = lifeSafetyFromTriage(triage)
+  const { pin, landmark } = placeFromOps(ops)
+  const lifeSafety = lifeSafetyFromTriage(ops?.triage)
   const mergedInto = text(doc.mergedInto)
   // The first call counts, also when it was joined into this report later.
   const reportedAt = toMillis(doc.firstReportedAt ?? doc.submittedAt ?? doc.createdAt)
   return {
     id,
     type: text(doc.reportType) || 'other',
-    severity: toSeverity(doc.severity),
+    severity: dangerOf(doc.severity, lifeSafety),
     status: text(doc.status),
     townId: text(doc.municipalityId),
     town: text(doc.municipalityLabel) || text(doc.municipalityId),
-    barangay: text(doc.barangayId),
+    barangay: toBarangay(doc.barangayId),
     description: text(doc.description),
     reportedAt,
     changedAt: toMillis(doc.lastStatusAt) || reportedAt,
     isPublic: doc.visibilityClass === 'public_alertable',
     ...(place && { place }),
+    ...toWhere(pin, landmark),
     ...(lifeSafety && { lifeSafety }),
     ...(mergedInto && { mergedInto }),
   }
@@ -213,7 +257,7 @@ export function toTeam(dispatchId: string, doc: Record<string, unknown>): Team {
     text(doc.declineReason) ||
     (isCode(doc.cancelReason) ? '' : text(doc.cancelReason))
   const sentAt = toMillis(doc.dispatchedAt)
-  const place = toPlace(incident?.location)
+  const lifeSafety = doc.lifeSafety as LifeSafety | undefined
   const person = toPerson(doc.person)
   return {
     dispatchId,
@@ -230,16 +274,8 @@ export function toTeam(dispatchId: string, doc: Record<string, unknown>): Team {
     ...toOutcome(doc, text(assignedTo.uid)),
     ...(doc.sentByProvince === true && { sentByProvince: true }),
     ...(person && { person }),
-    ...(incident && {
-      incident: {
-        type: text(incident.reportType) || 'other',
-        severity: toSeverity(incident.severity),
-        town: text(incident.municipalityLabel),
-        barangay: text(incident.barangayId),
-        ...(place && { place }),
-      },
-    }),
-    ...(doc.lifeSafety !== undefined && { lifeSafety: doc.lifeSafety as LifeSafety }),
+    ...(incident && { incident: toWhat(incident, lifeSafety) }),
+    ...(lifeSafety && { lifeSafety }),
   }
 }
 
@@ -270,7 +306,7 @@ export function toResponder(uid: string, doc: Record<string, unknown>): Responde
 
 export function toHelpRequest(id: string, doc: Record<string, unknown>): HelpRequest {
   const incident = doc.incident as Record<string, unknown> | undefined
-  const place = toPlace(incident?.location)
+  const lifeSafety = incident?.lifeSafety as LifeSafety | undefined
   const declinedReason = text(doc.declinedReason)
   return {
     id,
@@ -286,16 +322,10 @@ export function toHelpRequest(id: string, doc: Record<string, unknown>): HelpReq
     ...(doc.handledAt != null && { handledAt: toMillis(doc.handledAt) }),
     ...(incident && {
       incident: {
-        type: text(incident.reportType) || 'other',
-        severity: toSeverity(incident.severity),
-        town: text(incident.municipalityLabel),
-        barangay: text(incident.barangayId),
+        ...toWhat(incident, lifeSafety),
         description: text(incident.description),
         reportedAt: toMillis(incident.submittedAt),
-        ...(place && { place }),
-        ...(incident.lifeSafety !== undefined && {
-          lifeSafety: incident.lifeSafety as LifeSafety,
-        }),
+        ...(lifeSafety && { lifeSafety }),
       },
     }),
   }
@@ -337,10 +367,9 @@ export function stageOf(incident: Pick<Incident, 'status'>, teams: Team[]): Stag
   return teams.some(isWorking) ? 'moving' : 'send'
 }
 
-function dangerRank(incident: Incident): number {
-  if (incident.lifeSafety?.trapped) return 0
-  if (incident.lifeSafety?.injured) return 1
-  return { high: 2, medium: 3, low: 4 }[incident.severity]
+function dangerRank({ lifeSafety, severity }: Incident): number {
+  const lives = lifeSafety?.trapped ? 0 : lifeSafety?.injured ? 1 : 2
+  return lives * 3 + { high: 0, medium: 1, low: 2 }[severity]
 }
 
 /** Trapped, then injured, then severity, then whoever has waited longest. */
@@ -365,7 +394,8 @@ export function kmBetween(a: Place, b: Place): number {
 /** Same kind of problem, close by, around the same time. Only a suggestion. */
 export function likelySame(incident: Incident, others: Incident[]): Incident[] {
   const here = incident.place
-  if (!here) return []
+  // A pin on the caller or on the middle of the town says nothing about "close by".
+  if (!here || incident.doubt) return []
   return others.filter(
     (other) =>
       other.id !== incident.id &&
@@ -374,6 +404,7 @@ export function likelySame(incident: Incident, others: Incident[]): Incident[] {
       OPEN_STATUSES.includes(other.status) &&
       Math.abs(other.reportedAt - incident.reportedAt) <= 120 * MINUTE &&
       other.place !== undefined &&
+      !other.doubt &&
       kmBetween(here, other.place) <= 0.5,
   )
 }
@@ -484,7 +515,7 @@ function choiceScore(choice: Choice, order: string[], now: number): number {
  * alert will reach their phone. Anyone already on a call is left out.
  */
 export function rankChoices(input: {
-  incident: Pick<Incident, 'type' | 'id' | 'place' | 'townId'>
+  incident: Pick<Incident, 'type' | 'id' | 'place' | 'doubt' | 'townId'>
   responders: Responder[]
   teams: Team[]
   agencies: Map<string, Agency>
@@ -511,7 +542,8 @@ export function rankChoices(input: {
         fits: order.includes(code),
         local: responder.townId === incident.townId,
         nearest: false,
-        ...(incident.place && where && { km: kmBetween(incident.place, where) }),
+        // Distance to a pin that may be wrong would be a made-up number.
+        ...(incident.place && !incident.doubt && where && { km: kmBetween(incident.place, where) }),
         ...(earlier !== undefined && { before: earlier }),
       }
     })

@@ -89,7 +89,7 @@ function useEverything(onSignOut: () => void): Found[] {
         kind: 'Incidents',
         title: `${typeName(incident.type)}, ${placeLine(incident)}`,
         detail: `${DANGER[incident.severity]} · ${group?.title ?? ''} · ${ago(incident.reportedAt, now)}`,
-        words: `${typeName(incident.type)} ${incident.type} ${placeLine(incident)} ${incident.description} ${incident.id}`,
+        words: `${typeName(incident.type)} ${incident.type} ${placeLine(incident)} ${incident.landmark ?? ''} ${incident.description} ${incident.id}`,
         icon: { type: incident.type, severity: incident.severity },
         open: go(`/incidents/${incident.id}`),
       }
@@ -104,7 +104,7 @@ function useEverything(onSignOut: () => void): Found[] {
                     kind: 'Incidents',
                     title: `${typeName(incident.type)}, ${placeLine(incident)}`,
                     detail: `${DANGER[incident.severity]} · Asked ${ago(createdAt, now)}`,
-                    words: `${typeName(incident.type)} ${placeLine(incident)} ${incident.description}`,
+                    words: `${typeName(incident.type)} ${placeLine(incident)} ${incident.landmark ?? ''} ${incident.description}`,
                     icon: { type: incident.type, severity: incident.severity },
                     open: go(`/incidents/${incidentId}`),
                   },

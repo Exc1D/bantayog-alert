@@ -63,7 +63,7 @@ function StuckList({ town }: { town: Town }) {
   const names = useNames()
   return (
     <ul className="mt-3 space-y-1.5 border-t border-line pt-3">
-      {town.stuck.slice(0, 3).map(({ incident, look, teams }) => {
+      {town.stuck.slice(0, 3).map(({ incident, look }) => {
         const risk = peopleAtRisk(incident.lifeSafety)
         return (
           <li key={incident.id}>
@@ -73,10 +73,10 @@ function StuckList({ town }: { town: Town }) {
             >
               <AlertTriangle size={16} className="text-warn" aria-hidden="true" />
               <span className="font-semibold text-warn">
-                {headline(look.troubles, teams, names) ?? 'Still not checked'}
+                {headline(look.troubles, names) ?? 'Still not checked'}
               </span>
               <span>
-                {typeName(incident.type)}, {placeLine({ barangay: incident.barangay, town: '' })}
+                {typeName(incident.type)}, {placeLine(incident)}
               </span>
               {risk && <span className="font-bold text-alarm">{risk}</span>}
             </Link>

@@ -9,6 +9,7 @@ import {
   safeToJoin,
   safeToSuggest,
   requestState,
+  toHelpRequest,
   toIncident,
   toResponder,
   toTeam,
@@ -71,12 +72,14 @@ describe('order and duplicates', () => {
     const list = [
       incident({ id: 'late-low', severity: 'low', reportedAt: NOW - 90 * MIN }),
       incident({ id: 'high', severity: 'high' }),
-      incident({ id: 'hurt', severity: 'low', lifeSafety: hurtPeople }),
+      incident({ id: 'hurt', severity: 'low', lifeSafety: hurtPeople, reportedAt: NOW - MIN }),
+      incident({ id: 'hurt-worse', severity: 'high', lifeSafety: hurtPeople }),
       incident({ id: 'high-older', severity: 'high', reportedAt: NOW - MIN }),
       incident({ id: 'trapped', severity: 'low', lifeSafety: trappedPeople }),
     ]
     expect(list.sort(byDanger).map(({ id }) => id)).toEqual([
       'trapped',
+      'hurt-worse',
       'hurt',
       'high-older',
       'high',
@@ -96,8 +99,11 @@ describe('order and duplicates', () => {
       incident({ id: 'old', place, reportedAt: NOW - 121 * MIN }),
       incident({ id: 'no-place' }),
       incident({ id: 'closed', place, status: 'closed' }),
+      // Every report from elsewhere has its pin on the middle of the town.
+      incident({ id: 'in-doubt', place, doubt: 'town' }),
     ]
     expect(likelySame(one, others)).toEqual([near])
+    expect(likelySame({ ...one, doubt: 'town' }, others)).toEqual([])
   })
 
   it('keeps the report a team is going to, else the most dangerous one', () => {
@@ -231,7 +237,7 @@ describe('reading what the server stored', () => {
         publicLocation: { lat: 14.1, lng: 122.9 },
         visibilityClass: 'public_alertable',
       },
-      { peopleTrapped: true, peopleInjured: false },
+      { triage: { peopleTrapped: true, peopleInjured: false } },
     )
     expect(read).toMatchObject({
       type: 'flood',
@@ -240,6 +246,31 @@ describe('reading what the server stored', () => {
       place: { lat: 14.1, lng: 122.9 },
       lifeSafety: trappedPeople,
     })
+  })
+
+  it('says when the pin is not where the people are, and trusts it once the office set it', () => {
+    const triage = { locationConfidence: 'manual', reporterOnScene: false }
+    const ops = { requiresLocationFollowUp: true, nearestLandmark: 'Tapat ng Shell', triage }
+    expect(toIncident('i', { barangayId: 'unknown' }, ops)).toMatchObject({
+      doubt: 'town',
+      landmark: 'Tapat ng Shell',
+      barangay: '',
+    })
+    expect(toIncident('i', {}, { ...ops, requiresLocationFollowUp: false })).not.toHaveProperty(
+      'doubt',
+    )
+    const copy = { pin: 'caller', landmark: 'Tapat ng Shell', barangayId: 'unknown' }
+    const seen = { doubt: 'caller', landmark: 'Tapat ng Shell', barangay: '' }
+    expect(toTeam('d', { incident: copy }).incident).toMatchObject(seen)
+    expect(toHelpRequest('q', { incident: copy }).incident).toMatchObject(seen)
+  })
+
+  it('never calls it less than high danger when someone is trapped', () => {
+    const triage = { peopleTrapped: true, peopleInjured: false }
+    expect(toIncident('i', { severity: 'low' }, { triage }).severity).toBe('high')
+    const incident = { severity: 'low', lifeSafety: trappedPeople }
+    expect(toHelpRequest('q', { incident }).incident?.severity).toBe('high')
+    expect(toTeam('d', { incident, lifeSafety: trappedPeople }).incident?.severity).toBe('high')
   })
 
   it('reads an SOS only while nobody has answered it, and hides codes', () => {

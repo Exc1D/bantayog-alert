@@ -16,6 +16,7 @@ import { getReportTypeLabel } from '../lib/incident-labels'
 import { getDispatchProgress, getStepValue } from '../lib/dispatch-progress'
 import { DispatchRing } from '../components/DispatchRing'
 import { LifeSafetyBanner } from '../components/LifeSafetyBanner'
+import { PlaceNote } from '../components/PlaceNote'
 import styles from './DispatchDetailPage.module.css'
 
 function haversine(lat1: number, lng1: number, lat2: number, lng2: number): number {
@@ -162,7 +163,9 @@ function IncidentSummaryCard({
       <div className={styles.incidentMeta}>
         <span>
           {report.municipalityLabel ?? report.municipalityId}
-          {report.barangayId !== undefined ? ` · ${report.barangayId}` : ''}
+          {report.barangayId !== undefined && report.barangayId !== 'unknown'
+            ? ` · ${report.barangayId}`
+            : ''}
         </span>
         <span>Report #{reportId.slice(0, 8)}</span>
       </div>
@@ -945,6 +948,7 @@ export function DispatchDetailPage() {
 
       <div className={styles.body}>
         <LifeSafetyBanner lifeSafety={dispatch.lifeSafety} />
+        <PlaceNote dispatch={dispatch} />
 
         <MaybeIncidentSummary report={report} reportId={dispatch.reportId} />
 

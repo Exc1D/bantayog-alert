@@ -13,7 +13,9 @@ const SHOWN = 3
 const SETTLE_MS = 1_500
 
 /** Who can go, best first, with their distance if their phone shares it. */
-export function useChoices(incident: Pick<Incident, 'type' | 'id' | 'place' | 'townId'>): {
+export function useChoices(
+  incident: Pick<Incident, 'type' | 'id' | 'place' | 'doubt' | 'townId'>,
+): {
   choices: Choice[]
   names: (uids: string[]) => string
 } {

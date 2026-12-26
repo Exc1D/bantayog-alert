@@ -45,8 +45,8 @@ export function LifeSafetyBanner({ lifeSafety }: { lifeSafety: DispatchLifeSafet
       )}
       {lifeSafety.reporterOnScene === false && (
         <p className={styles.reason}>
-          The reporter is not with them: the map pin and the callback number are the
-          reporter&apos;s, not the people&apos;s.
+          The reporter is not with them. The callback number is the reporter&apos;s, not the
+          people&apos;s.
         </p>
       )}
       {lifeSafety.urgencyReason && (

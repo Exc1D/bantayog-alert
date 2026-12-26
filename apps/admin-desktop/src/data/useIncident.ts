@@ -22,13 +22,13 @@ export function useIncident(id: string): Incident | null | undefined {
     if (!lookFurther) return
     let current = true
     let stop: (() => void) | undefined
-    const listen = (triage: unknown) => {
+    const listen = (ops?: Record<string, unknown>) => {
       if (!current) return
       stop = onSnapshot(
         doc(db, 'reports', id),
         (snapshot) => {
           const data = snapshot.data()
-          setOther({ id, incident: data ? toIncident(id, data, triage) : null })
+          setOther({ id, incident: data ? toIncident(id, data, ops) : null })
         },
         () => {
           setOther({ id, incident: null })
@@ -37,10 +37,10 @@ export function useIncident(id: string): Incident | null | undefined {
     }
     getDoc(doc(db, 'report_ops', id)).then(
       (snapshot) => {
-        listen(snapshot.data()?.triage)
+        listen(snapshot.data())
       },
       () => {
-        listen(undefined)
+        listen()
       },
     )
     return () => {

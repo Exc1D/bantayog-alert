@@ -40,6 +40,7 @@ export {
 export { duplicateClusterTrigger } from './domains/reports/duplicate-cluster-trigger.js'
 export { mergeDuplicates } from './domains/reports/merge-duplicates.js'
 export { separateReport } from './domains/reports/separate-report.js'
+export { setIncidentPlace } from './domains/reports/set-incident-place.js'
 export { incidentHistory } from './domains/reports/incident-history.js'
 export { officeSeen } from './domains/ops/office-seen.js'
 

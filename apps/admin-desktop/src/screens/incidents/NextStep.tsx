@@ -20,7 +20,7 @@ import { lookAt, lostTeams, type Look, type Trouble } from '../../lib/troubles'
 import { countdown, doneStatus, helpTitle, teamSentence, troubleText } from '../../lib/words'
 import { Button, Tag, TextArea, Tick, type Tone } from '../../ui/ui'
 import { useAction } from '../../ui/Notices'
-import { CallResponder } from './CallResponder'
+import { CallResponder, CallSilent } from './CallResponder'
 import { ChooseTeam, useChoices, usePicked } from './ChooseTeam'
 import { AskAgencyDialog, CloseDialog, JoinDialog, NotRealDialog, ReopenDialog } from './dialogs'
 import { SendButton } from './SendButton'
@@ -67,9 +67,11 @@ function answerOf(request: HelpRequest, teams: Team[], now: number): { tone: Ton
     return { tone: 'info', text: 'Waiting for their team' }
   }
   if (going.length > 0) return { tone: 'warn', text: 'Their team did not answer' }
-  return own.some(fellThrough)
-    ? { tone: 'warn', text: 'Their team could not go' }
-    : { tone: 'good', text: 'Said yes' }
+  const lost = own.filter(fellThrough)
+  if (lost.length === 0) return { tone: 'good', text: 'Said yes' }
+  return lostTeams(lost, now).every(({ kind }) => kind === 'silent')
+    ? { tone: 'warn', text: 'Their team did not answer' }
+    : { tone: 'warn', text: 'Their team could not go' }
 }
 
 /** Agencies that were asked, so nobody asks twice or forgets a "no". */
@@ -174,6 +176,8 @@ interface SendCardProps {
   check: boolean
   title: string
   hint?: string | undefined
+  /** What went wrong, so whoever did not answer can be called from here. */
+  troubles: Trouble[]
   /** Other ways out, besides sending someone from here. */
   ways: (confirm: Other) => Other[]
   onSent?: () => void
@@ -181,7 +185,8 @@ interface SendCardProps {
   onSending: (sending: boolean) => void
 }
 
-function SendCard({ incident, teams, check, title, hint, ways, onSent, onSending }: SendCardProps) {
+function SendCard(props: SendCardProps) {
+  const { incident, teams, check, title, hint, troubles, ways, onSent, onSending } = props
   const { choices, names } = useChoices(incident)
   const [picked, pick] = usePicked(choices)
   const [publicText, setPublicText] = useState<string | null>(null)
@@ -216,6 +221,7 @@ function SendCard({ incident, teams, check, title, hint, ways, onSent, onSending
   return (
     <>
       <Card title={title} hint={hint}>
+        <CallSilent troubles={troubles} />
         <ChooseTeam choices={choices} picked={picked} onPick={pick} />
         {check && <PublicMapChoice text={publicText} onText={setPublicText} />}
       </Card>
@@ -335,6 +341,7 @@ function SentCard({
           ))}
         </ul>
       )}
+      <CallSilent troubles={lost} />
       <div className="space-y-2">
         {people.map((person) => (
           <CallResponder key={person.uid} responder={person} big />
@@ -384,12 +391,12 @@ function DoneCard({ incident, onReopen }: { incident: Incident; onReopen: () => 
 }
 
 /** What to say above the list of people to send. */
-function sendTitle(look: Look, asked: string | undefined, help: string) {
+function sendTitle(look: Look, asked: string | undefined, help: string, going = '') {
   if (look.stage === 'check') {
     return { title: 'Is it real? Who should go?', hint: 'Call the citizen if you are not sure.' }
   }
   const kind = look.troubles[0]?.kind
-  if (kind && kind !== 'no_team') return { title: help }
+  if (kind && kind !== 'no_team') return { title: help, hint: going }
   if (asked) {
     return { title: `Waiting for ${asked} to answer`, hint: 'You can also send someone yourself.' }
   }
@@ -431,8 +438,9 @@ function CheckOrSend({
       {...sendTitle(
         look,
         pending && names.agency(pending.agencyId),
-        helpTitle(look.troubles, teams, names),
+        helpTitle(look.troubles, names),
       )}
+      troubles={look.troubles}
       ways={(confirm) =>
         check
           ? [
@@ -478,8 +486,14 @@ function WhileMoving({
       />
     )
   }
+  const going = teams.filter((team) => isWorking(team) && !isWaitingForAnswer(team))
   const words = trouble
-    ? sendTitle(look, undefined, helpTitle(look.troubles, teams, names))
+    ? sendTitle(
+        look,
+        undefined,
+        helpTitle(look.troubles, names),
+        going.map((team) => `${teamSentence(team, names)}.`).join(' '),
+      )
     : { title: 'Send another team', hint: 'The first team stays on it.' }
   return (
     <SendCard
@@ -487,6 +501,7 @@ function WhileMoving({
       teams={teams}
       check={false}
       {...words}
+      troubles={look.troubles}
       ways={() => [
         askAgencyWay(ask),
         trouble ? dismiss : { label: 'Go back', Icon: XCircle, onClick: stopAdding },

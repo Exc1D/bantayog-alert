@@ -41,6 +41,17 @@ Three levels, each with everything its job needs and nothing it cannot use:
 - Everyone who is sent has a dispatch of their own, also when they replace someone.
   The first dispatch stays, with `replacedBy`, so the record never credits one
   person with another's work.
+- A dispatch carries the name and work number of the person sent (`person`), so the
+  office in charge can call someone from another town or agency.
+- Someone who did not answer is never said to have refused. The app names each
+  person and what happened, and the line "did not answer in time" in the history is
+  worked out from the deadline, not stored.
+- A pin is not always where the people are: the citizen may be calling for someone
+  else. Every copy of an incident says how far its pin can be trusted
+  (`pin`: `exact`, `caller` or `town`) and gives the `landmark` in words. While in
+  doubt the app shows no distances and never calls two reports the same.
+  `setIncidentPlace` lets the town or province correct both. It never blocks sending.
+  The landmark is never written on `reports`, which citizens can read.
 - An SOS stays open on the dispatch (`sosOpen`) until an admin says the responder
   is safe or has help (`answerSos`), even if the team was stopped meanwhile.
 - Mistakes can be taken back: a report marked not real can be opened again
@@ -59,10 +70,15 @@ Three levels, each with everything its job needs and nothing it cannot use:
   `apps/admin-desktop/src/lib/troubles.ts` what counts as a problem and what rings.
 - Functions must be deployed before the admin app: the app calls
   `requestAgencyHelp`, `declineAgencyHelp`, `reinstateResponder`, `answerSos`,
-  `markHandled`, `separateReport`, `incidentHistory` and `officeSeen`.
+  `markHandled`, `separateReport`, `incidentHistory`, `setIncidentPlace` and
+  `officeSeen`.
 - The responder app must go out first: it says "Someone else is going" to a person
   who was replaced. The old one does not know `superseded` and would not tell
   them to stop.
+- Erasing a reporter's details also removes the landmark and the details about the
+  people at risk from the copies on dispatches and agency requests.
+- Requests and dispatches made before this change carry no `pin` and show as exact,
+  except that the responder app still warns when the reporter was not at the scene.
 - Joining reports keeps the time of the first call (`firstReportedAt`). Reports
   joined before this change keep the time they had.
 - Dispatches made before this change carry no `sosOpen`. An SOS pressed before the

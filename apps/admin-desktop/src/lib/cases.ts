@@ -5,14 +5,12 @@ import {
   type HelpRequest,
   type Incident,
   type Team,
+  type What,
 } from './incidents'
 import { townName } from './scope'
 import { troublesWith, type Around, type Trouble } from './troubles'
 
-type About = Pick<
-  Incident,
-  'id' | 'type' | 'severity' | 'townId' | 'town' | 'barangay' | 'place' | 'lifeSafety'
->
+type About = What & Pick<Incident, 'id' | 'townId' | 'lifeSafety'>
 
 /** One incident as an agency sees it: a town's request, its own team, or both. */
 export interface Case extends About {
@@ -28,20 +26,14 @@ const DAY = 24 * 60 * 60_000
 
 /** The request says more than a team's own copy, but there may be only a team. */
 function about(id: string, request: HelpRequest | undefined, teams: Team[]): About {
-  const known = request?.incident ?? teams.find((team) => team.incident)?.incident
+  const own = teams.find((team) => team.incident)?.incident
   const townId = (request ?? teams[0])?.townId ?? ''
   const lifeSafety =
     request?.incident?.lifeSafety ?? teams.find((team) => team.lifeSafety)?.lifeSafety
-  const unknown = {
-    type: 'other',
-    severity: 'medium',
-    town: townName(townId),
-    barangay: '',
-  } as const
-  const { type, severity, town, barangay } = known ?? unknown
+  const unknown: What = { type: 'other', severity: 'medium', town: townName(townId), barangay: '' }
   return {
-    ...{ id, townId, type, severity, town, barangay },
-    ...(known?.place && { place: known.place }),
+    ...(request?.incident ?? own ?? unknown),
+    ...{ id, townId },
     ...(lifeSafety && { lifeSafety }),
   }
 }
@@ -103,7 +95,5 @@ export function pastWord({ request, teams }: Case, now: number): string {
   if (state === 'declined') return 'We said no'
   if (state === 'expired') return 'We did not answer in time'
   if (state === 'fulfilled') return 'The town closed this incident'
-  return teams.length > 0
-    ? 'Our team could not go. The town goes on without us'
-    : 'Our team is done'
+  return teams.length > 0 ? 'Our team did not go. The town goes on without us' : 'Our team is done'
 }

@@ -15,7 +15,14 @@ import { useLive } from '../../data/LiveData'
 import { useNow } from '../../data/useNow'
 import { useIncident, usePhotos, useTeamsSentTo } from '../../data/useIncident'
 import { useLook, useWatch } from '../../data/useLook'
-import { likelySame, stageOf, type Incident, type LifeSafety, type Team } from '../../lib/incidents'
+import {
+  likelySame,
+  stageOf,
+  type Incident,
+  type LifeSafety,
+  type Team,
+  type What,
+} from '../../lib/incidents'
 import { alarmKeys } from '../../lib/troubles'
 import { ago, clock, peopleAtRisk, placeLine, rescueDetails, typeName } from '../../lib/words'
 import { Button, DangerWord, Dialog, DialogButtons, Empty, TypeIcon } from '../../ui/ui'
@@ -27,6 +34,7 @@ import { CloseDialog, JoinDialog } from './dialogs'
 import { History } from './History'
 import { Joined } from './Joined'
 import { NextStep } from './NextStep'
+import { PlaceDoubt, SetPlace } from './PlaceDoubt'
 import { Reporter } from './Reporter'
 import { Teams } from './Teams'
 
@@ -79,7 +87,7 @@ export function DetailHead({
   back,
   when,
 }: {
-  incident: Pick<Incident, 'type' | 'severity' | 'town' | 'barangay'>
+  incident: What
   back: string
   when: string
 }) {
@@ -106,7 +114,10 @@ export function DetailHead({
           >
             {typeName(incident.type)}
           </h1>
-          <p className="text-[17px]">{placeLine(incident)}</p>
+          <p className="text-[17px]">{placeLine({ ...incident, landmark: undefined })}</p>
+          {incident.landmark && (
+            <p className="text-[17px] font-semibold">Near: {incident.landmark}</p>
+          )}
           <p className="text-[14px] text-quiet">
             <DangerWord severity={incident.severity} /> · {when}
           </p>
@@ -253,11 +264,7 @@ export function DetailPane({
   )
 }
 
-export function InlineMap({
-  incident,
-}: {
-  incident: Pick<Incident, 'id' | 'type' | 'severity' | 'town' | 'barangay' | 'place'>
-}) {
+export function InlineMap({ incident }: { incident: What & { id: string } }) {
   const wide = useWide(1280)
   if (wide || !incident.place) return null
   return (
@@ -302,6 +309,7 @@ function MoreActions({ incident, teams }: { incident: Incident; teams: Team[] })
       >
         <Megaphone size={18} aria-hidden="true" /> Warn the public about this
       </Button>
+      {!incident.doubt && <SetPlace incident={incident} label="Move the pin" />}
       <MapStatus incident={incident} />
       {stage === 'moving' && (
         <Button
@@ -365,6 +373,7 @@ export function Detail({ id }: { id: string }) {
       />
       <Steps at={stepOf(incident, teams)} />
       <RiskBanner life={incident.lifeSafety} />
+      <PlaceDoubt incident={incident} />
       <SameIncidentHint incident={incident} />
       <div className="space-y-3">
         <p className="whitespace-pre-wrap text-[17px]">

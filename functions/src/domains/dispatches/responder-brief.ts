@@ -2,20 +2,23 @@ import type { DocumentReference, Firestore, Transaction } from 'firebase-admin/f
 import {
   lifeSafetyFromTriage,
   msisdnPhSchema,
+  placeFromOps,
   type DispatchLifeSafety,
+  type ReportPlace,
 } from '@bantayog/shared-validators'
 
 /**
  * What the assigned responder needs from the report but cannot read:
  * report_private and report_ops are admin-only by rules.
  *
- * lifeSafety is copied onto the dispatch. reporterPhone must not be: agency
+ * lifeSafety and place are copied onto the dispatch. reporterPhone must not be: agency
  * admins can read dispatches. It goes through writeDispatchContact.
  */
 export interface ResponderBrief {
   /** null: no number was given, or it was erased. */
   reporterPhone: string | null
   lifeSafety?: DispatchLifeSafety
+  place: ReportPlace
 }
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
@@ -26,7 +29,10 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
 
 export function buildResponderBrief(privateData: unknown, opsData: unknown): ResponderBrief {
   const phone = msisdnPhSchema.safeParse(asRecord(privateData)?.contactPhone)
-  const brief: ResponderBrief = { reporterPhone: phone.success ? phone.data : null }
+  const brief: ResponderBrief = {
+    reporterPhone: phone.success ? phone.data : null,
+    place: placeFromOps(opsData),
+  }
 
   const lifeSafety = lifeSafetyFromTriage(asRecord(opsData)?.triage)
   if (lifeSafety) brief.lifeSafety = lifeSafety
@@ -105,6 +111,7 @@ export function writeDispatchContact(
  * report_ops.triage loses the citizen's own words (urgencyReason can name or
  * describe people) and vulnerableGroups (health status: pregnant, PWD). The
  * operational fields stay so the incident record still shows the rescue.
+ * The landmark goes for the same reason: "in front of Nena's house".
  *
  * The responder's copy of the callback number goes, including the one that
  * dispatches held before dispatch_contacts existed. The life-safety copy keeps
@@ -113,14 +120,13 @@ export function writeDispatchContact(
  */
 export async function eraseReporterDetails(db: Firestore, reportId: string): Promise<void> {
   const opsRef = db.collection('report_ops').doc(reportId)
-  const triage = asRecord((await opsRef.get()).data()?.triage)
+  const ops = (await opsRef.get()).data()
+  if (ops?.nearestLandmark) await opsRef.update({ nearestLandmark: '' })
+  const triage = asRecord(ops?.triage)
   if (triage && SENSITIVE_TRIAGE_FIELDS.some((field) => field in triage)) {
     // Rewrite the map rather than FieldValue.delete(): same result, and it
     // runs unchanged against the rules-unit-testing client in tests.
-    const kept = Object.fromEntries(
-      Object.entries(triage).filter(([key]) => !SENSITIVE_TRIAGE_FIELDS.includes(key)),
-    )
-    await opsRef.update({ triage: kept })
+    await opsRef.update({ triage: without(triage, SENSITIVE_TRIAGE_FIELDS) })
   }
 
   const contacts = await db.collection('dispatch_contacts').where('reportId', '==', reportId).get()
@@ -131,15 +137,37 @@ export async function eraseReporterDetails(db: Firestore, reportId: string): Pro
     const data = dispatch.data()
     const update: Record<string, unknown> = {}
     if (data.reporterContactPhone != null) update.reporterContactPhone = null
-    const lifeSafety = asRecord(data.lifeSafety)
-    if (lifeSafety && Object.keys(lifeSafety).some((key) => !LIFE_SAFETY_FLAGS.has(key))) {
-      update.lifeSafety = {
-        trapped: lifeSafety.trapped === true,
-        injured: lifeSafety.injured === true,
-      }
-    }
+    const lifeSafety = onlyFlags(data.lifeSafety)
+    if (lifeSafety) update.lifeSafety = lifeSafety
+    const incident = asRecord(data.incident)
+    if (incident && 'landmark' in incident) update.incident = without(incident, ['landmark'])
     if (Object.keys(update).length > 0) await dispatch.ref.update(update)
   }
+
+  const requests = await db
+    .collection('agency_assistance_requests')
+    .where('reportId', '==', reportId)
+    .get()
+  for (const request of requests.docs) {
+    const incident = asRecord(request.data().incident)
+    if (!incident) continue
+    const lifeSafety = onlyFlags(incident.lifeSafety)
+    await request.ref.update({
+      incident: { ...without(incident, ['landmark']), ...(lifeSafety && { lifeSafety }) },
+    })
+  }
+}
+
+const without = (record: Record<string, unknown>, keys: readonly string[]) =>
+  Object.fromEntries(Object.entries(record).filter(([key]) => !keys.includes(key)))
+
+/** The yes/no flags of a life-safety copy, or nothing when there is no more to remove. */
+function onlyFlags(value: unknown): { trapped: boolean; injured: boolean } | undefined {
+  const lifeSafety = asRecord(value)
+  if (!lifeSafety || Object.keys(lifeSafety).every((key) => LIFE_SAFETY_FLAGS.has(key))) {
+    return undefined
+  }
+  return { trapped: lifeSafety.trapped === true, injured: lifeSafety.injured === true }
 }
 
 const LIFE_SAFETY_FLAGS = new Set(['trapped', 'injured'])

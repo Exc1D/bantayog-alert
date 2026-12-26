@@ -9,7 +9,7 @@ import {
   type Team,
 } from './incidents'
 import { TOWNS } from './scope'
-import { isForLevel, lookAt, type Around, type Look, type Watch } from './troubles'
+import { isForLevel, isSos, lookAt, type Around, type Look, type Watch } from './troubles'
 
 export interface Town {
   id: string
@@ -23,7 +23,7 @@ export interface Town {
   /** Incidents with a problem the town still has time to decide about. */
   deciding: number
   /** Incidents the town has not dealt with in time. */
-  stuck: { incident: Incident; look: Look; teams: Team[] }[]
+  stuck: { incident: Incident; look: Look }[]
 }
 
 type Count = 'check' | 'send' | 'waiting' | 'working'
@@ -75,11 +75,13 @@ export function toTowns(
       if (isLifeAtRisk(incident)) town.risk += 1
       const troubles = look.troubles.filter((trouble) => isForLevel(trouble, incident, watch))
       if (troubles.length > 0 || look.overdue) {
-        town.stuck.push({ incident, look: { ...look, troubles }, teams: about.teams })
+        town.stuck.push({ incident, look: { ...look, troubles } })
       } else if (look.troubles.length > 0) {
         town.deciding += 1
       }
     }
+    // Someone of ours in danger is the first thing the province must see.
+    town.stuck.sort((a, b) => Number(isSos(b.look)) - Number(isSos(a.look)))
     return town
   }).sort(
     (a, b) =>

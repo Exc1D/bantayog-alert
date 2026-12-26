@@ -1,7 +1,7 @@
 import { collection, getDocsFromServer, query, where } from 'firebase/firestore'
 import { db } from '../app/firebase'
 import { callables, type CancelDispatchReason } from '../services/callables'
-import type { Incident, Team } from '../lib/incidents'
+import type { Incident, Place, Team } from '../lib/incidents'
 import type { Scope } from '../lib/scope'
 import { isUnknown } from '../lib/words'
 import { DISPATCH_FIELDS, within } from './LiveData'
@@ -130,6 +130,17 @@ export const markHandled = (all: { kind: 'team' | 'request'; id: string }[]) =>
 
 export const separateReport = (reportId: string) =>
   once((key) => callables.separateReport({ reportId, ...key }))
+
+/** Without `place`, only the words are saved and the pin stays in doubt. */
+export const setPlace = (reportId: string, landmark: string, place?: Place) =>
+  once((key) =>
+    callables.setIncidentPlace({
+      reportId,
+      landmark: landmark.trim(),
+      ...(place && { location: place }),
+      ...key,
+    }),
+  )
 
 export const loadHistory = async (reportId: string) =>
   (await callables.incidentHistory({ reportId })).lines

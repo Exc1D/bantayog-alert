@@ -1,10 +1,13 @@
-import type { DispatchIncident } from '@bantayog/shared-validators'
+import type { DispatchIncident, ReportPlace } from '@bantayog/shared-validators'
 
 /**
  * What and where, for the responder's agency: it cannot read the report.
  * Never the description, which can name people.
  */
-export function dispatchIncident(report: Record<string, unknown>): DispatchIncident {
+export function dispatchIncident(
+  report: Record<string, unknown>,
+  place: ReportPlace,
+): DispatchIncident {
   const text = (value: unknown) => (typeof value === 'string' ? value : '')
   const { lat, lng } = (report.publicLocation ?? {}) as { lat?: unknown; lng?: unknown }
   return {
@@ -13,6 +16,7 @@ export function dispatchIncident(report: Record<string, unknown>): DispatchIncid
     municipalityLabel: text(report.municipalityLabel) || text(report.municipalityId),
     barangayId: text(report.barangayId),
     ...(typeof lat === 'number' && typeof lng === 'number' && { location: { lat, lng } }),
+    ...place,
   }
 }
 

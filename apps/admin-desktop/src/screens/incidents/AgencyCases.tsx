@@ -25,9 +25,11 @@ import { useAction } from '../../ui/Notices'
 import { useWide } from '../../ui/useWide'
 import { CallTown } from '../CallTown'
 import { useOffice } from '../office'
+import { CallSilent } from './CallResponder'
 import { ChooseTeam, useChoices, usePicked } from './ChooseTeam'
 import { DetailHead, DetailPane, InlineMap, RiskBanner } from './Detail'
 import { History } from './History'
+import { PlaceDoubt } from './PlaceDoubt'
 import { QueueGroup, QueueItem } from './Queue'
 import { Teams } from './Teams'
 import { SendButton } from './SendButton'
@@ -89,13 +91,13 @@ function NoDialog({ request, onClose }: { request: HelpRequest; onClose: () => v
 function AnswerHead({ found }: { found: Case }) {
   const now = useNow(1_000)
   const names = useNames()
-  const { request, troubles, teams } = found
+  const { request, troubles } = found
   const town = townName(found.townId)
   const asked = request && requestState(request, now) === 'pending'
   return (
     <>
       <h2 className="text-[19px] font-bold">
-        {troubles.length > 0 ? helpTitle(troubles, teams, names) : 'Can you send a team?'}
+        {troubles.length > 0 ? helpTitle(troubles, names) : 'Can you send a team?'}
       </h2>
       <p className="mt-0.5 text-soft">
         {asked ? (
@@ -166,6 +168,7 @@ function Answer({ found }: { found: Case }) {
       <section aria-label="Next step" className="rounded-2xl border-2 border-info/70 bg-panel p-4">
         <AnswerHead found={found} />
         <div className="mt-3">
+          <CallSilent troubles={found.troubles} />
           <ChooseTeam choices={choices} picked={picked} onPick={pick} />
         </div>
       </section>
@@ -233,6 +236,7 @@ function CaseDetail({ found }: { found: Case }) {
       />
       <RiskBanner life={found.lifeSafety} />
       <CallTown townId={found.townId} label={`${townName(found.townId)} MDRRMO`} />
+      <PlaceDoubt incident={found} askTown={`${townName(found.townId)} MDRRMO`} />
       {words && <p className="whitespace-pre-wrap text-[17px]">“{words}”</p>}
       <CaseStep found={found} />
       <Teams teams={teams} incident={found} />
@@ -285,7 +289,7 @@ function CaseList({ cases, selectedId }: { cases: Case[]; selectedId: string | u
                   ...entry,
                   when: ago(entry.at, now),
                   note: caseLine(entry, names, now),
-                  problem: headline(entry.troubles, entry.teams, names),
+                  problem: headline(entry.troubles, names),
                   unread: entry.request !== undefined && !isSeen(entry.request.id),
                 }}
               />

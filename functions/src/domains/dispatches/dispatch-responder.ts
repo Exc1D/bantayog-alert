@@ -205,7 +205,7 @@ export async function dispatchResponderCore(
           reportId: deps.reportId,
           correlationId,
           responder,
-          incident: dispatchIncident(report),
+          incident: dispatchIncident(report, brief.place),
         }
       })
 

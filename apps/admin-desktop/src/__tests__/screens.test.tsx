@@ -44,6 +44,7 @@ vi.mock('../data/actions', () => {
     markHandled: ok(),
     answerSos: ok(),
     separateReport: ok(),
+    setPlace: ok(),
     wasSent: vi.fn(() => Promise.resolve(null)),
     loadHistory: vi.fn(() =>
       Promise.resolve([{ at: Date.now(), what: 'verified', who: 'Ana Reyes' }]),
@@ -67,6 +68,19 @@ vi.mock('../data/actions', () => {
 })
 // Leaflet needs a real browser; the walk-through in the browser covers the map.
 vi.mock('../screens/incidents/IncidentMap', () => ({ default: () => null }))
+const FOUND = { lat: 14.2, lng: 122.8 }
+vi.mock('../screens/incidents/PlaceMap', () => ({
+  default: ({ onMove }: { onMove: (place: typeof FOUND) => void }) => (
+    <button
+      type="button"
+      onClick={() => {
+        onMove(FOUND)
+      }}
+    >
+      Drag the map
+    </button>
+  ),
+}))
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -127,10 +141,61 @@ describe('town admin', () => {
       'Waiting for Responder ben to answer',
     )
     expect(card).toHaveTextContent('Responder ana did not answer.')
-    expect(within(card).getAllByRole('link')).toHaveLength(1)
+    // The one still waited for comes first and large. The silent one may still pick up.
+    const calls = within(card).getAllByRole('link')
+    expect(calls.map((link) => /Responder \w+/.exec(link.textContent)?.[0]).sort()).toEqual([
+      'Responder ana',
+      'Responder ben',
+    ])
     expect(
       screen.getByText(/Responder ana: did not answer. Responder ben: waiting for an answer/),
     ).toBeInTheDocument()
+  })
+
+  it('calls two silent people what they are, and lets the office call both', async () => {
+    const late = { sentAt: Date.now() - 6 * MIN, answerBy: Date.now() - MIN }
+    data.live = live(TOWN, {
+      incidents: [incident({ status: 'assigned' })],
+      teams: [team(late), team({ ...late, dispatchId: 'd2', responderUid: 'ben' })],
+    })
+    open('/incidents/i1')
+    const card = await screen.findByRole('region', { name: 'Next step' })
+    expect(within(card).getByRole('heading')).toHaveTextContent(
+      'Responder ana and Responder ben did not answer. Send someone else',
+    )
+    expect(within(card).getAllByRole('link', { name: /Call Responder/ })).toHaveLength(2)
+    expect(document.body).not.toHaveTextContent('could not go')
+  })
+
+  it('says when the pin is not where the people are, and never blocks sending', async () => {
+    data.live = live(TOWN, {
+      incidents: [incident({ doubt: 'caller', landmark: 'Tapat ng Shell' })],
+    })
+    const { user } = open('/incidents/i1')
+    const warning = await screen.findByRole('region', { name: 'Place not sure' })
+    expect(warning).toHaveTextContent('The caller is not with them')
+    expect(screen.getByText('Near: Tapat ng Shell')).toBeVisible()
+    expect(screen.queryByText('Nearest')).toBeNull()
+    expect(await button(/It is real. Send Responder/)).toBeEnabled()
+
+    await user.click(within(warning).getByRole('button', { name: 'Set the place' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Where are they?' })
+    expect(within(dialog).getByRole('button', { name: 'Save the words only' })).toBeDisabled()
+    const words = within(dialog).getByRole('textbox')
+    await user.clear(words)
+    await user.type(words, 'Likod ng simbahan')
+    await user.click(within(dialog).getByRole('button', { name: 'Save the words only' }))
+    expect(data.actions.setPlace).toHaveBeenLastCalledWith('i1', 'Likod ng simbahan', undefined)
+  })
+
+  it('moves the pin to where the citizen says they are', async () => {
+    data.live = live(TOWN, { incidents: [incident({ doubt: 'town' })] })
+    const { user } = open('/incidents/i1')
+    await user.click(await button('Set the place'))
+    await user.click(await button('Drag the map'))
+    expect(screen.getByRole('checkbox', { name: 'The pin is on the right place' })).toBeChecked()
+    await user.click(await button('Save this place'))
+    expect(data.actions.setPlace).toHaveBeenLastCalledWith('i1', '', FOUND)
   })
 
   it('says who did not answer after someone else said yes', async () => {
@@ -280,7 +345,7 @@ describe('town admin', () => {
       ],
     })
     const { user } = open('/responders')
-    expect(await screen.findByText('1 of 2 teams could not go.')).toBeVisible()
+    expect(await screen.findByText('Responder ana said no.')).toBeVisible()
     await user.click(await screen.findByRole('link', { name: 'Open' }))
     await user.click(await button('Nobody else is needed'))
     await waitFor(() => {
@@ -382,6 +447,20 @@ describe('town admin', () => {
 })
 
 describe('agency admin', () => {
+  it('is told that the pin may be wrong, and to ask the town', async () => {
+    const asked = request()
+    data.live = live(AGENCY, {
+      requests: [
+        { ...asked, incident: { ...asked.incident!, doubt: 'caller', landmark: 'Tapat ng Shell' } },
+      ],
+    })
+    open('/incidents/i1')
+    const warning = await screen.findByRole('region', { name: 'Place not sure' })
+    expect(warning).toHaveTextContent('Call Daet MDRRMO and ask where they are')
+    expect(screen.queryByRole('button', { name: 'Set the place' })).toBeNull()
+    expect(screen.getByText('Near: Tapat ng Shell')).toBeVisible()
+  })
+
   it('says yes by sending its own person', async () => {
     data.live = live(AGENCY, { requests: [request()] })
     const { user } = open('/incidents/i1')

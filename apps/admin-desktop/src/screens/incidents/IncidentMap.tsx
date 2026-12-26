@@ -1,22 +1,24 @@
 import { useEffect, useMemo, useState } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import L from 'leaflet'
-import { MapContainer, Marker, TileLayer, Tooltip, useMap, useMapEvents } from 'react-leaflet'
+import { MapContainer, Marker, Tooltip, useMap, useMapEvents } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import { Navigation, User } from 'lucide-react'
 import { typeIcon } from '../../ui/type-icons'
-import { isLifeAtRisk, type LifeSafety, type Place, type Severity } from '../../lib/incidents'
+import {
+  isLifeAtRisk,
+  type LifeSafety,
+  type Place,
+  type Severity,
+  type What,
+} from '../../lib/incidents'
 import { groupNear, spreadAround } from '../../lib/pins'
 import { TOWNS } from '../../lib/scope'
 import { count, DANGER, placeLine, typeName } from '../../lib/words'
+import { Tiles } from './Tiles'
 
-interface Pin {
+interface Pin extends What {
   id: string
-  type: string
-  severity: Severity
-  town: string
-  barangay: string
-  place?: Place
   lifeSafety?: LifeSafety
 }
 
@@ -29,31 +31,37 @@ interface PersonPin {
 
 const RING = { high: '#ff5a4f', medium: '#ffb84d', low: '#93a0b5' }
 
-/** Colour alone never says it: high danger has this mark, low danger is not filled in. */
-function HighMark() {
+/**
+ * Colour alone never says it: high danger has a "!" on the right, low danger is
+ * not filled in, and a pin that may be in the wrong place has a "?" on the left.
+ */
+function Mark({ sign, side }: { sign: string; side: 'left' | 'right' }) {
   return (
     <span
       style={{
         position: 'absolute',
         top: -8,
-        right: -8,
+        [side]: -8,
         display: 'grid',
         placeItems: 'center',
         width: 19,
         height: 19,
         borderRadius: 10,
         background: '#fff',
-        color: '#8a0f07',
+        color: '#7a0c05',
         border: '2px solid #0a0d13',
         fontSize: 14,
         fontWeight: 900,
         lineHeight: 1,
       }}
     >
-      !
+      {sign}
     </span>
   )
 }
+
+const HighMark = () => <Mark sign="!" side="right" />
+const DoubtMark = () => <Mark sign="?" side="left" />
 
 const pinLook = (severity: Severity) =>
   severity === 'low'
@@ -85,6 +93,7 @@ function incidentIcon(pin: Pin, selected: boolean): L.DivIcon {
       >
         <Icon size={size * 0.55} strokeWidth={2.4} />
         {pin.severity === 'high' && <HighMark />}
+        {pin.doubt && <DoubtMark />}
       </span>,
     ),
   })
@@ -228,7 +237,7 @@ function Pins({
     [pins, map, zoom],
   )
   const single = (pin: Placed, at: L.LatLngExpression) => {
-    const name = `${typeName(pin.type)}, ${placeLine(pin)}. ${DANGER[pin.severity]}`
+    const name = `${typeName(pin.type)}, ${placeLine(pin)}. ${DANGER[pin.severity]}${pin.doubt ? '. Place not sure' : ''}`
     const icon = icons.get(pin.id)
     return (
       icon && (
@@ -297,6 +306,16 @@ function MapKey() {
           </li>
         ))}
         <li className="flex items-center gap-2">
+          <span
+            aria-hidden="true"
+            style={{ ...pinLook('medium'), position: 'relative' }}
+            className="h-[26px] w-[26px] rounded-lg"
+          >
+            <DoubtMark />
+          </span>
+          Place not sure
+        </li>
+        <li className="flex items-center gap-2">
           <PersonMark going={false} /> Responder, free
         </li>
         <li className="flex items-center gap-2">
@@ -340,10 +359,7 @@ export default function IncidentMap({
         className="h-full w-full"
         zoomControl
       >
-        <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-          url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-        />
+        <Tiles />
         <Camera
           on={placed.find((pin) => pin.id === selectedId)?.place}
           all={placed.map((pin) => pin.place)}

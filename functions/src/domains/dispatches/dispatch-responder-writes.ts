@@ -78,7 +78,7 @@ export function writeDispatchDocs(args: WriteDispatchDocsArgs): void {
     idempotencyPayloadHash,
     schemaVersion: 1,
     ...(brief.lifeSafety && { lifeSafety: brief.lifeSafety }),
-    incident: dispatchIncident(report),
+    incident: dispatchIncident(report, brief.place),
     ...openSos,
   })
   writeDispatchContact(tx, db, {

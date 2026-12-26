@@ -161,7 +161,7 @@ export function writeHandOver(
   const { to, at, reason, correlationId, actorUid, actorRole } = change
   const reportId = from.reportId as string
   const first = from.assignedTo as Partial<Person> | undefined
-  const incident = dispatchIncident(report ?? {})
+  const incident = dispatchIncident(report ?? {}, brief.place)
   const asked = [...((from.previouslyNotifiedResponderUids ?? []) as string[]), first?.uid]
 
   tx.set(toRef, {

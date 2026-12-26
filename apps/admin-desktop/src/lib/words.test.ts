@@ -10,6 +10,7 @@ import {
   headline,
   peopleAtRisk,
   phoneNumber,
+  placeLine,
   doneStatus,
   teamStatus,
   typeName,
@@ -62,21 +63,28 @@ describe('words on screen', () => {
     expect(failure(new Error('something odd'))).toContain('Try again')
   })
 
-  it('names who did not come, and counts them when there are more', () => {
+  it('gives the landmark when there is no barangay', () => {
+    const at = { town: 'Daet', landmark: 'Shell' }
+    expect(placeLine({ ...at, barangay: '' })).toBe('Near Shell, Daet')
+    expect(placeLine({ ...at, barangay: 'Bagasbas' })).toBe('Bagasbas, Daet')
+    expect(placeLine({ barangay: '', town: '' })).toBe('Place not known')
+  })
+
+  it('says of each person what happened, never only that a team could not go', () => {
     const names = {
       team: ({ responderUid }: { responderUid: string }) => responderUid,
       agency: () => 'BFP',
     }
-    const team = (responderUid: string, status = 'declined') =>
-      ({ dispatchId: responderUid, responderUid, agencyId: 'bfp', status }) as Team
+    const team = (responderUid: string) => ({ responderUid, agencyId: 'bfp' }) as Team
     const lost = (kind: TroubleKind, who: string): Trouble => ({ kind, at: 1, team: team(who) })
     const no = lost('said_no', 'Ana')
-    expect(headline([no], [team('Ana')], names)).toBe('Ana said no')
-    expect(headline([no], [team('Ana'), team('Ben', 'en_route')], names)).toBe(
-      '1 of 2 teams could not go',
-    )
-    expect(headline([no, lost('silent', 'Ben')], [], names)).toBe('2 teams could not go')
-    expect(headline([lost('backup', 'Ana'), no], [], names)).toBe('Ana asks for backup')
-    expect(headline([], [], names)).toBeNull()
+    const silent = (...who: string[]) => who.map((one) => lost('silent', one))
+    expect(headline([no], names)).toBe('Ana said no')
+    expect(headline(silent('Ana', 'Ben'), names)).toBe('Ana and Ben did not answer')
+    expect(headline([no, ...silent('Ben')], names)).toBe('Ana said no. Ben did not answer')
+    expect(headline(silent('A', 'B', 'C'), names)).toBe('A, B and C did not answer')
+    expect(headline(silent('A', 'B', 'C', 'D'), names)).toBe('4 people did not answer')
+    expect(headline([lost('backup', 'Ana'), no], names)).toBe('Ana asks for backup')
+    expect(headline([], names)).toBeNull()
   })
 })

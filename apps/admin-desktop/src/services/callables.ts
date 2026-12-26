@@ -131,6 +131,15 @@ export const callables = {
     { reportId: string; idempotencyKey: IdempotencyKey },
     { reportId: string; status: 'new' }
   >('separateReport'),
+  setIncidentPlace: callable<
+    {
+      reportId: string
+      landmark: string
+      location?: { lat: number; lng: number }
+      idempotencyKey: IdempotencyKey
+    },
+    { reportId: string; told: number }
+  >('setIncidentPlace'),
   incidentHistory: callable<{ reportId: string }, { lines: HistoryLine[] }>('incidentHistory'),
   officeSeen: callable<Record<string, never>, { towns: Record<string, number> }>('officeSeen'),
   cancelDispatch: callable<

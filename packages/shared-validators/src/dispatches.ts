@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { pinSchema } from './place.js'
 import {
   MAX_PEOPLE_NEEDING_HELP,
   peoplePositionSchema,
@@ -119,6 +120,9 @@ const dispatchIncidentSchema = z.object({
   barangayId: z.string(),
   /** The public pin, so the agency can see which of its people is nearest. */
   location: z.object({ lat: z.number(), lng: z.number() }).optional(),
+  // A value this build does not know must not fail the whole dispatch.
+  pin: pinSchema.optional().catch(undefined),
+  landmark: z.string().optional().catch(undefined),
 })
 
 export type DispatchIncident = z.infer<typeof dispatchIncidentSchema>

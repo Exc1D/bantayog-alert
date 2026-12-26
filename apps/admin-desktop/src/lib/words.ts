@@ -4,7 +4,7 @@ import {
   type DispatchLifeSafety,
 } from '@bantayog/shared-validators'
 import { isLostTeam, type Trouble } from './troubles'
-import { isLate, isWorking, type Team } from './incidents'
+import { isLate, type Team } from './incidents'
 
 /** Every phrase the screens share, so the same thing is never called two names. */
 
@@ -50,39 +50,59 @@ export function teamSentence(team: Team, names: Names): string {
   return `${names.team(team)} ${now ?? 'said yes'}`
 }
 
+const LOST = {
+  silent: 'did not answer',
+  said_no: 'said no',
+  could_not_finish: 'could not finish',
+}
+
 /** One thing that went wrong, in a sentence that names who. */
 export function troubleText({ kind, team, request }: Trouble, names: Names): string {
   const who = team ? names.team(team) : request ? names.agency(request.agencyId) : ''
   return {
     sos: `${team?.sosByUid ? names.team({ ...team, responderUid: team.sosByUid }) : who} pressed SOS`,
     backup: `${who} asks for backup`,
-    silent: `${who} did not answer`,
-    said_no: `${who} said no`,
-    could_not_finish: `${who} could not finish`,
+    silent: `${who} ${LOST.silent}`,
+    said_no: `${who} ${LOST.said_no}`,
+    could_not_finish: `${who} ${LOST.could_not_finish}`,
     agency_no: `${who} said no`,
     agency_silent: `${who} did not answer`,
     no_team: 'Nobody has been sent',
   }[kind]
 }
 
-/** The line at the top of an incident in trouble: "1 of 2 teams could not go". */
-export function headline(troubles: Trouble[], teams: Team[], names: Names): string | null {
+const MOST_NAMES = 3
+
+/** "Ana, Ben and Carlo" */
+function listOf(names: string[]): string {
+  if (names.length > MOST_NAMES) return `${String(names.length)} people`
+  return names.join(', ').replace(/, ([^,]*)$/, ' and $1')
+}
+
+/**
+ * The line at the top of an incident in trouble. Says of each person what
+ * happened: someone who did not answer may still pick up the phone, someone who
+ * said no will not. "Ana and Ben did not answer. Carlo said no".
+ */
+export function headline(troubles: Trouble[], names: Names): string | null {
   const [worst] = troubles
   if (!worst) return null
-  const lost = troubles.filter(isLostTeam)
-  const lostIds = lost.map(({ team }) => team?.dispatchId)
-  const going = teams.filter((one) => isWorking(one) && !lostIds.includes(one.dispatchId)).length
-  if (!isLostTeam(worst) || lost.length + going < 2) return troubleText(worst, names)
-  return going === 0
-    ? `${String(lost.length)} teams could not go`
-    : `${String(lost.length)} of ${String(lost.length + going)} teams could not go`
+  if (!isLostTeam(worst)) return troubleText(worst, names)
+  return (['could_not_finish', 'said_no', 'silent'] as const)
+    .flatMap((what) => {
+      const who = troubles.flatMap(({ kind, team }) =>
+        kind === what && team ? [names.team(team)] : [],
+      )
+      return who.length > 0 ? [`${listOf(who)} ${LOST[what]}`] : []
+    })
+    .join('. ')
 }
 
 /** What to do about it: "Carlo said no. Send someone else". */
-export function helpTitle(troubles: Trouble[], teams: Team[], names: Names): string {
+export function helpTitle(troubles: Trouble[], names: Names): string {
   const kind = troubles[0]?.kind
   const what = kind === 'sos' || kind === 'backup' ? 'Send help' : 'Send someone else'
-  return `${headline(troubles, teams, names) ?? ''}. ${what}`
+  return `${headline(troubles, names) ?? ''}. ${what}`
 }
 
 const DONE_STATUS: Record<string, string> = {
@@ -97,9 +117,25 @@ export const doneStatus = (status: string) => DONE_STATUS[status] ?? typeName(st
 
 export const DANGER = { high: 'High danger', medium: 'Medium danger', low: 'Low danger' }
 
-/** "Barangay II, Daet" */
-export const placeLine = (at: { barangay: string; town: string }) =>
-  [at.barangay, at.town].filter(Boolean).join(', ') || 'Place not known'
+/** "Barangay II, Daet". Reports sent by GPS have no barangay: "Near the Shell station, Daet". */
+export function placeLine({
+  barangay,
+  landmark,
+  town,
+}: {
+  barangay: string
+  landmark?: string | undefined
+  town: string
+}) {
+  const spot = barangay || (landmark ? `Near ${landmark}` : '')
+  return [spot, town].filter(Boolean).join(', ') || 'Place not known'
+}
+
+/** Why the pin cannot be trusted, in the words of whoever has to decide. */
+export const PLACE_DOUBT = {
+  caller: 'The caller is not with them. The pin shows where the caller is.',
+  town: 'The caller is not there. The pin is only the middle of the town.',
+}
 
 /** "+639171234567" the way people here write and read it out: "0917 123 4567" */
 export function phoneNumber(phone: string): string {

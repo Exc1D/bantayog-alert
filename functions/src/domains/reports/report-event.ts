@@ -11,6 +11,8 @@ export function writeReportEvent(
       | 'agency_answer_handled'
       | 'separated'
       | 'separated_from'
+      | 'place_set'
+      | 'landmark_set'
     reportId: string
     actor: string
     at: number

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { dispatchLifeSafetySchema } from './dispatches.js'
+import { MAX_LANDMARK, pinSchema } from './place.js'
 
 export const agencyAssistanceRequestDocSchema = z
   .object({
@@ -30,6 +31,8 @@ export const agencyAssistanceRequestDocSchema = z
         barangayId: z.string(),
         submittedAt: z.number().int(),
         location: z.object({ lat: z.number(), lng: z.number() }).strict().optional(),
+        pin: pinSchema.optional(),
+        landmark: z.string().max(MAX_LANDMARK).optional(),
         lifeSafety: dispatchLifeSafetySchema.optional(),
       })
       .strict()
