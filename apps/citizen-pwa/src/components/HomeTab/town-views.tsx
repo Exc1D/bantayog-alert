@@ -24,8 +24,8 @@ export interface TownView {
   Lights?: () => ReactElement
   /** Instead of Bantay's usual hill and its two houses. */
   Shore?: (props: { palette: Palette }) => ReactElement
-  /** A boat, once a wind signal has brought it ashore. */
-  Ashore?: () => ReactElement
+  /** While a wind signal is up: a boat ashore, the gold put away. */
+  InStorm?: () => ReactElement
   /** What wind that breaks houses can do to it. */
   Damaged?: () => ReactElement
   /** Taken in before a storm, like a beach umbrella, or drawn bending with the wind instead. */
@@ -159,7 +159,12 @@ function SevenIslands({ palette }: BackdropProps) {
 }
 
 /** Gold in a pabirik, the wooden pan the town's festival is named after. */
-function GoldAndChurch() {
+/** Where the wind took the tiles, and the beams show. */
+function BareBeams({ children }: { children: string }) {
+  return <path d={children} fill="#3B2C22" stroke="#8A6A45" strokeWidth="1.6" />
+}
+
+function ParacaleChurch({ isRoofTorn = false }: { isRoofTorn?: boolean }) {
   return (
     <g>
       <path d="M-42 0 V-34 L-22 -50 L-2 -34 V0Z" fill={STONE} />
@@ -167,6 +172,17 @@ function GoldAndChurch() {
       <path d="M-22 -55 V-68 M-27 -63 H-17" stroke={WOOD} strokeWidth="3" />
       <path d="M-28 0 V-13 a6 6 0 0 1 12 0 V0Z" fill={WOOD} />
       <circle cx="-22" cy="-33" r="4" fill={WATER} />
+      {isRoofTorn ? (
+        <BareBeams>M-19 -51 L-3 -36.5 H-13 L-24 -47Z M-16 -48 L-20 -43 M-10 -43 L-14 -37</BareBeams>
+      ) : null}
+    </g>
+  )
+}
+
+function GoldAndChurch() {
+  return (
+    <g>
+      <ParacaleChurch />
       <path d="M-14 -21 Q15 -31 44 -21 Q38 1 15 1 Q-8 1 -14 -21Z" fill="#6B4A2B" />
       <ellipse cx="15" cy="-21" rx="29" ry="7" fill="#A8713A" />
       <path d="M-4 -20 l6 -13 11 -3 6 9 9 -5 7 11 q-19 8 -39 1Z" fill={GOLD} />
@@ -347,7 +363,7 @@ function Seaside({ palette }: { palette: Palette }) {
 }
 
 /** The shrine of the Black Nazarene, and the mangroves across the river from it. */
-function Shrine() {
+function Shrine({ isRoofTorn = false }: { isRoofTorn?: boolean }) {
   return (
     <g>
       <path d="M-28 0 V-38 L0 -58 L28 -38 V0Z" fill="#FFF1D6" />
@@ -359,6 +375,11 @@ function Shrine() {
       <path d="M-8 0 V-18 a8 8 0 0 1 16 0 V0Z" fill="#7B1F2B" />
       <circle cy="-37" r="5.5" fill={GOLD} />
       <path d="M-21 -10 v-10 a4 4 0 0 1 8 0 v10Z M13 -10 v-10 a4 4 0 0 1 8 0 v10Z" fill={WATER} />
+      {isRoofTorn ? (
+        <BareBeams>
+          M-30 -36.5 L-8 -54.5 L-3 -50 L-24 -33.5Z M-22 -43 L-17 -38 M-14 -49 L-9 -45
+        </BareBeams>
+      ) : null}
     </g>
   )
 }
@@ -598,7 +619,8 @@ export const TOWN_VIEWS: Record<string, TownView> = {
   },
   capalonga: {
     name: { en: 'Shrine of the Black Nazarene', fil: 'Dambana ng Itim na Nazareno' },
-    Landmark: Shrine,
+    Landmark: () => <Shrine />,
+    Damaged: () => <Shrine isRoofTorn />,
     Backdrop: Mangroves,
   },
   daet: {
@@ -627,11 +649,18 @@ export const TOWN_VIEWS: Record<string, TownView> = {
     Landmark: () => <FishingBoat />,
     Backdrop: SevenIslands,
     stands: 'water',
-    Ashore: () => <FishingBoat hasFlags={false} />,
+    InStorm: () => <FishingBoat hasFlags={false} />,
+    Damaged: () => (
+      <g transform="rotate(-13)">
+        <FishingBoat hasFlags={false} />
+      </g>
+    ),
   },
   paracale: {
     name: { en: 'Gold in the pabirik', fil: 'Ginto sa pabirik' },
     Landmark: GoldAndChurch,
+    InStorm: () => <ParacaleChurch />,
+    Damaged: () => <ParacaleChurch isRoofTorn />,
     Backdrop: Headland,
   },
   'san-lorenzo-ruiz': {

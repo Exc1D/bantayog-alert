@@ -219,8 +219,9 @@ const DIMMED: Partial<Record<Sky, string>> = {
 
 /** The town's landmark on its own, for headers too small to show the whole hill. */
 export function TownLandmark({ sky, isSmall = false }: { sky: Sky; isSmall?: boolean }) {
-  const Landmark = TOWN_VIEWS[useHomeTown() ?? '']?.Landmark
-  if (!Landmark) return null
+  const view = TOWN_VIEWS[useHomeTown() ?? '']
+  if (!view) return null
+  const Landmark = (levelOfSky(sky) ? view.InStorm : undefined) ?? view.Landmark
   return (
     <svg
       viewBox="-48 -96 96 96"
@@ -514,13 +515,13 @@ function Distance({ sky, storm, hasLandmark }: LayerProps) {
 function useTownView(storm: Storm | undefined): TownView | undefined {
   const view = TOWN_VIEWS[useHomeTown() ?? '']
   if (!storm || !view) return view
-  if (view.Ashore) {
-    const { stands: _afloat, ...ashore } = view
-    return { ...ashore, Landmark: view.Ashore }
-  }
   // Both houses have lost their roofs: No. 4 and 5, where the picture shows damage.
   const isBroken = Math.min(...storm.houses) >= 2
-  return isBroken && view.Damaged ? { ...view, Landmark: view.Damaged } : view
+  const Landmark = isBroken ? (view.Damaged ?? view.InStorm) : view.InStorm
+  if (!Landmark) return view
+  if (!view.InStorm) return { ...view, Landmark }
+  const { stands: _afloat, ...ashore } = view
+  return { ...ashore, Landmark }
 }
 
 /** The town's landmark, or the watchtower where there is none or no room for one. */

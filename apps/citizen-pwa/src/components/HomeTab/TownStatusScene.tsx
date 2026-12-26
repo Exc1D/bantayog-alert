@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { Bell } from 'lucide-react'
 import { setHomeTown } from '../../hooks/useHomeTown.js'
 import { usePageTitle } from '../../hooks/usePageTitle.js'
+import { useIsOffline } from '../../hooks/useIsOffline.js'
 import { useLanguage } from '../../hooks/useLanguage.js'
 import { useHaptics } from '../../lib/haptics.js'
 import { compactTimeKey } from '../../lib/time-ago.js'
@@ -64,6 +65,7 @@ function AlertsBell({ unreadCount }: { unreadCount: number }) {
 
 export function Eyebrow({ status, now }: { status: TownStatus; now: number }) {
   const { t } = useLanguage()
+  const isOffline = useIsOffline()
   if (status.kind === 'quiet') {
     if (status.alertElsewhere) return null
     return <p className="m-0 text-sm font-bold text-brand-600">{t(greetingKey(now))}!</p>
@@ -73,13 +75,17 @@ export function Eyebrow({ status, now }: { status: TownStatus; now: number }) {
   const ago = compactTimeKey(status.alert.publishedAt, now)
   return (
     <p className="m-0 flex items-start gap-1.5 text-sm font-bold leading-snug text-danger-600 short:text-[0.8125rem]">
-      <severity.icon size={17} className="mt-px shrink-0" />
+      <severity.icon size={17} className="mt-px shrink-0 short:hidden" />
       <span>
         {t('home.now.officialAlert')}, {t(ago.key, { count: ago.count })}
+        {isOffline ? `. ${t('home.now.mayHaveChanged')}` : ''}
       </span>
     </p>
   )
 }
+
+/** An official deadline is never cut off. Only a very long alert leaves its end to its own page. */
+const WHOLE_BODY = 260
 
 const ACTION_CLASS =
   'chunky mt-3 flex min-h-12 items-center justify-center rounded-2xl px-4 py-2 text-center text-base font-bold text-white no-underline'
@@ -115,22 +121,21 @@ function StatusAction({
               {t('home.now.bagReady')}
             </p>
           ) : null}
-          {/* On a small phone the strip under the picture leads there, and help stays in reach. */}
-          <Link
-            to="/alerts"
-            className={`${ACTION_CLASS} bg-surface-900 ${status.signal ? 'short:hidden' : ''}`}
-          >
-            {t('home.now.viewAlert')}
-          </Link>
+          {/* The strip under a storm leads there too. The room goes to 911, unless words were cut. */}
+          {status.signal && status.alert.body.length <= WHOLE_BODY ? null : (
+            <Link
+              to="/alerts"
+              className={`${ACTION_CLASS} bg-surface-900 ${status.signal ? 'short:hidden' : ''}`}
+            >
+              {t('home.now.viewAlert')}
+            </Link>
+          )}
         </>
       )
     default:
       return null
   }
 }
-
-/** An official deadline is never cut off. Only a very long alert leaves its end to its own page. */
-const WHOLE_BODY = 260
 
 function StatusBubble({
   status,
@@ -159,7 +164,9 @@ function StatusBubble({
       </h1>
       {body ? (
         <p
-          className={`mt-1.5 text-[0.9375rem] leading-snug text-surface-700 ${body.length > WHOLE_BODY ? 'line-clamp-6' : ''}`}
+          className={`mt-1.5 text-[0.9375rem] leading-snug text-surface-700 ${
+            body.length > WHOLE_BODY ? 'line-clamp-6' : ''
+          } ${status.kind === 'alert' && status.signal ? 'short:line-clamp-2' : ''}`}
         >
           {body}
         </p>
@@ -317,7 +324,7 @@ export function TownStatusScene({
           checkedAt={checkedAt}
           hasBag={hasBag}
         />
-        <div className="mt-3 flex min-h-[190px] items-end justify-end pr-4 short:mt-1 short:min-h-[120px] large:min-h-0 large:pt-4">
+        <div className="mt-3 flex min-h-[190px] items-end justify-end pr-4 short:mt-1 short:min-h-[104px] large:min-h-0 large:pt-4">
           {active.length > 0 ? <LivePins incidents={active} place={place} /> : null}
           {isCalm && hasBag ? <BagOnTheHill packed={packed} /> : null}
           <div className="shrink-0 large:hidden">

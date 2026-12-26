@@ -404,14 +404,20 @@ function SittingBantay({ mood }: { mood: BantayMood }) {
   )
 }
 
-/** Under a strong roof with a light on, which is where No. 4 and 5 should find everyone. */
+/** A concrete room with the light on, which is where No. 3 and up should find everyone. */
 function Shelter() {
   return (
     <g>
-      <rect y="2" width="206" height="214" fill="#99A3A6" />
-      <rect x="13" y="24" width="180" height="192" fill="#FFDF97" />
-      <rect x="13" y="24" width="180" height="9" fill="#C99A45" />
-      <rect y="2" width="206" height="13" fill="#7A8589" />
+      <path d="M10 20 H196 V216 H10Z" fill="#FFE3A3" />
+      <path d="M10 196 H196 V216 H10Z" fill="#C9A66B" />
+      {/* The side walls, one in shade, and the door left half open. */}
+      <path d="M8 20 H24 V216 H8Z" fill="#A9B2B4" />
+      <path d="M182 20 H198 V216 H182Z" fill="#7E898C" />
+      <path d="M24 44 L46 54 V216 H24Z" fill="#8A5A33" />
+      <path d="M24 44 L46 54 V60 L24 50Z" fill="#A8713F" />
+      <circle cx="40" cy="138" r="3.4" fill="#FFD54A" />
+      <path d="M0 2 H206 V24 H0Z" fill="#8D989B" />
+      <path d="M0 18 H206 V24 H0Z" fill="#667174" />
     </g>
   )
 }
@@ -425,11 +431,12 @@ function StandingBantay({
   hasBag: boolean
   wind: number
 }) {
-  const isWindy = wind >= 2
+  const isInside = wind >= 3
+  const isWindy = wind === 2
   const isBraced = mood === 'alarm'
   return (
     <>
-      {wind >= 4 ? <Shelter /> : null}
+      {isInside ? <Shelter /> : null}
       <StandingBody isBraced={isBraced} hasBag={hasBag} />
       <g transform={isBraced ? 'translate(-20 10)' : 'translate(-20 0) rotate(-5 100 124)'}>
         {isWindy ? (

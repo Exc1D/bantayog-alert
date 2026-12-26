@@ -110,6 +110,36 @@ function AlertCard({
   )
 }
 
+const STORM_STEPS = ['alerts.do.listen', 'alerts.do.away', 'alerts.do.ready'] as const
+
+/** The alert says what is coming. This says what to do, in three lines. */
+function WhatToDo({ isStorm }: { isStorm: boolean }) {
+  const { t } = useLanguage()
+  return (
+    <section aria-labelledby="alert-do-title" className="mt-4 text-surface-900">
+      <h3 id="alert-do-title" className="m-0 font-display text-xl font-extrabold leading-tight">
+        {t('alerts.do.title')}
+      </h3>
+      <ol className="m-0 mt-2 grid list-none grid-cols-1 gap-2 p-0">
+        {STORM_STEPS.slice(0, isStorm ? undefined : 1).map((step, index) => (
+          <li
+            key={step}
+            className="flex items-baseline gap-2.5 text-base font-semibold leading-snug"
+          >
+            <span
+              aria-hidden="true"
+              className="w-4 shrink-0 text-center font-display text-xl font-extrabold leading-none"
+            >
+              {index + 1}
+            </span>
+            {t(step)}
+          </li>
+        ))}
+      </ol>
+    </section>
+  )
+}
+
 /** With one alert in effect there is nothing to choose: show all of it, and who to call. */
 function OnlyAlert({ alert }: { alert: ListedAlert }) {
   const { isUnread, markAsRead } = useAlertReadState()
@@ -121,6 +151,7 @@ function OnlyAlert({ alert }: { alert: ListedAlert }) {
     <article className="rounded-3xl bg-[#FFE9E3] p-4 text-surface-900">
       <AlertFacts alert={alert} isUnread={false} isWhole />
       <SignalNote alert={alert} />
+      {isEmergencyAlert(alert) ? <WhatToDo isStorm={signalOf(alert) !== null} /> : null}
       <EmergencyCalls />
     </article>
   )
@@ -182,45 +213,12 @@ function WatchMessage({
   }
   return (
     <div role="status">
-      <p className={`font-bold ${watch === 'emergency' ? 'text-danger-600' : ''}`}>
-        {watch === 'emergency'
-          ? t('alerts.emergencyStrip')
-          : t(currentCount === 1 ? 'alerts.currentOne' : 'alerts.currentMany', {
-              count: currentCount,
-            })}
-      </p>
+      {/* One alert is right below, under "In effect now". */}
+      {currentCount > 1 ? (
+        <p className="font-bold">{t('alerts.currentMany', { count: currentCount })}</p>
+      ) : null}
       {isStale ? <p>{t('home.now.stale')}</p> : null}
     </div>
-  )
-}
-
-const STORM_STEPS = ['alerts.do.listen', 'alerts.do.away', 'alerts.do.ready'] as const
-
-/** The alert says what is coming. This says what to do, in three lines. */
-function WhatToDo({ isStorm }: { isStorm: boolean }) {
-  const { t } = useLanguage()
-  return (
-    <section aria-labelledby="alert-do-title" className="px-4 pt-7 text-surface-900">
-      <h2
-        id="alert-do-title"
-        className="m-0 font-display text-[1.375rem] font-extrabold leading-tight"
-      >
-        {t('alerts.do.title')}
-      </h2>
-      <ol className="m-0 mt-3 grid list-none grid-cols-1 gap-3 p-0">
-        {STORM_STEPS.slice(0, isStorm ? undefined : 1).map((step, index) => (
-          <li key={step} className="flex items-center gap-3 text-base font-semibold leading-snug">
-            <span
-              aria-hidden="true"
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#FFC93C] font-display text-xl font-extrabold"
-            >
-              {index + 1}
-            </span>
-            {t(step)}
-          </li>
-        ))}
-      </ol>
-    </section>
   )
 }
 
@@ -253,7 +251,7 @@ export function AlertsTab() {
           mood={MOOD[watch]}
           // In an emergency the warning comes before the picture.
           isCompact={!isQuiet}
-          isAlertNamed={false}
+          isAlertNamed={isQuiet}
           controls={<BackButton />}
         >
           <WatchMessage
@@ -288,7 +286,11 @@ export function AlertsTab() {
             </section>
           ) : null,
         )}
-        {watch === 'emergency' ? <WhatToDo isStorm={signal !== null} /> : null}
+        {watch === 'emergency' && !onlyAlert ? (
+          <div className="px-4 pt-3">
+            <WhatToDo isStorm={signal !== null} />
+          </div>
+        ) : null}
         <SignalGuide inEffect={signal} />
       </div>
 

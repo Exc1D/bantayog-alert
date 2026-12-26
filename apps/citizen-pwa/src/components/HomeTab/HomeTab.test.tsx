@@ -139,7 +139,7 @@ describe('Home', () => {
     renderHome({ alerts: [stormAlert], unreadAlertCount: 1 })
 
     expect(headline()).toHaveTextContent('Signal No. 3 over Daet')
-    expect(screen.getByRole('link', { name: 'Read the alert' })).toHaveAttribute('href', '/alerts')
+    expect(screen.getByRole('link', { name: /Read the alert/ })).toHaveAttribute('href', '/alerts')
     expect(isCalm()).toBe('false')
     expect(screen.queryByRole('button', { name: 'Pet Bantay' })).not.toBeInTheDocument()
     expect(screen.queryByText("Bantay's question today")).not.toBeInTheDocument()
@@ -150,7 +150,7 @@ describe('Home', () => {
     expect(document.querySelector('header [data-sky]')).toHaveAttribute('data-sky', 'storm3')
     expect(
       screen.getByRole('link', {
-        name: /What Signal No. 3 wind can do.*Trees can fall.*Stay indoors/,
+        name: /What Signal No. 3 wind can do.*Trees can fall.*Told to leave\? Go now.*stay indoors/,
       }),
     ).toHaveAttribute('href', '/alerts')
   })

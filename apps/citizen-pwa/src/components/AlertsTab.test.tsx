@@ -20,6 +20,8 @@ vi.mock('../hooks/useAlertReadState.js', () => ({
   }),
 }))
 
+import { setHomeTown } from '../hooks/useHomeTown.js'
+import { useLiveReports } from '../hooks/useLiveReports.js'
 import { AlertsTab } from './AlertsTab'
 
 describe('AlertsTab', () => {
@@ -101,7 +103,10 @@ describe('AlertsTab', () => {
       loading: false,
     })
     render(<AlertsTab />, { wrapper: MemoryRouter })
-    expect(screen.getByText('Active emergency alert in effect')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'In effect now' })).toBeInTheDocument()
+    const steps = screen.getByRole('heading', { name: 'What to do now' })
+    const call = screen.getByRole('link', { name: 'Call 911' })
+    expect(steps.compareDocumentPosition(call)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 
   it('files an old critical alert under Earlier and calls nothing active', () => {
@@ -118,7 +123,6 @@ describe('AlertsTab', () => {
       loading: false,
     })
     render(<AlertsTab />, { wrapper: MemoryRouter })
-    expect(screen.queryByText('Active emergency alert in effect')).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Earlier' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'In effect now' })).not.toBeInTheDocument()
   })
@@ -173,10 +177,36 @@ describe('AlertsTab', () => {
       target: { value: '3' },
     })
     expect(screen.getByText('Moderate to significant threat')).toBeInTheDocument()
-    expect(screen.getByText('Stay indoors, away from windows.')).toBeInTheDocument()
+    expect(screen.getByText('Told to leave? Go now. If not, stay indoors.')).toBeInTheDocument()
     expect(
       screen.getByText('Winds of 89–117 km/h can arrive within 18 hours of the signal going up.'),
     ).toBeInTheDocument()
+  })
+
+  it('never tells people to stay in without first saying that an order to leave wins', () => {
+    mockAlerts.mockReturnValue({ alerts: [], loading: false })
+    render(<AlertsTab />, { wrapper: MemoryRouter })
+    expect(screen.getByText('Example only')).toBeInTheDocument()
+    for (const value of ['3', '4', '5']) {
+      fireEvent.change(screen.getByRole('slider', { name: 'Typhoon signal' }), {
+        target: { value },
+      })
+      expect(screen.getByText(/^Told to leave\? Go/)).toBeInTheDocument()
+    }
+  })
+
+  it('shares the live reports Home saw, instead of a carefree sky', () => {
+    mockAlerts.mockReturnValue({ alerts: [], loading: false })
+    setHomeTown('daet')
+    useLiveReports.setState({ townId: 'daet', count: 3 })
+    render(<AlertsTab />, { wrapper: MemoryRouter })
+    expect(screen.getByRole('link', { name: '3 active reports in Daet' })).toHaveAttribute(
+      'href',
+      '/map',
+    )
+    expect(document.querySelector('header')).toHaveAttribute('data-calm', 'false')
+    useLiveReports.setState({ townId: '', count: 0 })
+    localStorage.clear()
   })
 
   it('names the towns an alert covers', () => {
@@ -259,7 +289,8 @@ describe('AlertsTab in Filipino', () => {
 
     expect(container.firstElementChild).toHaveAttribute('lang', 'fil')
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Mga Alerto')
-    expect(screen.getByText('May umiiral na emergency alert')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Umiiral ngayon' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Ano ang gagawin ngayon' })).toBeInTheDocument()
     expect(screen.getByText('Kritikal ang panganib')).toBeInTheDocument()
     expect(screen.getByText('Inilabas ng: Daet MDRRMO')).toBeInTheDocument()
     expect(screen.getByText('5 min na')).toBeInTheDocument()

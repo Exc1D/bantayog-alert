@@ -118,7 +118,7 @@ export function ShareTown({
   async function share(): Promise<void> {
     setIsDrawing(true)
     const picture = await draw()
-    const wind = card.wind ? `${card.wind.title}: ${card.wind.text}` : ''
+    const wind = card.wind ? `${card.wind.title}: ${card.wind.text} ${card.wind.advice}` : ''
     const words = [card.title, card.warning, card.body, wind, card.source, window.location.origin]
     const result = await shareText(words.filter(Boolean).join('\n'), picture)
     setIsDrawing(false)

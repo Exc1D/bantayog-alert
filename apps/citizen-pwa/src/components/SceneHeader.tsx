@@ -1,5 +1,9 @@
 import type { ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+import { ChevronRight, MapPin } from 'lucide-react'
 import { useHomeTown } from '../hooks/useHomeTown.js'
+import { useLanguage } from '../hooks/useLanguage.js'
+import { useLiveReportCount } from '../hooks/useLiveReports.js'
 import { useTownWatch, type TownWatch } from '../hooks/useTownWatch.js'
 import { usePageTitle } from '../hooks/usePageTitle.js'
 import { stormSky } from '../lib/wind-signal.js'
@@ -14,9 +18,15 @@ const NO_GIFTS: readonly TownGift[] = []
 const TITLE_CLASS =
   'm-0 text-balance font-display text-[min(1.6875rem,8vw)] font-extrabold leading-[1.1] large:text-[10vw]'
 
-/** Every screen shares the sky of an official alert, here or in the next town. */
-function shareSky({ sky, mood, gifts }: Look, { level, signal }: TownWatch): Look {
-  if (level === 'calm') return { sky, mood, gifts }
+/** Every screen shares the sky of an official alert, here or in the next town, or of live reports. */
+function shareSky(
+  { sky, mood, gifts }: Look,
+  { level, signal }: TownWatch,
+  isTownBusy: boolean,
+): Look {
+  if (level === 'calm') {
+    return isTownBusy ? { sky: 'active', mood: 'alert', gifts: NO_GIFTS } : { sky, mood, gifts }
+  }
   const isEmergency = level === 'emergency' || sky === 'emergency'
   return {
     sky: signal ? stormSky(signal) : isEmergency ? 'emergency' : 'active',
@@ -144,15 +154,53 @@ function WholeHeader({ title, shown, hasBag, controls, children }: HeaderProps) 
   )
 }
 
-/** The sky is never red without saying why. */
-function WhyTheSky({ watch, townId = '' }: { watch: TownWatch; townId: string | undefined }) {
-  if (!watch.title) return null
-  const place = watch.level === 'nearby' ? undefined : MUNICIPALITY_LABELS[townId]
+/** What the header shows once the news in the watched town has had its say. */
+function useLook(look: Look) {
+  const homeTown = useHomeTown()
+  const watch = useTownWatch(homeTown)
+  const seenCount = useLiveReportCount(homeTown)
+  // Only a carefree screen needs telling. The others already look serious.
+  const liveCount = look.mood === 'happy' && watch.level === 'calm' ? seenCount : 0
+  return { shown: shareSky(look, watch, liveCount > 0), watch, homeTown, liveCount }
+}
+
+/** The sky is never red or amber without saying why. */
+function WhyTheSky({
+  watch,
+  townId = '',
+  liveCount,
+}: {
+  watch: TownWatch
+  townId: string | undefined
+  liveCount: number
+}) {
+  const place = MUNICIPALITY_LABELS[townId]
+  if (!watch.title && liveCount === 0) return null
   return (
     // Words under a compact header are a div, and need room below them.
     <div className="[div+&]:mt-4">
-      <AlertRow title={watch.title} place={place} />
+      {watch.title ? (
+        <AlertRow title={watch.title} place={watch.level === 'nearby' ? undefined : place} />
+      ) : (
+        <LiveReportsRow count={liveCount} place={place ?? ''} />
+      )}
     </div>
+  )
+}
+
+function LiveReportsRow({ count, place }: { count: number; place: string }) {
+  const { t } = useLanguage()
+  return (
+    <Link
+      to="/map"
+      className="flex min-h-[52px] items-center gap-2.5 bg-[#FFF1CC] px-3 py-2 text-[0.9375rem] font-bold leading-tight text-surface-900 no-underline"
+    >
+      <MapPin size={22} aria-hidden="true" className="shrink-0" />
+      <span className="min-w-0 flex-1">
+        {t(count === 1 ? 'home.now.activeOne' : 'home.now.activeMany', { count, place })}
+      </span>
+      <ChevronRight size={20} aria-hidden="true" className="shrink-0" />
+    </Link>
   )
 }
 
@@ -190,15 +238,13 @@ export function SceneHeader({
   children?: ReactNode
 }) {
   usePageTitle(title)
-  const homeTown = useHomeTown()
-  const watch = useTownWatch(homeTown)
-  const shown = shareSky({ sky, mood, gifts }, watch)
+  const { shown, watch, homeTown, liveCount } = useLook({ sky, mood, gifts })
   if (isSlim) return <SlimHeader title={title} shown={shown} />
   const props = { title, shown, hasBag, controls, children }
   return (
     <>
       {isCompact ? <CompactHeader {...props} leading={leading} /> : <WholeHeader {...props} />}
-      {isAlertNamed ? <WhyTheSky watch={watch} townId={homeTown} /> : null}
+      {isAlertNamed ? <WhyTheSky watch={watch} townId={homeTown} liveCount={liveCount} /> : null}
     </>
   )
 }

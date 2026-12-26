@@ -80,8 +80,15 @@ type Translate = ReturnType<typeof useLanguage>['t']
 
 /** The same words for the picture that people send to family. */
 export function windNote(level: SignalLevel, t: Translate): WindNote {
-  const { color, ink, canKey } = SIGNALS[level]
-  return { level, color, ink, title: t('signals.windCan', { level }), text: t(canKey) }
+  const { color, ink, canKey, doKey } = SIGNALS[level]
+  return {
+    level,
+    color,
+    ink,
+    title: t('signals.windCan', { level }),
+    text: t(canKey),
+    advice: t(doKey),
+  }
 }
 
 /** The signal's number in its colour, what that wind can do, and what to do about it. */
@@ -98,7 +105,7 @@ function SignalFacts({ level }: { level: SignalLevel }) {
         {level}
       </span>
       <span className="min-w-0 flex-1 text-[0.9375rem] leading-snug short:text-[0.8125rem]">
-        <span className="block text-[0.8125rem] font-semibold short:text-xs">
+        <span className="block text-[0.8125rem] font-semibold short:sr-only">
           {t('signals.windCan', { level })}
         </span>
         <span className="block font-bold">{t(canKey)}</span>
@@ -110,12 +117,14 @@ function SignalFacts({ level }: { level: SignalLevel }) {
 
 /** Under Home's picture of the storm: what the picture shows, in words. */
 export function SignalCaption({ level }: { level: SignalLevel }) {
+  const { t } = useLanguage()
   return (
     <Link
       to="/alerts"
       className="flex items-center gap-3 bg-surface-900 px-4 py-2.5 text-white no-underline short:py-1.5"
     >
       <SignalFacts level={level} />
+      <span className="sr-only">{t('home.now.viewAlert')}</span>
       <ChevronRight size={20} aria-hidden="true" className="shrink-0" />
     </Link>
   )
@@ -143,12 +152,12 @@ function SignalSlider({
   const { t } = useLanguage()
   return (
     <div className="relative mt-3 rounded-2xl outline-offset-4 outline-surface-900 has-[:focus-visible]:outline has-[:focus-visible]:outline-[3px]">
-      <div aria-hidden="true" className="grid grid-cols-5 gap-1.5">
+      <div aria-hidden="true" className="grid grid-cols-5 items-center gap-1.5">
         {SIGNAL_LEVELS.map((each) => (
           <span
             key={each}
-            className={`flex h-14 items-center justify-center rounded-2xl font-display text-[1.75rem] font-extrabold ${
-              each === level ? 'shadow-[0_0_0_3px_#fff,0_0_0_6px_#25292A]' : 'opacity-60'
+            className={`flex items-center justify-center rounded-2xl font-display text-[1.75rem] font-extrabold ${
+              each === level ? 'h-14 shadow-[0_0_0_2px_#fff,0_0_0_5px_#25292A]' : 'h-11'
             }`}
             style={{ backgroundColor: SIGNALS[each].color, color: SIGNALS[each].ink }}
           >
@@ -203,11 +212,9 @@ export function SignalGuide({ inEffect }: { inEffect: SignalLevel | null }) {
           sky={sky}
           className="block h-[136px] w-auto large:hidden"
         />
-        {level === inEffect ? (
-          <span className="absolute right-3 top-3 rounded-full bg-white px-3 py-1 text-sm font-bold">
-            {t('alerts.currentTitle')}
-          </span>
-        ) : null}
+        <span className="absolute right-3 top-3 rounded-full bg-white px-3 py-1 text-sm font-bold">
+          {t(level === inEffect ? 'alerts.currentTitle' : 'signals.example')}
+        </span>
       </div>
       <div
         aria-live="polite"

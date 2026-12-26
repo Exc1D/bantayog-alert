@@ -5,6 +5,7 @@ import { useHomeTown } from '../../hooks/useHomeTown.js'
 import { useNow } from '../../hooks/useNow.js'
 import { useLanguage } from '../../hooks/useLanguage.js'
 import { useMunicipalityContact } from '../../hooks/useMunicipalityContact.js'
+import { useShareLiveReports } from '../../hooks/useLiveReports.js'
 import { usePublicIncidents } from '../../hooks/usePublicIncidents.js'
 import { relativeTimeKey } from '../../lib/time-ago.js'
 import { MUNI_LABELS_SORTED, MUNICIPALITY_LABELS } from '../SubmitReportForm/location-constants.js'
@@ -15,7 +16,13 @@ import { GoBagCard } from './GoBagCard.js'
 import { DoneThisWeek, HappeningNow } from './HappeningList.js'
 import { useHomeData } from './HomeDataContext.js'
 import { QuickReport } from './QuickReport.js'
-import { earlierAlert, getTownStatus, hasSeriousTrouble, nearbyAlert } from './town-status.js'
+import {
+  earlierAlert,
+  getTownStatus,
+  hasSeriousTrouble,
+  nearbyAlert,
+  type TownStatus,
+} from './town-status.js'
 import { TownStatusScene } from './TownStatusScene.js'
 import { YourReportCard } from './YourReportCard.js'
 
@@ -62,6 +69,10 @@ function EarlierAlertLink({ alert, now }: { alert: AlertDoc; now: number }) {
   )
 }
 
+function liveCountOf(status: TownStatus): number {
+  return status.kind === 'active' ? status.incidents.length : 0
+}
+
 function townLabel(townId = ''): string {
   return MUNICIPALITY_LABELS[townId] ?? ''
 }
@@ -106,6 +117,7 @@ function HomeScreen({
     now,
     townId,
   })
+  useShareLiveReports(townId, liveCountOf(status))
   const bag = useGoBag()
   const daily = useDailyQuestion(now)
   const earlier = earlierAlert(alerts, townId, now)

@@ -10,7 +10,7 @@ const PICTURE = 1230
 /** A plain strip under the picture that says whose it is. */
 const FOOTER = 120
 /** Another, dark, that says what the wind in the picture can do. */
-const WIND = 170
+const WIND = { top: 82, line: 44, bottom: 30 }
 const MARGIN = 48
 const PADDING = 56
 /** Any taller and it would cover Bantay and the landmark. */
@@ -42,6 +42,8 @@ export interface WindNote {
   ink: string
   title: string
   text: string
+  /** What to do about it. */
+  advice: string
 }
 
 async function toImage(
@@ -197,10 +199,26 @@ function drawPill(context: CanvasRenderingContext2D, text: string): void {
   context.fillText(text, MARGIN + 24, top + 32)
 }
 
+const WIND_LEFT = MARGIN + 128
+const WIND_FONT = '700 34px Inter, sans-serif'
+
+/** The lines of the wind strip, each with its colour, and how tall they make it. */
+function layOutWind(context: CanvasRenderingContext2D, wind: WindNote | null) {
+  if (!wind) return { lines: [], height: 0 }
+  context.font = WIND_FONT
+  const inside = WIDTH - MARGIN - WIND_LEFT
+  const lines = [
+    ...linesOf(context, wind.text, inside).map((line) => ({ line, color: '#fff' })),
+    ...linesOf(context, wind.advice, inside).map((line) => ({ line, color: '#FFD54A' })),
+  ]
+  return { lines, height: WIND.top + lines.length * WIND.line + WIND.bottom }
+}
+
 function drawWind(context: CanvasRenderingContext2D, wind: WindNote | null): void {
   if (!wind) return
+  const { lines, height } = layOutWind(context, wind)
   context.fillStyle = INK
-  context.fillRect(0, PICTURE, WIDTH, WIND)
+  context.fillRect(0, PICTURE, WIDTH, height)
   context.fillStyle = wind.color
   context.beginPath()
   context.roundRect(MARGIN, PICTURE + 35, 100, 100, 26)
@@ -210,16 +228,14 @@ function drawWind(context: CanvasRenderingContext2D, wind: WindNote | null): voi
   context.textAlign = 'center'
   context.fillText(String(wind.level), MARGIN + 50, PICTURE + 89)
   context.textAlign = 'left'
-  const left = MARGIN + 128
   context.fillStyle = '#fff'
   context.font = '600 28px Inter, sans-serif'
-  context.fillText(wind.title, left, PICTURE + 38)
-  context.font = '700 34px Inter, sans-serif'
-  linesOf(context, wind.text, WIDTH - MARGIN - left)
-    .slice(0, 2)
-    .forEach((line, index) => {
-      context.fillText(line, left, PICTURE + 82 + index * 44)
-    })
+  context.fillText(wind.title, WIND_LEFT, PICTURE + 38)
+  context.font = WIND_FONT
+  lines.forEach(({ line, color }, index) => {
+    context.fillStyle = color
+    context.fillText(line, WIND_LEFT, PICTURE + WIND.top + index * WIND.line)
+  })
 }
 
 /** Whose picture this is, and where to see if it is still true. */
@@ -240,11 +256,12 @@ function drawFooter(context: CanvasRenderingContext2D, checkAgain: string): void
 
 export async function drawTownCard(card: TownCard): Promise<File> {
   const canvas = document.createElement('canvas')
-  canvas.width = WIDTH
-  // The wind's words make it taller, so they never squeeze the picture.
-  canvas.height = PICTURE + (card.wind ? WIND : 0) + FOOTER
   const context = canvas.getContext('2d')
   if (!context) throw new Error('This browser cannot draw pictures')
+  canvas.width = WIDTH
+  // The wind's words make it taller, so they never squeeze the picture. Setting
+  // the size clears the canvas, so the words are measured first.
+  canvas.height = PICTURE + layOutWind(context, card.wind).height + FOOTER
 
   const sceneHeight = (PICTURE * SCENE_WIDTH) / WIDTH
   const viewBox = `0 ${String(SCENE_BOTTOM - sceneHeight)} ${String(SCENE_WIDTH)} ${String(sceneHeight)}`

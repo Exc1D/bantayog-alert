@@ -72,12 +72,12 @@ export function QuickReport({
 }) {
   const { t } = useLanguage()
   return (
-    <section aria-labelledby="quick-report-title" className="px-4 pb-7 pt-5 short:pt-3">
+    <section aria-labelledby="quick-report-title" className="px-4 pb-7 pt-5 short:pt-2">
       <h2
         id="quick-report-title"
-        className={`m-0 font-display text-[1.625rem] font-extrabold leading-none text-surface-900 short:text-[1.375rem] ${
-          // Small phone, big storm: the room goes to the 911 button.
-          isEmergency ? 'short:sr-only' : ''
+        className={`m-0 font-display text-[1.625rem] font-extrabold leading-none text-surface-900 ${
+          // Small phone, big storm: the room goes to the buttons.
+          isEmergency ? 'short:text-base short:leading-none' : 'short:text-[1.375rem]'
         }`}
       >
         {t('home.quick.title')}
