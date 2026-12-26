@@ -30,10 +30,12 @@ export function useOfficeSeen(level: Scope['level']): Record<string, number> | u
         },
       )
     }
-    report()
+    // After the incidents: they matter more than this in the first second.
+    const first = setTimeout(report, 1_000)
     const timer = setInterval(report, 60_000)
     document.addEventListener('visibilitychange', report)
     return () => {
+      clearTimeout(first)
       clearInterval(timer)
       document.removeEventListener('visibilitychange', report)
     }
