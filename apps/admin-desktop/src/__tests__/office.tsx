@@ -24,6 +24,7 @@ export const incident = (change: Partial<Incident> = {}): Incident => ({
   barangay: 'Barangay II',
   description: 'May sunog sa likod ng palengke.',
   reportedAt: Date.now() - MIN,
+  changedAt: Date.now() - MIN,
   isPublic: false,
   place: { lat: 14.1125, lng: 122.955 },
   ...change,
@@ -35,7 +36,9 @@ export const team = (change: Partial<Team> = {}): Team => ({
   status: 'pending',
   responderUid: 'ana',
   agencyId: 'bfp',
+  townId: 'daet',
   sentAt: Date.now(),
+  changedAt: Date.now(),
   answerBy: Date.now() + 5 * MIN,
   alertReached: true,
   ...change,
@@ -79,25 +82,32 @@ export const request = (change: Partial<HelpRequest> = {}): HelpRequest => ({
 
 type Live = ReturnType<typeof useLive>
 
-export const AGENCIES = new Map<string, Agency>([
+const AGENCIES = new Map<string, Agency>([
   ['bfp', { id: 'bfp', name: 'Bureau of Fire Protection', code: 'BFP' }],
   ['pnp', { id: 'pnp', name: 'Philippine National Police', code: 'PNP' }],
 ])
 
 export function live(
   scope: Scope,
-  data: Partial<Pick<Live, 'incidents' | 'teams' | 'responders' | 'requests' | 'stale'>>,
+  data: Partial<Pick<Live, 'incidents' | 'teams' | 'responders' | 'requests' | 'sos' | 'stale'>>,
 ): Live {
   const teams = data.teams ?? []
   const responders = data.responders ?? [person('ana'), person('ben')]
+  const { requests = [], sos = [] } = data
   return {
     scope,
     incidents: [],
-    requests: [],
     stale: false,
     ...data,
     teams,
     responders,
+    requests,
+    sos,
+    around: (id) => ({
+      teams: teams.filter((one) => one.incidentId === id),
+      requests: requests.filter((one) => one.incidentId === id),
+      sos: sos.filter((one) => one.incidentId === id),
+    }),
     teamsOn: (id) => teams.filter((one) => one.incidentId === id),
     responder: (uid) => responders.find((one) => one.uid === uid),
     agencies: AGENCIES,

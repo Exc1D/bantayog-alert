@@ -1,0 +1,202 @@
+import { describe, expect, it } from 'vitest'
+import type { HelpRequest, Incident, Team } from './incidents'
+import { alarmKeys, lookAt, type Around } from './troubles'
+
+const MIN = 60_000
+const NOW = 1_800_000_000_000
+const trapped = { trapped: true, injured: false }
+
+const incident = (change: Partial<Incident> = {}): Incident => ({
+  id: 'i1',
+  type: 'fire',
+  severity: 'medium',
+  status: 'new',
+  townId: 'daet',
+  town: 'Daet',
+  barangay: 'Barangay II',
+  description: '',
+  reportedAt: NOW,
+  changedAt: NOW,
+  isPublic: false,
+  ...change,
+})
+
+const team = (change: Partial<Team> = {}): Team => ({
+  dispatchId: 'd1',
+  incidentId: 'i1',
+  status: 'pending',
+  responderUid: 'r1',
+  agencyId: 'bfp',
+  townId: 'daet',
+  sentAt: NOW,
+  changedAt: NOW,
+  answerBy: NOW + 5 * MIN,
+  alertReached: true,
+  ...change,
+})
+
+const request = (change: Partial<HelpRequest> = {}): HelpRequest => ({
+  id: 'q1',
+  incidentId: 'i1',
+  townId: 'daet',
+  agencyId: 'bfp',
+  status: 'pending',
+  message: '',
+  createdAt: NOW,
+  expiresAt: NOW + 30 * MIN,
+  ...change,
+})
+
+const around = (change: Partial<Around>): Around => ({
+  teams: [],
+  requests: [],
+  sos: [],
+  ...change,
+})
+const sent = (status: string, about: Partial<Around> = {}, minutes = 1) =>
+  lookAt(incident({ status, severity: 'low' }), around(about), NOW + minutes * MIN)
+const kinds = (about: Partial<Around>, minutes = 1) =>
+  sent('assigned', about, minutes).troubles.map(({ kind }) => kind)
+
+describe('which group an incident is in', () => {
+  it.each([
+    ['new', [], 'check'],
+    ['awaiting_verify', [], 'check'],
+    ['verified', [], 'send'],
+    ['assigned', [team()], 'moving'],
+    ['on_scene', [team({ status: 'on_scene' })], 'moving'],
+    ['resolved', [team({ status: 'resolved' })], 'close'],
+  ])('%s', (status, teams, group) => {
+    expect(sent(status, { teams }).group).toBe(group)
+  })
+
+  it('moves to the top as soon as something goes wrong', () => {
+    expect(sent('assigned', { teams: [team({ status: 'declined' })] }).group).toBe('act')
+    expect(sent('assigned', { requests: [request({ status: 'declined' })] }).group).toBe('act')
+  })
+
+  it('says at once that nobody was sent to people in danger, and later for the rest', () => {
+    const real = { status: 'verified', lifeSafety: trapped }
+    const none = around({})
+    expect(lookAt(incident(real), none, NOW).troubles[0]?.kind).toBe('no_team')
+    expect(sent('verified', {}, 59).troubles).toEqual([])
+    expect(sent('verified', {}, 60).troubles[0]?.kind).toBe('no_team')
+    // Counted from the moment it was confirmed, not from the first call.
+    const late = incident({ status: 'verified', changedAt: NOW + 10 * MIN })
+    expect(lookAt(late, none, NOW + 20 * MIN).troubles).toEqual([])
+  })
+
+  it('does not call it unsent while an agency still has time to answer', () => {
+    const asked = around({ requests: [request()] })
+    const real = incident({ status: 'verified', lifeSafety: trapped })
+    expect(lookAt(real, asked, NOW + MIN).group).toBe('send')
+  })
+})
+
+describe('one team fails while another works', () => {
+  const going = team({ dispatchId: 'd2', status: 'en_route', sentAt: NOW - MIN })
+  const no = team({ status: 'declined', changedAt: NOW })
+
+  it('is never hidden by the team that is still going', () => {
+    expect(kinds({ teams: [going, no] })).toEqual(['said_no'])
+  })
+
+  it('ends when someone was sent after it, an agency was asked, or staff said enough', () => {
+    const after = team({ dispatchId: 'd3', sentAt: NOW + 1 })
+    expect(kinds({ teams: [going, no, after] })).toEqual([])
+    expect(kinds({ teams: [going, no], requests: [request({ createdAt: NOW + 1 })] })).toEqual([])
+    expect(kinds({ teams: [going, { ...no, handledAt: NOW + 1 }] })).toEqual([])
+  })
+
+  it('comes back when the next one says no too', () => {
+    const second = team({
+      dispatchId: 'd3',
+      sentAt: NOW + 1,
+      changedAt: NOW + 2,
+      status: 'declined',
+    })
+    expect(kinds({ teams: [no, second] })).toEqual(['said_no'])
+  })
+
+  it('counts a team as silent the moment its time is up', () => {
+    expect(kinds({ teams: [team()] }, 4)).toEqual([])
+    expect(kinds({ teams: [team()] }, 6)).toEqual(['silent'])
+  })
+
+  it('does not count a team that was stopped', () => {
+    expect(kinds({ teams: [going, team({ status: 'cancelled' })] })).toEqual([])
+  })
+})
+
+describe('agencies', () => {
+  it('says when an agency refused or let the time run out', () => {
+    const no = request({ status: 'declined', answeredAt: NOW + MIN })
+    expect(kinds({ requests: [no] }, 2)).toEqual(['agency_no'])
+    expect(kinds({ requests: [request()] }, 31)).toEqual(['agency_silent'])
+    expect(kinds({ requests: [{ ...no, handledAt: NOW + 2 * MIN }] }, 3)).toEqual([])
+  })
+
+  it('does not trust a yes whose team could not go', () => {
+    const yes = request({ status: 'accepted' })
+    const no = team({ status: 'declined', changedAt: NOW + MIN })
+    expect(kinds({ requests: [yes], teams: [no] }, 2)).toEqual(['said_no'])
+  })
+})
+
+describe('SOS and backup', () => {
+  const sos = team({ status: 'cancelled', sosAt: NOW })
+
+  it('keeps an SOS first, even after the team was stopped or the report closed', () => {
+    const backup = team({ status: 'on_scene', backupAt: NOW })
+    expect(kinds({ teams: [backup], sos: [sos] })).toEqual(['sos', 'backup'])
+    expect(sent('closed', { sos: [sos] }).group).toBe('act')
+  })
+
+  it('ends a call for backup once someone was sent after it', () => {
+    const asking = team({ status: 'on_scene', backupAt: NOW })
+    expect(kinds({ teams: [asking, team({ dispatchId: 'd2', sentAt: NOW - MIN })] })).toEqual([
+      'backup',
+    ])
+    expect(kinds({ teams: [asking, team({ dispatchId: 'd2', sentAt: NOW + 1 })] })).toEqual([])
+  })
+})
+
+describe('what rings', () => {
+  const rings = (
+    one: Incident,
+    about: Partial<Around>,
+    minutes: number,
+    level: 'town' | 'province',
+  ) => {
+    const now = NOW + minutes * MIN
+    return alarmKeys(one, lookAt(one, around(about), now), now, level)
+  }
+
+  it('rings in the town at once, and in the province only when the town is late', () => {
+    const urgent = incident({ lifeSafety: trapped })
+    expect(rings(urgent, {}, 0, 'town')).toEqual(['i1'])
+    expect(rings(urgent, {}, 4, 'province')).toEqual([])
+    expect(rings(urgent, {}, 8, 'province')).toEqual(['i1:unchecked'])
+  })
+
+  it('rings again for each new thing that goes wrong', () => {
+    const moving = incident({ status: 'on_scene', severity: 'low' })
+    const first = team({ status: 'declined' })
+    const second = team({
+      dispatchId: 'd2',
+      status: 'declined',
+      sentAt: NOW + 1,
+      changedAt: NOW + 2,
+    })
+    const one = rings(moving, { teams: [first] }, 1, 'town')
+    const two = rings(moving, { teams: [first, second] }, 1, 'town')
+    expect(one).toHaveLength(1)
+    expect(two).toHaveLength(1)
+    expect(two).not.toEqual(one)
+  })
+
+  it('tells the province about an SOS at once', () => {
+    const sos = team({ status: 'on_scene', sosAt: NOW })
+    expect(rings(incident({ status: 'on_scene' }), { sos: [sos] }, 0, 'province')).toHaveLength(1)
+  })
+})

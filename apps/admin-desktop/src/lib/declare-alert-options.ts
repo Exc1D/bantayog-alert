@@ -3,15 +3,11 @@ import {
   CAMARINES_NORTE_MUNICIPALITIES,
 } from '@bantayog/shared-validators'
 
-export const MUNICIPALITIES = CAMARINES_NORTE_MUNICIPALITIES
-
-export const MUNICIPALITY_ID_TO_LABEL = Object.fromEntries(
-  MUNICIPALITIES.map((m) => [m.id, m.label]),
+const MUNICIPALITY_LABEL_TO_ID = Object.fromEntries(
+  CAMARINES_NORTE_MUNICIPALITIES.map((m) => [m.label, m.id]),
 )
 
-const MUNICIPALITY_LABEL_TO_ID = Object.fromEntries(MUNICIPALITIES.map((m) => [m.label, m.id]))
-
-export const ALLOWED_MUNICIPALITY_IDS = new Set(MUNICIPALITIES.map((m) => m.id))
+export const ALLOWED_MUNICIPALITY_IDS = new Set(CAMARINES_NORTE_MUNICIPALITIES.map((m) => m.id))
 
 let barangaysByMunicipalityCache: Record<string, string[]> | null = null
 
@@ -126,8 +122,6 @@ export const SECTOR_LABELS: Record<string, string> = {
   transportation: 'Transportation',
   all: 'All Sectors',
 }
-
-export const SECTOR_TYPES = Object.keys(SECTOR_LABELS)
 
 export function formatShortList(items: string[]): string {
   if (items.length <= 3) return items.join(', ')

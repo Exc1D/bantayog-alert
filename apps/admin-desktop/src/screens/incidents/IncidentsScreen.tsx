@@ -5,27 +5,28 @@ import { Download, List, Map as MapIcon } from 'lucide-react'
 import { db } from '../../app/firebase'
 import { useLive } from '../../data/LiveData'
 import { useLiveQuery } from '../../data/useLiveQuery'
+import { useLook, useNames } from '../../data/useLook'
 import { useNow } from '../../data/useNow'
 import { useWhereabouts } from '../../data/useIncident'
 import {
   byDanger,
   DONE_STATUSES,
   foldSame,
-  groupOf,
-  GROUPS,
   isWorking,
-  problemWith,
+  requestState,
   toIncident,
   type Incident,
 } from '../../lib/incidents'
+import { GROUPS } from '../../lib/troubles'
 import { TOWNS } from '../../lib/scope'
 import { saveFile, toSpreadsheet } from '../../lib/spreadsheet'
-import { ago, count, doneStatus, teamStatus } from '../../lib/words'
+import { ago, count, doneStatus, headline, teamNow } from '../../lib/words'
 import { Button, Empty, Select } from '../../ui/ui'
 import { useWide } from '../../ui/useWide'
-import { useOffice } from '../Shell'
+import { useOffice } from '../office'
 import { AgencyCases } from './AgencyCases'
 import { Detail } from './Detail'
+import { ListLayout } from './ListLayout'
 import { Alike, QueueGroup, QueueItem } from './Queue'
 
 const IncidentMap = lazy(() => import('./IncidentMap'))
@@ -45,25 +46,34 @@ function useTownFilter(): [string | undefined, (townId: string) => void] {
   ]
 }
 
-/** "Ana Reyes on the way", or "2 teams: on the way, at the scene". */
-function useTeamLine() {
-  const { teamsOn, responder } = useLive()
-  return (incident: Incident): string => {
-    const working = teamsOn(incident.id).filter(isWorking)
+/** What is being done, when nothing is wrong: "Ana Reyes: on the way". */
+function useProgress(now: number) {
+  const { around } = useLive()
+  const names = useNames()
+  return (incident: Incident): string | undefined => {
+    const { teams, requests } = around(incident.id)
+    const working = teams.filter(isWorking)
     const [only] = working
     if (working.length === 1 && only) {
-      const name = responder(only.responderUid)?.name ?? 'Team'
-      return `${name}: ${teamStatus(only.status).toLowerCase()}`
+      return `${names.team(only)}: ${teamNow(only, now).toLowerCase()}`
     }
-    return `${count(working.length, 'team')}: ${working.map((team) => teamStatus(team.status).toLowerCase()).join(', ')}`
+    if (working.length > 1) {
+      const each = working.map((team) => teamNow(team, now).toLowerCase())
+      return `${count(working.length, 'team')}: ${each.join(', ')}`
+    }
+    const asked = requests.filter((request) => requestState(request, now) === 'pending')
+    if (asked.length === 0) return undefined
+    return `Asked ${asked.map((one) => names.agency(one.agencyId)).join(' and ')}, no answer yet`
   }
 }
 
 function OpenList({ townId, selectedId }: { townId: string | undefined; selectedId?: string }) {
-  const { incidents, teamsOn } = useLive()
+  const { incidents, around } = useLive()
   const { isSeen } = useOffice()
   const now = useNow()
-  const teamLine = useTeamLine()
+  const look = useLook(now)
+  const names = useNames()
+  const progress = useProgress(now)
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set())
   const shown = incidents.filter((incident) => !townId || incident.townId === townId)
   if (shown.length === 0) {
@@ -73,20 +83,18 @@ function OpenList({ townId, selectedId }: { townId: string | undefined; selected
       </div>
     )
   }
+  const looked = shown
+    .map((incident) => ({ incident, look: look(incident) }))
+    .sort((a, b) => byDanger(a.incident, b.incident))
   return GROUPS.map((group) => {
-    const rows = shown
-      .filter((incident) => groupOf(incident, teamsOn(incident.id)) === group.id)
-      .map((incident) => ({
+    const rows = looked
+      .filter((one) => one.look.group === group.id)
+      .map(({ incident, look: { troubles, overdue } }) => ({
         incident,
-        problem: problemWith(incident, teamsOn(incident.id), now),
+        problem:
+          headline(troubles, around(incident.id).teams, names) ??
+          (overdue ? 'Still not checked' : null),
       }))
-      // Anything stuck comes before anything that is merely new.
-      .sort(
-        (a, b) =>
-          Number(group.id === 'moving') *
-            (Number(Boolean(b.problem)) - Number(Boolean(a.problem))) ||
-          byDanger(a.incident, b.incident),
-      )
     const card = ({ incident, problem }: (typeof rows)[number]) => (
       <QueueItem
         key={incident.id}
@@ -96,7 +104,7 @@ function OpenList({ townId, selectedId }: { townId: string | undefined; selected
           when: ago(incident.reportedAt, now),
           problem,
           unread: group.id === 'check' && !isSeen(incident.id),
-          ...(group.id === 'moving' && { note: teamLine(incident) }),
+          note: progress(incident),
         }}
       />
     )
@@ -222,82 +230,109 @@ function OverviewMap({ townId, selectedId }: { townId: string | undefined; selec
   )
 }
 
+function ListOrMap({
+  mapOnly,
+  onChange,
+}: {
+  mapOnly: boolean
+  onChange: (mapOnly: boolean) => void
+}) {
+  return (
+    <div className="flex gap-2 border-b border-line p-2">
+      {[
+        { label: 'List', Icon: List, map: false },
+        { label: 'Map', Icon: MapIcon, map: true },
+      ].map(({ label, Icon, map }) => (
+        <Button
+          key={label}
+          look={map === mapOnly ? 'plain' : 'bare'}
+          aria-pressed={map === mapOnly}
+          className="flex-1"
+          onClick={() => {
+            onChange(map)
+          }}
+        >
+          <Icon size={18} aria-hidden="true" /> {label}
+        </Button>
+      ))}
+    </div>
+  )
+}
+
+function TownFilter({
+  townId,
+  onChange,
+}: {
+  townId: string | undefined
+  onChange: (townId: string) => void
+}) {
+  return (
+    <div className="mb-4">
+      <Select
+        label="Town"
+        hideLabel
+        value={townId ?? ''}
+        onChange={onChange}
+        options={[
+          { value: '', label: 'All 12 towns' },
+          ...TOWNS.map((town) => ({ value: town.id, label: town.label })),
+        ]}
+      />
+    </div>
+  )
+}
+
+function Lists({ townId, selectedId }: { townId: string | undefined; selectedId?: string }) {
+  const [done, setDone] = useState(false)
+  const List = done ? DoneList : OpenList
+  return (
+    <>
+      <List townId={townId} {...(selectedId && { selectedId })} />
+      <Button
+        look="bare"
+        className="w-full"
+        onClick={() => {
+          setDone(!done)
+        }}
+      >
+        {done ? 'Back to open incidents' : 'Show finished incidents'}
+      </Button>
+    </>
+  )
+}
+
+/** What fits: everything on a wide screen, one thing at a time on a phone. */
+function useRoom(open: boolean, mapOnly: boolean) {
+  const desktop = useWide(1024)
+  const wide = useWide(1280)
+  return {
+    choose: !desktop && !open,
+    list: desktop || (!open && !mapOnly),
+    map: wide || (!open && (desktop || mapOnly)),
+  }
+}
+
 function StaffIncidents() {
   const { id } = useParams()
   const { scope } = useLive()
   const [townId, setTownId] = useTownFilter()
-  const [done, setDone] = useState(false)
   const [mapOnly, setMapOnly] = useState(false)
-  const desktop = useWide(1024)
-  const wide = useWide(1280)
-  const selected = id !== undefined && { selectedId: id }
-  const showList = desktop || (!id && !mapOnly)
-  const showMap = wide || (!id && (desktop || mapOnly))
-
+  const room = useRoom(id !== undefined, mapOnly)
+  const shown = { townId, ...(id && { selectedId: id }) }
   return (
-    <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-      {!desktop && !id && (
-        <div className="flex gap-2 border-b border-line p-2">
-          {[
-            { label: 'List', Icon: List, on: !mapOnly, map: false },
-            { label: 'Map', Icon: MapIcon, on: mapOnly, map: true },
-          ].map(({ label, Icon, on, map }) => (
-            <Button
-              key={label}
-              look={on ? 'plain' : 'bare'}
-              aria-pressed={on}
-              className="flex-1"
-              onClick={() => {
-                setMapOnly(map)
-              }}
-            >
-              <Icon size={18} aria-hidden="true" /> {label}
-            </Button>
-          ))}
-        </div>
-      )}
-      {showList && (
-        <aside
-          aria-label="Incidents"
-          className="min-h-0 w-full flex-1 overflow-y-auto border-r border-line p-4 lg:w-[380px] lg:flex-none"
-        >
-          {scope.level === 'province' && (
-            <div className="mb-4">
-              <Select
-                label="Town"
-                hideLabel
-                value={townId ?? ''}
-                onChange={setTownId}
-                options={[
-                  { value: '', label: 'All 12 towns' },
-                  ...TOWNS.map((town) => ({ value: town.id, label: town.label })),
-                ]}
-              />
-            </div>
-          )}
-          {done ? (
-            <DoneList townId={townId} {...selected} />
-          ) : (
-            <OpenList townId={townId} {...selected} />
-          )}
-          <Button
-            look="bare"
-            className="w-full"
-            onClick={() => {
-              setDone(!done)
-            }}
-          >
-            {done ? 'Back to open incidents' : 'Show finished incidents'}
-          </Button>
-        </aside>
-      )}
-      {id && <Detail key={id} id={id} />}
-      {showMap && (
-        <section aria-label="Map" className="min-h-0 min-w-0 flex-1 border-l border-line">
-          <OverviewMap townId={townId} {...selected} />
-        </section>
-      )}
-    </div>
+    <ListLayout
+      top={room.choose && <ListOrMap mapOnly={mapOnly} onChange={setMapOnly} />}
+      list={
+        room.list && (
+          <>
+            {scope.level === 'province' && <TownFilter townId={townId} onChange={setTownId} />}
+            <Lists {...shown} />
+          </>
+        )
+      }
+      map={room.map && <OverviewMap {...shown} />}
+      detail={id && <Detail key={id} id={id} />}
+    />
   )
 }
 

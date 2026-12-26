@@ -1,78 +1,22 @@
-import {
-  createContext,
-  lazy,
-  Suspense,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-} from 'react'
-import { Link, NavLink, Outlet } from 'react-router-dom'
-import {
-  BellOff,
-  BellRing,
-  Building2,
-  LogOut,
-  Megaphone,
-  Search,
-  Siren,
-  Users,
-  WifiOff,
-  type LucideIcon,
-} from 'lucide-react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { NavLink, Outlet } from 'react-router-dom'
+import { BellOff, BellRing, LogOut, Megaphone, Search, WifiOff } from 'lucide-react'
 import { useAuth } from '@bantayog/shared-ui'
 import { useAlarm } from '../data/useAlarm'
 import { useLive } from '../data/LiveData'
 import { useNow } from '../data/useNow'
+import { useOfficeSeen } from '../data/useOfficeSeen'
 import { useSeen } from '../data/useSeen'
-import {
-  alarmKeys,
-  groupOf,
-  hasSos,
-  problemWith,
-  requestState,
-  teamProblem,
-} from '../lib/incidents'
-import { townName, type Scope } from '../lib/scope'
-import { countdown, typeName } from '../lib/words'
+import { useWaiting } from '../data/useWaiting'
+import { townName } from '../lib/scope'
+import { countdown } from '../lib/words'
 import { Button } from '../ui/ui'
 import { useNotices } from '../ui/Notices'
+import { NAV, OfficeContext, type Office } from './office'
+import { SosBar, TroubleBar } from './Bars'
 import { WarnDialog } from './WarnDialog'
 
 const SearchBox = lazy(() => import('./SearchBox'))
-
-interface Office {
-  /** Opens the public warning form, filled in from an incident if given. */
-  warnPublic: (about?: { townId: string; incidentId: string }) => void
-  markSeen: (id: string) => void
-  isSeen: (id: string) => boolean
-}
-
-const OfficeContext = createContext<Office | null>(null)
-
-export function useOffice(): Office {
-  const office = useContext(OfficeContext)
-  if (!office) throw new Error('useOffice must be used inside Shell')
-  return office
-}
-
-interface NavItem {
-  to: string
-  label: string
-  Icon: LucideIcon
-}
-
-const INCIDENTS: NavItem = { to: '/incidents', label: 'Incidents', Icon: Siren }
-const RESPONDERS: NavItem = { to: '/responders', label: 'Responders', Icon: Users }
-const PUBLIC: NavItem = { to: '/public', label: 'Public info', Icon: Megaphone }
-const TOWNS: NavItem = { to: '/towns', label: 'Towns', Icon: Building2 }
-
-export const NAV: Record<Scope['level'], NavItem[]> = {
-  agency: [INCIDENTS, RESPONDERS],
-  town: [INCIDENTS, RESPONDERS, PUBLIC],
-  province: [TOWNS, INCIDENTS, RESPONDERS, PUBLIC],
-}
 
 function useOfficeName(): { name: string; level: string } {
   const { scope, agencies } = useLive()
@@ -84,63 +28,6 @@ function useOfficeName(): { name: string; level: string } {
     name: agencies.get(scope.agencyId)?.name ?? scope.agencyId.toUpperCase(),
     level: 'Agency admin',
   }
-}
-
-/** What is waiting for a person, and what should ring until someone looks. */
-function useWaiting() {
-  const { scope, incidents, teams, teamsOn, requests } = useLive()
-  const now = useNow()
-  return useMemo(() => {
-    if (scope.level === 'agency') {
-      const asked = requests.filter((request) => requestState(request, now) === 'pending')
-      const cases = [...new Set(teams.map((team) => team.incidentId))]
-      const troubled = cases.flatMap((id) => {
-        const problem = teamProblem(teamsOn(id), now)
-        return problem ? [`${id}:${problem}`] : []
-      })
-      const keys = [...asked.map((request) => request.id), ...troubled]
-      return { waiting: keys.length, keys, arrivals: [] }
-    }
-    const { level } = scope
-    const waiting = incidents.filter((incident) => {
-      const on = teamsOn(incident.id)
-      const group = groupOf(incident, on)
-      return group === 'check' || group === 'send' || problemWith(incident, on, now) !== null
-    })
-    return {
-      waiting: waiting.length,
-      keys: incidents.flatMap((incident) => alarmKeys(incident, teamsOn(incident.id), now, level)),
-      arrivals: level === 'town' ? incidents.map((incident) => incident.id) : [],
-    }
-  }, [scope, incidents, teams, teamsOn, requests, now])
-}
-
-function SosBar() {
-  const { teams, responder } = useLive()
-  return teams.filter(hasSos).map((team) => {
-    const where = team.incident
-      ? `${typeName(team.incident.type)}, ${[team.incident.barangay, team.incident.town].filter(Boolean).join(', ')}`
-      : ''
-    return (
-      <div
-        key={team.dispatchId}
-        role="alert"
-        className="flex flex-wrap items-center gap-x-4 gap-y-2 bg-stop px-4 py-3 text-white"
-      >
-        <Siren size={24} className="shrink-0" aria-hidden="true" />
-        <p className="flex-1 text-[17px] font-bold">
-          SOS: {responder(team.responderUid)?.name ?? 'A responder'} is in danger.{' '}
-          <span className="font-medium">{where}</span>
-        </p>
-        <Link
-          to={`/incidents/${team.incidentId}`}
-          className="grid min-h-11 place-items-center rounded-lg bg-white px-5 font-bold text-stop"
-        >
-          Help them now
-        </Link>
-      </div>
-    )
-  })
 }
 
 function AlarmButton({ alarm, ringing }: { alarm: ReturnType<typeof useAlarm>; ringing: boolean }) {
@@ -260,14 +147,18 @@ export function Shell() {
   const warnPublic = useCallback<Office['warnPublic']>((about) => {
     setWarning(about ?? {})
   }, [])
-  const office = useMemo(() => ({ warnPublic, markSeen, isSeen }), [warnPublic, markSeen, isSeen])
+  const townsSeen = useOfficeSeen(scope.level)
+  const office = useMemo(
+    () => ({ warnPublic, markSeen, isSeen, townsSeen }),
+    [warnPublic, markSeen, isSeen, townsSeen],
+  )
   const leave = useCallback(() => {
     signOut().catch(notices.failed)
   }, [signOut, notices])
 
   return (
     <OfficeContext.Provider value={office}>
-      <div className="flex h-dvh flex-col overflow-hidden">
+      <div className="flex h-dvh flex-col overflow-clip">
         <SosBar />
         {stale && (
           <p
@@ -319,6 +210,7 @@ export function Shell() {
             </Button>
           </div>
         </header>
+        <TroubleBar />
         {ready ? (
           <Outlet />
         ) : (

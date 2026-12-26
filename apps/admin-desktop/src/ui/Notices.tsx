@@ -7,12 +7,12 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { AlertTriangle, Check, X } from 'lucide-react'
+import { AlertTriangle, Check, HelpCircle, X } from 'lucide-react'
 import { failure } from '../lib/words'
 
 interface Notice {
   id: number
-  kind: 'done' | 'failed'
+  kind: 'done' | 'failed' | 'waiting'
   text: string
   undo?: { label: string; run: () => Promise<unknown> }
 }
@@ -20,6 +20,8 @@ interface Notice {
 interface Notices {
   done: (text: string, undo?: Notice['undo']) => void
   failed: (err: unknown) => void
+  /** Not known yet. Stays until the answer replaces it. */
+  waiting: (text: string) => void
 }
 
 const NoticesContext = createContext<Notices | null>(null)
@@ -28,6 +30,12 @@ export function useNotices(): Notices {
   const notices = useContext(NoticesContext)
   if (!notices) throw new Error('useNotices must be used inside NoticesProvider')
   return notices
+}
+
+const NOTICE = {
+  done: { Icon: Check, tone: 'text-good', edge: 'border-good/60' },
+  failed: { Icon: AlertTriangle, tone: 'text-alarm', edge: 'border-alarm' },
+  waiting: { Icon: HelpCircle, tone: 'text-warn', edge: 'border-warn' },
 }
 
 const DONE_MS = 6_000
@@ -54,6 +62,9 @@ export function NoticesProvider({ children }: { children: ReactNode }) {
         show({ kind: 'done', text, ...(undo && { undo }) })
       },
       failed,
+      waiting: (text) => {
+        show({ kind: 'waiting', text })
+      },
     }),
     [show, failed],
   )
@@ -84,23 +95,20 @@ export function NoticesProvider({ children }: { children: ReactNode }) {
     }
   }
 
+  const { Icon } = NOTICE[notice?.kind ?? 'done']
   return (
     <NoticesContext.Provider value={value}>
       {children}
       <div
         aria-live="assertive"
-        className="pointer-events-none fixed inset-x-0 bottom-20 z-[1300] flex justify-center px-4 lg:bottom-6"
+        className="pointer-events-none fixed inset-x-0 top-[72px] z-[1300] flex justify-center px-4 lg:bottom-4 lg:right-auto lg:top-auto lg:w-[380px]"
       >
         {notice && (
           <div
             role={notice.kind === 'failed' ? 'alert' : 'status'}
-            className={`pointer-events-auto flex max-w-xl items-center gap-3 rounded-xl border bg-raised px-4 py-3 shadow-2xl ${notice.kind === 'failed' ? 'border-alarm' : 'border-good/60'}`}
+            className={`pointer-events-auto flex max-w-xl items-center gap-3 rounded-xl border bg-raised px-4 py-3 shadow-2xl ${NOTICE[notice.kind].edge}`}
           >
-            {notice.kind === 'failed' ? (
-              <AlertTriangle size={20} className="shrink-0 text-alarm" />
-            ) : (
-              <Check size={20} className="shrink-0 text-good" />
-            )}
+            <Icon size={20} className={`shrink-0 ${NOTICE[notice.kind].tone}`} />
             <p className="font-medium">{notice.text}</p>
             {notice.undo && (
               <button

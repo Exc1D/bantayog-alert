@@ -6,6 +6,7 @@ const callables = vi.hoisted(() => ({
   mergeDuplicates: vi.fn(),
 }))
 vi.mock('../services/callables', () => ({ callables }))
+vi.mock('../app/firebase', () => ({ db: {}, functions: {} }))
 
 import { confirmReal, joinReports, sendTeams } from './actions'
 
@@ -35,8 +36,19 @@ describe('admin actions', () => {
     expect(await sendTeams('i1', ['r1', 'r2'])).toEqual({
       sent: [{ uid: 'r2', dispatchId: 'd2' }],
       failed: [{ uid: 'r1', error: refused }],
+      unknown: [],
     })
     expect(callables.dispatchResponder).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not call it failed when only the answer got lost', async () => {
+    callables.dispatchResponder.mockRejectedValue(
+      Object.assign(new Error('internal'), { code: 'functions/internal' }),
+    )
+    const { sent, failed, unknown } = await sendTeams('i1', ['r1'])
+    expect([sent, failed]).toEqual([[], []])
+    const [first] = callables.dispatchResponder.mock.calls[0] as [{ idempotencyKey: string }]
+    expect(unknown).toEqual([{ uid: 'r1', incidentId: 'i1', idempotencyKey: first.idempotencyKey }])
   })
 
   it('confirms in one step, or in two with older functions', async () => {

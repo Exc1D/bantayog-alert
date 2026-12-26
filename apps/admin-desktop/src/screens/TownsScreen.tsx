@@ -1,100 +1,45 @@
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, Phone } from 'lucide-react'
+import { AlertTriangle } from 'lucide-react'
 import { useLive } from '../data/LiveData'
+import { useNames } from '../data/useLook'
 import { useNow } from '../data/useNow'
-import { useTownContact } from '../data/useTownContact'
-import {
-  byDanger,
-  groupOf,
-  isLifeAtRisk,
-  isWorking,
-  problemWith,
-  type Incident,
-} from '../lib/incidents'
-import { TOWNS } from '../lib/scope'
-import { count, peopleAtRisk, placeLine, typeName } from '../lib/words'
+import { AT_DESK_MS } from '../data/useOfficeSeen'
+import { openWork, toTowns, type Town } from '../lib/towns'
+import { ago, count, headline, peopleAtRisk, placeLine, typeName } from '../lib/words'
 import { Page } from '../ui/ui'
+import { CallTown } from './CallTown'
+import { useOffice } from './office'
 
-interface Town {
-  id: string
-  label: string
-  check: number
-  send: number
-  moving: number
-  ready: number
-  risk: number
-  stuck: { incident: Incident; problem: string }[]
-}
+type Desk = { here: boolean; text: string } | null
 
-function useTowns(): Town[] {
-  const { incidents, teamsOn, teams, responders } = useLive()
-  const now = useNow()
-  return useMemo(() => {
-    const out = new Set(teams.filter(isWorking).map((team) => team.responderUid))
-    return TOWNS.map((town) => {
-      const open = incidents.filter((incident) => incident.townId === town.id).sort(byDanger)
-      const inGroup = (id: string) =>
-        open.filter((incident) => groupOf(incident, teamsOn(incident.id)) === id).length
-      return {
-        id: town.id,
-        label: town.label,
-        check: inGroup('check'),
-        send: inGroup('send'),
-        moving: inGroup('moving'),
-        risk: open.filter(isLifeAtRisk).length,
-        ready: responders.filter(
-          (r) =>
-            r.townId === town.id && r.active && r.availability === 'available' && !out.has(r.uid),
-        ).length,
-        stuck: open.flatMap((incident) => {
-          const problem = problemWith(incident, teamsOn(incident.id), now)
-          return problem ? [{ incident, problem }] : []
-        }),
-      }
-    }).sort(
-      (a, b) =>
-        b.stuck.length - a.stuck.length ||
-        b.risk - a.risk ||
-        b.check + b.send + b.moving - (a.check + a.send + a.moving) ||
-        a.label.localeCompare(b.label),
-    )
-  }, [incidents, teamsOn, teams, responders, now])
-}
-
-function CallTown({ town }: { town: Town }) {
-  const contact = useTownContact(town.id)
-  if (!contact) return null
-  const { hotline } = contact
-  if (!hotline) {
-    return (
-      <Link to="/public?show=hotline" className="text-[14px] text-warn underline">
-        No hotline saved. Add it
-      </Link>
-    )
+/** Whether someone in the town has this app open. Null until the server has answered. */
+function useDesk(now: number): (townId: string) => Desk {
+  const { townsSeen } = useOffice()
+  return (townId) => {
+    if (!townsSeen) return null
+    const seen = townsSeen[townId]
+    if (seen === undefined) return { here: false, text: 'No admin has opened this app yet' }
+    return now - seen < AT_DESK_MS
+      ? { here: true, text: 'Admin here now' }
+      : { here: false, text: `Admin last seen ${ago(seen, now)}` }
   }
-  return (
-    <a
-      href={`tel:${hotline}`}
-      className="tnum inline-flex min-h-11 items-center gap-2 rounded-lg border border-line bg-raised px-3 text-[15px] font-semibold hover:bg-[#263043]"
-    >
-      <Phone size={16} aria-hidden="true" />
-      <span className="sr-only">Call {town.label}</span> {hotline}
-    </a>
-  )
 }
+
+const isBehind = (town: Town) => town.stuck.length > 0
 
 function Numbers({ town }: { town: Town }) {
   const cells = [
     { label: 'To check', n: town.check },
     { label: 'Need a team', n: town.send },
-    { label: 'Team working', n: town.moving },
+    { label: 'Waiting for an answer', n: town.waiting },
+    { label: 'Team working', n: town.working },
     { label: 'Ready people', n: town.ready, low: town.ready === 0 },
   ]
   return (
-    <dl className="grid flex-1 grid-cols-4 gap-2 text-center">
+    <dl className="grid w-full grid-cols-3 gap-x-2 gap-y-3 text-center md:w-auto md:flex-1 md:grid-cols-5">
       {cells.map(({ label, n, low }) => (
-        <div key={label} className="flex flex-col-reverse">
+        <div key={label} className="flex flex-col-reverse justify-end">
           <dt className="text-[13px] leading-tight text-quiet">{label}</dt>
           <dd
             className={`tnum text-[22px] font-bold leading-tight ${low ? 'text-warn' : n === 0 ? 'text-quiet' : 'text-ink'}`}
@@ -107,12 +52,69 @@ function Numbers({ town }: { town: Town }) {
   )
 }
 
-function TownRow({ town }: { town: Town }) {
-  const behind = town.stuck.length > 0
+function statusLine(town: Town): string {
+  if (isBehind(town)) return `${count(town.stuck.length, 'incident')} waiting too long`
+  return openWork(town) === 0 ? 'Nothing open' : 'Nothing is late'
+}
+
+function StuckList({ town }: { town: Town }) {
+  const names = useNames()
   return (
-    <li className={`rounded-xl border bg-panel p-4 ${behind ? 'border-warn' : 'border-line'}`}>
+    <ul className="mt-3 space-y-1.5 border-t border-line pt-3">
+      {town.stuck.slice(0, 3).map(({ incident, look, teams }) => {
+        const risk = peopleAtRisk(incident.lifeSafety)
+        return (
+          <li key={incident.id}>
+            <Link
+              to={`/incidents/${incident.id}`}
+              className="flex min-h-11 flex-wrap items-center gap-x-2 rounded-lg px-2 hover:bg-raised"
+            >
+              <AlertTriangle size={16} className="text-warn" aria-hidden="true" />
+              <span className="font-semibold text-warn">
+                {headline(look.troubles, teams, names) ?? 'Still not checked'}
+              </span>
+              <span>
+                {typeName(incident.type)}, {placeLine({ barangay: incident.barangay, town: '' })}
+              </span>
+              {risk && <span className="font-bold text-alarm">{risk}</span>}
+            </Link>
+          </li>
+        )
+      })}
+      {town.stuck.length > 3 && (
+        <li>
+          <Link
+            to={`/incidents?town=${town.id}`}
+            className="inline-flex min-h-11 items-center px-2 font-semibold text-info underline"
+          >
+            See all {town.stuck.length}
+          </Link>
+        </li>
+      )}
+    </ul>
+  )
+}
+
+function DeskLine({ desk, alone }: { desk: Desk; alone: boolean }) {
+  if (!desk) return null
+  return (
+    <p className={`text-[14px] ${alone ? 'font-semibold text-warn' : 'text-quiet'}`}>
+      {desk.text}
+      {alone && '. Call them'}
+    </p>
+  )
+}
+
+function TownRow({ town, desk }: { town: Town; desk: Desk }) {
+  const behind = isBehind(town)
+  // An empty desk only matters where there is work on it.
+  const alone = desk !== null && !desk.here && openWork(town) > 0
+  return (
+    <li
+      className={`rounded-xl border bg-panel p-4 ${behind || alone ? 'border-warn' : 'border-line'}`}
+    >
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-        <div className="basis-44">
+        <div className="min-w-0 basis-52">
           <Link
             to={`/incidents?town=${town.id}`}
             className="text-[18px] font-bold underline decoration-line underline-offset-4 hover:decoration-info"
@@ -120,77 +122,68 @@ function TownRow({ town }: { town: Town }) {
             {town.label}
           </Link>
           <p className={`text-[14px] font-semibold ${behind ? 'text-warn' : 'text-quiet'}`}>
-            {behind
-              ? `${count(town.stuck.length, 'incident')} waiting too long`
-              : town.check + town.send + town.moving === 0
-                ? 'Nothing open'
-                : 'Keeping up'}
+            {statusLine(town)}
           </p>
+          <DeskLine desk={desk} alone={alone} />
         </div>
         <Numbers town={town} />
-        <div className="sm:w-44">
-          <CallTown town={town} />
+        <div className="flex sm:w-60 sm:justify-end">
+          <CallTown townId={town.id} label={town.label} />
         </div>
       </div>
-      {behind && (
-        <ul className="mt-3 space-y-1.5 border-t border-line pt-3">
-          {town.stuck.slice(0, 3).map(({ incident, problem }) => {
-            const risk = peopleAtRisk(incident.lifeSafety)
-            return (
-              <li key={incident.id}>
-                <Link
-                  to={`/incidents/${incident.id}`}
-                  className="flex min-h-11 flex-wrap items-center gap-x-2 rounded-lg px-2 hover:bg-raised"
-                >
-                  <AlertTriangle size={16} className="text-warn" aria-hidden="true" />
-                  <span className="font-semibold text-warn">{problem}</span>
-                  <span>
-                    {typeName(incident.type)},{' '}
-                    {placeLine({ barangay: incident.barangay, town: '' })}
-                  </span>
-                  {risk && <span className="font-bold text-alarm">{risk}</span>}
-                </Link>
-              </li>
-            )
-          })}
-          {town.stuck.length > 3 && (
-            <li>
-              <Link
-                to={`/incidents?town=${town.id}`}
-                className="inline-flex min-h-11 items-center px-2 font-semibold text-info underline"
-              >
-                See all {town.stuck.length}
-              </Link>
-            </li>
-          )}
-        </ul>
-      )}
+      {behind && <StuckList town={town} />}
     </li>
   )
 }
 
+/** Never says that all is well when nobody is there to say so. */
+function title(behind: Town[], alone: Town[]): { title: string; hint: string } {
+  const [first] = behind
+  const [empty] = alone
+  if (first) {
+    return {
+      title:
+        behind.length === 1
+          ? `${first.label} needs help`
+          : `${String(behind.length)} towns need help`,
+      hint: 'Call the town, or open the incident and send someone yourself.',
+    }
+  }
+  if (empty) {
+    return {
+      title:
+        alone.length === 1
+          ? `Nobody is watching ${empty.label}`
+          : `Nobody is watching ${String(alone.length)} towns with open incidents`,
+      hint: 'There is open work and no admin has the app open. Call them.',
+    }
+  }
+  return {
+    title: 'No town is behind',
+    hint: 'No incident is waiting too long. Open a town to see its incidents.',
+  }
+}
+
 /** The province's first question: which town needs me? */
 export default function TownsScreen() {
-  const towns = useTowns()
-  const behind = towns.filter((town) => town.stuck.length > 0)
+  const { incidents, teams, responders, around } = useLive()
+  const now = useNow()
+  const deskOf = useDesk(now)
+  const towns = useMemo(
+    () => toTowns({ incidents, teams, responders }, around, now),
+    [incidents, teams, responders, around, now],
+  )
+  const alone = towns.filter((town) => openWork(town) > 0 && deskOf(town.id)?.here === false)
+  const rows = [
+    ...towns.filter(isBehind),
+    ...alone.filter((town) => !isBehind(town)),
+    ...towns.filter((town) => !isBehind(town) && !alone.includes(town)),
+  ]
   return (
-    <Page
-      title={
-        behind.length === 0
-          ? 'Every town is keeping up'
-          : behind.length === 1
-            ? `${behind[0]?.label ?? 'One town'} needs help`
-            : `${String(behind.length)} towns need help`
-      }
-      hint={
-        behind.length === 0
-          ? 'No incident is waiting too long. Open a town to see its incidents.'
-          : 'Call the town, or open the incident and send someone yourself.'
-      }
-    >
+    <Page {...title(towns.filter(isBehind), alone)}>
       <ul className="space-y-3">
-        {towns.map((town) => (
-          <TownRow key={town.id} town={town} />
+        {rows.map((town) => (
+          <TownRow key={town.id} town={town} desk={deskOf(town.id)} />
         ))}
       </ul>
     </Page>

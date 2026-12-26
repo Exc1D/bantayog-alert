@@ -1,5 +1,5 @@
 import type { Incident } from './incidents'
-import { clock, peopleAtRisk, reportStatus, typeName } from './words'
+import { clock, peopleAtRisk, doneStatus, typeName } from './words'
 
 // A cell that starts with one of these runs as a formula in Excel, and citizens
 // write the descriptions.
@@ -31,7 +31,7 @@ export function toSpreadsheet(incidents: Incident[]): string {
     incident.barangay,
     incident.severity,
     peopleAtRisk(incident.lifeSafety) ?? '',
-    reportStatus(incident.status),
+    doneStatus(incident.status),
     incident.description,
     incident.id,
   ])

@@ -115,6 +115,197 @@ function Preview({ values }: { values: DeclareAlertPayloadInput }) {
   )
 }
 
+type Values = DeclareAlertPayloadInput
+type Change = (change: Partial<Values>) => void
+
+function TownPicker({ towns, set }: { towns: ReadonlySet<string>; set: Change }) {
+  const all = towns.size === TOWNS.length
+  const choose = (next: Set<string>) => {
+    set({ selectedMunicipalityIds: next, selectedBarangayIds: new Set() })
+  }
+  return (
+    <div>
+      <Ticks
+        label="Which towns?"
+        options={[...TOWNS]}
+        ticked={towns}
+        onToggle={(id) => {
+          choose(toggled(towns, id))
+        }}
+      />
+      <Button
+        look="bare"
+        className="mt-1"
+        onClick={() => {
+          choose(new Set(all ? [] : TOWNS.map((town) => town.id)))
+        }}
+      >
+        {all ? 'Untick all' : 'Whole province'}
+      </Button>
+    </div>
+  )
+}
+
+/** Only for a warning to one town: barangay names repeat between towns. */
+function BarangayPicker({ values, set }: { values: Values; set: Change }) {
+  const [townId, ...others] = values.selectedMunicipalityIds
+  const names = townId && others.length === 0 ? (BARANGAYS_BY_MUNICIPALITY[townId] ?? []) : []
+  if (names.length === 0) return null
+  return (
+    <details>
+      <summary className="min-h-9 cursor-pointer font-semibold text-info">
+        Only some barangays
+      </summary>
+      <div className="mt-2 max-h-52 overflow-y-auto pr-1">
+        <Ticks
+          label="Name these barangays"
+          options={names.map((name) => ({ id: name, label: name }))}
+          ticked={values.selectedBarangayIds}
+          onToggle={(name) => {
+            set({ selectedBarangayIds: toggled(values.selectedBarangayIds, name) })
+          }}
+        />
+      </div>
+    </details>
+  )
+}
+
+function When({ values, set }: { values: Values; set: Change }) {
+  const needsPeriod = REQUIRES_EFFECTIVE_PERIOD.has(values.hazardType)
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      {needsPeriod && (
+        <Field
+          label="Starts"
+          type="datetime-local"
+          value={values.effectiveFrom}
+          onChange={(e) => {
+            set({ effectiveFrom: e.target.value })
+          }}
+        />
+      )}
+      <Field
+        label={needsPeriod ? 'Ends' : 'Ends (if you know)'}
+        type="datetime-local"
+        value={values.effectiveUntil}
+        onChange={(e) => {
+          set({ effectiveUntil: e.target.value })
+        }}
+      />
+    </div>
+  )
+}
+
+function WarningForm({ values, set }: { values: Values; set: Change }) {
+  const { scope } = useLive()
+  const { hazardType, message } = values
+  return (
+    <div className="space-y-4">
+      <KindSelect
+        value={hazardType}
+        onChange={(next) => {
+          set({ hazardType: next, selectedSectors: defaultSectorsForHazardType(next) })
+        }}
+      />
+      {scope.level === 'town' ? (
+        <p>
+          <span className="text-[14px] font-semibold text-soft">Who gets it? </span>
+          Everyone in <strong>{townName(scope.townId)}</strong>
+        </p>
+      ) : (
+        <TownPicker towns={values.selectedMunicipalityIds} set={set} />
+      )}
+      <BarangayPicker values={values} set={set} />
+      {SHOWS_ROAD_NAME.has(hazardType) && (
+        <Field
+          label="Which road or bridge?"
+          maxLength={200}
+          value={values.roadName}
+          onChange={(e) => {
+            set({ roadName: e.target.value })
+          }}
+        />
+      )}
+      <TextArea
+        label="Message"
+        hint={`Say what is happening and what people must do. ${String(MESSAGE_MAX - message.length)} letters left.`}
+        placeholder="Flood on Vinzons Avenue. Move to the second floor or to the town gym now."
+        rows={4}
+        maxLength={MESSAGE_MAX}
+        value={message}
+        onChange={(e) => {
+          set({ message: e.target.value })
+        }}
+      />
+      {FOR_SECTORS.has(hazardType) && (
+        <Ticks
+          label="Who is it for?"
+          options={Object.entries(SECTOR_LABELS)
+            .filter(([id]) => id !== 'all')
+            .map(([id, label]) => ({ id, label }))}
+          ticked={values.selectedSectors}
+          onToggle={(id) => {
+            set({ selectedSectors: toggled(values.selectedSectors, id) })
+          }}
+        />
+      )}
+      <When values={values} set={set} />
+    </div>
+  )
+}
+
+function LeaveDialog({ onLeave, onStay }: { onLeave: () => void; onStay: () => void }) {
+  return (
+    <Dialog title="Throw away this warning?" onClose={onLeave}>
+      <p className="text-soft">It was not sent. What you wrote will be lost.</p>
+      <DialogButtons>
+        <Button look="stop" onClick={onLeave}>
+          Throw it away
+        </Button>
+        <Button look="act" onClick={onStay}>
+          Keep writing
+        </Button>
+      </DialogButtons>
+    </Dialog>
+  )
+}
+
+function ReadDialog({
+  values,
+  onChange,
+  onLeave,
+  onSent,
+}: {
+  values: Values
+  onChange: () => void
+  onLeave: () => void
+  onSent: () => void
+}) {
+  const [busy, run] = useAction()
+  const send = () => {
+    void run(() => callables.declareAlert(buildDeclareAlertPayload(values)), 'Warning sent.').then(
+      (ok) => {
+        if (ok) onSent()
+      },
+    )
+  }
+  return (
+    <Dialog title="Read it once more" onClose={onLeave}>
+      <Preview values={values} />
+      <p className="mt-3 text-[14px] text-soft">
+        It appears in the citizens’ app at once, and phones with alerts turned on get a message. You
+        can hide it later, but not unsend it.
+      </p>
+      <DialogButtons>
+        <Button onClick={onChange}>Change it</Button>
+        <Button look="stop" busy={busy} onClick={send}>
+          <Megaphone size={18} aria-hidden="true" /> Send the warning now
+        </Button>
+      </DialogButtons>
+    </Dialog>
+  )
+}
+
 /** Write it, read it once more the way citizens will, then send it. */
 export function WarnDialog({
   about,
@@ -124,9 +315,8 @@ export function WarnDialog({
   onClose: () => void
 }) {
   const { scope } = useLive()
-  const only = scope.level === 'town' ? scope.townId : undefined
-  const first = only ?? about.townId
-  const [values, setValues] = useState<DeclareAlertPayloadInput>({
+  const first = scope.level === 'town' ? scope.townId : about.townId
+  const [values, setValues] = useState<Values>({
     hazardType: '',
     selectedMunicipalityIds: new Set(first ? [first] : []),
     selectedBarangayIds: new Set(),
@@ -139,191 +329,29 @@ export function WarnDialog({
     reportId: about.incidentId && UUID.test(about.incidentId) ? about.incidentId : undefined,
   })
   const [step, setStep] = useState<'write' | 'read' | 'leave'>('write')
-  const [busy, run] = useAction()
-  const set = (change: Partial<DeclareAlertPayloadInput>) => {
-    setValues({ ...values, ...change })
-  }
-  const { hazardType, selectedMunicipalityIds: towns } = values
-  const errors = validateDeclareAlertForm(values)
-  const missing = Object.values(errors)[0]
-  const needsPeriod = REQUIRES_EFFECTIVE_PERIOD.has(hazardType)
-  const barangays = [...towns].flatMap((id) => BARANGAYS_BY_MUNICIPALITY[id] ?? [])
-
-  if (step === 'leave') {
-    return (
-      <Dialog title="Throw away this warning?" onClose={onClose}>
-        <p className="text-soft">It was not sent. What you wrote will be lost.</p>
-        <DialogButtons>
-          <Button look="stop" onClick={onClose}>
-            Throw it away
-          </Button>
-          <Button
-            look="act"
-            onClick={() => {
-              setStep('write')
-            }}
-          >
-            Keep writing
-          </Button>
-        </DialogButtons>
-      </Dialog>
-    )
+  const write = () => {
+    setStep('write')
   }
   const leave = () => {
     if (values.message.trim()) setStep('leave')
     else onClose()
   }
-
+  if (step === 'leave') return <LeaveDialog onLeave={onClose} onStay={write} />
   if (step === 'read') {
-    return (
-      <Dialog title="Read it once more" onClose={leave}>
-        <Preview values={values} />
-        <p className="mt-3 text-[14px] text-soft">
-          It appears in the citizens’ app at once, and phones with alerts turned on get a message.
-          You can hide it later, but not unsend it.
-        </p>
-        <DialogButtons>
-          <Button
-            onClick={() => {
-              setStep('write')
-            }}
-          >
-            Change it
-          </Button>
-          <Button
-            look="stop"
-            busy={busy}
-            onClick={() => {
-              void run(
-                () => callables.declareAlert(buildDeclareAlertPayload(values)),
-                'Warning sent.',
-              ).then((ok) => {
-                if (ok) onClose()
-              })
-            }}
-          >
-            <Megaphone size={18} aria-hidden="true" /> Send the warning now
-          </Button>
-        </DialogButtons>
-      </Dialog>
-    )
+    return <ReadDialog values={values} onChange={write} onLeave={leave} onSent={onClose} />
   }
-
+  const missing = values.hazardType
+    ? Object.values(validateDeclareAlertForm(values))[0]
+    : 'Choose what it is about.'
   return (
     <Dialog title="Warn the public" onClose={leave}>
-      <div className="space-y-4">
-        <KindSelect
-          value={hazardType}
-          onChange={(next) => {
-            set({ hazardType: next, selectedSectors: defaultSectorsForHazardType(next) })
-          }}
-        />
-        {only ? (
-          <p>
-            <span className="text-[14px] font-semibold text-soft">Who gets it? </span>
-            Everyone in <strong>{townName(only)}</strong>
-          </p>
-        ) : (
-          <div>
-            <Ticks
-              label="Which towns?"
-              options={[...TOWNS]}
-              ticked={towns}
-              onToggle={(id) => {
-                set({
-                  selectedMunicipalityIds: toggled(towns, id),
-                  selectedBarangayIds: new Set(),
-                })
-              }}
-            />
-            <Button
-              look="bare"
-              className="mt-1"
-              onClick={() => {
-                set({
-                  selectedMunicipalityIds: new Set(
-                    towns.size === TOWNS.length ? [] : TOWNS.map((town) => town.id),
-                  ),
-                  selectedBarangayIds: new Set(),
-                })
-              }}
-            >
-              {towns.size === TOWNS.length ? 'Untick all' : 'Whole province'}
-            </Button>
-          </div>
-        )}
-        {barangays.length > 0 && towns.size === 1 && (
-          <details>
-            <summary className="min-h-9 cursor-pointer font-semibold text-info">
-              Only some barangays
-            </summary>
-            <div className="mt-2 max-h-52 overflow-y-auto pr-1">
-              <Ticks
-                label="Name these barangays"
-                options={barangays.map((name) => ({ id: name, label: name }))}
-                ticked={values.selectedBarangayIds}
-                onToggle={(name) => {
-                  set({ selectedBarangayIds: toggled(values.selectedBarangayIds, name) })
-                }}
-              />
-            </div>
-          </details>
-        )}
-        {SHOWS_ROAD_NAME.has(hazardType) && (
-          <Field
-            label="Which road or bridge?"
-            maxLength={200}
-            value={values.roadName}
-            onChange={(e) => {
-              set({ roadName: e.target.value })
-            }}
-          />
-        )}
-        <TextArea
-          label="Message"
-          hint={`Say what is happening and what people must do. ${String(MESSAGE_MAX - values.message.length)} letters left.`}
-          placeholder="Flood on Vinzons Avenue. Move to the second floor or to the town gym now."
-          rows={4}
-          maxLength={MESSAGE_MAX}
-          value={values.message}
-          onChange={(e) => {
-            set({ message: e.target.value })
-          }}
-        />
-        {FOR_SECTORS.has(hazardType) && (
-          <Ticks
-            label="Who is it for?"
-            options={Object.entries(SECTOR_LABELS)
-              .filter(([id]) => id !== 'all')
-              .map(([id, label]) => ({ id, label }))}
-            ticked={values.selectedSectors}
-            onToggle={(id) => {
-              set({ selectedSectors: toggled(values.selectedSectors, id) })
-            }}
-          />
-        )}
-        <div className="grid gap-3 sm:grid-cols-2">
-          {needsPeriod && (
-            <Field
-              label="Starts"
-              type="datetime-local"
-              value={values.effectiveFrom}
-              onChange={(e) => {
-                set({ effectiveFrom: e.target.value })
-              }}
-            />
-          )}
-          <Field
-            label={needsPeriod ? 'Ends' : 'Ends (if you know)'}
-            type="datetime-local"
-            value={values.effectiveUntil}
-            onChange={(e) => {
-              set({ effectiveUntil: e.target.value })
-            }}
-          />
-        </div>
-      </div>
-      <DialogButtons>
+      <WarningForm
+        values={values}
+        set={(change) => {
+          setValues({ ...values, ...change })
+        }}
+      />
+      <DialogButtons missing={missing}>
         <Button onClick={leave}>Go back</Button>
         <Button
           look="act"
@@ -335,11 +363,6 @@ export function WarnDialog({
           Next: read it once more
         </Button>
       </DialogButtons>
-      {missing && hazardType && (
-        <p role="status" className="mt-2 text-right text-[14px] text-warn">
-          {missing}
-        </p>
-      )}
     </Dialog>
   )
 }

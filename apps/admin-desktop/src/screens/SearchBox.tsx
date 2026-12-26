@@ -2,13 +2,16 @@ import { useId, useMemo, useState, type KeyboardEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Building2, LogOut, Megaphone, Search, User, type LucideIcon } from 'lucide-react'
 import { useLive } from '../data/LiveData'
+import { useLook } from '../data/useLook'
 import { useNow } from '../data/useNow'
 import { useFocusTrap } from '../hooks/useFocusTrap'
-import { agencyCode, byDanger, groupOf, GROUPS } from '../lib/incidents'
+import { matches } from '../lib/find'
+import { agencyCode, byDanger } from '../lib/incidents'
 import { TOWNS, townName } from '../lib/scope'
+import { GROUPS } from '../lib/troubles'
 import { ago, placeLine, typeName } from '../lib/words'
 import { TypeIcon } from '../ui/ui'
-import { NAV, useOffice } from './Shell'
+import { NAV, useOffice } from './office'
 
 interface Found {
   key: string
@@ -24,10 +27,11 @@ interface Found {
 const SHOWN = 9
 
 function useEverything(onSignOut: () => void): Found[] {
-  const { scope, incidents, teamsOn, responders, agencies, requests } = useLive()
+  const { scope, incidents, responders, agencies, requests } = useLive()
   const { warnPublic } = useOffice()
   const navigate = useNavigate()
   const now = useNow(60_000)
+  const look = useLook(now)
   return useMemo(() => {
     const go = (path: string) => () => void navigate(path)
     const pages: Found[] = NAV[scope.level].map(({ to, label, Icon }) => ({
@@ -79,7 +83,7 @@ function useEverything(onSignOut: () => void): Found[] {
       open: onSignOut,
     })
     const open: Found[] = [...incidents].sort(byDanger).map((incident) => {
-      const group = GROUPS.find(({ id }) => id === groupOf(incident, teamsOn(incident.id)))
+      const group = GROUPS.find(({ id }) => id === look(incident).group)
       return {
         key: incident.id,
         kind: 'Incidents',
@@ -100,7 +104,7 @@ function useEverything(onSignOut: () => void): Found[] {
                     kind: 'Incidents',
                     title: `${typeName(incident.type)}, ${placeLine(incident)}`,
                     detail: `Asked ${ago(createdAt, now)}`,
-                    words: `${typeName(incident.type)} ${placeLine(incident)}`,
+                    words: `${typeName(incident.type)} ${placeLine(incident)} ${incident.description}`,
                     icon: { type: incident.type, severity: incident.severity },
                     open: go(`/incidents/${incidentId}`),
                   },
@@ -133,27 +137,7 @@ function useEverything(onSignOut: () => void): Found[] {
           }))
         : []
     return [...open, ...asked, ...people, ...towns, ...pages]
-  }, [
-    scope,
-    incidents,
-    teamsOn,
-    responders,
-    agencies,
-    requests,
-    now,
-    navigate,
-    warnPublic,
-    onSignOut,
-  ])
-}
-
-/** Every typed word has to appear, in any order. "fire daet" finds a fire in Daet. */
-export function matches(words: string, typed: string): boolean {
-  const text = words.toLowerCase()
-  return typed
-    .toLowerCase()
-    .split(/\s+/)
-    .every((word) => text.includes(word))
+  }, [scope, incidents, look, responders, agencies, requests, now, navigate, warnPublic, onSignOut])
 }
 
 export default function SearchBox({

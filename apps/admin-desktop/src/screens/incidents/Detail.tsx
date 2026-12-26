@@ -9,43 +9,25 @@ import {
   type ReactNode,
 } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, Eye, Megaphone, Phone } from 'lucide-react'
+import { ArrowLeft, Eye, Megaphone } from 'lucide-react'
 import { takeOffMap } from '../../data/actions'
 import { useLive } from '../../data/LiveData'
 import { useNow } from '../../data/useNow'
-import {
-  loadHistory,
-  useIncident,
-  usePhotos,
-  useTeamsSentTo,
-  type HistoryLine,
-} from '../../data/useIncident'
-import { useReporterContact } from '../../hooks/useReporterContact'
-import {
-  alarmKeys,
-  groupOf,
-  likelySame,
-  type Incident,
-  type LifeSafety,
-  type Team,
-} from '../../lib/incidents'
-import {
-  ago,
-  clock,
-  peopleAtRisk,
-  phoneNumber,
-  placeLine,
-  reportStatus,
-  rescueDetails,
-  teamStatus,
-  typeName,
-} from '../../lib/words'
+import { useIncident, usePhotos, useTeamsSentTo } from '../../data/useIncident'
+import { useLook } from '../../data/useLook'
+import { likelySame, stageOf, type Incident, type LifeSafety, type Team } from '../../lib/incidents'
+import { alarmKeys } from '../../lib/troubles'
+import { ago, clock, peopleAtRisk, placeLine, rescueDetails, typeName } from '../../lib/words'
 import { Button, Dialog, DialogButtons, Empty, TypeIcon } from '../../ui/ui'
 import { useAction } from '../../ui/Notices'
 import { useWide } from '../../ui/useWide'
-import { useOffice } from '../Shell'
+import { CallTown } from '../CallTown'
+import { useOffice } from '../office'
 import { CloseDialog, JoinDialog } from './dialogs'
+import { History } from './History'
+import { Joined } from './Joined'
 import { NextStep } from './NextStep'
+import { Reporter } from './Reporter'
 import { Teams } from './Teams'
 
 const IncidentMap = lazy(() => import('./IncidentMap'))
@@ -53,10 +35,10 @@ const IncidentMap = lazy(() => import('./IncidentMap'))
 const STEPS = ['Reported', 'Checked', 'Team sent', 'At the scene', 'Finished']
 
 function stepOf(incident: Incident, teams: Team[]): number {
-  const group = groupOf(incident, teams)
-  if (group === 'check') return 0
-  if (group === 'send') return 1
-  if (group === 'moving') return teams.some((team) => team.status === 'on_scene') ? 3 : 2
+  const stage = stageOf(incident, teams)
+  if (stage === 'check') return 0
+  if (stage === 'send') return 1
+  if (stage === 'moving') return teams.some((team) => team.status === 'on_scene') ? 3 : 2
   return 4
 }
 
@@ -121,20 +103,6 @@ export function DetailHead({
   )
 }
 
-function Reporter({ incidentId }: { incidentId: string }) {
-  const phone = useReporterContact(incidentId)
-  if (phone === undefined) return null
-  if (phone === null) return <p className="text-[14px] text-quiet">The caller left no number.</p>
-  return (
-    <a
-      href={`tel:${phone}`}
-      className="tnum inline-flex min-h-11 items-center gap-2 rounded-lg border border-line bg-raised px-4 font-semibold hover:bg-[#263043]"
-    >
-      <Phone size={18} aria-hidden="true" /> Call the citizen: {phoneNumber(phone)}
-    </a>
-  )
-}
-
 function Photos({ incidentId }: { incidentId: string }) {
   const { photos, failed } = usePhotos(incidentId)
   const [open, setOpen] = useState<string | null>(null)
@@ -171,45 +139,6 @@ function Photos({ incidentId }: { incidentId: string }) {
         </Dialog>
       )}
     </>
-  )
-}
-
-function History({ incident }: { incident: Incident }) {
-  const [lines, setLines] = useState<HistoryLine[] | 'failed'>()
-  return (
-    <details
-      className="rounded-xl border border-line bg-panel"
-      onToggle={(e) => {
-        if (!e.currentTarget.open) return
-        loadHistory(incident.id).then(setLines, () => {
-          setLines('failed')
-        })
-      }}
-    >
-      <summary className="min-h-12 cursor-pointer px-4 py-3 font-semibold">
-        Everything that happened
-      </summary>
-      <div className="border-t border-line px-4 py-3 text-[14px]">
-        {lines === undefined && <p className="text-soft">Loading…</p>}
-        {lines === 'failed' && <p className="text-warn">It could not be loaded. Open it again.</p>}
-        {Array.isArray(lines) && (
-          <ol className="space-y-2">
-            <li className="flex gap-3">
-              <span className="tnum w-32 shrink-0 text-quiet">{clock(incident.reportedAt)}</span>
-              Report received
-            </li>
-            {lines.map((line, i) => (
-              <li key={`${String(line.at)}-${String(i)}`} className="flex gap-3">
-                <span className="tnum w-32 shrink-0 text-quiet">{clock(line.at)}</span>
-                {line.kind === 'report'
-                  ? reportStatus(line.to)
-                  : `Responder: ${teamStatus(line.to).toLowerCase()}`}
-              </li>
-            ))}
-          </ol>
-        )}
-      </div>
-    </details>
   )
 }
 
@@ -301,7 +230,11 @@ export function DetailPane({
   ...attention
 }: { children: ReactNode } & Pick<HTMLAttributes<HTMLElement>, 'onPointerDown' | 'onKeyDown'>) {
   return (
-    <main id="main-content" className="min-h-0 min-w-0 flex-1 overflow-y-auto" {...attention}>
+    <main
+      id="main-content"
+      className="relative min-h-0 min-w-0 flex-1 overflow-y-auto"
+      {...attention}
+    >
       <div className="mx-auto max-w-2xl space-y-4 px-4 pb-10 pt-3 sm:px-6">{children}</div>
     </main>
   )
@@ -325,16 +258,14 @@ export function InlineMap({
 
 /** Marks everything ringing for this incident as heard. */
 function useAttention(incident: Incident | null | undefined) {
-  const { scope, teamsOn } = useLive()
+  const { scope } = useLive()
+  const look = useLook(useNow())
   const { markSeen } = useOffice()
   const id = incident?.id
   const keys = useRef<string[]>([])
   useEffect(() => {
     if (!incident || scope.level === 'agency') return
-    keys.current = [
-      incident.id,
-      ...alarmKeys(incident, teamsOn(incident.id), Date.now(), scope.level),
-    ]
+    keys.current = [incident.id, ...alarmKeys(incident, look(incident), Date.now(), scope.level)]
   })
   const acknowledge = useCallback(() => {
     if (id) keys.current.forEach(markSeen)
@@ -342,12 +273,47 @@ function useAttention(incident: Incident | null | undefined) {
   return { acknowledge, attention: { onPointerDown: acknowledge, onKeyDown: acknowledge } }
 }
 
+function MoreActions({ incident, teams }: { incident: Incident; teams: Team[] }) {
+  const { warnPublic } = useOffice()
+  const [closing, setClosing] = useState(false)
+  const stage = stageOf(incident, teams)
+  if (stage === 'done') return null
+  return (
+    <section aria-label="More actions" className="flex flex-wrap gap-2">
+      <Button
+        onClick={() => {
+          warnPublic({ townId: incident.townId, incidentId: incident.id })
+        }}
+      >
+        <Megaphone size={18} aria-hidden="true" /> Warn the public about this
+      </Button>
+      <MapStatus incident={incident} />
+      {stage === 'moving' && (
+        <Button
+          onClick={() => {
+            setClosing(true)
+          }}
+        >
+          Close it now
+        </Button>
+      )}
+      {closing && (
+        <CloseDialog
+          incident={incident}
+          onClose={() => {
+            setClosing(false)
+          }}
+        />
+      )}
+    </section>
+  )
+}
+
 export function Detail({ id }: { id: string }) {
+  const { scope } = useLive()
   const incident = useIncident(id)
   const teams = useTeamsSentTo(id)
   const now = useNow()
-  const { warnPublic } = useOffice()
-  const [closing, setClosing] = useState(false)
   // Opening it, or touching it, means a person is on it. Just leaving it open
   // on the screen does not, so a new problem still rings.
   const { acknowledge, attention } = useAttention(incident)
@@ -375,7 +341,6 @@ export function Detail({ id }: { id: string }) {
     )
   }
 
-  const group = groupOf(incident, teams)
   return (
     <DetailPane {...attention}>
       <DetailHead
@@ -390,42 +355,20 @@ export function Detail({ id }: { id: string }) {
         <p className="whitespace-pre-wrap text-[17px]">
           {incident.description ? `“${incident.description}”` : 'The caller wrote nothing more.'}
         </p>
-        <Reporter incidentId={id} />
+        <div className="flex flex-wrap items-center gap-2">
+          <Reporter incidentId={id} />
+          {scope.level === 'province' && (
+            <CallTown townId={incident.townId} label={incident.town} />
+          )}
+        </div>
         <Photos incidentId={id} />
       </div>
       <NextStep incident={incident} teams={teams} />
       <Teams teams={teams} incident={incident} />
+      <Joined incident={incident} />
       <InlineMap incident={incident} />
-      {group !== 'done' && (
-        <section aria-label="More actions" className="flex flex-wrap gap-2">
-          <Button
-            onClick={() => {
-              warnPublic({ townId: incident.townId, incidentId: id })
-            }}
-          >
-            <Megaphone size={18} aria-hidden="true" /> Warn the public about this
-          </Button>
-          <MapStatus incident={incident} />
-          {group === 'moving' && (
-            <Button
-              onClick={() => {
-                setClosing(true)
-              }}
-            >
-              Close it now
-            </Button>
-          )}
-        </section>
-      )}
-      <History incident={incident} />
-      {closing && (
-        <CloseDialog
-          incident={incident}
-          onClose={() => {
-            setClosing(false)
-          }}
-        />
-      )}
+      <MoreActions incident={incident} teams={teams} />
+      <History incidentId={id} />
     </DetailPane>
   )
 }

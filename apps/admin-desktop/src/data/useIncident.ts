@@ -1,15 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { collection, doc, getDoc, getDocs, onSnapshot, query, where } from 'firebase/firestore'
+import { collection, doc, getDoc, onSnapshot, query, where } from 'firebase/firestore'
 import { get, ref } from 'firebase/database'
 import { db, rtdb } from '../app/firebase'
-import {
-  toIncident,
-  toMillis,
-  toTeam,
-  type Incident,
-  type Place,
-  type Team,
-} from '../lib/incidents'
+import { toIncident, toTeam, type Incident, type Place, type Team } from '../lib/incidents'
 import { resolveReportMedia, type MediaItem } from '../utils/media-fetch'
 import { DISPATCH_FIELDS, useLive, within } from './LiveData'
 import { useLiveQuery } from './useLiveQuery'
@@ -86,33 +79,20 @@ export function usePhotos(incidentId: string): { photos: MediaItem[]; failed: bo
   return loaded?.id === incidentId ? loaded : { photos: [], failed: false }
 }
 
-export interface HistoryLine {
-  at: number
-  kind: 'report' | 'team'
-  to: string
-  reason?: string
-}
-
-/** Who did what and when, read only when someone opens the history. */
-export async function loadHistory(incidentId: string): Promise<HistoryLine[]> {
-  const about = where('reportId', '==', incidentId)
-  const [reports, teams] = await Promise.all([
-    getDocs(query(collection(db, 'report_events'), about)),
-    getDocs(query(collection(db, 'dispatch_events'), about)),
-  ])
-  const line = (kind: HistoryLine['kind']) => (d: { data: () => Record<string, unknown> }) => {
-    const data = d.data()
-    const reason = typeof data.reason === 'string' ? data.reason : undefined
-    return {
-      at: toMillis(data.at),
-      kind,
-      to: typeof data.to === 'string' ? data.to : '',
-      ...(reason !== undefined && { reason }),
-    }
-  }
-  return [...reports.docs.map(line('report')), ...teams.docs.map(line('team'))]
-    .filter((entry) => entry.to !== '')
-    .sort((a, b) => a.at - b.at)
+/** Reports that were joined into this one. Only equality filters, so no index is needed. */
+export function useJoined(incident: Pick<Incident, 'id' | 'townId'>): Incident[] {
+  const { id, townId } = incident
+  const { items } = useLiveQuery(
+    `joined:${id}`,
+    () =>
+      query(
+        collection(db, 'reports'),
+        where('mergedInto', '==', id),
+        where('municipalityId', '==', townId),
+      ),
+    (reportId, data) => toIncident(reportId, data),
+  )
+  return items
 }
 
 // An older position says where someone was, not where they are.

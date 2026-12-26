@@ -1,20 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import {
   agencyCode,
-  alarmKeys,
   byDanger,
-  groupOf,
   likelySame,
-  problemWith,
   rankChoices,
   keepFirst,
   foldSame,
   safeToJoin,
+  safeToSuggest,
   requestState,
   toIncident,
   toResponder,
   toTeam,
-  wantsBackup,
   type Agency,
   type Incident,
   type Responder,
@@ -36,6 +33,7 @@ const incident = (change: Partial<Incident> = {}): Incident => ({
   barangay: 'Barangay II',
   description: '',
   reportedAt: NOW,
+  changedAt: NOW,
   isPublic: false,
   ...change,
 })
@@ -46,7 +44,9 @@ const team = (change: Partial<Team> = {}): Team => ({
   status: 'pending',
   responderUid: 'r1',
   agencyId: 'bfp',
+  townId: 'daet',
   sentAt: NOW,
+  changedAt: NOW,
   answerBy: NOW + 5 * MIN,
   alertReached: true,
   ...change,
@@ -64,84 +64,6 @@ const person = (uid: string, change: Partial<Responder> = {}): Responder => ({
   lastSeenAt: NOW,
   skills: [],
   ...change,
-})
-
-describe('which group an incident is in', () => {
-  it.each([
-    ['new', [], 'check'],
-    ['awaiting_verify', [], 'check'],
-    ['verified', [], 'send'],
-    ['assigned', [team()], 'moving'],
-    ['on_scene', [team({ status: 'on_scene' })], 'moving'],
-    ['resolved', [team({ status: 'resolved' })], 'close'],
-    ['closed', [], 'done'],
-    ['cancelled_false_report', [], 'done'],
-  ])('%s', (status, teams, group) => {
-    expect(groupOf(incident({ status }), teams)).toBe(group)
-  })
-
-  it('goes back to needing a team when everyone said no, whatever the report says', () => {
-    expect(groupOf(incident({ status: 'assigned' }), [team({ status: 'declined' })])).toBe('send')
-  })
-})
-
-describe('what is wrong', () => {
-  it('waits longer for small things than for people in danger', () => {
-    const at = (minutes: number) => NOW + minutes * MIN
-    const trapped = incident({ severity: 'low', lifeSafety: trappedPeople })
-    expect(problemWith(trapped, [], at(2))).toBeNull()
-    expect(problemWith(trapped, [], at(3))).toBe('Still not checked')
-    expect(problemWith(incident({ severity: 'low' }), [], at(59))).toBeNull()
-    expect(problemWith(incident({ severity: 'low' }), [], at(60))).toBe('Still not checked')
-  })
-
-  it('says why the last team is not going', () => {
-    const open = incident({ status: 'verified' })
-    expect(problemWith(open, [team({ status: 'declined' })], NOW)).toBe('The team said no')
-    expect(problemWith(open, [team({ status: 'needs_admin' })], NOW)).toBe('Nobody answered')
-    expect(problemWith(open, [team({ status: 'unable_to_complete' })], NOW)).toBe(
-      'The team could not finish',
-    )
-  })
-
-  it('puts SOS before backup, and backup before a late answer', () => {
-    const moving = incident({ status: 'assigned' })
-    const late = team({ answerBy: NOW - 1 })
-    const backup = team({ status: 'on_scene', backupAt: NOW })
-    const sos = team({ status: 'on_scene', sosAt: NOW })
-    expect(problemWith(moving, [late, backup, sos], NOW)).toBe('Responder pressed SOS')
-    expect(problemWith(moving, [late, backup], NOW)).toBe('Team asks for backup')
-    expect(problemWith(moving, [late], NOW)).toBe('No answer from the team')
-  })
-
-  it('stops asking for backup once someone was sent after the call', () => {
-    const asking = team({ status: 'on_scene', backupAt: NOW })
-    const before = team({ dispatchId: 'd2', sentAt: NOW - MIN })
-    const after = team({ dispatchId: 'd3', sentAt: NOW + MIN })
-    expect(wantsBackup(asking, [asking, before])).toBe(true)
-    expect(wantsBackup(asking, [asking, after])).toBe(false)
-  })
-})
-
-describe('what rings', () => {
-  it('rings in the town at once, and in the province only when the town is late', () => {
-    const urgent = incident({ lifeSafety: trappedPeople })
-    expect(alarmKeys(urgent, [], NOW, 'town')).toEqual(['i1'])
-    expect(alarmKeys(urgent, [], NOW, 'province')).toEqual([])
-    expect(alarmKeys(urgent, [], NOW + 4 * MIN, 'province')).toEqual([])
-    expect(alarmKeys(urgent, [], NOW + 8 * MIN, 'province')).toEqual(['i1:Still not checked'])
-  })
-
-  it('rings again when a new thing goes wrong with an incident already seen', () => {
-    const moving = incident({ status: 'on_scene', severity: 'low' })
-    const sos = team({ status: 'on_scene', sosAt: NOW })
-    expect(alarmKeys(moving, [sos], NOW, 'town')).toEqual(['i1:Responder pressed SOS'])
-  })
-
-  it('tells the province about an SOS at once', () => {
-    const sos = team({ status: 'on_scene', sosAt: NOW })
-    expect(alarmKeys(incident({ status: 'on_scene' }), [sos], NOW, 'province')).toHaveLength(1)
-  })
 })
 
 describe('order and duplicates', () => {
@@ -263,6 +185,15 @@ describe('who should go', () => {
     ])
   })
 
+  it('marks nobody in advance when the first in the list may be far away', () => {
+    const away = person('away', { townId: 'capalonga' })
+    expect(safeToSuggest(rank([away]))).toBeUndefined()
+    expect(safeToSuggest(rank([away, person('home')]))).toBe('home')
+    expect(safeToSuggest(rank([away], { places: new Map([['away', here]]) }))).toBe('away')
+    const no = team({ responderUid: 'home', status: 'declined' })
+    expect(safeToSuggest(rank([person('home')], { teams: [no] }))).toBeUndefined()
+  })
+
   it('names agencies the way people say them', () => {
     expect(agencyCode(agencies.get('bfp'), 'bfp')).toBe('BFP')
     expect(agencyCode(agencies.get('mdrrmo-daet'), 'mdrrmo-daet')).toBe('MDRRMO')
@@ -294,6 +225,13 @@ describe('reading what the server stored', () => {
       place: { lat: 14.1, lng: 122.9 },
       lifeSafety: trappedPeople,
     })
+  })
+
+  it('reads an SOS only while nobody has answered it, and hides codes', () => {
+    const doc = { sosTriggeredAt: NOW, assignedTo: { uid: 'r1' }, cancelReason: 'admin_error' }
+    expect(toTeam('d', { ...doc, sosOpen: true })).toMatchObject({ sosAt: NOW, sosByUid: 'r1' })
+    expect(toTeam('d', { ...doc, sosOpen: false }).sosAt).toBeUndefined()
+    expect(toTeam('d', doc).note).toBeUndefined()
   })
 
   it('does not break on a document with nothing in it', () => {

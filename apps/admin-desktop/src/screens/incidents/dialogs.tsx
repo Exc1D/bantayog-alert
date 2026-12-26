@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import {
   askAgency,
   closeIncident,
+  confirmReal,
   joinReports,
   markNotReal,
   reopenIncident,
@@ -80,9 +81,9 @@ export function NotRealDialog({ incident, onClose }: Props) {
     <Dialog title="Mark this report as not real?" onClose={onClose}>
       <Options name="Why?" options={NOT_REAL} value={reason} onChange={setReason} />
       <p className="mt-3 text-[14px] text-warn">
-        This cannot be undone. The citizen will see that the report was not confirmed.
+        The citizen will see that the report was not confirmed. You can open it again.
       </p>
-      <DialogButtons>
+      <DialogButtons missing={!reason && 'Choose why first.'}>
         <Button onClick={onClose}>Go back</Button>
         <Button
           look="stop"
@@ -193,7 +194,7 @@ export function JoinDialog({ incident, onClose }: Props) {
       <div aria-live="polite" className="mt-3 space-y-1 text-[15px]">
         {alsoHasTeam && (
           <p className="text-warn">
-            Teams are already going to two of these. Untick one, or call back its team first.
+            Teams are already going to two of these. Untick one, or stop its team first.
           </p>
         )}
         {keep && gone.length > 0 && !alsoHasTeam && (
@@ -207,7 +208,10 @@ export function JoinDialog({ incident, onClose }: Props) {
           </p>
         ))}
       </div>
-      <DialogButtons>
+      <p className="mt-2 text-[14px] text-soft">You can separate them again later.</p>
+      <DialogButtons
+        missing={gone.length === 0 && others.length > 0 && 'Tick at least one report.'}
+      >
         <Button onClick={onClose}>Go back</Button>
         <Button
           look="act"
@@ -250,6 +254,9 @@ export function AskAgencyDialog({ incident, onClose }: Props) {
   const [busy, run] = useAction()
   const agencyId = chosen ?? options[0]?.value
   const name = agencyId ? (agencies.get(agencyId)?.name ?? agencyId) : ''
+  const short = agencyId ? agencyCode(agencies.get(agencyId), agencyId) : ''
+  // An agency is only asked about something the town has confirmed.
+  const check = incident.status === 'new' || incident.status === 'awaiting_verify'
   return (
     <Dialog title="Ask an agency to send its own team" onClose={onClose}>
       {options.length === 0 ? (
@@ -280,14 +287,15 @@ export function AskAgencyDialog({ incident, onClose }: Props) {
           disabled={!agencyId}
           onClick={() => {
             if (!agencyId) return
-            void run(() => askAgency(incident.id, agencyId, message), `Asked ${name}.`).then(
-              (ok) => {
-                if (ok) onClose()
-              },
-            )
+            void run(async () => {
+              await confirmReal(incident)
+              await askAgency(incident.id, agencyId, message)
+            }, `Asked ${name}.`).then((ok) => {
+              if (ok) onClose()
+            })
           }}
         >
-          Ask {name}
+          {check ? `It is real. Ask ${short}` : `Ask ${short}`}
         </Button>
       </DialogButtons>
     </Dialog>
@@ -312,10 +320,10 @@ export function CloseDialog({ incident, onClose }: Props) {
         }}
       />
       {working > 0 && (
-        <p className="mt-3 text-[14px] text-warn">Everyone still on it will be called back.</p>
+        <p className="mt-3 text-[14px] text-warn">Everyone still on it will be told to stop.</p>
       )}
       <p className="mt-2 text-[14px] text-soft">You can open it again later.</p>
-      <DialogButtons>
+      <DialogButtons missing={!finished && note.trim() === '' && 'Write why it is over first.'}>
         <Button onClick={onClose}>Keep open</Button>
         <Button
           look="act"
@@ -337,18 +345,19 @@ export function CloseDialog({ incident, onClose }: Props) {
 export function ReopenDialog({ incident, onClose }: Props) {
   const [reason, setReason] = useState('')
   const [busy, run] = useAction()
+  const wasNotReal = incident.status !== 'closed'
   return (
     <Dialog title="Open this incident again?" onClose={onClose}>
       <TextArea
         label="Why?"
-        placeholder="The fire started again."
+        placeholder={wasNotReal ? 'The caller rang back. It is real.' : 'The fire started again.'}
         maxLength={300}
         value={reason}
         onChange={(e) => {
           setReason(e.target.value)
         }}
       />
-      <DialogButtons>
+      <DialogButtons missing={reason.trim() === '' && 'Write why first.'}>
         <Button onClick={onClose}>Go back</Button>
         <Button
           look="act"
@@ -357,7 +366,7 @@ export function ReopenDialog({ incident, onClose }: Props) {
           onClick={() => {
             void run(
               () => reopenIncident(incident.id, reason.trim()),
-              'Open again. It needs a team.',
+              `Open again. ${wasNotReal ? 'It needs to be checked.' : 'It needs a team.'}`,
             ).then((ok) => {
               if (ok) onClose()
             })

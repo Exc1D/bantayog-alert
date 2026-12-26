@@ -1,0 +1,73 @@
+import { isCode } from './incidents'
+
+/** One line of an incident's history, as the server sends it. */
+export interface HistoryLine {
+  at: number
+  what: string
+  who?: string
+  team?: string
+  agencyId?: string
+  reason?: string
+}
+
+const SOS_ANSWERS: Record<string, string> = {
+  safe: 'They are safe',
+  help_there: 'Help is with them',
+}
+
+type Words = (line: { who: string; team: string; agency: string; reason: string }) => string
+
+const LINES: Record<string, Words> = {
+  report_submitted: () => 'The report came in',
+  awaiting_verify: ({ who }) => `${who} started checking it`,
+  verified: ({ who }) => `${who} confirmed it is real`,
+  cancelled_false_report: ({ who }) => `${who} marked it not real`,
+  new: ({ who }) => `${who} put it back to be checked`,
+  reopened: ({ who }) => `${who} opened it again`,
+  closed: ({ who }) => `${who} closed it`,
+  cancelled: () => 'The citizen took it back',
+  citizen_cancelled: () => 'The citizen took it back',
+  report_unpublished: ({ who }) => `${who} took it off the citizens’ map`,
+  merge_duplicates: ({ who }) => `${who} joined other reports into this one`,
+  separated: ({ who }) => `${who} made it its own incident again`,
+  separated_from: ({ who }) => `${who} took a joined report out again`,
+  agency_asked: ({ who, agency }) => `${who} asked ${agency} for a team`,
+  agency_declined: ({ who, agency }) => `${agency} said no (${who})`,
+  agency_answer_handled: ({ who, agency }) => `${who} decided to go on without ${agency}`,
+  pending: ({ who, team, agency }) => `${who} sent ${team} (${agency})`,
+  handed_over: ({ who, team, agency }) => `${who} sent ${team} (${agency}) instead`,
+  accepted: ({ team }) => `${team} said yes`,
+  acknowledged: ({ team }) => `${team} is getting ready`,
+  en_route: ({ team }) => `${team} is on the way`,
+  on_scene: ({ team }) => `${team} reached the scene`,
+  resolved: ({ team }) => `${team} finished`,
+  declined: ({ team }) => `${team} said no`,
+  needs_admin: ({ team }) => `${team} did not answer in time`,
+  timed_out: ({ team }) => `${team} did not answer in time`,
+  unable_to_complete: ({ team }) => `${team} could not finish`,
+  cancelled_team: ({ who, team }) => `${who} stopped ${team}`,
+  superseded: ({ team }) => `${team} was replaced`,
+  backup_requested: ({ team }) => `${team} asked for backup`,
+  sos: ({ team }) => `${team} pressed SOS`,
+  sos_answered: ({ who, team, reason }) =>
+    `${who} answered the SOS of ${team}. ${SOS_ANSWERS[reason] ?? ''}`.trim(),
+  problem_handled: ({ who, team }) => `${who} decided nobody is needed in place of ${team}`,
+}
+
+// Not for reading: codes the server keeps for itself, and answers already in words.
+const isWritten = ({ what, reason }: HistoryLine) =>
+  Boolean(reason) && !['sos_answered', 'merge_duplicates'].includes(what) && !isCode(reason)
+
+/** "Ana Reyes sent Carlo Nieva (MDRRMO)", or null for a line nobody needs. */
+export function historyWords(line: HistoryLine, agencyName: (id: string) => string): string | null {
+  // A cancelled report and a stopped team share one status.
+  const what = line.what === 'cancelled' && line.team ? 'cancelled_team' : line.what
+  const words = LINES[what]?.({
+    who: line.who ?? 'The system',
+    team: line.team ?? 'The responder',
+    agency: line.agencyId ? agencyName(line.agencyId) : 'agency not known',
+    reason: line.reason ?? '',
+  })
+  if (!words) return null
+  return isWritten(line) ? `${words}: “${line.reason ?? ''}”` : words
+}

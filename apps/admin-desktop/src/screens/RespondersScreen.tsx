@@ -4,13 +4,14 @@ import { UserPlus } from 'lucide-react'
 import { MsisdnInvalidError, normalizeMsisdn } from '@bantayog/shared-validators'
 import { addResponder, pauseAccount, removeAccount, resumeAccount, setDuty } from '../data/actions'
 import { useLive } from '../data/LiveData'
+import { useNow } from '../data/useNow'
 import { agencyCode, isWorking, type Responder, type Team } from '../lib/incidents'
 import { TOWNS, townName } from '../lib/scope'
-import { teamStatus } from '../lib/words'
+import { matches } from '../lib/find'
+import { teamNow } from '../lib/words'
 import { Button, Dialog, DialogButtons, Empty, Field, Page, Select, Tag } from '../ui/ui'
 import { useAction } from '../ui/Notices'
-import { CallResponder } from './incidents/Teams'
-import { matches } from './SearchBox'
+import { CallResponder } from './incidents/CallResponder'
 
 type Place = 'out' | 'ready' | 'busy' | 'off' | 'paused'
 
@@ -92,51 +93,69 @@ function AccountDialog({ responder, onClose }: { responder: Responder; onClose: 
   )
 }
 
-function Row({ responder, team }: { responder: Responder; team: Team | undefined }) {
+function DutyButton({ responder, place }: { responder: Responder; place: Place }) {
   const { scope, agencies } = useLive()
-  const [managing, setManaging] = useState(false)
   const [busy, run] = useAction()
-  const place = placeOf(responder, team)
+  if (place === 'out' || place === 'paused') return null
   const code = agencyCode(agencies.get(responder.agencyId), responder.agencyId)
-  const onDuty = place === 'ready' || place === 'busy'
-  const detail = [
-    code,
-    scope.level !== 'town' && responder.townId && townName(responder.townId),
-    ...responder.skills,
-  ]
-    .filter(Boolean)
-    .join(' · ')
+  // Only their own office knows whether they are at work.
+  if (scope.level === 'town' && code !== 'MDRRMO') {
+    return (
+      <span className="self-center px-2 text-[14px] text-quiet">
+        {place === 'ready' ? `On duty, set by ${code}` : `${code} sets their duty`}
+      </span>
+    )
+  }
+  const ready = place === 'ready'
+  return (
+    <Button
+      busy={busy}
+      onClick={() => {
+        void run(
+          () => setDuty(responder.uid, !ready),
+          `${responder.name} is ${ready ? 'off duty' : 'ready to go'}.`,
+        )
+      }}
+    >
+      {{ ready: 'Take off duty', busy: 'Mark as ready', off: 'Put on duty' }[place]}
+    </Button>
+  )
+}
+
+function Who({ responder, place }: { responder: Responder; place: Place }) {
+  const { scope, agencies } = useLive()
+  const town = scope.level === 'town' ? '' : townName(responder.townId)
+  const code = agencyCode(agencies.get(responder.agencyId), responder.agencyId)
+  return (
+    <div className="min-w-0 flex-1 basis-56">
+      <p className="font-bold">{responder.name}</p>
+      <p className="text-[14px] text-soft">
+        {[code, town, ...responder.skills].filter(Boolean).join(' · ')}
+      </p>
+      {place === 'ready' && !responder.canReceiveAlerts && (
+        <p className="mt-0.5 text-[14px] text-warn">
+          Their phone has no alerts turned on. Call them when you send them.
+        </p>
+      )}
+    </div>
+  )
+}
+
+function Row({ responder, team }: { responder: Responder; team: Team | undefined }) {
+  const now = useNow()
+  const [managing, setManaging] = useState(false)
+  const place = placeOf(responder, team)
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-line bg-panel p-3">
-      <div className="min-w-0 flex-1 basis-56">
-        <p className="font-bold">{responder.name}</p>
-        <p className="text-[14px] text-soft">{detail}</p>
-        {place === 'ready' && !responder.canReceiveAlerts && (
-          <p className="mt-0.5 text-[14px] text-warn">
-            Their phone has no alerts turned on. Call them when you send them.
-          </p>
-        )}
-      </div>
+      <Who responder={responder} place={place} />
       {team && (
         <Link to={`/incidents/${team.incidentId}`} className="font-semibold text-info underline">
-          {teamStatus(team.status)}
+          {teamNow(team, now)}
         </Link>
       )}
       <div className="flex flex-wrap gap-2">
         <CallResponder responder={responder} />
-        {place !== 'out' && place !== 'paused' && (
-          <Button
-            busy={busy}
-            onClick={() => {
-              void run(
-                () => setDuty(responder.uid, place !== 'ready'),
-                `${responder.name} is ${place === 'ready' ? 'off duty' : 'ready to go'}.`,
-              )
-            }}
-          >
-            {place === 'ready' ? 'Take off duty' : onDuty ? 'Mark as ready' : 'Put on duty'}
-          </Button>
-        )}
+        <DutyButton responder={responder} place={place} />
         <Button
           look="bare"
           className="px-3"
@@ -168,16 +187,34 @@ function toMobile(typed: string): string | null {
   }
 }
 
+const CHOOSE = { value: '', label: 'Choose…' }
+
+function whatIsMissing(form: { name: string; phone: string | null; agency: string; town: string }) {
+  if (form.name.trim() === '') return 'Write their full name.'
+  if (form.phone === null) return 'Write an 11-digit mobile number, like 0917 123 4567.'
+  if (form.agency === '') return 'Choose their agency.'
+  return form.town === '' ? 'Choose the town they work in.' : undefined
+}
+
 function AddDialog({ onClose }: { onClose: () => void }) {
   const { scope, agencies } = useLive()
   const [name, setName] = useState('')
   const [mobile, setMobile] = useState('')
-  const [agencyId, setAgencyId] = useState(scope.level === 'agency' ? scope.agencyId : '')
-  const [townId, setTownId] = useState(scope.level === 'province' ? '' : scope.townId)
+  const [agency, setAgency] = useState(scope.level === 'agency' ? scope.agencyId : '')
+  const [town, setTown] = useState(scope.level === 'province' ? '' : scope.townId)
   const [busy, run] = useAction()
   const phone = toMobile(mobile)
-  const ready = name.trim() !== '' && phone !== null && agencyId !== '' && townId !== ''
-  const choose = { value: '', label: 'Choose…' }
+  const missing = whatIsMissing({ name, phone, agency, town })
+  const add = () => {
+    if (!phone) return
+    const person = { displayName: name.trim(), phone, agencyId: agency, municipalityId: town }
+    void run(
+      () => addResponder(person),
+      `${name.trim()} was added. They can sign in with ${mobile.trim()}.`,
+    ).then((ok) => {
+      if (ok) onClose()
+    })
+  }
   return (
     <Dialog title="Add a responder" onClose={onClose}>
       <div className="space-y-4">
@@ -192,11 +229,7 @@ function AddDialog({ onClose }: { onClose: () => void }) {
         />
         <Field
           label="Mobile number"
-          hint={
-            mobile && !phone
-              ? 'A Philippine mobile number has 11 digits, like 0917 123 4567.'
-              : 'They sign in to the responder app with this number.'
-          }
+          hint="They sign in to the responder app with this number."
           type="tel"
           autoComplete="off"
           placeholder="0917 123 4567"
@@ -208,10 +241,10 @@ function AddDialog({ onClose }: { onClose: () => void }) {
         {scope.level !== 'agency' && (
           <Select
             label="Agency"
-            value={agencyId}
-            onChange={setAgencyId}
+            value={agency}
+            onChange={setAgency}
             options={[
-              choose,
+              CHOOSE,
               ...[...agencies.values()].map((a) => ({ value: a.id, label: a.name })),
             ]}
           />
@@ -219,34 +252,15 @@ function AddDialog({ onClose }: { onClose: () => void }) {
         {scope.level !== 'town' && (
           <Select
             label="Town they work in"
-            value={townId}
-            onChange={setTownId}
-            options={[choose, ...TOWNS.map((town) => ({ value: town.id, label: town.label }))]}
+            value={town}
+            onChange={setTown}
+            options={[CHOOSE, ...TOWNS.map(({ id, label }) => ({ value: id, label }))]}
           />
         )}
       </div>
-      <DialogButtons>
+      <DialogButtons missing={missing}>
         <Button onClick={onClose}>Go back</Button>
-        <Button
-          look="act"
-          busy={busy}
-          disabled={!ready}
-          onClick={() => {
-            if (!phone) return
-            void run(
-              () =>
-                addResponder({
-                  displayName: name.trim(),
-                  phone,
-                  agencyId,
-                  municipalityId: townId,
-                }),
-              `${name.trim()} was added. They can sign in with ${mobile.trim()}.`,
-            ).then((ok) => {
-              if (ok) onClose()
-            })
-          }}
-        >
+        <Button look="act" busy={busy} disabled={missing !== undefined} onClick={add}>
           Add responder
         </Button>
       </DialogButtons>

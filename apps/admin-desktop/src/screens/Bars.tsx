@@ -1,0 +1,152 @@
+import { useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
+import { AlertTriangle, Siren } from 'lucide-react'
+import { answerSos } from '../data/actions'
+import { useLive } from '../data/LiveData'
+import { useNames, useTroubled } from '../data/useLook'
+import { useNow } from '../data/useNow'
+import type { Team } from '../lib/incidents'
+import { ago, count, headline, placeLine, typeName } from '../lib/words'
+import { Button, Dialog } from '../ui/ui'
+import { useAction } from '../ui/Notices'
+import { CallResponder } from './incidents/CallResponder'
+
+/** The two bars above every page: an SOS, and an incident that is stuck. */
+
+function AnswerDialog({ team, name, onClose }: { team: Team; name: string; onClose: () => void }) {
+  const { responder } = useLive()
+  const [busy, run] = useAction()
+  const person = responder(team.sosByUid ?? team.responderUid)
+  const answer = (outcome: 'safe' | 'help_there') => {
+    void run(() => answerSos(team.dispatchId, outcome), `The SOS of ${name} is answered.`).then(
+      (ok) => {
+        if (ok) onClose()
+      },
+    )
+  }
+  return (
+    <Dialog title={`Is ${name} safe?`} onClose={onClose}>
+      <p className="mb-4 text-soft">
+        Call them, or ask by radio. The SOS stays on every screen until you answer here.
+      </p>
+      <div className="space-y-2">
+        {person && <CallResponder responder={person} big />}
+        <Button
+          className="w-full"
+          busy={busy}
+          onClick={() => {
+            answer('safe')
+          }}
+        >
+          I reached them. They are safe
+        </Button>
+        <Button
+          className="w-full"
+          busy={busy}
+          onClick={() => {
+            answer('help_there')
+          }}
+        >
+          Help is with them
+        </Button>
+        <Button look="bare" className="w-full" onClick={onClose}>
+          Not yet
+        </Button>
+      </div>
+    </Dialog>
+  )
+}
+
+/** Stays until someone says the responder is safe, whatever became of the team. */
+export function SosBar() {
+  const { sos, incidents } = useLive()
+  const names = useNames()
+  const now = useNow()
+  const [answering, setAnswering] = useState<Team>()
+  const nameOf = (team: Team) =>
+    names.team({ ...team, responderUid: team.sosByUid ?? team.responderUid })
+  return (
+    <>
+      {sos.map((team) => {
+        const about = team.incident ?? incidents.find(({ id }) => id === team.incidentId)
+        return (
+          <div
+            key={team.dispatchId}
+            role="alert"
+            className="flex flex-wrap items-center gap-x-4 gap-y-2 bg-stop px-4 py-3 text-white"
+          >
+            <Siren size={24} className="shrink-0" aria-hidden="true" />
+            <p className="min-w-0 flex-1 basis-56 text-[17px] font-bold">
+              SOS: {nameOf(team)} is in danger.{' '}
+              <span className="font-medium">
+                {about && `${typeName(about.type)}, ${placeLine(about)}. `}
+                Pressed {ago(team.sosAt ?? 0, now)}.
+              </span>
+            </p>
+            <div className="flex w-full gap-2 sm:w-auto">
+              <Link
+                to={`/incidents/${team.incidentId}`}
+                className="grid min-h-11 flex-1 place-items-center rounded-lg border-2 border-white px-4 font-bold"
+              >
+                Open
+              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  setAnswering(team)
+                }}
+                className="min-h-11 flex-[2] whitespace-nowrap rounded-lg bg-white px-5 font-bold text-stop"
+              >
+                Call and answer
+              </button>
+            </div>
+          </div>
+        )
+      })}
+      {answering && (
+        <AnswerDialog
+          team={answering}
+          name={nameOf(answering)}
+          onClose={() => {
+            setAnswering(undefined)
+          }}
+        />
+      )}
+    </>
+  )
+}
+
+/** The worst incident that is waiting for a decision, from any page. */
+export function TroubleBar() {
+  const now = useNow()
+  const names = useNames()
+  const { pathname } = useLocation()
+  // An SOS has its own bar, and the open page already says what is wrong with it.
+  const others = useTroubled(now).filter(
+    ({ id, troubles }) => troubles[0]?.kind !== 'sos' && pathname !== `/incidents/${id}`,
+  )
+  const [worst] = others
+  if (!worst) return null
+  const { incident, troubles, teams } = worst
+  return (
+    <div
+      role="status"
+      className="flex items-center gap-3 border-b border-warn bg-warn/15 px-4 py-2 text-[15px]"
+    >
+      <AlertTriangle size={20} className="shrink-0 text-warn" aria-hidden="true" />
+      <p className="min-w-0 flex-1">
+        <strong className="text-warn">{headline(troubles, teams, names)}.</strong>{' '}
+        {typeName(incident.type)}, {placeLine(incident)}
+        {others.length > 1 && (
+          <span className="text-soft"> And {count(others.length - 1, 'other')} to act on.</span>
+        )}
+      </p>
+      <Link
+        to={`/incidents/${worst.id}`}
+        className="grid min-h-11 shrink-0 place-items-center rounded-lg bg-warn px-5 font-bold text-black"
+      >
+        Open
+      </Link>
+    </div>
+  )
+}

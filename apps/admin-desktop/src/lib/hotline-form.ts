@@ -5,7 +5,7 @@ import {
   mdrrmoLabelSchema,
 } from '@bantayog/shared-validators'
 
-export type HotlineValidationErrors = Partial<Record<'mdrrmoLabel' | 'mdrrmoHotline', string>>
+type HotlineValidationErrors = Partial<Record<'mdrrmoLabel' | 'mdrrmoHotline', string>>
 
 const MDRRMO_LABEL_MAX_LENGTH = mdrrmoLabelSchema.maxLength ?? 80
 

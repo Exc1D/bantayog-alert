@@ -1,5 +1,10 @@
+import { collection, getDocsFromServer, query, where } from 'firebase/firestore'
+import { db } from '../app/firebase'
 import { callables, type CancelDispatchReason } from '../services/callables'
 import type { Incident, Team } from '../lib/incidents'
+import type { Scope } from '../lib/scope'
+import { isUnknown } from '../lib/words'
+import { DISPATCH_FIELDS, within } from './LiveData'
 
 /**
  * Everything an admin can do to an incident. Each call makes its key once and
@@ -9,18 +14,15 @@ import type { Incident, Team } from '../lib/incidents'
 
 const RETRY_WAITS_MS = [600, 1_800]
 
-function lostConnection(err: unknown): boolean {
-  const code = (err as { code?: unknown } | null)?.code
-  return code === 'functions/unavailable' || code === 'functions/deadline-exceeded'
-}
-
-async function once<T>(call: (key: { idempotencyKey: string }) => Promise<T>): Promise<T> {
-  const key = { idempotencyKey: crypto.randomUUID() }
+async function once<T>(
+  call: (key: { idempotencyKey: string }) => Promise<T>,
+  key = { idempotencyKey: crypto.randomUUID() },
+): Promise<T> {
   for (const wait of RETRY_WAITS_MS) {
     try {
       return await call(key)
     } catch (err) {
-      if (!lostConnection(err)) throw err
+      if (!isUnknown(err)) throw err
       await new Promise((resolve) => setTimeout(resolve, wait))
     }
   }
@@ -49,9 +51,17 @@ export async function confirmReal(
   if (status === 'awaiting_verify') await check()
 }
 
-export interface SendResult {
+interface SendResult {
   sent: { uid: string; dispatchId: string }[]
   failed: { uid: string; error: unknown }[]
+  /** The answer never came back. Only the server can say if they were sent. */
+  unknown: Unanswered[]
+}
+
+export interface Unanswered {
+  uid: string
+  incidentId: string
+  idempotencyKey: string
 }
 
 /** Sends each person on their own, so one refusal does not stop the others. */
@@ -60,26 +70,71 @@ export async function sendTeams(
   uids: string[],
   requestId?: string,
 ): Promise<SendResult> {
-  const result: SendResult = { sent: [], failed: [] }
+  const result: SendResult = { sent: [], failed: [], unknown: [] }
   for (const uid of uids) {
+    const key = { idempotencyKey: crypto.randomUUID() }
     try {
-      const { dispatchId } = await once((key) =>
-        callables.dispatchResponder({
-          reportId: incidentId,
-          responderUid: uid,
-          ...(requestId && { requestId }),
-          ...key,
-        }),
+      const { dispatchId } = await once(
+        (same) =>
+          callables.dispatchResponder({
+            reportId: incidentId,
+            responderUid: uid,
+            ...(requestId && { requestId }),
+            ...same,
+          }),
+        key,
       )
       result.sent.push({ uid, dispatchId })
     } catch (error) {
-      result.failed.push({ uid, error })
+      if (isUnknown(error)) result.unknown.push({ uid, incidentId, ...key })
+      else result.failed.push({ uid, error })
     }
   }
   return result
 }
 
-export const callBack = (dispatchId: string, reason: CancelDispatchReason = 'admin_error') =>
+const ASK_AGAIN_MS = 4_000
+
+/**
+ * Asks the server whether someone was sent, for as long as it takes to get an
+ * answer. A "no" only counts the second time: the first may have been too early.
+ */
+export async function wasSent(scope: Scope, one: Unanswered): Promise<string | null> {
+  for (let noes = 0; noes < 2; ) {
+    await new Promise((resolve) => setTimeout(resolve, ASK_AGAIN_MS))
+    try {
+      const teams = await getDocsFromServer(
+        query(
+          collection(db, 'dispatches'),
+          where('reportId', '==', one.incidentId),
+          ...within(scope, DISPATCH_FIELDS),
+        ),
+      )
+      const found = teams.docs.find((d) => d.data().idempotencyKey === one.idempotencyKey)
+      if (found) return found.id
+      noes += 1
+    } catch (err) {
+      // Still no connection.
+      console.warn('[send] not known yet', err)
+    }
+  }
+  return null
+}
+
+export const answerSos = (dispatchId: string, outcome: 'safe' | 'help_there') =>
+  once((key) => callables.answerSos({ dispatchId, outcome, ...key }))
+
+/** Nobody else is needed for these, so they leave the top of the list. */
+export const markHandled = (all: { kind: 'team' | 'request'; id: string }[]) =>
+  Promise.all(all.map((one) => once((key) => callables.markHandled({ ...one, ...key }))))
+
+export const separateReport = (reportId: string) =>
+  once((key) => callables.separateReport({ reportId, ...key }))
+
+export const loadHistory = async (reportId: string) =>
+  (await callables.incidentHistory({ reportId })).lines
+
+export const stopTeam = (dispatchId: string, reason: CancelDispatchReason = 'admin_error') =>
   once((key) => callables.cancelDispatch({ dispatchId, reason, ...key }))
 
 export const replaceTeam = (team: Pick<Team, 'dispatchId'>, newResponderUid: string) =>

@@ -1,27 +1,48 @@
-import { callBack, sendTeams } from '../../data/actions'
+import { sendTeams, stopTeam, wasSent, type Unanswered } from '../../data/actions'
+import { useLive } from '../../data/LiveData'
 import { failure } from '../../lib/words'
 import { useNotices } from '../../ui/Notices'
 
-const ANSWER_SOON = 'They must answer soon. You will be told if they do not.'
-
 /**
- * Sends people and says exactly who was reached. Calling back is offered right
- * away, because a wrong tap here sends a person into danger.
+ * Sends people and says exactly who was reached. A way to stop them is offered
+ * right away, because a wrong tap here sends a person into danger.
  */
 export function useSend(names: (uids: string[]) => string) {
+  const { scope } = useLive()
   const notices = useNotices()
+
+  const said = (dispatchIds: string[], text: string) => {
+    notices.done(text, {
+      label: 'Stop them',
+      run: () => Promise.all(dispatchIds.map((id) => stopTeam(id))),
+    })
+  }
+
+  /** The answer got lost on the way. Look it up instead of guessing. */
+  async function findOut(unknown: Unanswered[]) {
+    const who = names(unknown.map(({ uid }) => uid))
+    notices.waiting(`We do not know if ${who} got this. Checking…`)
+    const found = await Promise.all(unknown.map((one) => wasSent(scope, one)))
+    const reached = found.filter((id) => id !== null)
+    const missed = unknown.filter((_, i) => found[i] === null).map(({ uid }) => uid)
+    if (missed.length > 0) notices.failed(`${names(missed)} was not sent. Send again.`)
+    else said(reached, `${who} was sent. It went through.`)
+  }
+
   return async (incidentId: string, uids: string[], requestId?: string): Promise<boolean> => {
-    const { sent, failed } = await sendTeams(incidentId, uids, requestId)
+    const { sent, failed, unknown } = await sendTeams(incidentId, uids, requestId)
+    if (unknown.length > 0) void findOut(unknown)
     if (failed.length > 0) {
       const why = failed.map(({ uid, error }) => `${names([uid])} was not sent. ${failure(error)}`)
       const reached = sent.length > 0 ? `${names(sent.map(({ uid }) => uid))} was sent. ` : ''
       notices.failed(reached + why.join(' '))
       return sent.length > 0
     }
-    notices.done(`Sent ${names(uids)}. ${ANSWER_SOON}`, {
-      label: 'Call back',
-      run: () => Promise.all(sent.map(({ dispatchId }) => callBack(dispatchId))),
-    })
+    if (unknown.length > 0) return false
+    said(
+      sent.map(({ dispatchId }) => dispatchId),
+      `Sent ${names(uids)}.`,
+    )
     return true
   }
 }

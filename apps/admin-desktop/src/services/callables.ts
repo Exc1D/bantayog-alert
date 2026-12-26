@@ -1,5 +1,6 @@
 import { httpsCallable } from 'firebase/functions'
 import { functions } from '../app/firebase'
+import type { HistoryLine } from '../lib/history'
 import type { ReportStatus, DispatchStatus } from '@bantayog/shared-types'
 import type {
   UpdateMunicipalityContactInput,
@@ -7,6 +8,9 @@ import type {
 } from '@bantayog/shared-validators'
 
 type IdempotencyKey = string
+
+// A lost connection should not hold the screen for the default 70 seconds.
+const GIVE_UP_MS = 20_000
 
 export type CancelDispatchReason =
   | 'responder_unavailable'
@@ -19,7 +23,8 @@ type AvailabilityStatus = 'available' | 'unavailable' | 'off_duty'
 /** Build a callable wrapper: `callable<Payload, Return>('functionName')` */
 // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters -- P is the caller's contract
 function callable<P, R>(name: string) {
-  return (payload: P) => httpsCallable<P, R>(functions, name)(payload).then((r) => r.data)
+  return (payload: P) =>
+    httpsCallable<P, R>(functions, name, { timeout: GIVE_UP_MS })(payload).then((r) => r.data)
 }
 
 // Backend-only operations (user suspend/revoke, erasure, ...) have no frontend
@@ -60,7 +65,7 @@ export const callables = {
   >('closeReport'),
   reopenReport: callable<
     { reportId: string; reason: string; idempotencyKey: IdempotencyKey },
-    { reportId: string; status: 'reopened' }
+    { reportId: string; status: 'reopened' | 'new' }
   >('reopenReport'),
   // Backend core returns expected domain failures as data; transport/auth failures still reject.
   mergeDuplicates: callable<
@@ -114,6 +119,20 @@ export const callables = {
     { requestId: string; reason: string; idempotencyKey: IdempotencyKey },
     { requestId: string }
   >('declineAgencyHelp'),
+  markHandled: callable<
+    { kind: 'team' | 'request'; id: string; idempotencyKey: IdempotencyKey },
+    { id: string }
+  >('markHandled'),
+  answerSos: callable<
+    { dispatchId: string; outcome: 'safe' | 'help_there'; idempotencyKey: IdempotencyKey },
+    { dispatchId: string }
+  >('answerSos'),
+  separateReport: callable<
+    { reportId: string; idempotencyKey: IdempotencyKey },
+    { reportId: string; status: 'new' }
+  >('separateReport'),
+  incidentHistory: callable<{ reportId: string }, { lines: HistoryLine[] }>('incidentHistory'),
+  officeSeen: callable<Record<string, never>, { towns: Record<string, number> }>('officeSeen'),
   cancelDispatch: callable<
     { dispatchId: string; reason: CancelDispatchReason; idempotencyKey: IdempotencyKey },
     { dispatchId: string; status: DispatchStatus }

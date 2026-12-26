@@ -1,0 +1,60 @@
+import { useCallback, useMemo } from 'react'
+import { agencyCode, byDanger, type Incident, type Team } from '../lib/incidents'
+import { ownTroubles } from '../lib/cases'
+import { isForLevel, lookAt, type Look, type Trouble } from '../lib/troubles'
+import type { Names } from '../lib/words'
+import { useLive } from './LiveData'
+
+/** Where an incident stands right now, the same on every screen. */
+export function useLook(now: number): (incident: Incident) => Look {
+  const { around } = useLive()
+  return useCallback((incident) => lookAt(incident, around(incident.id), now), [around, now])
+}
+
+/** What to call a team or an agency on screen. */
+export function useNames(): Names {
+  const { responder, agencies } = useLive()
+  return useMemo(() => {
+    const agency = (id: string) => agencyCode(agencies.get(id), id)
+    return {
+      agency,
+      // An agency may send someone from another town, whose name a town cannot read.
+      team: ({ responderUid, agencyId }: Pick<Team, 'responderUid' | 'agencyId'>) =>
+        responder(responderUid)?.name ?? `The ${agency(agencyId)} team`,
+    }
+  }, [responder, agencies])
+}
+
+interface Troubled {
+  id: string
+  incident: Pick<Incident, 'id' | 'type' | 'town' | 'barangay'>
+  troubles: Trouble[]
+  teams: Team[]
+}
+
+/**
+ * Every incident this admin has to act on now, worst first. An agency answers
+ * only for its own people: what the town was told is the town's business.
+ */
+export function useTroubled(now: number): Troubled[] {
+  const { scope, incidents, teams, around } = useLive()
+  const look = useLook(now)
+  return useMemo(() => {
+    if (scope.level === 'agency') {
+      return [...new Set(teams.map((team) => team.incidentId))].flatMap((id): Troubled[] => {
+        const own = around(id)
+        const troubles = ownTroubles(own, now)
+        const about = [...own.teams, ...own.sos].find((team) => team.incident)?.incident
+        if (troubles.length === 0) return []
+        const where = about ?? { type: 'other', town: '', barangay: '' }
+        return [{ id, incident: { id, ...where }, troubles, teams: own.teams }]
+      })
+    }
+    const { level } = scope
+    return [...incidents].sort(byDanger).flatMap((incident): Troubled[] => {
+      const troubles = look(incident).troubles.filter((one) => isForLevel(one, level, now))
+      if (troubles.length === 0) return []
+      return [{ id: incident.id, incident, troubles, teams: around(incident.id).teams }]
+    })
+  }, [scope, incidents, teams, around, look, now])
+}

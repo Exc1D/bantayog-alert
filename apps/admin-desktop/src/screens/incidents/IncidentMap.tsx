@@ -1,15 +1,17 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import L from 'leaflet'
-import { MapContainer, Marker, TileLayer, Tooltip, useMap } from 'react-leaflet'
+import { MapContainer, Marker, TileLayer, Tooltip, useMap, useMapEvents } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
-import { User } from 'lucide-react'
+import { Navigation, User } from 'lucide-react'
 import { typeIcon } from '../../ui/type-icons'
 import { isLifeAtRisk, type LifeSafety, type Place, type Severity } from '../../lib/incidents'
+import { groupNear, spreadAround } from '../../lib/pins'
 import { TOWNS } from '../../lib/scope'
-import { placeLine, typeName } from '../../lib/words'
+import { useWide } from '../../ui/useWide'
+import { count, placeLine, typeName } from '../../lib/words'
 
-export interface Pin {
+interface Pin {
   id: string
   type: string
   severity: Severity
@@ -19,13 +21,14 @@ export interface Pin {
   lifeSafety?: LifeSafety
 }
 
-export interface PersonPin {
+interface PersonPin {
   uid: string
   name: string
   place: Place
   going: boolean
 }
 
+const DANGER = { high: 'High danger', medium: 'Medium danger', low: 'Low danger' }
 const RING = { high: '#ff5a4f', medium: '#ffb84d', low: '#93a0b5' }
 
 function incidentIcon(pin: Pin, selected: boolean): L.DivIcon {
@@ -57,25 +60,62 @@ function incidentIcon(pin: Pin, selected: boolean): L.DivIcon {
   })
 }
 
-function personIcon(going: boolean): L.DivIcon {
-  return L.divIcon({
+/** Free people are round and blue, people on a call are square and green. */
+function PersonMark({ going }: { going: boolean }) {
+  const Icon = going ? Navigation : User
+  return (
+    <span
+      style={{
+        display: 'grid',
+        placeItems: 'center',
+        width: 26,
+        height: 26,
+        borderRadius: going ? 6 : 13,
+        background: going ? '#5ddb8b' : '#7fb2ff',
+        color: '#0a0d13',
+        border: '2px solid #0a0d13',
+      }}
+    >
+      <Icon size={15} strokeWidth={2.6} aria-hidden="true" />
+    </span>
+  )
+}
+
+const personIcon = (going: boolean) =>
+  L.divIcon({
     className: '',
     iconSize: [26, 26],
     iconAnchor: [13, 13],
+    html: renderToStaticMarkup(<PersonMark going={going} />),
+  })
+const PERSON = { going: personIcon(true), free: personIcon(false) }
+
+/** Several incidents under one mark, in the colour of the worst. */
+function stackIcon(pins: Pin[]): L.DivIcon {
+  const worst = (['high', 'medium', 'low'] as const).find((severity) =>
+    pins.some((pin) => pin.severity === severity),
+  )
+  const color = RING[worst ?? 'low']
+  return L.divIcon({
+    className: '',
+    iconSize: [42, 42],
+    iconAnchor: [21, 21],
     html: renderToStaticMarkup(
       <span
         style={{
           display: 'grid',
           placeItems: 'center',
-          width: 26,
-          height: 26,
-          borderRadius: 13,
-          background: going ? '#5ddb8b' : '#7fb2ff',
-          color: '#0a0d13',
-          border: '2px solid #0a0d13',
+          width: 42,
+          height: 42,
+          borderRadius: 14,
+          background: '#0a0d13',
+          color,
+          border: `3px double ${color}`,
+          fontSize: 17,
+          fontWeight: 700,
         }}
       >
-        <User size={15} strokeWidth={2.6} />
+        {pins.length}
       </span>,
     ),
   })
@@ -83,6 +123,8 @@ function personIcon(going: boolean): L.DivIcon {
 
 const PROVINCE: [number, number][] = TOWNS.map(({ centroid }) => [centroid.lat, centroid.lng])
 const townDot = L.divIcon({ className: '', iconSize: [0, 0], html: '' })
+
+const KEY_ROOM_PX = 210
 
 /** Close in on the open incident, else on everything in view, else on the town. */
 function Camera({
@@ -108,12 +150,142 @@ function Camera({
     }
     const town = TOWNS.find(({ id }) => id === townId)
     const places = JSON.parse(around) as [number, number][]
-    if (places.length > 0) map.fitBounds(places, { padding: [70, 70], maxZoom: 14 })
-    else if (town) map.setView([town.centroid.lat, town.centroid.lng], 12)
+    if (places.length > 0) {
+      // Nothing may start out hidden behind the key.
+      const left = map.getSize().x > KEY_ROOM_PX * 3 ? KEY_ROOM_PX : 40
+      map.fitBounds(places, {
+        paddingTopLeft: [left, 70],
+        paddingBottomRight: [60, 50],
+        maxZoom: 14,
+      })
+    } else if (town) map.setView([town.centroid.lat, town.centroid.lng], 12)
     else map.fitBounds(PROVINCE, { padding: [40, 40] })
   }, [map, lat, lng, townId, around])
   return null
 }
+
+type Placed = Pin & { place: Place }
+
+// From here on, zooming in further does not pull pins apart any more.
+const CLOSEST = 16
+const TOUCHING_PX = 36
+
+/** Pins that would cover each other share one mark, or stand in a ring when close in. */
+function Pins({
+  pins,
+  selectedId,
+  onPick,
+}: {
+  pins: Placed[]
+  selectedId: string | undefined
+  onPick: ((id: string) => void) | undefined
+}) {
+  const map = useMap()
+  const [zoom, setZoom] = useState(map.getZoom())
+  useMapEvents({
+    zoomend: () => {
+      setZoom(map.getZoom())
+    },
+  })
+  const icons = useMemo(
+    () => new Map(pins.map((pin) => [pin.id, incidentIcon(pin, pin.id === selectedId)])),
+    [pins, selectedId],
+  )
+  const groups = useMemo(
+    () => groupNear(pins, (pin) => map.project([pin.place.lat, pin.place.lng], zoom), TOUCHING_PX),
+    [pins, map, zoom],
+  )
+  const single = (pin: Placed, at: L.LatLngExpression) => {
+    const name = `${typeName(pin.type)}, ${placeLine(pin)}`
+    const icon = icons.get(pin.id)
+    return (
+      icon && (
+        <Marker
+          key={pin.id}
+          position={at}
+          icon={icon}
+          title={name}
+          alt={name}
+          zIndexOffset={pin.id === selectedId ? 1000 : 0}
+          eventHandlers={{ click: () => onPick?.(pin.id) }}
+        />
+      )
+    )
+  }
+  return groups.flatMap((group) => {
+    const [first] = group
+    if (!first) return []
+    const { lat, lng } = first.place
+    if (group.length === 1) return [single(first, [lat, lng])]
+    if (zoom >= CLOSEST) {
+      const ring = spreadAround(map.project([lat, lng], zoom), group.length, TOUCHING_PX)
+      return group.map((pin, i) => {
+        const at = ring[i]
+        return at && single(pin, map.unproject([at.x, at.y], zoom))
+      })
+    }
+    const name = `${count(group.length, 'incident')} here. Zoom in`
+    return [
+      <Marker
+        key={`stack-${first.id}`}
+        position={[lat, lng]}
+        icon={stackIcon(group)}
+        title={name}
+        alt={name}
+        eventHandlers={{
+          click: () => {
+            const bounds = L.latLngBounds(group.map(({ place }) => [place.lat, place.lng]))
+            const fits = map.getBoundsZoom(bounds.pad(0.3))
+            map.setView(bounds.getCenter(), Math.min(CLOSEST, Math.max(zoom + 2, fits)))
+          },
+        }}
+      />,
+      // The open incident is never hidden inside a stack.
+      ...group.filter(({ id }) => id === selectedId).map((pin) => single(pin, pin.place)),
+    ]
+  })
+}
+
+function MapKey() {
+  const roomy = useWide(1024)
+  return (
+    <details
+      open={roomy}
+      className="absolute bottom-2 left-2 z-[500] rounded-lg border border-line bg-panel/95 px-3 py-1 text-[13px]"
+    >
+      <summary className="min-h-9 cursor-pointer py-1.5 font-semibold">What the marks mean</summary>
+      <ul className="space-y-1 pb-1">
+        {(['high', 'medium', 'low'] as const).map((severity) => (
+          <li key={severity} className="flex items-center gap-2">
+            <span
+              aria-hidden="true"
+              style={{ background: RING[severity] }}
+              className="mx-[5px] h-4 w-4 rounded"
+            />
+            {DANGER[severity]}
+          </li>
+        ))}
+        <li className="flex items-center gap-2">
+          <PersonMark going={false} /> Responder, free
+        </li>
+        <li className="flex items-center gap-2">
+          <PersonMark going /> Responder, on a call
+        </li>
+        <li className="flex items-center gap-2">
+          <span
+            aria-hidden="true"
+            className="mx-0.5 grid h-[22px] w-[22px] place-items-center rounded-md border-2 border-soft text-[12px] font-bold"
+          >
+            3
+          </span>
+          Several incidents
+        </li>
+      </ul>
+    </details>
+  )
+}
+
+const isPlaced = (pin: Pin): pin is Placed => pin.place !== undefined
 
 export default function IncidentMap({
   pins,
@@ -128,68 +300,54 @@ export default function IncidentMap({
   townId?: string | undefined
   onPick?: (id: string) => void
 }) {
-  const icons = useMemo(
-    () => new Map(pins.map((pin) => [pin.id, incidentIcon(pin, pin.id === selectedId)])),
-    [pins, selectedId],
-  )
+  const placed = pins.filter(isPlaced)
   return (
-    <MapContainer
-      center={PROVINCE[0] ?? [14.1, 122.95]}
-      zoom={11}
-      className="h-full w-full"
-      zoomControl
-    >
-      <TileLayer
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-        url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-      />
-      <Camera
-        on={pins.find((pin) => pin.id === selectedId)?.place}
-        all={pins.flatMap((pin) => (pin.place ? [pin.place] : []))}
-        townId={townId}
-      />
-      {TOWNS.map((town) => (
-        <Marker
-          key={town.id}
-          position={[town.centroid.lat, town.centroid.lng]}
-          icon={townDot}
-          interactive={false}
-          keyboard={false}
-        >
-          <Tooltip permanent direction="center" className="town-label" pane="overlayPane">
-            {town.label}
-          </Tooltip>
-        </Marker>
-      ))}
-      {pins.map((pin) => {
-        const icon = icons.get(pin.id)
-        if (!pin.place || !icon) return null
-        const name = `${typeName(pin.type)}, ${placeLine(pin)}`
-        return (
+    <div className="relative h-full w-full">
+      <MapContainer
+        center={PROVINCE[0] ?? [14.1, 122.95]}
+        zoom={11}
+        className="h-full w-full"
+        zoomControl
+      >
+        <TileLayer
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+          url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+        />
+        <Camera
+          on={placed.find((pin) => pin.id === selectedId)?.place}
+          all={placed.map((pin) => pin.place)}
+          townId={townId}
+        />
+        {TOWNS.map((town) => (
           <Marker
-            key={pin.id}
-            position={[pin.place.lat, pin.place.lng]}
-            icon={icon}
-            title={name}
-            alt={name}
-            zIndexOffset={pin.id === selectedId ? 1000 : 0}
-            eventHandlers={{ click: () => onPick?.(pin.id) }}
-          />
-        )
-      })}
-      {people.map((person) => (
-        <Marker
-          key={person.uid}
-          position={[person.place.lat, person.place.lng]}
-          icon={personIcon(person.going)}
-          title={person.name}
-          alt={person.name}
-        >
-          <Tooltip direction="top" offset={[0, -12]}>
-            {person.name}
-          </Tooltip>
-        </Marker>
-      ))}
-    </MapContainer>
+            key={town.id}
+            position={[town.centroid.lat, town.centroid.lng]}
+            icon={townDot}
+            interactive={false}
+            keyboard={false}
+          >
+            <Tooltip permanent direction="center" className="town-label" pane="overlayPane">
+              {town.label}
+            </Tooltip>
+          </Marker>
+        ))}
+        <Pins pins={placed} selectedId={selectedId} onPick={onPick} />
+        {people.map((person) => (
+          <Marker
+            key={person.uid}
+            position={[person.place.lat, person.place.lng]}
+            icon={person.going ? PERSON.going : PERSON.free}
+            zIndexOffset={-1000}
+            title={person.name}
+            alt={person.name}
+          >
+            <Tooltip direction="top" offset={[0, -12]}>
+              {person.name}
+            </Tooltip>
+          </Marker>
+        ))}
+      </MapContainer>
+      <MapKey />
+    </div>
   )
 }

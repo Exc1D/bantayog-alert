@@ -18,7 +18,7 @@ function ring(context: AudioContext) {
   })
 }
 
-export interface Alarm {
+interface Alarm {
   /** Nothing can be heard until someone clicks: browsers block sound before that. */
   blocked: boolean
   quietUntil: number
@@ -64,9 +64,14 @@ export function useAlarm(urgent: string[], arrivals: string[]): Alarm {
     if (!ringing) return
     const sound = () => {
       if (Date.now() < quietUntil) return
-      audio.current ??= new AudioContext()
-      if (audio.current.state === 'running') ring(audio.current)
-      else setBlocked(true)
+      try {
+        audio.current ??= new AudioContext()
+        if (audio.current.state === 'running') ring(audio.current)
+        else setBlocked(true)
+      } catch {
+        // A computer without sound must still show everything.
+        setBlocked(true)
+      }
     }
     sound()
     const timer = setInterval(sound, REPEAT_MS)

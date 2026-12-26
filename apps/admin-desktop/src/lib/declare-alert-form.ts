@@ -8,7 +8,7 @@ export const REQUIRES_EFFECTIVE_PERIOD = new Set([
 
 export const SHOWS_ROAD_NAME = new Set(['road_closure', 'bridge_closure'])
 
-export type DeclareAlertValidationErrors = Partial<
+type DeclareAlertValidationErrors = Partial<
   Record<
     'hazardType' | 'municipalities' | 'effectiveFrom' | 'effectiveUntil' | 'roadName' | 'message',
     string

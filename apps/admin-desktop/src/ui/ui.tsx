@@ -224,9 +224,21 @@ export function Dialog({
 }
 
 /** The buttons under a dialog: the action on the right, the way out beside it. */
-export function DialogButtons({ children }: { children: ReactNode }) {
+export function DialogButtons({
+  missing,
+  children,
+}: {
+  /** What still has to be filled in, while the action cannot be used. */
+  missing?: string | false | undefined
+  children: ReactNode
+}) {
   return (
-    <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">{children}</div>
+    <div className="mt-5">
+      <p role="status" className="mb-2 text-[14px] font-semibold text-warn sm:text-right">
+        {missing}
+      </p>
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">{children}</div>
+    </div>
   )
 }
 
@@ -251,7 +263,7 @@ export function Page({
   children: ReactNode
 }) {
   return (
-    <main id="main-content" className="min-h-0 flex-1 overflow-y-auto">
+    <main id="main-content" className="relative min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
         <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
           <div>

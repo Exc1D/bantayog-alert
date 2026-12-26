@@ -1,58 +1,83 @@
 import { useState, type ReactNode } from 'react'
-import { CheckCircle2, Copy, HandHelping, Siren, XCircle } from 'lucide-react'
-import { confirmReal } from '../../data/actions'
+import { Link } from 'react-router-dom'
+import { Check, CheckCircle2, Copy, HandHelping, Siren, XCircle } from 'lucide-react'
+import { confirmReal, markHandled, separateReport } from '../../data/actions'
 import { useLive } from '../../data/LiveData'
+import { useNames } from '../../data/useLook'
 import { useNow } from '../../data/useNow'
 import {
-  agencyCode,
-  groupOf,
-  problemWith,
+  fellThrough,
+  isWaitingForAnswer,
+  isWorking,
   requestState,
-  type Group,
+  type HelpRequest,
   type Incident,
+  type Stage,
   type Team,
 } from '../../lib/incidents'
-import { countdown, doneStatus } from '../../lib/words'
-import { Button, Tag, TextArea, Tick } from '../../ui/ui'
+import { lookAt, type Look, type Trouble } from '../../lib/troubles'
+import { countdown, doneStatus, headline, teamSentence } from '../../lib/words'
+import { Button, Tag, TextArea, Tick, type Tone } from '../../ui/ui'
 import { useAction } from '../../ui/Notices'
+import { CallResponder } from './CallResponder'
 import { ChooseTeam, useChoices, usePicked } from './ChooseTeam'
 import { AskAgencyDialog, CloseDialog, JoinDialog, NotRealDialog, ReopenDialog } from './dialogs'
+import { SendButton } from './SendButton'
 import { useSend } from './useSend'
 
 type Asking = 'notReal' | 'join' | 'agency' | 'close' | 'reopen' | null
 
-function Card({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+function Card({
+  title,
+  hint,
+  children,
+}: {
+  title: ReactNode
+  hint?: ReactNode
+  children?: ReactNode
+}) {
   return (
     <section aria-label="Next step" className="rounded-2xl border-2 border-info/70 bg-panel p-4">
       <h2 className="text-[19px] font-bold">{title}</h2>
       {hint && <p className="mt-0.5 text-[15px] text-soft">{hint}</p>}
-      <div className="mt-3">{children}</div>
+      {children && <div className="mt-3">{children}</div>}
     </section>
   )
 }
 
+function answerOf(request: HelpRequest, teams: Team[], now: number): { tone: Tone; text: string } {
+  const own = teams.filter((team) => team.agencyId === request.agencyId)
+  const state = requestState(request, now)
+  if (state === 'declined') return { tone: 'warn', text: 'Said no' }
+  if (state === 'expired') return { tone: 'warn', text: 'Did not answer' }
+  if (state === 'pending') return { tone: 'info', text: 'Asked, waiting' }
+  // Their first yes is worth nothing once their own team could not go.
+  if (!own.some(isWorking) && own.some(fellThrough)) {
+    return { tone: 'warn', text: 'Their team could not go' }
+  }
+  return { tone: 'good', text: 'Said yes' }
+}
+
 /** Agencies that were asked, so nobody asks twice or forgets a "no". */
-function AskedAgencies({ incidentId }: { incidentId: string }) {
-  const { requests, agencies } = useLive()
+function AskedAgencies({ incidentId, teams }: { incidentId: string; teams: Team[] }) {
+  const { requests } = useLive()
+  const names = useNames()
   const now = useNow(1_000)
   const asked = requests.filter((request) => request.incidentId === incidentId)
   if (asked.length === 0) return null
   return (
     <ul className="mt-3 space-y-1.5" aria-label="Agencies asked">
       {asked.map((request) => {
-        const state = requestState(request, now)
-        const name = agencyCode(agencies.get(request.agencyId), request.agencyId)
+        const { tone, text } = answerOf(request, teams, now)
         return (
           <li key={request.id} className="flex flex-wrap items-center gap-2 text-[14px]">
-            <span className="font-semibold">{name}</span>
-            {state === 'pending' && (
-              <Tag tone="info">
-                Asked, waiting <span className="tnum">{countdown(request.expiresAt, now)}</span>
-              </Tag>
-            )}
-            {state === 'accepted' && <Tag tone="good">Said yes</Tag>}
-            {state === 'declined' && <Tag tone="warn">Said no</Tag>}
-            {state === 'expired' && <Tag tone="warn">Did not answer</Tag>}
+            <span className="font-semibold">{names.agency(request.agencyId)}</span>
+            <Tag tone={tone}>
+              {text}{' '}
+              {requestState(request, now) === 'pending' && (
+                <span className="tnum">{countdown(request.expiresAt, now)}</span>
+              )}
+            </Tag>
             {request.declinedReason && (
               <span className="text-soft">“{request.declinedReason}”</span>
             )}
@@ -98,31 +123,51 @@ function PublicMapChoice({
               onText(e.target.value)
             }}
           />
+          {text.trim() === '' && (
+            <p className="mt-2 text-[14px] text-warn">
+              Write what citizens will read, or untick it.
+            </p>
+          )}
         </div>
       )}
     </div>
   )
 }
 
-function SendCard({
-  incident,
-  check,
-  title,
-  hint,
-  onAsk,
-  onSent,
-  onSending,
-}: {
+interface Other {
+  label: string
+  Icon: typeof Copy
+  onClick: () => void
+  disabled?: boolean
+}
+
+function OtherWays({ ways }: { ways: Other[] }) {
+  return (
+    <div className="grid gap-2 sm:grid-cols-2">
+      {ways.map(({ label, Icon, onClick, disabled = false }) => (
+        <Button key={label} onClick={onClick} disabled={disabled}>
+          <Icon size={18} aria-hidden="true" /> {label}
+        </Button>
+      ))}
+    </div>
+  )
+}
+
+interface SendCardProps {
   incident: Incident
+  teams: Team[]
   /** The report still has to be confirmed. */
   check: boolean
   title: string
-  hint?: string
-  onAsk: (asking: Asking) => void
+  hint?: string | undefined
+  /** Other ways out, besides sending someone from here. */
+  ways: (confirm: Other) => Other[]
   onSent?: () => void
   /** Confirming and sending are two steps. The card must not change between them. */
   onSending: (sending: boolean) => void
-}) {
+}
+
+function SendCard({ incident, teams, check, title, hint, ways, onSent, onSending }: SendCardProps) {
   const { choices, names } = useChoices(incident)
   const [picked, pick] = usePicked(choices)
   const [publicText, setPublicText] = useState<string | null>(null)
@@ -143,224 +188,319 @@ function SendCard({
       </Card>
     )
   }
+  const go = () => {
+    onSending(true)
+    setGoing(who)
+    void run(async () => {
+      if (check) await confirm()
+      if (await send(incident.id, picked)) onSent?.()
+    }).finally(() => {
+      onSending(false)
+      setGoing(null)
+    })
+  }
   return (
     <>
-      <Card title={title} {...(hint && { hint })}>
+      <Card title={title} hint={hint}>
         <ChooseTeam choices={choices} picked={picked} onPick={pick} />
         {check && <PublicMapChoice text={publicText} onText={setPublicText} />}
-        {blank && (
-          <p className="mt-2 text-[14px] text-warn">Write what citizens will read, or untick it.</p>
-        )}
       </Card>
-      {/* Stays in view however long the page is: sending must never need a scroll. */}
-      <div className="sticky bottom-0 z-10 -mx-1 bg-base px-1 py-2">
-        <Button
-          look="act"
-          big
-          className="w-full shadow-lg"
-          busy={busy}
-          disabled={picked.length === 0 || blank}
-          onClick={() => {
-            onSending(true)
-            setGoing(who)
-            void run(async () => {
-              if (check) await confirm()
-              if (await send(incident.id, picked)) onSent?.()
-            }).finally(() => {
-              onSending(false)
-              setGoing(null)
-            })
-          }}
-        >
-          <Siren size={20} aria-hidden="true" />
-          {picked.length === 0
-            ? 'Choose who goes'
-            : check
-              ? `It is real. Send ${who}`
-              : `Send ${who}`}
-        </Button>
-      </div>
-      <div className="grid gap-2 sm:grid-cols-2">
-        <Button
-          onClick={() => {
-            onAsk('agency')
-          }}
-        >
-          <HandHelping size={18} aria-hidden="true" /> Ask an agency
-        </Button>
-        {check ? (
-          <Button
-            disabled={busy || blank}
-            onClick={() => {
-              void run(confirm, 'Confirmed as real. It needs a team.')
-            }}
-          >
-            <CheckCircle2 size={18} aria-hidden="true" /> It is real, send later
-          </Button>
-        ) : (
-          <Button
-            onClick={() => {
-              onAsk('close')
-            }}
-          >
-            <CheckCircle2 size={18} aria-hidden="true" /> No team needed
-          </Button>
-        )}
-        {check && (
-          <>
-            <Button
-              onClick={() => {
-                onAsk('join')
-              }}
-            >
-              <Copy size={18} aria-hidden="true" /> Same as another
-            </Button>
-            <Button
-              onClick={() => {
-                onAsk('notReal')
-              }}
-            >
-              <XCircle size={18} aria-hidden="true" /> Not real
-            </Button>
-          </>
-        )}
-      </div>
-      <AskedAgencies incidentId={incident.id} />
+      <SendButton
+        label={who && (check ? `It is real. Send ${who}` : `Send ${who}`)}
+        busy={busy}
+        disabled={blank}
+        onSend={go}
+      />
+      <OtherWays
+        ways={ways({
+          label: 'It is real, send later',
+          Icon: CheckCircle2,
+          disabled: busy || blank,
+          onClick: () => {
+            void run(confirm, 'Confirmed as real. It needs a team.')
+          },
+        })}
+      />
+      <AskedAgencies incidentId={incident.id} teams={teams} />
     </>
   )
 }
 
-function MovingCard({
+type Handled = Parameters<typeof markHandled>[0][number]
+
+/** "Nobody else is needed": the only way to clear a problem without sending someone. */
+function useDismiss(troubles: Trouble[]): Other {
+  const [busy, run] = useAction()
+  const all = troubles.flatMap(({ kind, team, request }): Handled[] => {
+    if (kind === 'sos') return []
+    if (team) return [{ kind: 'team', id: team.dispatchId }]
+    return request ? [{ kind: 'request', id: request.id }] : []
+  })
+  return {
+    label: 'Nobody else is needed',
+    Icon: Check,
+    disabled: busy || all.length === 0,
+    onClick: () => {
+      void run(() => markHandled(all), 'Noted. The team that is going stays on it.')
+    },
+  }
+}
+
+/** Somebody was sent. Says only what is known: a team counts once it said yes. */
+function SentCard({
   incident,
-  problem,
-  onAsk,
-  onSending,
+  teams,
+  onAdd,
+  askAgency,
 }: {
   incident: Incident
-  problem: string | null
-  onAsk: (asking: Asking) => void
-  onSending: (sending: boolean) => void
+  teams: Team[]
+  onAdd: () => void
+  askAgency: Other
 }) {
-  const [adding, setAdding] = useState(false)
-  if (adding || problem) {
-    return (
-      <SendCard
-        incident={incident}
-        check={false}
-        title={problem ?? 'Send another team'}
-        hint={
-          problem ? 'Send someone else now, or call the team below.' : 'The first team stays on it.'
-        }
-        onAsk={onAsk}
-        onSending={onSending}
-        onSent={() => {
-          setAdding(false)
-        }}
-      />
-    )
-  }
+  const { responder } = useLive()
+  const names = useNames()
+  const now = useNow(1_000)
+  const working = teams.filter(isWorking)
+  const waiting = working.filter(isWaitingForAnswer)
+  const yes = working.filter((team) => !isWaitingForAnswer(team))
+  const [first] = waiting
+  const list = (some: Team[]) => some.map(names.team).join(' and ')
+  const person = first && responder(first.responderUid)
+  const none = yes.length === 0
   return (
-    <Card title="A team is on it" hint="Nothing to do unless they need more help.">
-      <div className="grid gap-2 sm:grid-cols-2">
-        <Button
-          onClick={() => {
-            setAdding(true)
-          }}
-        >
-          <Siren size={18} aria-hidden="true" /> Send another team
-        </Button>
-        <Button
-          onClick={() => {
-            onAsk('agency')
-          }}
-        >
-          <HandHelping size={18} aria-hidden="true" /> Ask an agency
-        </Button>
+    <Card
+      title={
+        none
+          ? `Waiting for ${list(waiting)} to answer`
+          : yes.map((t) => teamSentence(t, names)).join('. ')
+      }
+      hint={
+        none && first ? (
+          <>
+            They have <strong className="tnum text-ink">{countdown(first.answerBy, now)}</strong>{' '}
+            left. Call to be sure they saw it.
+          </>
+        ) : waiting.length > 0 ? (
+          `Still waiting for ${list(waiting)} to answer.`
+        ) : (
+          'You will be told here if they need help.'
+        )
+      }
+    >
+      <div className="space-y-2">
+        {none && person && <CallResponder responder={person} big />}
+        <OtherWays
+          ways={[{ label: 'Send another team', Icon: Siren, onClick: onAdd }, askAgency]}
+        />
       </div>
-      <AskedAgencies incidentId={incident.id} />
+      <AskedAgencies incidentId={incident.id} teams={teams} />
     </Card>
   )
 }
 
-/** The one thing to do now. Everything else on the page supports this decision. */
-export function NextStep({ incident, teams }: { incident: Incident; teams: Team[] }) {
-  const now = useNow()
-  const [asking, setAsking] = useState<Asking>(null)
-  const live = groupOf(incident, teams)
-  const [held, setHeld] = useState<Group | null>(null)
-  const group = held ?? live
-  const hold = (sending: boolean) => {
-    setHeld(sending ? live : null)
+function DoneCard({ incident, onReopen }: { incident: Incident; onReopen: () => void }) {
+  const [busy, run] = useAction()
+  const title = doneStatus(incident.status)
+  if (incident.status === 'closed' || incident.status === 'cancelled_false_report') {
+    return (
+      <Card title={title}>
+        <Button onClick={onReopen}>Open it again</Button>
+      </Card>
+    )
   }
-  const problem = problemWith(incident, teams, now)
-  const dialog = {
-    incident,
-    onClose: () => {
-      setAsking(null)
-    },
-  }
-  return (
-    <>
-      {group === 'check' && (
-        <SendCard
-          incident={incident}
-          check
-          title="Is it real? Who should go?"
-          hint="Call the citizen if you are not sure."
-          onAsk={setAsking}
-          onSending={hold}
-        />
-      )}
-      {group === 'send' && (
-        <SendCard
-          incident={incident}
-          check={false}
-          title={
-            problem && problem !== 'No team yet'
-              ? `${problem}. Send someone else`
-              : 'Who should go?'
-          }
-          onAsk={setAsking}
-          onSending={hold}
-        />
-      )}
-      {group === 'moving' && (
-        <MovingCard incident={incident} problem={problem} onAsk={setAsking} onSending={hold} />
-      )}
-      {group === 'close' && (
-        <Card title="The team says it is finished" hint="Read their note, then close it.">
+  if (incident.mergedInto) {
+    return (
+      <Card title={title} hint="If they are not the same, make this its own incident again.">
+        <div className="flex flex-wrap gap-2">
+          <Link
+            to={`/incidents/${incident.mergedInto}`}
+            className="inline-flex min-h-11 items-center rounded-lg bg-act px-4 font-semibold text-white"
+          >
+            Go to the joined incident
+          </Link>
           <Button
-            look="act"
-            big
-            className="w-full"
+            busy={busy}
             onClick={() => {
-              setAsking('close')
+              void run(() => separateReport(incident.id), 'Separated. It needs to be checked.')
             }}
           >
-            <CheckCircle2 size={20} aria-hidden="true" /> Close this incident
+            Separate
           </Button>
-        </Card>
+        </div>
+      </Card>
+    )
+  }
+  return <Card title={title} hint="Nothing more to do here." />
+}
+
+/** What to say above the list of people to send. */
+function sendTitle(look: Look, asked: string | undefined, problem: string | null) {
+  if (look.stage === 'check') {
+    return { title: 'Is it real? Who should go?', hint: 'Call the citizen if you are not sure.' }
+  }
+  const kind = look.troubles[0]?.kind
+  if (kind === 'sos' || kind === 'backup') return { title: `${problem ?? ''}. Send help` }
+  if (kind && kind !== 'no_team') return { title: `${problem ?? ''}. Send someone else` }
+  if (asked) {
+    return { title: `Waiting for ${asked} to answer`, hint: 'You can also send someone yourself.' }
+  }
+  return { title: 'Who should go?' }
+}
+
+interface StepProps {
+  incident: Incident
+  teams: Team[]
+  look: Look
+  ask: (what: Exclude<Asking, null>) => () => void
+}
+
+const askAgencyWay = (ask: StepProps['ask'], check = false): Other => ({
+  label: check ? 'It is real. Ask an agency' : 'Ask an agency',
+  Icon: HandHelping,
+  onClick: ask('agency'),
+})
+
+function CheckOrSend({
+  incident,
+  teams,
+  look,
+  ask,
+  onSending,
+}: StepProps & { onSending: (sending: boolean) => void }) {
+  const { around } = useLive()
+  const names = useNames()
+  const now = useNow()
+  const check = look.stage === 'check'
+  const pending = around(incident.id).requests.find((one) => requestState(one, now) === 'pending')
+  return (
+    <SendCard
+      // A report being checked and one that needs a team start with a fresh choice.
+      key={look.stage}
+      incident={incident}
+      teams={teams}
+      check={check}
+      {...sendTitle(
+        look,
+        pending && names.agency(pending.agencyId),
+        headline(look.troubles, teams, names),
       )}
-      {group === 'done' && (
-        <Card title={doneStatus(incident.status)}>
-          {incident.status === 'closed' ? (
-            <Button
-              onClick={() => {
-                setAsking('reopen')
-              }}
-            >
-              Open it again
-            </Button>
-          ) : (
-            <p className="text-soft">Nothing more to do here.</p>
-          )}
-        </Card>
+      ways={(confirm) =>
+        check
+          ? [
+              askAgencyWay(ask, true),
+              confirm,
+              { label: 'Same as another', Icon: Copy, onClick: ask('join') },
+              { label: 'Not real', Icon: XCircle, onClick: ask('notReal') },
+            ]
+          : [
+              askAgencyWay(ask),
+              { label: 'No team needed', Icon: CheckCircle2, onClick: ask('close') },
+            ]
+      }
+      onSending={onSending}
+    />
+  )
+}
+
+/** Teams are out. Only trouble, or a wish to send more, brings the list of people back. */
+function WhileMoving({
+  incident,
+  teams,
+  look,
+  ask,
+  onSending,
+}: StepProps & { onSending: (sending: boolean) => void }) {
+  const names = useNames()
+  const [adding, setAdding] = useState(false)
+  const dismiss = useDismiss(look.troubles)
+  const trouble = look.group === 'act'
+  const stopAdding = () => {
+    setAdding(false)
+  }
+  if (!trouble && !adding) {
+    return (
+      <SentCard
+        incident={incident}
+        teams={teams}
+        askAgency={askAgencyWay(ask)}
+        onAdd={() => {
+          setAdding(true)
+        }}
+      />
+    )
+  }
+  const words = trouble
+    ? sendTitle(look, undefined, headline(look.troubles, teams, names))
+    : { title: 'Send another team', hint: 'The first team stays on it.' }
+  return (
+    <SendCard
+      incident={incident}
+      teams={teams}
+      check={false}
+      {...words}
+      ways={() => [
+        askAgencyWay(ask),
+        trouble ? dismiss : { label: 'Go back', Icon: XCircle, onClick: stopAdding },
+      ]}
+      onSending={onSending}
+      onSent={stopAdding}
+    />
+  )
+}
+
+const DIALOGS = {
+  notReal: NotRealDialog,
+  join: JoinDialog,
+  agency: AskAgencyDialog,
+  close: CloseDialog,
+  reopen: ReopenDialog,
+}
+
+/** The one thing to do now. Everything else on the page supports this decision. */
+export function NextStep({ incident, teams }: { incident: Incident; teams: Team[] }) {
+  const { around } = useLive()
+  const now = useNow()
+  const [asking, setAsking] = useState<Asking>(null)
+  const [held, setHeld] = useState<Look | null>(null)
+  const live = lookAt(incident, { ...around(incident.id), teams }, now)
+  const look = held ?? live
+  const step: StepProps = {
+    incident,
+    teams,
+    look,
+    ask: (what) => () => {
+      setAsking(what)
+    },
+  }
+  const onSending = (sending: boolean) => {
+    setHeld(sending ? live : null)
+  }
+  const card: Record<Stage, ReactNode> = {
+    check: <CheckOrSend {...step} onSending={onSending} />,
+    send: <CheckOrSend {...step} onSending={onSending} />,
+    moving: <WhileMoving {...step} onSending={onSending} />,
+    close: (
+      <Card title="The team says it is finished" hint="Read their note, then close it.">
+        <Button look="act" big className="w-full" onClick={step.ask('close')}>
+          <CheckCircle2 size={20} aria-hidden="true" /> Close this incident
+        </Button>
+      </Card>
+    ),
+    done: <DoneCard incident={incident} onReopen={step.ask('reopen')} />,
+  }
+  const Asked = asking && DIALOGS[asking]
+  return (
+    <>
+      {card[look.stage]}
+      {Asked && (
+        <Asked
+          incident={incident}
+          onClose={() => {
+            setAsking(null)
+          }}
+        />
       )}
-      {asking === 'notReal' && <NotRealDialog {...dialog} />}
-      {asking === 'join' && <JoinDialog {...dialog} />}
-      {asking === 'agency' && <AskAgencyDialog {...dialog} />}
-      {asking === 'close' && <CloseDialog {...dialog} />}
-      {asking === 'reopen' && <ReopenDialog {...dialog} />}
     </>
   )
 }

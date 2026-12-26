@@ -3,6 +3,8 @@ import {
   VULNERABLE_GROUP_LABELS,
   type DispatchLifeSafety,
 } from '@bantayog/shared-validators'
+import { isLostTeam, type Trouble } from './troubles'
+import { isWaitingForAnswer, isWorking, type Team } from './incidents'
 
 /** Every phrase the screens share, so the same thing is never called two names. */
 
@@ -26,11 +28,55 @@ const TEAM_STATUS: Record<string, string> = {
   needs_admin: 'Did not answer',
   timed_out: 'Did not answer',
   unable_to_complete: 'Could not finish',
-  cancelled: 'Called back',
+  cancelled: 'Stopped',
   superseded: 'Replaced',
 }
 
 export const teamStatus = (status: string) => TEAM_STATUS[status] ?? typeName(status)
+
+/** Where a team stands now. After its time is up, "waiting" would be untrue. */
+export const teamNow = (team: Pick<Team, 'status' | 'answerBy'>, now: number) =>
+  isWaitingForAnswer(team) && team.answerBy < now ? 'No answer yet' : teamStatus(team.status)
+
+/** How to call people and agencies. */
+export interface Names {
+  team: (team: Pick<Team, 'responderUid' | 'agencyId'>) => string
+  agency: (id: string) => string
+}
+
+/** "Carlo is on the way" */
+export function teamSentence(team: Team, names: Names): string {
+  const now = { en_route: 'is on the way', on_scene: 'is at the scene' }[team.status]
+  return `${names.team(team)} ${now ?? 'said yes'}`
+}
+
+/** One thing that went wrong, in a sentence that names who. */
+function troubleText({ kind, team, request }: Trouble, names: Names): string {
+  const who = team ? names.team(team) : request ? names.agency(request.agencyId) : ''
+  return {
+    sos: `${team?.sosByUid ? names.team({ ...team, responderUid: team.sosByUid }) : who} pressed SOS`,
+    backup: `${who} asks for backup`,
+    silent: `${who} did not answer`,
+    said_no: `${who} said no`,
+    could_not_finish: `${who} could not finish`,
+    agency_no: `${who} said no`,
+    agency_silent: `${who} did not answer`,
+    no_team: 'Nobody has been sent',
+  }[kind]
+}
+
+/** The line at the top of an incident in trouble: "1 of 2 teams could not go". */
+export function headline(troubles: Trouble[], teams: Team[], names: Names): string | null {
+  const [worst] = troubles
+  if (!worst) return null
+  const lost = troubles.filter(isLostTeam)
+  const lostIds = lost.map(({ team }) => team?.dispatchId)
+  const going = teams.filter((one) => isWorking(one) && !lostIds.includes(one.dispatchId)).length
+  if (!isLostTeam(worst) || lost.length + going < 2) return troubleText(worst, names)
+  return going === 0
+    ? `${String(lost.length)} teams could not go`
+    : `${String(lost.length)} of ${String(lost.length + going)} teams could not go`
+}
 
 const DONE_STATUS: Record<string, string> = {
   closed: 'Closed',
@@ -41,20 +87,6 @@ const DONE_STATUS: Record<string, string> = {
 }
 
 export const doneStatus = (status: string) => DONE_STATUS[status] ?? typeName(status)
-
-const REPORT_STATUS: Record<string, string> = {
-  new: 'Report received',
-  awaiting_verify: 'Being checked',
-  verified: 'Confirmed real',
-  assigned: 'Team sent',
-  acknowledged: 'Team said yes',
-  en_route: 'Team on the way',
-  on_scene: 'Team at the scene',
-  resolved: 'Team finished',
-  reopened: 'Opened again',
-}
-
-export const reportStatus = (status: string) => REPORT_STATUS[status] ?? doneStatus(status)
 
 /** "Barangay II, Daet" */
 export const placeLine = (at: { barangay: string; town: string }) =>
@@ -100,14 +132,16 @@ export function distance(km: number): string {
 export const count = (n: number, one: string, many = `${one}s`) =>
   `${String(n)} ${n === 1 ? one : many}`
 
-/** "2 people trapped", the line an operator must never miss. */
+/**
+ * "People trapped. 2 need help", the line an operator must never miss. The
+ * caller counts who needs help, not who is hurt, so the two stay apart.
+ */
 export function peopleAtRisk(life: DispatchLifeSafety | undefined): string | null {
   if (!life) return null
-  const who = life.peopleNeedingHelp ? count(life.peopleNeedingHelp, 'person', 'people') : 'People'
-  if (life.trapped && life.injured) return `${who} trapped and hurt`
-  if (life.trapped) return `${who} trapped`
-  if (life.injured) return `${who} hurt`
-  return life.peopleNeedingHelp ? `${who} need help` : null
+  const { trapped, injured, peopleNeedingHelp: n } = life
+  const how = [trapped && 'trapped', injured && 'hurt'].filter(Boolean).join(' and ')
+  if (!how) return n ? `${count(n, 'person needs', 'people need')} help` : null
+  return `People ${how}` + (n ? `. ${String(n)} ${n === 1 ? 'needs' : 'need'} help` : '')
 }
 
 export function rescueDetails(life: DispatchLifeSafety | undefined): string[] {
@@ -124,6 +158,10 @@ export function rescueDetails(life: DispatchLifeSafety | undefined): string[] {
 const FAILURES: [RegExp, string][] = [
   [/already on this incident/i, 'This person is already on this incident.'],
   [/already asked/i, 'This agency was already asked. Wait for their answer.'],
+  [
+    /status (new|awaiting_verify)|on a (new|awaiting_verify) report/i,
+    'The town has not checked this report yet. Call them.',
+  ],
   [/already notified/i, 'This person was already asked. Choose someone else.'],
   [/not available|off.?shift|not active/i, 'This person just went off duty. Choose someone else.'],
   [/ran out of time|expired/i, 'This request ran out of time. The town has to ask again.'],
@@ -133,14 +171,24 @@ const FAILURES: [RegExp, string][] = [
     /cannot (advance|dispatch|cancel|escalate)|only valid|is already/i,
     'Someone else just changed this. Check it again.',
   ],
-  [
-    /network|offline|unavailable|deadline|failed to fetch/i,
-    'The connection was lost. Look if it went through, then try again.',
-  ],
   [/rate|resource.?exhausted/i, 'Too many at once. Wait a minute and try again.'],
 ]
 
+/**
+ * The answer never arrived, so nobody here can say whether it was done. A lost
+ * connection reaches us as "internal", the same as a crash on the server.
+ */
+export function isUnknown(err: unknown): boolean {
+  const code = (err as { code?: unknown } | null)?.code
+  return ['functions/unavailable', 'functions/deadline-exceeded', 'functions/internal'].includes(
+    String(code),
+  )
+}
+
 export function failure(err: unknown): string {
+  if (isUnknown(err)) {
+    return 'The connection was lost. We do not know if this was done. Look before you try again.'
+  }
   const message = err instanceof Error ? err.message : String(err)
   const known = FAILURES.find(([pattern]) => pattern.test(message))
   return known?.[1] ?? 'It did not work. Nothing was changed. Try again.'

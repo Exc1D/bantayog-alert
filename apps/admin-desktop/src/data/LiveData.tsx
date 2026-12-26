@@ -32,6 +32,7 @@ import {
   type Responder,
   type Team,
 } from '../lib/incidents'
+import type { Around } from '../lib/troubles'
 import type { Scope } from '../lib/scope'
 import { useLiveQuery } from './useLiveQuery'
 
@@ -41,6 +42,10 @@ interface Live {
   /** Teams still working, and teams that said no or did not answer. */
   teams: Team[]
   teamsOn: (incidentId: string) => Team[]
+  /** Teams with an SOS nobody has answered, whatever became of the team. */
+  sos: Team[]
+  /** Everything that was done about one incident. */
+  around: (incidentId: string) => Around
   responders: Responder[]
   responder: (uid: string) => Responder | undefined
   agencies: Map<string, Agency>
@@ -70,8 +75,9 @@ const TEAM_STATUSES = [
   'unable_to_complete',
   'timed_out',
 ]
-const REQUEST_STATUSES = ['pending', 'accepted', 'declined']
+const REQUEST_STATUSES = ['pending', 'accepted', 'declined', 'fulfilled']
 const NO_TEAMS: Team[] = []
+const NOTHING: Around = { teams: [], requests: [], sos: [] }
 
 /** Limits a query to what this admin may read; the rules refuse anything wider. */
 export function within(scope: Scope, fields: { town: string; agency: string }): QueryConstraint[] {
@@ -186,6 +192,18 @@ export function LiveData({ scope, children }: { scope: Scope; children: ReactNod
       ),
     toTeam,
   )
+  // On its own, so it cannot leave the screen because the team was stopped,
+  // replaced or finished. Only equality filters, so it needs no index.
+  const sos = useLiveQuery(
+    `sos:${key}`,
+    () =>
+      query(
+        collection(db, 'dispatches'),
+        ...within(scope, DISPATCH_FIELDS),
+        where('sosOpen', '==', true),
+      ),
+    toTeam,
+  )
   const responders = useLiveQuery(
     `responders:${key}`,
     () =>
@@ -217,19 +235,24 @@ export function LiveData({ scope, children }: { scope: Scope; children: ReactNod
     () => reports.items.map(({ id, data }) => toIncident(id, data, triageOf(id))),
     [reports.items, triageOf],
   )
-  const teamsByIncident = useMemo(() => {
-    const map = new Map<string, Team[]>()
-    for (const team of teams.items) {
-      map.set(team.incidentId, [...(map.get(team.incidentId) ?? []), team])
+  const byIncident = useMemo(() => {
+    const map = new Map<string, Around>()
+    const at = (id: string) => {
+      const found = map.get(id) ?? { teams: [], requests: [], sos: [] }
+      map.set(id, found)
+      return found
     }
+    for (const team of teams.items) at(team.incidentId).teams.push(team)
+    for (const request of requests.items) at(request.incidentId).requests.push(request)
+    for (const team of sos.items) at(team.incidentId).sos.push(team)
     return map
-  }, [teams.items])
+  }, [teams.items, requests.items, sos.items])
   const respondersById = useMemo(
     () => new Map(responders.items.map((responder) => [responder.uid, responder])),
     [responders.items],
   )
 
-  const lists = [reports, teams, responders, requests]
+  const lists = [reports, teams, sos, responders, requests]
   const ready = lists.every((list) => list.ready)
   const stale = !online || lists.some((list) => list.failed)
 
@@ -238,7 +261,9 @@ export function LiveData({ scope, children }: { scope: Scope; children: ReactNod
       scope,
       incidents,
       teams: teams.items,
-      teamsOn: (id) => teamsByIncident.get(id) ?? NO_TEAMS,
+      teamsOn: (id) => byIncident.get(id)?.teams ?? NO_TEAMS,
+      sos: sos.items,
+      around: (id) => byIncident.get(id) ?? NOTHING,
       responders: responders.items,
       responder: (uid) => respondersById.get(uid),
       agencies,
@@ -250,7 +275,8 @@ export function LiveData({ scope, children }: { scope: Scope; children: ReactNod
       scope,
       incidents,
       teams.items,
-      teamsByIncident,
+      sos.items,
+      byIncident,
       responders.items,
       respondersById,
       agencies,

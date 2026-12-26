@@ -27,22 +27,12 @@ export interface Incident {
   reportedAt: number
   place?: Place
   isPublic: boolean
+  /** When its status last changed. */
+  changedAt: number
   lifeSafety?: LifeSafety
+  /** The incident this report was joined into. */
+  mergedInto?: string
 }
-
-export type TeamStatus =
-  | 'pending'
-  | 'accepted'
-  | 'acknowledged'
-  | 'en_route'
-  | 'on_scene'
-  | 'resolved'
-  | 'declined'
-  | 'needs_admin'
-  | 'escalated'
-  | 'unable_to_complete'
-  | 'timed_out'
-  | 'cancelled'
 
 export interface Team {
   dispatchId: string
@@ -50,21 +40,26 @@ export interface Team {
   status: string
   responderUid: string
   agencyId: string
+  townId: string
   sentAt: number
+  changedAt: number
   answerBy: number
   /** False when the alert could not reach the phone. */
   alertReached: boolean
   note?: string
-  /** The responder pressed SOS: they are in danger themselves. */
+  /** An SOS nobody has answered. The responder is in danger themselves. */
   sosAt?: number
+  sosByUid?: string
   backupAt?: number
   backupReason?: string
+  /** Everything that went wrong before this moment was dealt with. */
+  handledAt?: number
   /** What and where, for agencies that cannot read the report itself. */
-  incident?: { type: string; severity: Severity; town: string; barangay: string }
+  incident?: { type: string; severity: Severity; town: string; barangay: string; place?: Place }
   lifeSafety?: LifeSafety
 }
 
-export type Availability = 'available' | 'busy' | 'off_duty'
+type Availability = 'available' | 'busy' | 'off_duty'
 
 export interface Responder {
   uid: string
@@ -97,7 +92,9 @@ export interface HelpRequest {
   declinedReason?: string
   createdAt: number
   expiresAt: number
-  incident?: Omit<Incident, 'status' | 'isPublic' | 'id' | 'townId'>
+  answeredAt?: number
+  handledAt?: number
+  incident?: Omit<Incident, 'status' | 'isPublic' | 'id' | 'townId' | 'changedAt' | 'mergedInto'>
 }
 
 const WORKING = ['pending', 'accepted', 'acknowledged', 'en_route', 'on_scene', 'escalated']
@@ -123,7 +120,7 @@ export function toMillis(value: unknown): number {
   return 0
 }
 
-export function toSeverity(value: unknown): Severity {
+function toSeverity(value: unknown): Severity {
   return value === 'high' || value === 'medium' ? value : 'low'
 }
 
@@ -136,6 +133,8 @@ function toPlace(value: unknown): Place | undefined {
 export function toIncident(id: string, doc: Record<string, unknown>, triage?: unknown): Incident {
   const place = toPlace(doc.publicLocation)
   const lifeSafety = lifeSafetyFromTriage(triage)
+  const mergedInto = text(doc.mergedInto)
+  const reportedAt = toMillis(doc.submittedAt ?? doc.createdAt)
   return {
     id,
     type: text(doc.reportType) || 'other',
@@ -145,12 +144,17 @@ export function toIncident(id: string, doc: Record<string, unknown>, triage?: un
     town: text(doc.municipalityLabel) || text(doc.municipalityId),
     barangay: text(doc.barangayId),
     description: text(doc.description),
-    reportedAt: toMillis(doc.submittedAt ?? doc.createdAt),
+    reportedAt,
+    changedAt: toMillis(doc.lastStatusAt) || reportedAt,
     isPublic: doc.visibilityClass === 'public_alertable',
     ...(place && { place }),
     ...(lifeSafety && { lifeSafety }),
+    ...(mergedInto && { mergedInto }),
   }
 }
+
+/** "admin_error" is the server's word for something, not a person's. */
+export const isCode = (value: unknown) => /^[a-z]+(_[a-z]+)+$/.test(text(value))
 
 export function toTeam(dispatchId: string, doc: Record<string, unknown>): Team {
   const assignedTo = (doc.assignedTo ?? {}) as Record<string, unknown>
@@ -159,18 +163,26 @@ export function toTeam(dispatchId: string, doc: Record<string, unknown>): Team {
     text(doc.resolutionSummary) ||
     text(doc.unableToCompleteReason) ||
     text(doc.declineReason) ||
-    text(doc.cancelReason)
+    (isCode(doc.cancelReason) ? '' : text(doc.cancelReason))
+  const sentAt = toMillis(doc.dispatchedAt)
+  const place = toPlace(incident?.location)
   return {
     dispatchId,
     incidentId: text(doc.reportId),
     status: text(doc.status),
     responderUid: text(assignedTo.uid),
     agencyId: text(assignedTo.agencyId),
-    sentAt: toMillis(doc.dispatchedAt),
+    townId: text(doc.municipalityId),
+    sentAt,
+    changedAt: toMillis(doc.statusUpdatedAt) || sentAt,
     answerBy: toMillis(doc.acknowledgementDeadlineAt),
     alertReached: doc.fcmResult !== 'no_token' && doc.fcmResult !== 'network_error',
     ...(note && { note }),
-    ...(doc.sosTriggeredAt != null && { sosAt: toMillis(doc.sosTriggeredAt) }),
+    ...(doc.sosOpen === true && {
+      sosAt: toMillis(doc.sosTriggeredAt),
+      sosByUid: text(doc.sosByUid) || text(assignedTo.uid),
+    }),
+    ...(doc.handledAt != null && { handledAt: toMillis(doc.handledAt) }),
     ...(doc.backupRequestedAt != null && {
       backupAt: toMillis(doc.backupRequestedAt),
       backupReason: text(doc.backupReason),
@@ -181,6 +193,7 @@ export function toTeam(dispatchId: string, doc: Record<string, unknown>): Team {
         severity: toSeverity(incident.severity),
         town: text(incident.municipalityLabel),
         barangay: text(incident.barangayId),
+        ...(place && { place }),
       },
     }),
     ...(doc.lifeSafety !== undefined && { lifeSafety: doc.lifeSafety as LifeSafety }),
@@ -226,6 +239,8 @@ export function toHelpRequest(id: string, doc: Record<string, unknown>): HelpReq
     createdAt: toMillis(doc.createdAt),
     expiresAt: toMillis(doc.expiresAt),
     ...(declinedReason && { declinedReason }),
+    ...(doc.respondedAt != null && { answeredAt: toMillis(doc.respondedAt) }),
+    ...(doc.handledAt != null && { handledAt: toMillis(doc.handledAt) }),
     ...(incident && {
       incident: {
         type: text(incident.reportType) || 'other',
@@ -250,14 +265,8 @@ export function requestState(request: HelpRequest, now: number): string {
 
 // --------------------------------------------------------------- grouping ---
 
-export type Group = 'check' | 'send' | 'moving' | 'close' | 'done'
-
-export const GROUPS: { id: Exclude<Group, 'done'>; title: string; hint: string }[] = [
-  { id: 'check', title: 'Needs checking', hint: 'New reports. Is it real?' },
-  { id: 'send', title: 'Needs a team', hint: 'Real, but nobody is on it yet.' },
-  { id: 'moving', title: 'Team working', hint: 'Someone was sent.' },
-  { id: 'close', title: 'Ready to close', hint: 'The team says it is finished.' },
-]
+/** How far along an incident is. */
+export type Stage = 'check' | 'send' | 'moving' | 'close' | 'done'
 
 export const OPEN_STATUSES = [
   'new',
@@ -278,55 +287,11 @@ export const DONE_STATUSES = [
   'rejected',
 ]
 
-export function groupOf(incident: Incident, teams: Team[]): Group {
+export function stageOf(incident: Pick<Incident, 'status'>, teams: Team[]): Stage {
   if (incident.status === 'new' || incident.status === 'awaiting_verify') return 'check'
   if (incident.status === 'resolved') return 'close'
   if (DONE_STATUSES.includes(incident.status)) return 'done'
   return teams.some(isWorking) ? 'moving' : 'send'
-}
-
-export const hasSos = (team: Team) => team.sosAt !== undefined && isWorking(team)
-
-/** Asked for backup, and nobody has been sent since. */
-export function wantsBackup(team: Team, teams: Team[]): boolean {
-  const { backupAt } = team
-  if (backupAt === undefined || !isWorking(team)) return false
-  return !teams.some((other) => isWorking(other) && other.sentAt > backupAt)
-}
-
-// Minutes an incident may wait before someone must be told it is stuck.
-function patience(incident: Incident): number {
-  if (incident.lifeSafety?.trapped || incident.lifeSafety?.injured) return 3
-  return { high: 5, medium: 15, low: 60 }[incident.severity]
-}
-
-const MINUTE = 60_000
-
-/** What is wrong with the people who were sent, worst first. */
-export function teamProblem(teams: Team[], now: number): string | null {
-  if (teams.some(hasSos)) return 'Responder pressed SOS'
-  if (teams.some((team) => wantsBackup(team, teams))) return 'Team asks for backup'
-  const late = teams.some((team) => isWaitingForAnswer(team) && team.answerBy < now)
-  return late ? 'No answer from the team' : null
-}
-
-/**
- * Why this incident needs a person right now, in words, or null if it does
- * not. The same sentence is shown in the list, the detail and the towns page.
- */
-export function problemWith(incident: Incident, teams: Team[], now: number): string | null {
-  const group = groupOf(incident, teams)
-  if (group === 'moving') return teamProblem(teams, now)
-  const waited = Math.floor((now - incident.reportedAt) / MINUTE)
-  const tooLong = incident.reportedAt > 0 && waited >= patience(incident)
-  if (group === 'send') {
-    const last = teams.filter(fellThrough).sort((a, b) => b.sentAt - a.sentAt)[0]
-    if (last?.status === 'declined') return 'The team said no'
-    if (last?.status === 'unable_to_complete') return 'The team could not finish'
-    if (last) return 'Nobody answered'
-    return tooLong ? 'No team yet' : null
-  }
-  return group === 'check' && tooLong ? 'Still not checked' : null
 }
 
 function dangerRank(incident: Incident): number {
@@ -343,30 +308,7 @@ export function byDanger(a: Incident, b: Incident): number {
 export const isLifeAtRisk = (incident: Pick<Incident, 'lifeSafety'>) =>
   Boolean(incident.lifeSafety?.trapped) || Boolean(incident.lifeSafety?.injured)
 
-/** Rings the alarm until someone opens it. */
-export const isUrgent = (incident: Incident) =>
-  isLifeAtRisk(incident) || incident.severity === 'high'
-
-// The town answers first. The province hears about it when the town has not.
-const PROVINCE_GRACE = 5 * MINUTE
-
-/**
- * What rings for this incident. Each reason has its own key, so opening an
- * incident does not silence the next thing that goes wrong with it.
- */
-export function alarmKeys(
-  incident: Incident,
-  teams: Team[],
-  now: number,
-  level: 'town' | 'province',
-): string[] {
-  const keys: string[] = []
-  const group = groupOf(incident, teams)
-  if (level === 'town' && group === 'check' && isUrgent(incident)) keys.push(incident.id)
-  const problem = problemWith(incident, teams, level === 'town' ? now : now - PROVINCE_GRACE)
-  if (problem && (group === 'moving' || isUrgent(incident))) keys.push(`${incident.id}:${problem}`)
-  return keys
-}
+const MINUTE = 60_000
 
 // ------------------------------------------------------------ duplicates ---
 
@@ -472,15 +414,23 @@ export interface Choice {
   fits: boolean
   /** How they answered when they were asked for this same incident. */
   before?: string
+  /** They work in the town where it happened. */
+  local: boolean
+  /** The closest of everyone whose place is known. */
+  nearest: boolean
 }
 
 const RECENT = 30 * MINUTE
+// Without a distance, someone from the same town is taken to be near and
+// someone from another town to be far.
+const LOCAL_KM = 6
+const AWAY_KM = 30
 
 function choiceScore(choice: Choice, order: string[], now: number): number {
   const rank = order.indexOf(choice.code)
   return (
     (rank === -1 ? 40 : rank * 8) +
-    (choice.km ?? 6) +
+    (choice.km ?? (choice.local ? LOCAL_KM : AWAY_KM)) +
     (choice.before ? 60 : 0) +
     (choice.responder.canReceiveAlerts ? 0 : 25) +
     (now - choice.responder.lastSeenAt > RECENT ? 4 : 0)
@@ -492,7 +442,7 @@ function choiceScore(choice: Choice, order: string[], now: number): number {
  * alert will reach their phone. Anyone already on a call is left out.
  */
 export function rankChoices(input: {
-  incident: Pick<Incident, 'type' | 'id' | 'place'>
+  incident: Pick<Incident, 'type' | 'id' | 'place' | 'townId'>
   responders: Responder[]
   teams: Team[]
   agencies: Map<string, Agency>
@@ -507,7 +457,7 @@ export function rankChoices(input: {
       .map((team) => [team.responderUid, team.status]),
   )
   const order = bestAgencies(incident.type)
-  return responders
+  const choices = responders
     .filter((r) => r.active && r.availability === 'available' && !busy.has(r.uid))
     .map((responder): Choice => {
       const code = agencyCode(agencies.get(responder.agencyId), responder.agencyId)
@@ -517,9 +467,24 @@ export function rankChoices(input: {
         responder,
         code,
         fits: order.includes(code),
+        local: responder.townId === incident.townId,
+        nearest: false,
         ...(incident.place && where && { km: kmBetween(incident.place, where) }),
         ...(earlier !== undefined && { before: earlier }),
       }
     })
+  const closest = Math.min(...choices.map(({ km }) => km ?? Infinity))
+  return choices
+    .map((choice) => ({ ...choice, nearest: choice.km === closest }))
     .sort((a, b) => choiceScore(a, order, now) - choiceScore(b, order, now))
+}
+
+/**
+ * Who is ticked before anyone looks. Nobody, when the first in the list may be
+ * hours away or has already said no.
+ */
+export function safeToSuggest(choices: Choice[]): string | undefined {
+  const top = choices[0]
+  if (!top || top.before || (top.km === undefined && !top.local)) return undefined
+  return top.responder.uid
 }

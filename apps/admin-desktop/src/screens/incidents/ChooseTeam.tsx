@@ -4,7 +4,8 @@ import { PhoneCall } from 'lucide-react'
 import { useLive } from '../../data/LiveData'
 import { useNow } from '../../data/useNow'
 import { useWhereabouts } from '../../data/useIncident'
-import { rankChoices, type Choice, type Incident } from '../../lib/incidents'
+import { rankChoices, safeToSuggest, type Choice, type Incident } from '../../lib/incidents'
+import { townName, type Scope } from '../../lib/scope'
 import { distance, teamStatus } from '../../lib/words'
 import { Button, Tag, Tick } from '../../ui/ui'
 
@@ -12,7 +13,7 @@ const SHOWN = 3
 const SETTLE_MS = 1_500
 
 /** Who can go, best first, with their distance if their phone shares it. */
-export function useChoices(incident: Pick<Incident, 'type' | 'id' | 'place'>): {
+export function useChoices(incident: Pick<Incident, 'type' | 'id' | 'place' | 'townId'>): {
   choices: Choice[]
   names: (uids: string[]) => string
 } {
@@ -33,20 +34,32 @@ export function useChoices(incident: Pick<Incident, 'type' | 'id' | 'place'>): {
   }
 }
 
+/** Why this person is first, so nobody has to trust the app blindly. */
+function reasonFor({ nearest, code, fits, before }: Choice, level: Scope['level']) {
+  if (before) return null
+  if (nearest) return 'Nearest'
+  if (level === 'agency') return null
+  if (level === 'town' && code === 'MDRRMO') return 'Your own team'
+  return fits ? 'Right agency for this' : null
+}
+
 function ChoiceRow({
   choice,
   picked,
-  best,
+  reason,
   one,
   onToggle,
 }: {
   choice: Choice
   picked: boolean
-  best: boolean
+  reason: string | null
   one: boolean
   onToggle: () => void
 }) {
-  const { responder, code, km, before } = choice
+  const { responder, code, km, before, local } = choice
+  const where = local
+    ? 'distance not known'
+    : `from ${townName(responder.townId)}, distance not known`
   return (
     <label
       className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 ${picked ? 'border-info bg-info/10' : 'border-line hover:bg-raised'}`}
@@ -55,11 +68,11 @@ function ChoiceRow({
       <span className="min-w-0 flex-1">
         <span className="block truncate font-semibold">{responder.name}</span>
         <span className="block text-[14px] text-soft">
-          {code} · {km === undefined ? 'distance not known' : `${distance(km)} away`}
+          {code} · {km === undefined ? where : `${distance(km)} away`}
         </span>
       </span>
       <span className="flex shrink-0 flex-col items-end gap-1">
-        {best && <Tag tone="good">Best match</Tag>}
+        {reason && <Tag tone="good">{reason}</Tag>}
         {before && <Tag tone="warn">{teamStatus(before)}</Tag>}
         {!responder.canReceiveAlerts && (
           <Tag tone="warn">
@@ -82,6 +95,7 @@ export function ChooseTeam({
   onPick: (uids: string[]) => void
   one?: boolean
 }) {
+  const { scope } = useLive()
   const [all, setAll] = useState(false)
   if (choices.length === 0) {
     return (
@@ -111,7 +125,7 @@ export function ChooseTeam({
             key={choice.responder.uid}
             choice={choice}
             one={one}
-            best={i === 0 && choice.fits && !choice.before}
+            reason={i === 0 ? reasonFor(choice, scope.level) : null}
             picked={picked.includes(choice.responder.uid)}
             onToggle={() => {
               toggle(choice.responder.uid)
@@ -134,14 +148,12 @@ export function ChooseTeam({
   )
 }
 
-/** What is ticked, starting from the best match and never holding someone who left. */
+/** What is ticked, starting from the first choice when it is safe, and never holding someone who left. */
 export function usePicked(choices: Choice[]): [string[], (uids: string[]) => void] {
   const [touched, setTouched] = useState<string[] | null>(null)
   const [settled, setSettled] = useState<string>()
   const here = (uid: string | undefined) => choices.some((c) => c.responder.uid === uid)
-  const top = choices[0]
-  const best = top && !top.before ? top.responder.uid : undefined
-  const start = here(settled) ? settled : best
+  const start = here(settled) ? settled : safeToSuggest(choices)
 
   // Distances arrive a moment after the names. After that the tick stays on the
   // same person, so the send button never changes under someone's finger.

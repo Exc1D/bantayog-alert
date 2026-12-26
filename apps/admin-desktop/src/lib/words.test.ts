@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { DISPATCH_STATES, REPORT_STATES } from '@bantayog/shared-validators'
+import { DONE_STATUSES, type Team } from './incidents'
+import type { Trouble, TroubleKind } from './troubles'
 import {
   ago,
   countdown,
   distance,
   failure,
+  headline,
   peopleAtRisk,
   phoneNumber,
-  reportStatus,
+  doneStatus,
   teamStatus,
   typeName,
 } from './words'
@@ -16,7 +19,7 @@ describe('words on screen', () => {
   it('has plain words for every status the server can send', () => {
     // Falling back to the server's own word means a phrase is missing.
     const missing = [
-      ...REPORT_STATES.filter((s) => s !== 'draft_inbox' && reportStatus(s) === typeName(s)),
+      ...REPORT_STATES.filter((s) => DONE_STATUSES.includes(s) && doneStatus(s) === typeName(s)),
       ...DISPATCH_STATES.filter((s) => teamStatus(s) === typeName(s)),
     ]
     expect(missing.filter((s) => s !== 'closed')).toEqual([])
@@ -24,10 +27,10 @@ describe('words on screen', () => {
 
   it('says how many people are trapped or hurt', () => {
     expect(peopleAtRisk({ trapped: true, injured: false, peopleNeedingHelp: 1 })).toBe(
-      '1 person trapped',
+      'People trapped. 1 needs help',
     )
     expect(peopleAtRisk({ trapped: true, injured: true, peopleNeedingHelp: 4 })).toBe(
-      '4 people trapped and hurt',
+      'People trapped and hurt. 4 need help',
     )
     expect(peopleAtRisk({ trapped: false, injured: true })).toBe('People hurt')
     expect(peopleAtRisk({ trapped: false, injured: false })).toBeNull()
@@ -52,7 +55,28 @@ describe('words on screen', () => {
   })
 
   it('never claims nothing happened when the connection was lost', () => {
-    expect(failure(new Error('deadline-exceeded'))).toContain('Look if it went through')
+    // A lost connection reaches the app as "internal", the same as a crash.
+    const lost = Object.assign(new Error('internal'), { code: 'functions/internal' })
+    expect(failure(lost)).toContain('We do not know if this was done')
+    expect(failure(new Error('Cannot dispatch from status new'))).toContain('has not checked')
     expect(failure(new Error('something odd'))).toContain('Try again')
+  })
+
+  it('names who did not come, and counts them when there are more', () => {
+    const names = {
+      team: ({ responderUid }: { responderUid: string }) => responderUid,
+      agency: () => 'BFP',
+    }
+    const team = (responderUid: string, status = 'declined') =>
+      ({ dispatchId: responderUid, responderUid, agencyId: 'bfp', status }) as Team
+    const lost = (kind: TroubleKind, who: string): Trouble => ({ kind, at: 1, team: team(who) })
+    const no = lost('said_no', 'Ana')
+    expect(headline([no], [team('Ana')], names)).toBe('Ana said no')
+    expect(headline([no], [team('Ana'), team('Ben', 'en_route')], names)).toBe(
+      '1 of 2 teams could not go',
+    )
+    expect(headline([no, lost('silent', 'Ben')], [], names)).toBe('2 teams could not go')
+    expect(headline([lost('backup', 'Ana'), no], [], names)).toBe('Ana asks for backup')
+    expect(headline([], [], names)).toBeNull()
   })
 })

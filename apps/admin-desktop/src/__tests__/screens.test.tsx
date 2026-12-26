@@ -2,10 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor, within } from '@testing-library/react'
 import { AGENCY, incident, live, MIN, open, person, PROVINCE, request, team, TOWN } from './office'
 
-const data = vi.hoisted<{ live: unknown; actions: Record<string, unknown> }>(() => ({
-  live: {},
-  actions: {},
-}))
+const data = vi.hoisted<{
+  live: unknown
+  actions: Record<string, unknown>
+  joined: unknown[]
+  seen: Record<string, number>
+}>(() => ({ live: {}, actions: {}, joined: [], seen: {} }))
 
 vi.mock('../app/firebase', () => ({ db: {}, rtdb: {}, auth: {}, functions: {} }))
 vi.mock('../data/LiveData', () => ({
@@ -26,14 +28,26 @@ vi.mock('../data/useIncident', () => ({
   useTeamsSentTo: () => (data.live as ReturnType<typeof live>).teams,
   usePhotos: () => ({ photos: [], failed: false }),
   useWhereabouts: () => new Map(),
-  loadHistory: () => Promise.resolve([{ at: Date.now(), kind: 'report', to: 'verified' }]),
+  useJoined: () => data.joined,
 }))
+vi.mock('../data/useOfficeSeen', () => ({ AT_DESK_MS: 720_000, useOfficeSeen: () => data.seen }))
 vi.mock('../data/actions', () => {
   const ok = () => vi.fn(() => Promise.resolve())
   data.actions = {
     confirmReal: ok(),
-    sendTeams: vi.fn((_: string, uids: string[]) => Promise.resolve({ sent: uids, failed: [] })),
-    callBack: ok(),
+    sendTeams: vi.fn((_: string, uids: string[]) =>
+      Promise.resolve({
+        sent: uids.map((uid) => ({ uid, dispatchId: uid })),
+        failed: [],
+        unknown: [],
+      }),
+    ),
+    stopTeam: ok(),
+    markHandled: ok(),
+    answerSos: ok(),
+    separateReport: ok(),
+    wasSent: vi.fn(() => Promise.resolve(null)),
+    loadHistory: () => Promise.resolve([{ at: Date.now(), what: 'verified', who: 'Ana Reyes' }]),
     replaceTeam: ok(),
     askAgency: ok(),
     declineRequest: ok(),
@@ -65,6 +79,8 @@ beforeEach(() => {
       close = () => Promise.resolve()
     },
   )
+  data.joined = []
+  data.seen = { daet: Date.now(), labo: Date.now() }
   localStorage.clear()
   sessionStorage.clear()
 })
@@ -99,17 +115,17 @@ describe('town admin', () => {
     expect(await button(/Send Responder ben/)).toBeVisible()
   })
 
-  it('can replace or call back a team that is on its way', async () => {
+  it('can replace or stop a team that is on its way', async () => {
     data.live = live(TOWN, {
       incidents: [incident({ status: 'assigned' })],
       teams: [team({ status: 'en_route' })],
     })
     const { user } = open('/incidents/i1')
-    await user.click(await button(/Call back/))
+    await user.click(await button(/^Stop this team/))
     const dialog = await screen.findByRole('dialog')
-    await user.click(within(dialog).getByRole('button', { name: /Call back/ }))
+    await user.click(within(dialog).getByRole('button', { name: /^Stop/ }))
     await waitFor(() => {
-      expect(data.actions.callBack).toHaveBeenCalled()
+      expect(data.actions.stopTeam).toHaveBeenCalled()
     })
   })
 
@@ -129,10 +145,94 @@ describe('town admin', () => {
   it('shows an SOS on every page', async () => {
     data.live = live(TOWN, {
       incidents: [incident({ status: 'on_scene' })],
-      teams: [team({ status: 'on_scene', sosAt: Date.now() })],
+      sos: [team({ status: 'cancelled', sosAt: Date.now() })],
     })
-    open('/responders')
+    const { user } = open('/responders')
     expect(await screen.findByRole('alert')).toHaveTextContent(/Responder ana is in danger/)
+    await user.click(await button('Call and answer'))
+    await user.click(await button(/They are safe/))
+    await waitFor(() => {
+      expect(data.actions.answerSos).toHaveBeenCalledWith('d1', 'safe')
+    })
+  })
+
+  it('says on every page that a team said no, even when another is going', async () => {
+    data.live = live(TOWN, {
+      incidents: [incident({ status: 'en_route' })],
+      teams: [
+        team({ dispatchId: 'd0', responderUid: 'ben', status: 'en_route', sentAt: 1 }),
+        team({ status: 'declined' }),
+      ],
+    })
+    const { user } = open('/responders')
+    expect(await screen.findByText('1 of 2 teams could not go.')).toBeVisible()
+    await user.click(await screen.findByRole('link', { name: 'Open' }))
+    await user.click(await button('Nobody else is needed'))
+    await waitFor(() => {
+      expect(data.actions.markHandled).toHaveBeenCalledWith([{ kind: 'team', id: 'd1' }])
+    })
+  })
+
+  it('never says help is coming before the team has answered', async () => {
+    data.live = live(TOWN, { incidents: [incident({ status: 'assigned' })], teams: [team()] })
+    open('/incidents/i1')
+    expect(await screen.findByText('Waiting for Responder ana to answer')).toBeVisible()
+    expect(screen.queryByText(/on the way|help is coming/i)).toBeNull()
+  })
+
+  it('confirms the report before it asks an agency', async () => {
+    data.live = live(TOWN, { incidents: [incident()] })
+    const { user } = open('/incidents/i1')
+    await user.click(await button('It is real. Ask an agency'))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'It is real. Ask BFP' }))
+    await waitFor(() => {
+      expect(data.actions.askAgency).toHaveBeenCalled()
+    })
+    expect(data.actions.confirmReal).toHaveBeenCalled()
+  })
+
+  it('takes a joined report out again', async () => {
+    data.live = live(TOWN, { incidents: [incident()] })
+    data.joined = [incident({ id: 'i7', description: 'Ibang bahay ito.' })]
+    const { user } = open('/incidents/i1')
+    expect(await screen.findByText(/Ibang bahay ito/)).toBeVisible()
+    await user.click(await button('Separate'))
+    await waitFor(() => {
+      expect(data.actions.separateReport).toHaveBeenCalledWith('i7')
+    })
+  })
+
+  it('opens a report again that was marked not real', async () => {
+    data.live = live(TOWN, { incidents: [incident({ status: 'cancelled_false_report' })] })
+    const { user } = open('/incidents/i1')
+    await user.click(await button('Open it again'))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('Write why first.')).toBeVisible()
+    await user.type(within(dialog).getByRole('textbox'), 'Tumawag ulit.')
+    await user.click(within(dialog).getByRole('button', { name: /^Open/ }))
+    await waitFor(() => {
+      expect(data.actions.reopenIncident).toHaveBeenCalled()
+    })
+  })
+
+  it('shows who did what', async () => {
+    data.live = live(TOWN, { incidents: [incident()] })
+    const { user } = open('/incidents/i1')
+    await user.click(await screen.findByText(/Everything that happened/))
+    expect(await screen.findByText('Ana Reyes confirmed it is real')).toBeInTheDocument()
+  })
+
+  it('finds out what happened when the connection dropped during a send', async () => {
+    data.live = live(TOWN, { incidents: [incident({ status: 'verified' })] })
+    vi.mocked(data.actions.sendTeams as () => Promise<unknown>).mockResolvedValueOnce({
+      sent: [],
+      failed: [],
+      unknown: [{ uid: 'ana', incidentId: 'i1', idempotencyKey: 'k' }],
+    })
+    const { user } = open('/incidents/i1')
+    await user.click(await button(/^Send Responder ana/))
+    expect(await screen.findByText('Responder ana was not sent. Send again.')).toBeVisible()
   })
 
   it('says so when the connection is gone', async () => {
@@ -176,6 +276,19 @@ describe('agency admin', () => {
     })
   })
 
+  it('is asked again when its own person said no', async () => {
+    data.live = live(AGENCY, {
+      requests: [request({ status: 'accepted' })],
+      teams: [team({ status: 'declined' })],
+    })
+    const { user } = open('/incidents/i1')
+    expect(await screen.findByText(/Responder ana said no\. Send someone else/)).toBeVisible()
+    await user.click(await button(/^Send Responder ben/))
+    await waitFor(() => {
+      expect(data.actions.sendTeams).toHaveBeenCalledWith('i1', ['ben'], 'q1')
+    })
+  })
+
   it('cannot warn the public', async () => {
     data.live = live(AGENCY, { requests: [request()] })
     open('/incidents')
@@ -188,12 +301,20 @@ describe('provincial admin', () => {
   it('puts the town that is falling behind first', async () => {
     data.live = live(PROVINCE, {
       incidents: [
-        incident({ townId: 'labo', town: 'Labo', reportedAt: Date.now() - 30 * MIN }),
+        incident({ townId: 'labo', town: 'Labo', changedAt: Date.now() - 30 * MIN }),
         incident({ id: 'i2' }),
       ],
     })
     open('/towns')
     expect(await screen.findByText('Labo needs help')).toBeVisible()
     expect((await screen.findAllByRole('listitem'))[0]).toHaveTextContent('Labo')
+  })
+
+  it('never says all is well in a town where nobody is watching', async () => {
+    data.live = live(PROVINCE, { incidents: [incident()] })
+    data.seen = { daet: Date.now() - 180 * MIN }
+    open('/towns')
+    expect(await screen.findByText('Nobody is watching Daet')).toBeVisible()
+    expect(screen.getByText('Admin last seen 3 hr ago. Call them')).toBeVisible()
   })
 })

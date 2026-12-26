@@ -5,7 +5,7 @@ import { peopleAtRisk, placeLine, typeName } from '../../lib/words'
 import type { LifeSafety, Severity } from '../../lib/incidents'
 import { TypeIcon } from '../../ui/ui'
 
-export interface QueueRow {
+interface QueueRow {
   id: string
   type: string
   severity: Severity
@@ -15,7 +15,7 @@ export interface QueueRow {
   /** Right-hand time, already in words. */
   when: string
   /** What is happening, when nothing is wrong. */
-  note?: string
+  note?: string | undefined
   problem?: string | null
   unread?: boolean
 }
@@ -35,7 +35,7 @@ export function QueueGroup({
   return (
     <section aria-label={title} className="mb-5">
       <div className="mb-1.5 flex items-baseline gap-2 px-1">
-        <h2 className="text-[15px] font-bold">{title}</h2>
+        <h2 className="shrink-0 text-[15px] font-bold">{title}</h2>
         <span className="tnum text-[15px] font-bold text-soft">{count}</span>
         <span className="truncate text-[13px] text-quiet">{hint}</span>
       </div>

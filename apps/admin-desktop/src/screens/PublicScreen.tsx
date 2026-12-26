@@ -15,7 +15,7 @@ import { TOWNS, townName } from '../lib/scope'
 import { ago, count, placeLine, typeName } from '../lib/words'
 import { Button, Dialog, DialogButtons, Empty, Field, Page, Tag } from '../ui/ui'
 import { useAction } from '../ui/Notices'
-import { useOffice } from './Shell'
+import { useOffice } from './office'
 
 const TABS = [
   { id: 'warnings', label: 'Warnings' },
@@ -145,17 +145,26 @@ function useMyTowns(): string[] {
 
 const inTown = (townId: string) => where(`municipalityScope.${townId}`, '==', true)
 
-function Warnings() {
+const hasEnded = (warning: Warning, now: number) =>
+  warning.shown && warning.endsAt > 0 && warning.endsAt < now
+
+function useWarnings() {
   const towns = useMyTowns()
-  const { warnPublic } = useOffice()
-  const now = useNow(60_000)
-  const { items, ready } = useLiveQuery(
+  return useLiveQuery(
     'alerts',
     // Naming the towns is what lets the rules allow hidden warnings too.
     () => query(collection(db, 'alerts'), or(...towns.map(inTown))),
     toWarning,
   )
-  const sorted = [...items].sort((a, b) => b.sentAt - a.sentAt)
+}
+
+function Warnings({ items, ready }: { items: Warning[]; ready: boolean }) {
+  const { warnPublic } = useOffice()
+  const now = useNow(60_000)
+  // Still on every phone after it ended: those need a decision first.
+  const sorted = [...items].sort(
+    (a, b) => Number(hasEnded(b, now)) - Number(hasEnded(a, now)) || b.sentAt - a.sentAt,
+  )
   return (
     <>
       <Button
@@ -177,7 +186,7 @@ function Warnings() {
             body={warning.message}
             shown={warning.shown}
             tag={
-              warning.shown && warning.endsAt > 0 && warning.endsAt < now ? (
+              hasEnded(warning, now) ? (
                 <Tag tone="warn">Its end time has passed. Hide it?</Tag>
               ) : null
             }
@@ -450,6 +459,9 @@ function Hotline() {
 
 export default function PublicScreen() {
   const [params, setParams] = useSearchParams()
+  const warnings = useWarnings()
+  const now = useNow(60_000)
+  const ended = warnings.items.filter((warning) => hasEnded(warning, now)).length
   const tab = TABS.find(({ id }) => id === params.get('show')) ?? TABS[0]
   return (
     <Page title="Public info" hint="Everything citizens can see, and how to change it.">
@@ -472,11 +484,16 @@ export default function PublicScreen() {
             className={`min-h-12 whitespace-nowrap border-b-2 px-4 font-semibold ${tab.id === id ? 'border-info text-ink' : 'border-transparent text-soft hover:text-ink'}`}
           >
             {label}
+            {id === 'warnings' && ended > 0 && (
+              <span className="ml-2">
+                <Tag tone="warn">{ended} ended, still shown</Tag>
+              </span>
+            )}
           </button>
         ))}
       </div>
       <div role="tabpanel" id="public-panel" aria-labelledby={`tab-${tab.id}`}>
-        {tab.id === 'warnings' && <Warnings />}
+        {tab.id === 'warnings' && <Warnings items={warnings.items} ready={warnings.ready} />}
         {tab.id === 'map' && <OnMap />}
         {tab.id === 'posts' && <Posts />}
         {tab.id === 'hotline' && <Hotline />}
