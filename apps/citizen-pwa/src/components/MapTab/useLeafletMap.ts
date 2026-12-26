@@ -1,5 +1,6 @@
 import { useEffect, useState, type RefObject } from 'react'
 import L from 'leaflet'
+import { MAP_TILES } from '@bantayog/shared-ui/map-tiles'
 import { CAMARINES_NORTE_MUNICIPALITIES } from '@bantayog/shared-validators'
 
 const TOWN_ZOOM = 13
@@ -84,7 +85,7 @@ export function useLeafletMap(
     const element = elementRef.current
     if (!element) return undefined
     const created = L.map(element, { zoomControl: false, attributionControl: false })
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(created)
+    L.tileLayer(MAP_TILES.url, MAP_TILES).addTo(created)
     created.on('click', onBackgroundTap)
     setMap(created)
     const observer = new ResizeObserver(() => {
