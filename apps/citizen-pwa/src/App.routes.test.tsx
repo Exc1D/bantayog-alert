@@ -3,6 +3,7 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 const useMyActiveReportsMock = vi.hoisted(() => vi.fn())
+const crash = vi.hoisted(() => ({ isOn: false }))
 const onboarding = vi.hoisted(() => ({ isComplete: true }))
 
 vi.mock('./components/MapTab/index.js', () => ({
@@ -22,7 +23,10 @@ vi.mock('./components/FeedTab.js', () => ({
 }))
 
 vi.mock('./components/AlertsTab.js', () => ({
-  AlertsTab: () => <div>Alerts tab</div>,
+  AlertsTab: () => {
+    if (crash.isOn) throw new Error('render failed')
+    return <div>Alerts tab</div>
+  },
 }))
 
 vi.mock('./pages/RegisterPage.js', () => ({
@@ -106,7 +110,8 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  vi.clearAllMocks()
+  crash.isOn = false
+  vi.restoreAllMocks()
 })
 
 describe('App routes', () => {
@@ -114,6 +119,14 @@ describe('App routes', () => {
     onboarding.isComplete = false
     await renderAppAt('/report')
     expect(await screen.findByText('Report form')).toBeInTheDocument()
+  })
+
+  it('keeps 911 one tap away when a screen crashes', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    crash.isOn = true
+    await renderAppAt('/alerts')
+    expect(await screen.findByRole('link', { name: 'Call 911' })).toHaveAttribute('href', 'tel:911')
+    expect(screen.getByRole('heading', { name: 'Something went wrong' })).toBeInTheDocument()
   })
 
   it('says hello on the very first visit', async () => {

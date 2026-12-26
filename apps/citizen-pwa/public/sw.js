@@ -1,91 +1,75 @@
-const CACHE_NAME = 'bantayog_shell_v2'
 // fallow-ignore-file security-sink
-// Precache the app shell so a cold offline navigation falls back to
-// index.html instead of the browser's default offline page. Vite's hashed
-// JS/CSS chunks are still cached opportunistically by the fetch handler.
-//
-// REQUIRED: core shell files — install fails if any of these can't be cached
-// so the old worker stays active rather than serving a broken shell.
-const REQUIRED_URLS = ['/', '/index.html']
-// OPTIONAL: manifest + icons — best-effort; a transient 404 here should not
-// block the entire install.
-const OPTIONAL_URLS = ['/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png']
+// The whole app is saved on the phone at the first visit, so it opens, and every
+// tab works, with no signal. `vite build` fills in these two lines (see
+// saveAppOffline in vite.config.ts); in development nothing is saved.
+const VERSION = 'dev'
+const BUILD_FILES = []
+
+const CACHE_PREFIX = 'bantayog_shell_'
+const CACHE_NAME = CACHE_PREFIX + VERSION
+
+async function download(path) {
+  // Names under /assets/ change with their content, so the browser's own copy is
+  // always right and costs no data. The others are checked with the server.
+  const isHashed = path.startsWith('/assets/')
+  const response = await fetch(new Request(path, { cache: isHashed ? 'default' : 'no-cache' }))
+  // Hosting answers an address it does not know with index.html and a 200.
+  const isHomePage = String(response.headers.get('content-type')).includes('text/html')
+  if (!response.ok || isHomePage !== path.endsWith('.html')) {
+    throw new Error(`[SW] could not save ${path}`)
+  }
+  return response
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches
-      .open(CACHE_NAME)
-      .then(async (cache) => {
-        // Required URLs must all succeed; let any failure reject install.
-        await cache.addAll(REQUIRED_URLS)
-        // Optional URLs are best-effort; log and continue on individual failure.
-        await Promise.allSettled(
-          OPTIONAL_URLS.map((url) =>
-            cache.add(url).catch((err) => {
-              console.warn('[SW] optional precache failed for', url, err)
-            }),
-          ),
-        )
-      })
-      .then(() => self.skipWaiting()),
+    (async () => {
+      // All or nothing: half an app is worse than the complete one saved before.
+      const responses = await Promise.all(BUILD_FILES.map(download))
+      const cache = await caches.open(CACHE_NAME)
+      await Promise.all(BUILD_FILES.map((path, index) => cache.put(path, responses[index])))
+      await self.skipWaiting()
+    })(),
   )
 })
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches
-      .keys()
-      .then((cacheNames) =>
-        Promise.all(
-          cacheNames
-            .filter(
-              (name) =>
-                (name.startsWith('bantayog_shell_') || name.startsWith('bantayog-shell-')) &&
-                name !== CACHE_NAME,
-            )
-            .map((name) => caches.delete(name)),
-        ),
+    (async () => {
+      const older = (await caches.keys()).filter(
+        (name) => name.startsWith(CACHE_PREFIX) && name !== CACHE_NAME,
       )
-      .then(() => self.clients.claim()),
+      // The release before this one stays: a page that is still open loads its
+      // other tabs from it.
+      await Promise.all(older.slice(0, -1).map((name) => caches.delete(name)))
+      await self.clients.claim()
+    })(),
   )
 })
 
+async function savedOrNetwork(request, path) {
+  const current = await caches.open(CACHE_NAME)
+  const saved = (await current.match(path)) ?? (await caches.match(path))
+  return saved ?? fetch(request)
+}
+
 self.addEventListener('fetch', (event) => {
-  // Only cache same-origin GET responses to prevent cache poisoning
-  // from cross-origin or non-GET requests.
-  // `cache: 'no-store'` requests (the connectivity probe in useOnlineStatus)
-  // must reach the network. Answering them from cache while offline would
-  // report "online" and send the app into retries that cannot succeed.
-  if (event.request.cache === 'no-store') return
+  const { request } = event
+  const { origin, pathname } = new URL(request.url)
+  if (BUILD_FILES.length === 0 || request.method !== 'GET' || origin !== self.location.origin) {
+    return
+  }
+  // The signal check in useOnlineStatus must reach the network: a saved answer
+  // would say "online" with no signal. /__/ is Firebase's own sign-in pages.
+  if (request.cache === 'no-store' || pathname.startsWith('/__/')) return
 
-  const requestUrl = new URL(event.request.url)
-  const isSameOrigin = requestUrl.origin === self.location.origin
-  const isGet = event.request.method === 'GET'
-
-  event.respondWith(
-    fetch(event.request)
-      .then((response) => {
-        if (response.status === 200 && isGet && isSameOrigin) {
-          const clone = response.clone()
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone))
-        }
-        return response
-      })
-      .catch(async () => {
-        // Navigation requests (SPA routes) fall back to the cached shell so
-        // React Router can render the right view instead of the browser
-        // showing its default offline page.
-        if (event.request.mode === 'navigate') {
-          const shell = await caches.match('/index.html')
-          if (shell) return shell
-        }
-        if (isGet) {
-          const cached = await caches.match(event.request)
-          if (cached) return cached
-        }
-        throw new Error('not found')
-      }),
-  )
+  // Every screen is the same page. The saved one opens at once, even on a weak
+  // signal; a new release is saved in the background and shows the next time.
+  if (request.mode === 'navigate') {
+    event.respondWith(savedOrNetwork(request, '/index.html'))
+  } else if (pathname.startsWith('/assets/') || BUILD_FILES.includes(pathname)) {
+    event.respondWith(savedOrNetwork(request, pathname))
+  }
 })
 
 function asObject(value) {

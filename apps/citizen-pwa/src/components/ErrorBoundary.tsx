@@ -13,7 +13,7 @@ interface State {
 
 // A crash can happen mid-emergency, so this screen keeps the call to 911 one
 // tap away. A function component so it can follow the chosen language.
-function CrashScreen() {
+export function CrashScreen() {
   const { language, t } = useLanguage()
   return (
     <div
