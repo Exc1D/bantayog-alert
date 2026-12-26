@@ -87,7 +87,7 @@ function BigWords({
 }) {
   return (
     <div
-      className="relative mt-3 flex min-h-[210px] flex-col items-center justify-center overflow-hidden px-6 py-7 text-center text-white"
+      className={`relative mt-3 flex flex-col items-center justify-center overflow-hidden px-6 py-7 text-center text-white ${words ? 'min-h-[210px]' : 'min-h-[120px]'}`}
       style={{ backgroundColor: color }}
     >
       <Icon size={190} className="absolute -bottom-9 -right-7 opacity-15" />

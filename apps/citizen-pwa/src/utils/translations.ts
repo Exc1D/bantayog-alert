@@ -1370,7 +1370,7 @@ const FIL: Record<MessageKey, string> = {
   'feed.more': 'Iba pa tungkol sa post: {title}',
   'feed.map': 'Mapa',
   'feed.share': 'I-share',
-  'feed.same': 'Ganito rin dito',
+  'feed.same': 'Dito rin',
   'feed.neighborIn': 'Kapitbahay sa {place}',
   'feed.summaryTroubleMany': '{count} kapitbahay ang nagsabi: {condition}.',
   'feed.summaryTroubleOne': '1 kapitbahay ang nagsabi: {condition}.',
