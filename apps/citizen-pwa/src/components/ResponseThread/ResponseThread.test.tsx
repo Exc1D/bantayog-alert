@@ -78,6 +78,15 @@ describe('ResponseThread', () => {
     expect(times).toContain(new Date(flood.submittedAt + 360_000).toISOString())
   })
 
+  it('says without signal that the status is the last one it has', () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    renderThread()
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'No signal. This is the last update I have',
+    )
+    vi.restoreAllMocks()
+  })
+
   it('tells a flood reporter what to do while help is coming, after the call-911 line', () => {
     renderThread()
 

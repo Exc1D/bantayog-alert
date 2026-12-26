@@ -130,6 +130,29 @@ describe('MapTab', () => {
     expect(screen.queryByText(/No active reports/)).not.toBeInTheDocument()
   })
 
+  it('names the official alert next door, so a calm map does not mislead', () => {
+    mockAlerts.mockReturnValue({
+      alerts: [
+        {
+          id: 'a1',
+          title: 'Signal No. 3',
+          body: 'Stay inside.',
+          severity: 'critical',
+          municipalityIds: ['daet'],
+          publishedAt: Date.now() - 60_000,
+        },
+      ],
+      loading: false,
+      error: null,
+    })
+    setHomeTown('vinzons')
+    renderMap()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('No active reports')
+    expect(
+      screen.getByRole('link', { name: 'Official alert nearby Signal No. 3' }),
+    ).toHaveAttribute('href', '/alerts')
+  })
+
   it('tells everything about a pin in one tap, and offers a report of the same kind', () => {
     setIncidents([incident])
     renderMap()

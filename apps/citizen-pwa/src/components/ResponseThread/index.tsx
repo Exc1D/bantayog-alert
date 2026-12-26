@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react'
-import { Check, Phone } from 'lucide-react'
+import { Check, Phone, WifiOff } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { LIFE_THREAT_LINE, WHILE_YOU_WAIT } from '../../content/while-you-wait.js'
 import { useLanguage } from '../../hooks/useLanguage.js'
+import { useOnlineStatus } from '../../hooks/useOnlineStatus.js'
 import { useMyActiveReports } from '../../hooks/useMyActiveReports.js'
 import { useReportHistory } from '../../hooks/useReportHistory.js'
 import {
@@ -261,6 +262,22 @@ export function ResponseThread() {
   )
 }
 
+/** An old status must not read as the news. */
+function LastKnown({ at }: { at: number }) {
+  const { t } = useLanguage()
+  const { navigatorOnline } = useOnlineStatus()
+  if (navigatorOnline) return null
+  return (
+    <p
+      role="status"
+      className="m-0 flex items-start justify-center gap-2 bg-[#FFC93C] px-4 py-2 text-[0.9375rem] font-bold leading-snug text-surface-900"
+    >
+      <WifiOff size={18} aria-hidden="true" className="mt-0.5 shrink-0" />
+      {t('track.offline', { time: EVENT_DATE.format(at) })}
+    </p>
+  )
+}
+
 function Followed({ report }: { report: MyReport }) {
   const { language, t } = useLanguage()
   const navigate = useNavigate()
@@ -280,6 +297,7 @@ function Followed({ report }: { report: MyReport }) {
   return (
     <main id="main-content" lang={language} className="min-h-[100dvh] bg-white">
       <div className="mx-auto max-w-lg pb-12">
+        <LastKnown at={report.lastStatusAt ?? report.submittedAt} />
         <SceneHeader
           title={t(timeline.headline)}
           {...sceneFor(report)}

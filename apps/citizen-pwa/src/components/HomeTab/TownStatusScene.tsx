@@ -13,7 +13,7 @@ import { TownSelect } from '../TownSelect.js'
 import { Bantay, type BantayMood } from './Bantay.js'
 import { Backpack } from './Backpack.js'
 import type { TownGift } from './daily-questions.js'
-import { NearbyAlertRow } from './NearbyAlertRow.js'
+import { AlertRow } from './AlertRow.js'
 import { ShareTown } from './ShareTown.js'
 import { LivePins } from './LivePins.js'
 import { GO_BAG_ITEMS, GO_BAG_SECTION_ID, type GoBag } from './go-bag.js'
@@ -163,7 +163,7 @@ function StatusBubble({
       <StatusAction status={status} place={place} hasBag={hasBag} />
       {'alertElsewhere' in status && status.alertElsewhere ? (
         <div className="mt-3 overflow-hidden rounded-2xl">
-          <NearbyAlertRow title={status.alertElsewhere.title} />
+          <AlertRow title={status.alertElsewhere.title} />
         </div>
       ) : null}
       {/* The bubble's tail points at Bantay. */}

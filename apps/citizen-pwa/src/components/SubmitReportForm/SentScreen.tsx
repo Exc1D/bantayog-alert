@@ -56,7 +56,13 @@ export function SendingScreen() {
   const { t } = useLanguage()
   return (
     <ReportScreen>
-      <SceneHeader title={t('sent.sending')} sky="active" mood="alert" isCompact>
+      <SceneHeader
+        isAlertNamed={false}
+        title={t('sent.sending')}
+        sky="active"
+        mood="alert"
+        isCompact
+      >
         <p role="status" className="mt-1">
           {t('sent.sendingBody')}
         </p>

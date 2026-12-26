@@ -19,6 +19,8 @@ export interface TownView {
   Backdrop: (props: BackdropProps) => ReactElement
   /** Fields and a river below the hill instead of the sea. */
   isInland?: boolean
+  /** What glows after dark, drawn over the dimmed landmark. */
+  Lights?: () => ReactElement
   /** Instead of Bantay's usual hill and its two houses. */
   Shore?: (props: { palette: Palette }) => ReactElement
   /** Left out when the landmark stands on Bantay's hill, in front of everything. */
@@ -171,51 +173,98 @@ function Headland({ palette }: BackdropProps) {
 }
 
 const BOARDWALK_LAMPS: readonly [x: number, y: number][] = [
-  [-43, -19.5],
-  [-35, -17],
-  [-10, -19],
-  [-3, -17.5],
-  [21, -14.6],
-  [31, -13.2],
+  [-44, -17.5],
+  [-36, -15.4],
+  [-13, -17.3],
+  [-5, -15.4],
+  [22, -12.6],
+  [33, -11.2],
 ]
-const PILES = [-43, -35, -24, -13, -3, 8, 19, 29]
+/** The short posts of the rail, between the lamps. */
+const RAIL_POSTS: readonly [x: number, y: number][] = [
+  [-28, -16.8],
+  [-20.5, -16.7],
+  [4, -15.4],
+  [13, -14.2],
+  [42, -11],
+  [51, -9.9],
+  [57.5, -9.2],
+]
+const PILES: readonly [x: number, foot: number][] = [
+  [-44, 0],
+  [-36, 4],
+  [-24, 0],
+  [-13, 1],
+  [-5, 4],
+  [6, 0],
+  [15, 3],
+  [25, 1],
+]
 
-/** The Boardwalk: a concrete pier with white rails and lamps, and a blue arched roof at the bend. */
+/** The Boardwalk: a concrete pier with white rails and lamps, and a long blue arched roof. */
 function Boardwalk() {
   return (
     <g>
       {/* The roofed deck stands behind the rail. */}
       <path
-        d="M7 -30 V-17 M19 -30 V-16 M30 -30 V-15 M40 -29 V-14"
+        d="M4 -28 V-16 M15 -28 V-15 M28 -28 V-13 M39 -28 V-12"
         stroke={STONE}
-        strokeWidth="1.6"
+        strokeWidth="1.3"
       />
-      <path d="M5 -29 Q7 -41 14 -41 H31 Q40 -40 43 -28 L20 -29Z" fill="#2F6FC4" />
-      <path d="M21 -41 Q27 -37 28 -29 M29 -41 Q35 -37 36 -28.5" stroke="#5E9BE6" fill="none" />
-      <path d="M4 -29 Q6 -41 13 -41 Q20 -40 21 -29 Q13 -33 4 -29Z" fill="#39B3E8" />
+      <path d="M8 -38.5 H34 Q42 -38 44 -28 H14Z" fill="#2F6FC4" />
+      <path d="M17 -38.5 Q23 -36 24 -28 M26 -38.5 Q32 -36 33 -28" stroke="#5E9BE6" fill="none" />
+      <path d="M-1 -28 Q0 -38.5 8 -38.5 Q16 -38 17 -28Z" fill="#39B3E8" />
       <path
-        d="M4 -29 Q6 -41 13 -41 Q20 -40 21 -29 Q13 -33 4 -29Z M9 -31 L10 -40 M13 -31.5 V-41 M17 -31 L16.5 -40"
+        d="M-1 -28 Q0 -38.5 8 -38.5 Q16 -38 17 -28Z M8 -28 V-38.5 M8 -28 L1.4 -35 M8 -28 L14.6 -35 M3.5 -28 Q4 -32.8 8 -32.8 Q12 -32.8 12.5 -28"
         fill="none"
         stroke="#1F4F94"
-        strokeWidth=".9"
+        strokeWidth=".8"
       />
       <path
-        d={PILES.map((x) => `M${String(x)} -13 V1`).join(' ')}
+        d={PILES.map(([x, foot]) => `M${String(x)} ${String(foot)} v3.4`).join(' ')}
+        stroke="#0B3B4A"
+        strokeOpacity=".35"
+        strokeWidth="2.4"
+      />
+      <path
+        d={PILES.map(([x, foot]) => `M${String(x)} -11 V${String(foot)}`).join(' ')}
         stroke="#6B655C"
         strokeWidth="2.4"
       />
-      <path d="M-45 -17 L-3 -16.5 L46 -11 V-6 L-3 -11.5 L-45 -12Z" fill="#8C857A" />
-      <path d="M-45 -17 L-3 -16.5 L46 -11 V-9.4 L-3 -14.9 L-45 -15.4Z" fill="#C9C1B2" />
+      <path d="M-46 -15.5 L-5 -15 L62 -7 V-2.6 L-5 -10.4 L-46 -10.9Z" fill="#8C857A" />
+      <path d="M-46 -15.5 L-5 -15 L62 -7 V-5.6 L-5 -13.6 L-46 -14.1Z" fill="#C9C1B2" />
       <g fill="none" stroke={STONE}>
-        <path d="M-45 -23 L-3 -22.5 L46 -17" strokeWidth="1.1" />
-        <path d="M-45 -20 L-3 -19.5 L46 -14" strokeWidth="5" strokeDasharray=".6 1.5" />
+        <path d="M-46 -21 L-5 -20.5 L59 -12.9" strokeWidth="1" />
+        <path d="M-46 -18.2 L-5 -17.7 L59 -10.1" strokeWidth="4.6" strokeDasharray=".5 1.4" />
       </g>
+      {RAIL_POSTS.map(([x, y]) => (
+        <path
+          key={x}
+          d="M-1 2.4 V-5.4 H1 V2.4Z M-1.3 -6.2 H1.3 V-5 H-1.3Z"
+          transform={`translate(${String(x)} ${String(y)})`}
+          fill={STONE}
+        />
+      ))}
       {BOARDWALK_LAMPS.map(([x, y]) => (
         <g key={x} transform={`translate(${String(x)} ${String(y)})`}>
-          <path d="M-1.4 3 V-16 H1.4 V3Z" fill={STONE} />
-          <path d="M.4 3 V-16 H1.4 V3Z" fill={STONE_SHADE} />
-          <path d="M-2.2 -16 H2.2 V-14.4 H-2.2Z" fill={STONE_SHADE} />
-          <circle cy="-18" r="2.1" fill="#FFF3B0" stroke={STONE} strokeWidth=".7" />
+          <path d="M-1 3 V-15 H1 V3Z" fill={STONE} />
+          <path d="M.3 3 V-15 H1 V3Z" fill={STONE_SHADE} />
+          <path d="M-1.6 -15 H1.6 V-13.8 H-1.6Z" fill={STONE_SHADE} />
+          <circle cy="-16.6" r="1.7" fill="#FFFFFF" stroke={STONE_SHADE} strokeWidth=".4" />
+        </g>
+      ))}
+    </g>
+  )
+}
+
+/** After sunset the ball lamps light up, over the dimmed pier. */
+function BoardwalkLights() {
+  return (
+    <g fill="#FFE9A3">
+      {BOARDWALK_LAMPS.map(([x, y]) => (
+        <g key={x} transform={`translate(${String(x)} ${String(y - 16.6)})`}>
+          <circle r="5" opacity=".28" />
+          <circle r="1.9" />
         </g>
       ))}
     </g>
@@ -227,34 +276,22 @@ function BayHills({ palette }: BackdropProps) {
   return (
     <g>
       <path
-        d="M-5 188 V156 Q22 146 46 158 Q74 156 98 168 Q150 170 210 176 Q300 168 395 172 V188Z"
+        d="M-5 188 V138 Q30 136 62 148 Q104 156 146 168 Q200 174 250 177 Q320 175 395 176 V188Z"
         fill={palette.hillShade}
       />
       <path
-        d="M-5 188 V172 Q40 164 84 176 Q160 180 240 182 Q320 176 395 180 V188Z"
+        d="M-5 188 V162 Q40 158 84 171 Q160 180 240 182 Q320 180 395 181 V188Z"
         fill={palette.hill}
       />
     </g>
   )
 }
 
-const SEAWALL: readonly [x: number, y: number, size: number][] = [
-  [6, 273, 9],
-  [24, 275, 8],
-  [40, 270, 9],
-  [58, 272, 8],
-  [75, 267, 9],
-  [93, 268, 8],
-  [110, 262, 9],
-  [128, 262, 8],
-  [145, 255, 9],
-  [162, 252, 8],
-  [178, 245, 9],
-  [194, 239, 8],
-  [208, 231, 9],
-  [223, 223, 8],
-]
-const ROCKS = ['#A99F90', '#C4BBAB', '#938A7C']
+// One low wall of fitted stones along the water.
+const SEAWALL =
+  'M-5 262 Q60 264 112 253 Q160 242 196 223 Q216 210 250 204 Q224 220 204 234 Q166 256 116 268 Q60 279 -5 277Z'
+const SEAWALL_JOINTS =
+  'M14 263 l2 7 l-4 7 M34 263 l-2 8 M46 262 l3 6 l-2 8 M66 261 l1 7 M84 258 l3 7 l-2 9 M102 255 l3 7 M118 251 l5 7 l-2 8 M138 247 l4 7 M154 241 l5 7 l0 7 M172 234 l5 7 M186 228 l6 7 l1 6 M204 218 l6 7 M-5 270 Q30 272 49 269 M50 269 Q80 268 105 262 M123 258 Q150 252 177 241'
 
 /** The seawall and the grass along the road, where people stand to look at the bay. */
 function Seaside({ palette }: { palette: Palette }) {
@@ -265,14 +302,14 @@ function Seaside({ palette }: { palette: Palette }) {
         fill={palette.hill}
       />
       <path d="M0 290 Q150 288 250 262 Q330 244 390 244 V300 H0Z" fill={palette.hillShade} />
-      {SEAWALL.map(([x, y, size], index) => (
-        <path
-          key={x}
-          d="M-1 .5 L-.7 -.5 L.2 -.7 L.9 -.3 L1 .5Z"
-          transform={`translate(${String(x)} ${String(y)}) scale(${String(size * 1.15)})`}
-          fill={ROCKS[index % ROCKS.length]}
-        />
-      ))}
+      <path d={SEAWALL} fill="#B5AB9B" />
+      <path
+        d={SEAWALL_JOINTS}
+        fill="none"
+        stroke="#7F766A"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
     </g>
   )
 }
@@ -539,6 +576,7 @@ export const TOWN_VIEWS: Record<string, TownView> = {
   'jose-panganiban': {
     name: { en: 'The Boardwalk', fil: 'Ang Boardwalk' },
     Landmark: Boardwalk,
+    Lights: BoardwalkLights,
     Backdrop: BayHills,
     Shore: Seaside,
     stands: 'pier',

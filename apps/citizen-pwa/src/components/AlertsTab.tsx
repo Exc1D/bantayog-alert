@@ -251,6 +251,7 @@ export function AlertsTab() {
           mood={MOOD[watch]}
           // In an emergency the warning comes before the picture.
           isCompact={!isQuiet}
+          isAlertNamed={false}
           controls={<BackButton />}
         >
           <WatchMessage

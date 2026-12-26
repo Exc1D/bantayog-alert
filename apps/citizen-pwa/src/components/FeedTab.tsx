@@ -15,6 +15,7 @@ import type { MessageKey } from '../utils/translations.js'
 import { Composer } from './FeedTab/Composer.js'
 import { CONDITIONS, isTrouble } from './FeedTab/conditions.js'
 import { ComposerBar } from './FeedTab/ComposerBar.js'
+import { AccountSheet } from './FeedTab/AccountSheet.js'
 import { Stories } from './FeedTab/Stories.js'
 import { FeedCard } from './FeedTab/FeedCard.js'
 import { canAgreeWith, groupPosts } from './FeedTab/group-posts.js'
@@ -23,7 +24,7 @@ import { TownToday } from './FeedTab/TownToday.js'
 import { ErrorNote } from './ErrorNote.js'
 import type { BantayMood } from './HomeTab/Bantay.js'
 import { DoneThisWeek } from './HomeTab/HappeningList.js'
-import { NearbyAlertRow } from './HomeTab/NearbyAlertRow.js'
+import { AlertRow } from './HomeTab/AlertRow.js'
 import { isActiveIncident } from './HomeTab/town-status.js'
 import { skyForHour, type Sky } from './HomeTab/TownScene.js'
 import type { PublicIncident } from './MapTab/types.js'
@@ -332,9 +333,9 @@ function FollowOfficial() {
   )
 }
 
-function OfficialRow({ level, nearbyTitle }: TownWatch) {
+function OfficialRow({ level, title }: TownWatch) {
   if (level === 'emergency') return <FollowOfficial />
-  return nearbyTitle ? <NearbyAlertRow title={nearbyTitle} /> : null
+  return title ? <AlertRow title={title} /> : null
 }
 
 function FeedNotice({ notice }: { notice: MessageKey | null }) {
@@ -408,10 +409,6 @@ function useComposer(onOpen: () => void) {
       setIsOpen(true)
       ref.current?.scrollIntoView({ block: 'start' })
     },
-    /** Someone started typing: it must not close under their fingers. */
-    keepOpen: () => {
-      setIsOpen(true)
-    },
     close: () => {
       setStartWith('')
       setIsOpen(false)
@@ -420,14 +417,11 @@ function useComposer(onOpen: () => void) {
 }
 
 function ComposerArea({
-  composer: { ref, isOpen, startWith, open, keepOpen, close },
-  isPinned,
+  composer: { ref, isOpen, startWith, open, close },
   isEmergency,
   ...form
 }: {
   composer: ReturnType<typeof useComposer>
-  /** On an empty feed the question is already open, and there is nothing to go back to. */
-  isPinned: boolean
   isEmergency: boolean
   townId: string
   isOnline: boolean
@@ -437,14 +431,13 @@ function ComposerArea({
 }) {
   return (
     <div ref={ref} className="scroll-mt-2">
-      {isOpen || isPinned ? (
+      {isOpen ? (
         <Composer
           key={startWith}
           {...form}
           isAvailable={hasFirebaseConfig()}
           startWith={startWith}
-          onStart={keepOpen}
-          onClose={isPinned ? null : close}
+          onClose={close}
         />
       ) : (
         <ComposerBar isEmergency={isEmergency} onOpen={open} />
@@ -469,6 +462,7 @@ export function FeedTab() {
   const { language, t } = useLanguage()
   const homeTown = useHomeTown()
   const [townId, setTownId] = useState(homeTown ?? '')
+  const [agreeing, setAgreeing] = useState<SituationUpdate | null>(null)
   const [notice, setNotice] = useState<MessageKey | null>(null)
   const composer = useComposer(() => {
     setNotice(null)
@@ -482,7 +476,6 @@ export function FeedTab() {
   const { today, visible, elsewhere, isLoading, hasFailed, retry } = useTodaysPosts(town, now)
   const state = feedStateFor(visible, isLoading, hasFailed)
   const isEmpty = visible.length === 0
-  // An empty page is an invitation: the first question is already on it.
   const isQuietAndEmpty = state === 'quiet' && isEmpty
   const isWatchCalm = watch.level === 'calm'
   const { incidents, active, isClear } = useTownReports(town, isQuietAndEmpty ? 7 : 1)
@@ -502,8 +495,9 @@ export function FeedTab() {
     },
     // One tap only speaks for the town this phone lives in.
     onAgree: (update: SituationUpdate) => {
-      const canSend = navigatorOnline && hasFirebaseConfig() && !needsAccount
-      if (canSend && update.municipalityId === homeTown) agree(update)
+      const canSend = navigatorOnline && hasFirebaseConfig()
+      if (needsAccount) setAgreeing(update)
+      else if (canSend && update.municipalityId === homeTown) agree(update)
       else composer.open(update.condition)
     },
     onUndo: undo,
@@ -535,7 +529,6 @@ export function FeedTab() {
           <FeedNotice notice={notice} />
           <ComposerArea
             composer={composer}
-            isPinned={isQuietAndEmpty}
             townId={townId}
             isOnline={navigatorOnline}
             isEmergency={isEmergency}
@@ -547,17 +540,25 @@ export function FeedTab() {
             }}
           />
           <Stories incidents={active} isOneTown={town !== ''} now={now} />
+          {/* Nothing playful beside trouble, here or next door. The picture is the home town's. */}
+          {isQuietAndEmpty && isWatchCalm && isClear && townId && townId === homeTown ? (
+            <TownToday townId={townId} now={now} />
+          ) : null}
           {isEmpty ? (
             <QuietDay elsewhere={elsewhere} place={place} now={now} {...postProps} />
           ) : (
             <Posts updates={visible} isOneTown={town !== ''} {...postProps} />
           )}
-          {/* Nothing playful beside trouble, here or next door. The picture is the home town's. */}
-          {isQuietAndEmpty && isWatchCalm && isClear && townId && townId === homeTown ? (
-            <TownToday townId={townId} now={now} />
-          ) : null}
         </div>
       </div>
+      {agreeing ? (
+        <AccountSheet
+          post={agreeing}
+          onClose={() => {
+            setAgreeing(null)
+          }}
+        />
+      ) : null}
     </div>
   )
 }

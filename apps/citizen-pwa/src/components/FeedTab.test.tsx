@@ -110,10 +110,8 @@ function renderFeed() {
   )
 }
 
-/** On an empty feed the form is already open. */
 function openComposer() {
-  const open = screen.queryByRole('button', { name: 'Tell your neighbors' })
-  if (open) fireEvent.click(open)
+  fireEvent.click(screen.getByRole('button', { name: 'Tell your neighbors' }))
 }
 
 function write(text: string) {
@@ -232,6 +230,7 @@ describe('FeedTab', () => {
     mockAlerts.mockReturnValue(EMERGENCY)
     setHomeTown('labo')
     renderFeed()
+    openComposer()
     expect(screen.getByRole('button', { name: 'Flooding' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'No problem here' })).not.toBeInTheDocument()
   })
@@ -447,17 +446,33 @@ describe('Without an account', () => {
     setFeed({ updates: [post()] })
   })
 
-  it('says so before anyone types, and keeps what was tapped', () => {
+  it('says so at the post, offers a report instead, and keeps what was tapped', () => {
     renderFeed()
     fireEvent.click(screen.getByRole('button', { name: 'Same here' }))
-    expect(screen.getByText('You need a free account to post here.')).toBeInTheDocument()
+    expect(
+      screen.getByRole('dialog', { name: 'Add yourself with a free account' }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Send a report, no account needed' })).toHaveAttribute(
+      'href',
+      '/report?type=flood',
+    )
     expect(screen.getByRole('link', { name: 'Create account' })).toHaveAttribute(
       'href',
       '/register',
     )
-    expect(screen.queryByRole('button', { name: 'Share it' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('link', { name: 'Create account' }))
     expect(localStorage.getItem(DRAFT_KEY)).toContain('flooding')
     expect(mockCreate).not.toHaveBeenCalled()
+  })
+
+  it('says so before anyone types a post', () => {
+    renderFeed()
+    openComposer()
+    fireEvent.click(screen.getByRole('button', { name: 'Heavy rain' }))
+    expect(screen.getByText('You need a free account to post here.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Share it' })).not.toBeInTheDocument()
+    // Rain is not work for staff.
+    expect(screen.queryByRole('link', { name: /^Send a report/ })).not.toBeInTheDocument()
   })
 
   it('still shows someone who needs help the way to a rescue report', () => {

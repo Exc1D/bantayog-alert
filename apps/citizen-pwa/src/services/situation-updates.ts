@@ -71,10 +71,14 @@ function isSituationCondition(value: unknown): value is SituationCondition {
 }
 
 function mapSituationUpdateDoc(docSnap: QueryDocumentSnapshot): SituationUpdate | null {
-  const raw: unknown = docSnap.data()
+  return parseSituationUpdate(docSnap.id, docSnap.data())
+}
+
+export function parseSituationUpdate(id: unknown, raw: unknown): SituationUpdate | null {
   if (!raw || typeof raw !== 'object') return null
   const data = raw as Record<string, unknown>
   if (
+    typeof id !== 'string' ||
     typeof data.authorUid !== 'string' ||
     typeof data.createdAt !== 'number' ||
     !Number.isFinite(data.createdAt) ||
@@ -89,7 +93,7 @@ function mapSituationUpdateDoc(docSnap: QueryDocumentSnapshot): SituationUpdate 
   }
 
   const update: SituationUpdate = {
-    id: docSnap.id,
+    id,
     authorUid: data.authorUid,
     createdAt: data.createdAt,
     municipalityId: data.municipalityId,

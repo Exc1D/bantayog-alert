@@ -37,7 +37,14 @@ export function ReportHeader({
   )
   if (isUrgent) {
     return (
-      <SceneHeader title={title} sky="emergency" mood="alarm" isCompact leading={back}>
+      <SceneHeader
+        title={title}
+        sky="emergency"
+        mood="alarm"
+        isCompact
+        isAlertNamed={false}
+        leading={back}
+      >
         {children}
       </SceneHeader>
     )
@@ -48,6 +55,7 @@ export function ReportHeader({
       sky="active"
       mood="alert"
       isCompact
+      isAlertNamed={!step}
       controls={
         <>
           {back}
@@ -128,7 +136,7 @@ export function BottomBar({
   const { t } = useLanguage()
   return (
     <div
-      className="sticky bottom-0 z-float mt-auto border-t border-surface-200 bg-white px-4 pt-3"
+      className="sticky bottom-0 z-float mt-auto large:static border-t border-surface-200 bg-white px-4 pt-3"
       style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom, 0px))' }}
     >
       {missing ? (
@@ -137,7 +145,7 @@ export function BottomBar({
         </p>
       ) : null}
       {children ? <div className="mb-3 empty:hidden">{children}</div> : null}
-      <div className="flex gap-3">
+      <div className="flex gap-3 large:flex-col">
         {beside}
         <button
           type="button"

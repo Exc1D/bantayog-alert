@@ -1,19 +1,20 @@
 import type { ReactNode } from 'react'
 import { useHomeTown } from '../hooks/useHomeTown.js'
-import { useTownWatch } from '../hooks/useTownWatch.js'
+import { useTownWatch, type TownWatch } from '../hooks/useTownWatch.js'
 import { usePageTitle } from '../hooks/usePageTitle.js'
 import { Bantay, type BantayMood } from './HomeTab/Bantay.js'
+import { AlertRow } from './HomeTab/AlertRow.js'
+import { MUNICIPALITY_LABELS } from './SubmitReportForm/location-constants.js'
 import type { TownGift } from './HomeTab/daily-questions.js'
 import { TownLandmark, TownScene, type Sky } from './HomeTab/TownScene.js'
 
 const NO_GIFTS: readonly TownGift[] = []
 
 const TITLE_CLASS =
-  'm-0 text-balance font-display text-[min(1.6875rem,8vw)] font-extrabold leading-[1.1]'
+  'm-0 text-balance font-display text-[min(1.6875rem,8vw)] font-extrabold leading-[1.1] large:text-[10vw]'
 
 /** Every screen shares the sky of an official alert, here or in the next town. */
-function useShared({ sky, mood, gifts }: Look): Look {
-  const { level: watch } = useTownWatch(useHomeTown())
+function shareSky({ sky, mood, gifts }: Look, watch: TownWatch['level']): Look {
   if (watch === 'calm') return { sky, mood, gifts }
   return {
     sky: watch === 'emergency' || sky === 'emergency' ? 'emergency' : 'active',
@@ -109,6 +110,7 @@ function SlimHeader({ title, shown }: Pick<HeaderProps, 'title' | 'shown'>) {
         <h1 className="m-0 mb-3 rounded-[20px] bg-white px-4 py-2 font-display text-[min(1.375rem,7vw)] font-extrabold leading-tight text-surface-900">
           {title}
         </h1>
+        <TownLandmark sky={shown.sky} isSmall />
         <Bantay
           mood={shown.mood}
           sky={shown.sky}
@@ -124,7 +126,7 @@ function WholeHeader({ title, shown, hasBag, controls, children }: HeaderProps) 
   return (
     <Backdrop shown={shown} isWhole>
       {controls ? (
-        <div className="mb-3 flex items-center justify-between gap-3">{controls}</div>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">{controls}</div>
       ) : null}
       <div className="rounded-[26px] bg-white px-[20px] pb-4 pt-3 text-[0.9375rem] leading-snug text-surface-900 [&_p]:m-0">
         <h1 className={TITLE_CLASS}>{title}</h1>
@@ -137,6 +139,18 @@ function WholeHeader({ title, shown, hasBag, controls, children }: HeaderProps) 
         className="ml-auto mt-3 block h-[150px] w-auto short:h-[92px] large:h-[92px]"
       />
     </Backdrop>
+  )
+}
+
+/** The sky is never red without saying why. */
+function WhyTheSky({ watch, townId = '' }: { watch: TownWatch; townId: string | undefined }) {
+  if (!watch.title) return null
+  const place = watch.level === 'emergency' ? MUNICIPALITY_LABELS[townId] : undefined
+  return (
+    // Words under a compact header are a div, and need room below them.
+    <div className="[div+&]:mt-4">
+      <AlertRow title={watch.title} place={place} />
+    </div>
   )
 }
 
@@ -155,6 +169,7 @@ export function SceneHeader({
   isSlim = false,
   controls,
   leading,
+  isAlertNamed = true,
   children,
 }: {
   title: string
@@ -168,11 +183,20 @@ export function SceneHeader({
   controls?: ReactNode
   /** Sits beside the title, so a screen for someone in danger wastes no height. */
   leading?: ReactNode
+  /** Off where the page itself shows the alert, or where nothing may distract from a report. */
+  isAlertNamed?: boolean
   children?: ReactNode
 }) {
   usePageTitle(title)
-  const shown = useShared({ sky, mood, gifts })
+  const homeTown = useHomeTown()
+  const watch = useTownWatch(homeTown)
+  const shown = shareSky({ sky, mood, gifts }, watch.level)
   if (isSlim) return <SlimHeader title={title} shown={shown} />
   const props = { title, shown, hasBag, controls, children }
-  return isCompact ? <CompactHeader {...props} leading={leading} /> : <WholeHeader {...props} />
+  return (
+    <>
+      {isCompact ? <CompactHeader {...props} leading={leading} /> : <WholeHeader {...props} />}
+      {isAlertNamed ? <WhyTheSky watch={watch} townId={homeTown} /> : null}
+    </>
+  )
 }

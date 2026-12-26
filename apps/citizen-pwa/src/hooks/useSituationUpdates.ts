@@ -1,6 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { readFromPhone, saveToPhone } from '../lib/phone-store.js'
 import { hasFirebaseConfig } from '../services/firebase.js'
-import { subscribeSituationUpdates, type SituationUpdate } from '../services/situation-updates.js'
+import {
+  parseSituationUpdate,
+  subscribeSituationUpdates,
+  type SituationUpdate,
+} from '../services/situation-updates.js'
+
+const SAVED_KEY = 'bantayog_feed_posts'
+
+/** What this phone last loaded, so the feed is not blank without signal. */
+function savedPosts(): SituationUpdate[] {
+  const saved = readFromPhone(SAVED_KEY)
+  if (!Array.isArray(saved)) return []
+  return saved.flatMap((post: { id?: unknown } | null) => {
+    const update = parseSituationUpdate(post?.id, post)
+    return update ? [update] : []
+  })
+}
 
 /** The latest posts of the whole province. Pick a town on the phone: another query costs reads. */
 export function useSituationUpdates(): {
@@ -11,7 +28,7 @@ export function useSituationUpdates(): {
   retry: () => void
 } {
   const firebaseConfigured = hasFirebaseConfig()
-  const [updates, setUpdates] = useState<SituationUpdate[]>([])
+  const [updates, setUpdates] = useState(() => (navigator.onLine ? [] : savedPosts()))
   const [loading, setLoading] = useState(firebaseConfigured)
   const [error, setError] = useState<unknown>(null)
   const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null)
@@ -39,6 +56,7 @@ export function useSituationUpdates(): {
       (allUpdates) => {
         if (versionRef.current !== currentVersion) return
         setUpdates(allUpdates)
+        saveToPhone(SAVED_KEY, allUpdates)
         setError(null)
         setLastUpdatedAt(Date.now())
         setLoading(false)
@@ -46,6 +64,7 @@ export function useSituationUpdates(): {
       (err) => {
         if (versionRef.current !== currentVersion) return
         setError(err)
+        setUpdates((shown) => (shown.length > 0 ? shown : savedPosts()))
         setLoading(false)
       },
     )

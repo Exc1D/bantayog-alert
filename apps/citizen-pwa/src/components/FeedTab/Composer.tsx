@@ -9,6 +9,7 @@ import { ChosenRow } from '../ChosenRow.js'
 import { ErrorNote } from '../ErrorNote.js'
 import { pointToMissing } from '../point-to-missing.js'
 import { FIELD_CLASS } from '../field-class.js'
+import { AccountChoices } from './AccountSheet.js'
 import { CONDITION_ORDER, CONDITIONS } from './conditions.js'
 import {
   loadDraft,
@@ -167,23 +168,21 @@ function NotARescue() {
   )
 }
 
-function Title({ onClose }: { onClose: (() => void) | null }) {
+function Title({ onClose }: { onClose: () => void }) {
   const { t } = useLanguage()
   return (
     <div className="flex items-start justify-between gap-3">
       <h2 className="m-0 font-display text-[1.375rem] font-extrabold leading-tight text-surface-900">
         {t('feed.composer.title')}
       </h2>
-      {onClose ? (
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label={t('common.close')}
-          className="-mr-1 -mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-0 bg-white text-surface-900"
-        >
-          <X size={20} aria-hidden="true" />
-        </button>
-      ) : null}
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label={t('common.close')}
+        className="-mr-1 -mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-0 bg-white text-surface-900"
+      >
+        <X size={20} aria-hidden="true" />
+      </button>
     </div>
   )
 }
@@ -226,16 +225,7 @@ function AccountFirst({ condition }: { condition: SituationCondition | '' }) {
   return (
     <div className="mt-4 rounded-2xl bg-surface-100 p-4 text-surface-900">
       <p className="m-0 text-base font-bold leading-snug">{t('feed.account.title')}</p>
-      <p className="m-0 mt-1 text-[0.9375rem] leading-snug">{t('feed.account.body')}</p>
-      <Link to="/register" className="btn btn--primary btn--full mt-3 no-underline">
-        {t('register.title')}
-      </Link>
-      <Link
-        to="/login"
-        className="mt-1 flex min-h-11 items-center justify-center text-[0.9375rem] font-bold text-brand-600 no-underline"
-      >
-        {t('profile.signIn')}
-      </Link>
+      <AccountChoices condition={condition} />
     </div>
   )
 }
@@ -274,7 +264,6 @@ export function Composer({
   startWith,
   canSaySafe,
   needsAccount,
-  onStart,
   onPosted,
   onClose,
 }: {
@@ -286,11 +275,8 @@ export function Composer({
   /** Nobody can vouch for a whole area while an official alert is on, here or next door. */
   canSaySafe: boolean
   needsAccount: boolean
-  /** The first tap or letter, so the form stays open while someone is using it. */
-  onStart: () => void
   onPosted: () => void
-  /** Absent when the feed is empty: there is nothing to go back to. */
-  onClose: (() => void) | null
+  onClose: () => void
 }) {
   const { t } = useLanguage()
   const [draft, setDraft] = useState(() => draftToStart(townId, startWith))
@@ -306,7 +292,6 @@ export function Composer({
 
   function change(part: Partial<ComposerDraft>): void {
     setDraft((current) => ({ ...current, ...part }))
-    onStart()
   }
 
   async function handleSubmit(event: SyntheticEvent<HTMLFormElement>): Promise<void> {

@@ -162,6 +162,10 @@ describe('ProfileTab', () => {
     })
     const { container } = renderProfile()
     expect(container.querySelector('header')).toHaveAttribute('data-calm', 'false')
+    // The red sky says why, in words.
+    expect(
+      screen.getByRole('link', { name: 'Official alert in Daet Signal No. 3' }),
+    ).toHaveAttribute('href', '/alerts')
     expect(screen.getByText(/Go-bag/)).toBeInTheDocument()
     expect(screen.queryByText(/paw print/)).not.toBeInTheDocument()
   })

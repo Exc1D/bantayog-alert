@@ -2,8 +2,8 @@ import { Link } from 'react-router-dom'
 import { ChevronRight, Siren } from 'lucide-react'
 import { useLanguage } from '../../hooks/useLanguage.js'
 
-/** A storm next door is news here too. */
-export function NearbyAlertRow({ title }: { title: string }) {
+/** A red or amber sky always says why, and leads to the alert. A storm next door is news here too. */
+export function AlertRow({ title, place }: { title: string; place?: string | undefined }) {
   const { t } = useLanguage()
   return (
     <Link
@@ -13,7 +13,7 @@ export function NearbyAlertRow({ title }: { title: string }) {
       <Siren size={22} aria-hidden="true" className="shrink-0 text-danger-600" />
       <span className="min-w-0 flex-1">
         <span className="block text-[0.8125rem] font-bold text-danger-600">
-          {t('home.now.alertNearby')}
+          {place ? t('home.now.alertIn', { place }) : t('home.now.alertNearby')}
         </span>
         <span className="block text-[0.9375rem] font-bold">{title}</span>
       </span>

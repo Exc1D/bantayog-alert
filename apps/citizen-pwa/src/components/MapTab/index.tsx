@@ -359,7 +359,7 @@ function TopBar({
   const { t } = useLanguage()
   return (
     <div
-      className="pointer-events-none absolute inset-x-0 top-0 z-[800] flex items-start gap-2 px-4 [&>*]:pointer-events-auto [&>*]:shadow-lg"
+      className="pointer-events-none absolute inset-x-0 top-0 z-[800] flex items-start gap-2 px-4 large:flex-wrap large:[&>label]:w-full [&>*]:pointer-events-auto [&>*]:shadow-lg"
       style={{ paddingTop: 'max(12px, env(safe-area-inset-top, 0px))' }}
     >
       <TownSelect
