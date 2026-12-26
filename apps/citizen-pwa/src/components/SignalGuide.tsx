@@ -1,0 +1,56 @@
+import { useLanguage } from '../hooks/useLanguage.js'
+
+// PAGASA's Tropical Cyclone Wind Signals, as revised on 23 March 2022:
+// https://bagong.pagasa.dost.gov.ph/learning-tools/tropical-cyclone-wind-signal
+const SIGNALS = [
+  { level: 1, wind: '39–61', hours: 36, threatKey: 'signals.threat1', tile: 'bg-[#8FD6F5]' },
+  { level: 2, wind: '62–88', hours: 24, threatKey: 'signals.threat2', tile: 'bg-[#FFE27A]' },
+  { level: 3, wind: '89–117', hours: 18, threatKey: 'signals.threat3', tile: 'bg-[#F9A03F]' },
+  {
+    level: 4,
+    wind: '118–184',
+    hours: 12,
+    threatKey: 'signals.threat4',
+    tile: 'bg-danger-600 text-white',
+  },
+  {
+    level: 5,
+    wind: '185+',
+    hours: 12,
+    threatKey: 'signals.threat5',
+    tile: 'bg-[#6B2FA0] text-white',
+  },
+] as const
+
+/** What each typhoon signal means. Works with no signal, so it is always here. */
+export function SignalGuide() {
+  const { t } = useLanguage()
+  return (
+    <section aria-labelledby="signal-guide-title" className="px-4 pt-7">
+      <h2
+        id="signal-guide-title"
+        className="m-0 font-display text-[22px] font-extrabold leading-tight text-surface-900"
+      >
+        {t('signals.title')}
+      </h2>
+      <ul className="m-0 mt-3 grid list-none grid-cols-1 gap-3 p-0">
+        {SIGNALS.map(({ level, wind, hours, threatKey, tile }) => (
+          <li key={level} className="flex items-center gap-3 text-surface-900">
+            <span
+              aria-hidden="true"
+              className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl font-display text-[28px] font-extrabold ${tile}`}
+            >
+              {level}
+            </span>
+            <span className="min-w-0 text-[15px] leading-snug">
+              <span className="sr-only">{t('signals.name', { level })}: </span>
+              <span className="block font-bold">{t(threatKey)}</span>
+              <span className="block text-surface-700">{t('signals.wind', { wind, hours })}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="m-0 mt-3 text-[13px] text-surface-700">{t('signals.source')}</p>
+    </section>
+  )
+}

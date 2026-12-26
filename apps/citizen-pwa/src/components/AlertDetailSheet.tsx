@@ -1,15 +1,19 @@
 import { useRef } from 'react'
-import { Building2, Clock, X } from 'lucide-react'
+import { Building2, Clock, MapPin, X } from 'lucide-react'
 import type { AlertDoc } from '@bantayog/shared-types'
 import { useFocusTrap } from '../hooks/useFocusTrap.js'
 import { severityMeta } from '../utils/alertUtils.js'
 import { useLanguage } from '../hooks/useLanguage.js'
+import { EmergencyCalls } from './EmergencyCalls.js'
 import { getSeverityPresentation } from '../utils/status-registry.js'
 import type { Language } from '../utils/translations.js'
 
 interface AlertDetailSheetProps {
   alert: (AlertDoc & { issuedBy?: string }) | null
   open: boolean
+  towns: string
+  /** Only an alert still in effect shows who to call. */
+  isCurrent: boolean
   onClose: () => void
 }
 
@@ -21,7 +25,13 @@ function formatTimestamp(ts: number, language: Language): string {
   })
 }
 
-export function AlertDetailSheet({ alert, open, onClose }: AlertDetailSheetProps) {
+export function AlertDetailSheet({
+  alert,
+  open,
+  towns,
+  isCurrent,
+  onClose,
+}: AlertDetailSheetProps) {
   const sheetRef = useRef<HTMLDivElement>(null)
   const { language, t } = useLanguage()
   useFocusTrap(sheetRef, open)
@@ -98,6 +108,12 @@ export function AlertDetailSheet({ alert, open, onClose }: AlertDetailSheetProps
                 {formatTimestamp(alert.publishedAt, language)}
               </time>
             </div>
+            {towns ? (
+              <div className="flex items-center gap-2 font-semibold text-surface-900">
+                <MapPin size={16} aria-hidden="true" />
+                <span>{towns}</span>
+              </div>
+            ) : null}
             {alert.issuedBy && (
               <div className="flex items-center gap-2">
                 <Building2 size={16} aria-hidden="true" />
@@ -112,8 +128,8 @@ export function AlertDetailSheet({ alert, open, onClose }: AlertDetailSheetProps
               {alert.body}
             </p>
           </div>
+          {isCurrent ? <EmergencyCalls /> : null}
         </div>
-        <div className="pointer-events-none absolute bottom-0 inset-x-0 h-8 bg-gradient-to-t from-white to-transparent" />
       </div>
     </div>
   )

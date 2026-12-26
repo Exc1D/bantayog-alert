@@ -241,45 +241,33 @@ function Head({ mood }: { mood: BantayMood }) {
   )
 }
 
-/** Paw over one eye, looking for a town he cannot see. */
-function SearchingPaw() {
+/** The raised foreleg. The head covers the elbow. */
+function SearchingLeg() {
+  const path = 'M136 160 Q164 128 150 74'
   return (
     <>
-      <path
-        d="M140 146 Q166 134 158 104"
-        fill="none"
-        stroke={FUR_DARK}
-        strokeWidth="21"
-        strokeLinecap="round"
-      />
-      <path
-        d="M140 146 Q166 134 158 104"
-        fill="none"
-        stroke={FUR}
-        strokeWidth="17"
-        strokeLinecap="round"
-      />
-      <path
-        d="M158 100 Q150 72 122 65"
-        fill="none"
-        stroke={FUR_DARK}
-        strokeWidth="22"
-        strokeLinecap="round"
-      />
-      <path
-        d="M158 100 Q150 72 122 65"
-        fill="none"
-        stroke={CREAM}
-        strokeWidth="18"
-        strokeLinecap="round"
-      />
-      <path
-        d="M118 59 l-1 9 M126 58 l-1 10"
-        stroke={FUR_DARK}
-        strokeWidth="2.4"
-        strokeLinecap="round"
-      />
+      <path d={path} fill="none" stroke={FUR_DARK} strokeWidth="23" strokeLinecap="round" />
+      <path d={path} fill="none" stroke={FUR} strokeWidth="19" strokeLinecap="round" />
     </>
+  )
+}
+
+/** Paw held above the brow, looking for a town he cannot see. */
+function SearchingPaw() {
+  return (
+    <g transform="rotate(14 134 62)">
+      <rect
+        x="110"
+        y="51"
+        width="48"
+        height="21"
+        rx="10.5"
+        fill={FUR}
+        stroke={FUR_DARK}
+        strokeWidth="2.5"
+      />
+      <path d="M119 57 v6 M127 57 v6" stroke={FUR_DARK} strokeWidth="2.4" strokeLinecap="round" />
+    </g>
   )
 }
 
@@ -329,6 +317,7 @@ function SittingBantay({ mood }: { mood: BantayMood }) {
       </g>
       <SittingBody />
       <Bandana />
+      {mood === 'lost' ? <SearchingLeg /> : null}
       <g transform={mood === 'lost' ? 'rotate(-6 100 124)' : undefined}>
         <Head mood={mood} />
       </g>

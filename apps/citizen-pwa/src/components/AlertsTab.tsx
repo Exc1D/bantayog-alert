@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Building2, ChevronRight, MapPin } from 'lucide-react'
 import type { AlertDoc } from '@bantayog/shared-types'
 import { useAlertReadState } from '../hooks/useAlertReadState.js'
@@ -7,12 +7,79 @@ import { useLanguage } from '../hooks/useLanguage.js'
 import { compactTimeKey } from '../lib/time-ago.js'
 import { getSeverityPresentation } from '../utils/status-registry.js'
 import { AlertDetailSheet } from './AlertDetailSheet.js'
+import { EmergencyCalls } from './EmergencyCalls.js'
 import { Bantay, type BantayMood } from './HomeTab/Bantay.js'
 import { byUrgency, isCurrentAlert, isEmergencyAlert } from './HomeTab/town-status.js'
 import { skyForHour, TownScene, type Sky } from './HomeTab/TownScene.js'
+import { SignalGuide } from './SignalGuide.js'
 import { MUNICIPALITY_LABELS } from './SubmitReportForm/location-constants.js'
 
 type ListedAlert = AlertDoc & { issuedBy?: string }
+
+function townNames(alert: ListedAlert): string {
+  return (alert.municipalityIds ?? []).map((id) => MUNICIPALITY_LABELS[id] ?? id).join(', ')
+}
+
+/** Spans only, so it can sit inside a button. */
+function AlertFacts({
+  alert,
+  isUnread,
+  isWhole = false,
+}: {
+  alert: ListedAlert
+  isUnread: boolean
+  isWhole?: boolean
+}) {
+  const { t } = useLanguage()
+  const severity = getSeverityPresentation(alert.severity)
+  const published = compactTimeKey(alert.publishedAt)
+  const towns = townNames(alert)
+  return (
+    <span className="block min-w-0 flex-1">
+      <span className="flex flex-wrap items-center gap-2 text-[13px] text-surface-700">
+        <span
+          className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold"
+          style={{ backgroundColor: severity.bg, color: severity.fg }}
+        >
+          <severity.icon size={14} />
+          <span>{t(severity.labelKey)}</span>
+        </span>
+        <span>{t(published.key, { count: published.count })}</span>
+        {isUnread ? (
+          <span className="rounded-full bg-danger-600 px-2 py-0.5 text-xs font-bold text-white">
+            {t('alerts.new')}
+          </span>
+        ) : null}
+      </span>
+      <span
+        className={`mt-2 block text-balance font-display font-extrabold leading-[1.15] ${isWhole ? 'text-2xl' : 'text-[21px]'}`}
+      >
+        {alert.title}
+      </span>
+      <span
+        className={
+          isWhole
+            ? 'mt-1.5 block whitespace-pre-wrap text-[17px] leading-normal text-surface-900'
+            : 'mt-1 line-clamp-3 text-[15px] leading-snug text-surface-700'
+        }
+      >
+        {alert.body}
+      </span>
+      {towns ? (
+        <span className="mt-2 flex items-center gap-1.5 text-sm font-semibold">
+          <MapPin size={16} aria-hidden="true" className="shrink-0" />
+          <span>{towns}</span>
+        </span>
+      ) : null}
+      {alert.issuedBy ? (
+        <span className="mt-1 flex items-center gap-1.5 text-sm text-surface-700">
+          <Building2 size={16} aria-hidden="true" className="shrink-0" />
+          <span>{t('alerts.issuedBy', { issuer: alert.issuedBy })}</span>
+        </span>
+      ) : null}
+    </span>
+  )
+}
 
 function AlertCard({
   alert,
@@ -25,10 +92,6 @@ function AlertCard({
   isUnread: boolean
   onClick: () => void
 }) {
-  const { t } = useLanguage()
-  const severity = getSeverityPresentation(alert.severity)
-  const published = compactTimeKey(alert.publishedAt)
-  const towns = (alert.municipalityIds ?? []).map((id) => MUNICIPALITY_LABELS[id] ?? id).join(', ')
   return (
     <button
       type="button"
@@ -38,43 +101,24 @@ function AlertCard({
         isCurrent ? 'bg-[#FFE9E3]' : 'bg-surface-100'
       }`}
     >
-      <span className="min-w-0 flex-1">
-        <span className="flex flex-wrap items-center gap-2 text-[13px] text-surface-700">
-          <span
-            className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold"
-            style={{ backgroundColor: severity.bg, color: severity.fg }}
-          >
-            <severity.icon size={14} />
-            <span>{t(severity.labelKey)}</span>
-          </span>
-          <span>{t(published.key, { count: published.count })}</span>
-          {isUnread ? (
-            <span className="rounded-full bg-danger-600 px-2 py-0.5 text-xs font-bold text-white">
-              {t('alerts.new')}
-            </span>
-          ) : null}
-        </span>
-        <span className="mt-2 block font-display text-[21px] font-extrabold leading-[1.15]">
-          {alert.title}
-        </span>
-        <span className="mt-1 line-clamp-3 block text-[15px] leading-snug text-surface-700">
-          {alert.body}
-        </span>
-        {towns ? (
-          <span className="mt-2 flex items-center gap-1.5 text-sm font-semibold">
-            <MapPin size={16} aria-hidden="true" className="shrink-0" />
-            <span>{towns}</span>
-          </span>
-        ) : null}
-        {alert.issuedBy ? (
-          <span className="mt-1 flex items-center gap-1.5 text-sm text-surface-700">
-            <Building2 size={16} aria-hidden="true" className="shrink-0" />
-            <span>{t('alerts.issuedBy', { issuer: alert.issuedBy })}</span>
-          </span>
-        ) : null}
-      </span>
+      <AlertFacts alert={alert} isUnread={isUnread} />
       <ChevronRight size={22} aria-hidden="true" className="shrink-0 text-surface-600" />
     </button>
+  )
+}
+
+/** With one alert in effect there is nothing to choose: show all of it, and who to call. */
+function OnlyAlert({ alert }: { alert: ListedAlert }) {
+  const { isUnread, markAsRead } = useAlertReadState()
+  const isNew = isUnread(alert.id)
+  useEffect(() => {
+    if (isNew) markAsRead(alert.id)
+  }, [alert.id, isNew, markAsRead])
+  return (
+    <article className="rounded-3xl bg-[#FFE9E3] p-4 text-surface-900">
+      <AlertFacts alert={alert} isUnread={false} isWhole />
+      <EmergencyCalls />
+    </article>
   )
 }
 
@@ -101,14 +145,18 @@ function skyFor(watch: Watch, openedAt: number): Sky {
   return skyForHour(new Date(openedAt).getHours())
 }
 
+const CLOCK = new Intl.DateTimeFormat('en-PH', { hour: 'numeric', minute: '2-digit' })
+
 function WatchMessage({
   watch,
   currentCount,
   isStale,
+  checkedAt,
 }: {
   watch: Watch
   currentCount: number
   isStale: boolean
+  checkedAt: number | null
 }) {
   const { t } = useLanguage()
   if (watch === 'checking') return <p role="status">{t('alerts.loading')}…</p>
@@ -124,7 +172,7 @@ function WatchMessage({
     return (
       <div role="status">
         <p className="font-bold">{t('alerts.empty')}</p>
-        <p>{t('alerts.emptyBody')}</p>
+        {checkedAt ? <p>{t('alerts.checkedAt', { time: CLOCK.format(checkedAt) })}</p> : null}
       </div>
     )
   }
@@ -143,9 +191,9 @@ function WatchMessage({
 }
 
 export function AlertsTab() {
-  const { alerts, loading, error } = useAlerts()
+  const { alerts, loading, error, checkedAt } = useAlerts()
   const { language, t } = useLanguage()
-  const { markAsRead, isUnread, unreadCount } = useAlertReadState()
+  const { markAsRead, isUnread } = useAlertReadState()
   const [selectedAlert, setSelectedAlert] = useState<ListedAlert | null>(null)
   const [openedAt] = useState(() => Date.now())
 
@@ -155,7 +203,8 @@ export function AlertsTab() {
     .sort((a, b) => b.publishedAt - a.publishedAt)
   const watch = watchFor(current, loading, Boolean(error))
   const sky = skyFor(watch, openedAt)
-  const unread = unreadCount(alerts.map(({ id }) => id))
+  const onlyAlert = current.length === 1 ? current[0] : undefined
+  const isQuiet = current.length === 0
   const groups = [
     { titleKey: 'alerts.currentTitle', list: current, isCurrent: true },
     { titleKey: 'alerts.earlierTitle', list: earlier, isCurrent: false },
@@ -166,27 +215,38 @@ export function AlertsTab() {
       <div className="mx-auto w-full max-w-lg pb-10">
         <header
           data-calm={watch === 'quiet'}
-          className="relative isolate overflow-hidden px-4"
+          className={`relative isolate overflow-hidden px-4 ${
+            // In an emergency the warning comes before the picture.
+            isQuiet ? '' : 'flex items-end gap-1'
+          }`}
           style={{ paddingTop: 'max(16px, env(safe-area-inset-top, 0px))' }}
         >
           <div className="absolute inset-0 -z-10">
             <TownScene sky={sky} gifts={[]} />
           </div>
-          <div className="rounded-[26px] bg-white px-5 pb-4 pt-3 text-[15px] leading-snug text-surface-900 [&_p]:m-0">
+          <div
+            className={`rounded-[26px] bg-white px-5 pb-4 pt-3 text-[15px] leading-snug text-surface-900 [&_p]:m-0 ${
+              isQuiet ? '' : 'mb-5 min-w-0 flex-1'
+            }`}
+          >
             <h1 className="m-0 font-display text-[27px] font-extrabold leading-[1.1]">
               {t('alerts.title')}
             </h1>
-            <WatchMessage watch={watch} currentCount={current.length} isStale={Boolean(error)} />
-            {unread > 0 ? (
-              <p className="text-surface-700">
-                {t(unread === 1 ? 'alerts.unreadOne' : 'alerts.unreadMany', { count: unread })}
-              </p>
-            ) : null}
+            <WatchMessage
+              watch={watch}
+              currentCount={current.length}
+              isStale={Boolean(error)}
+              checkedAt={checkedAt}
+            />
           </div>
           <Bantay
             mood={MOOD[watch]}
             isNight={sky === 'night'}
-            className="ml-auto mt-3 block h-[150px] w-auto short:h-24"
+            className={
+              isQuiet
+                ? 'ml-auto mt-3 block h-[150px] w-auto short:h-24'
+                : 'block h-[124px] w-auto shrink-0'
+            }
           />
         </header>
 
@@ -197,7 +257,8 @@ export function AlertsTab() {
                 {t(titleKey)}
               </h2>
               <div className="grid grid-cols-1 gap-3">
-                {list.map((alert) => (
+                {isCurrent && onlyAlert ? <OnlyAlert alert={onlyAlert} /> : null}
+                {(isCurrent && onlyAlert ? [] : list).map((alert) => (
                   <AlertCard
                     key={alert.id}
                     alert={alert}
@@ -213,11 +274,14 @@ export function AlertsTab() {
             </section>
           ) : null,
         )}
+        <SignalGuide />
       </div>
 
       <AlertDetailSheet
         alert={selectedAlert}
         open={selectedAlert !== null}
+        towns={selectedAlert ? townNames(selectedAlert) : ''}
+        isCurrent={selectedAlert !== null && isCurrentAlert(selectedAlert, openedAt)}
         onClose={() => {
           setSelectedAlert(null)
         }}

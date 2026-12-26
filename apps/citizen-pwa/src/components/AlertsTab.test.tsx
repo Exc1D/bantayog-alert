@@ -1,9 +1,10 @@
 import '@testing-library/jest-dom/vitest'
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { setLanguage } from '../hooks/useLanguage.js'
 
 const mockAlerts = vi.fn()
+const markAsRead = vi.hoisted(() => vi.fn())
 
 vi.mock('../hooks/useAlerts.js', () => ({
   useAlerts: () => mockAlerts(),
@@ -11,7 +12,7 @@ vi.mock('../hooks/useAlerts.js', () => ({
 
 vi.mock('../hooks/useAlertReadState.js', () => ({
   useAlertReadState: () => ({
-    markAsRead: vi.fn(),
+    markAsRead,
     isUnread: (id: string) => id === 'unread-alert',
     unreadCount: (ids: string[]) => ids.filter((id) => id === 'unread-alert').length,
     readAlerts: {},
@@ -121,6 +122,55 @@ describe('AlertsTab', () => {
     expect(screen.queryByRole('heading', { name: 'In effect now' })).not.toBeInTheDocument()
   })
 
+  const surge = {
+    id: 'unread-alert',
+    title: 'Storm surge',
+    body: 'Leave the shore now.',
+    severity: 'critical',
+    publishedAt: Date.now(),
+    municipalityIds: ['daet'],
+  }
+
+  it('shows a lone alert whole, with who to call, and counts it as read', () => {
+    mockAlerts.mockReturnValue({ alerts: [surge], loading: false })
+    render(<AlertsTab />)
+    expect(screen.queryByTestId('alert-card-unread-alert')).not.toBeInTheDocument()
+    expect(screen.getByText('Leave the shore now.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Call 911' })).toHaveAttribute('href', 'tel:911')
+    expect(markAsRead).toHaveBeenCalledWith('unread-alert')
+  })
+
+  it('offers a call and the towns inside an opened alert, but no call for an old one', () => {
+    const old = { ...surge, id: 'old', title: 'Old', publishedAt: Date.now() - 7 * 24 * 3_600_000 }
+    mockAlerts.mockReturnValue({
+      alerts: [surge, { ...surge, id: 'b', title: 'Second' }, old],
+      loading: false,
+    })
+    render(<AlertsTab />)
+    fireEvent.click(screen.getByTestId('alert-card-b'))
+    const opened = within(screen.getByRole('dialog', { name: 'Second' }))
+    expect(opened.getByRole('link', { name: 'Call 911' })).toBeInTheDocument()
+    expect(opened.getByText('Daet')).toBeInTheDocument()
+    // Never Daet's number for a phone that has not chosen a town.
+    expect(opened.queryByRole('link', { name: /MDRRMO/ })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('alert-card-old'))
+    const openedOld = within(screen.getByRole('dialog', { name: 'Old' }))
+    expect(openedOld.queryByRole('link')).not.toBeInTheDocument()
+  })
+
+  it('says when it last checked, and explains the typhoon signals', () => {
+    mockAlerts.mockReturnValue({
+      alerts: [],
+      loading: false,
+      checkedAt: new Date(2026, 5, 10, 9, 5).getTime(),
+    })
+    render(<AlertsTab />)
+    expect(screen.getByText(/Last checked 9:05/)).toBeInTheDocument()
+    expect(screen.getByText('Moderate to significant threat')).toBeInTheDocument()
+    expect(screen.getByText('Winds of 89–117 km/h within 18 hours')).toBeInTheDocument()
+  })
+
   it('names the towns an alert covers', () => {
     mockAlerts.mockReturnValue({
       alerts: [
@@ -139,7 +189,7 @@ describe('AlertsTab', () => {
     expect(screen.getByText('Daet, Basud')).toBeInTheDocument()
   })
 
-  it('shows unread count in header', () => {
+  it('marks only the unread alert as new', () => {
     mockAlerts.mockReturnValue({
       alerts: [
         {
@@ -160,7 +210,8 @@ describe('AlertsTab', () => {
       loading: false,
     })
     render(<AlertsTab />)
-    expect(screen.getByText('1 unread alert')).toBeInTheDocument()
+    expect(screen.getAllByText('New')).toHaveLength(1)
+    expect(screen.getByTestId('alert-card-unread-alert')).toHaveTextContent('New')
   })
 
   it('renders multiple alert cards', () => {
@@ -200,16 +251,19 @@ describe('AlertsTab in Filipino', () => {
 
     expect(container.firstElementChild).toHaveAttribute('lang', 'fil')
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Mga Alerto')
-    expect(screen.getByText('1 hindi pa nababasang alerto')).toBeInTheDocument()
     expect(screen.getByText('May umiiral na emergency alert')).toBeInTheDocument()
     expect(screen.getByText('KRITIKAL')).toBeInTheDocument()
     expect(screen.getByText('Inilabas ng: Daet MDRRMO')).toBeInTheDocument()
-    expect(screen.getByText('5 min ang nakalipas')).toBeInTheDocument()
+    expect(screen.getByText('5 min na')).toBeInTheDocument()
   })
 
   it('reads the alert detail sheet in Filipino', () => {
     setLanguage('fil')
-    mockAlerts.mockReturnValue({ alerts: [critical], loading: false, error: null })
+    mockAlerts.mockReturnValue({
+      alerts: [critical, { ...critical, id: 'second', title: 'Bagyo' }],
+      loading: false,
+      error: null,
+    })
     render(<AlertsTab />)
     fireEvent.click(screen.getByTestId('alert-card-unread-alert'))
 

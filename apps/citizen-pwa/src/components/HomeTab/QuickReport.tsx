@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { HeartPulse, LifeBuoy, Phone } from 'lucide-react'
-import { DEFAULT_CONTACT, type MunicipalityContact } from '../../hooks/useMunicipalityContact.js'
+import { hasOwnHotline, type MunicipalityContact } from '../../hooks/useMunicipalityContact.js'
 import { useLanguage } from '../../hooks/useLanguage.js'
 import { HAZARD_TILE_CLASS, HazardTile, REPORT_TYPES } from '../HazardTile.js'
 
@@ -38,8 +38,7 @@ function CallRow({
   townId: string | undefined
 }) {
   const { t } = useLanguage()
-  // The fallback is Daet's own number. Under any other town it reads as a mistake.
-  const hasLocalHotline = contact !== DEFAULT_CONTACT || townId === 'daet'
+  const hasLocalHotline = hasOwnHotline(contact, townId)
   return (
     <div className={`mt-3 grid gap-3 ${hasLocalHotline ? 'grid-cols-2' : 'grid-cols-1'}`}>
       <CallLink
