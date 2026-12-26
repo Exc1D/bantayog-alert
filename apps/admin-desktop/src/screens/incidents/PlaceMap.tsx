@@ -1,7 +1,8 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { MapContainer, useMapEvents } from 'react-leaflet'
 import { MapPin } from 'lucide-react'
-import { kmBetween, type Place } from '../../lib/incidents'
+import { kmBetween } from '@bantayog/shared-validators'
+import type { Place } from '../../lib/incidents'
 import { TOWNS } from '../../lib/scope'
 import { Tiles } from './Tiles'
 
@@ -34,6 +35,7 @@ export default function PlaceMap({
 }) {
   const from = start ??
     TOWNS.find(({ id }) => id === townId)?.centroid ?? { lat: 14.11, lng: 122.95 }
+  const [locked, setLocked] = useState(() => window.matchMedia('(any-pointer: coarse)').matches)
   return (
     <div className="relative h-full w-full">
       <MapContainer
@@ -56,6 +58,20 @@ export default function PlaceMap({
         aria-hidden="true"
         className="pointer-events-none absolute left-1/2 top-1/2 z-[500] -translate-x-1/2 -translate-y-[92%]"
       />
+      {/* A thumb swiping past the map must not move it. */}
+      {locked && (
+        <button
+          type="button"
+          onClick={() => {
+            setLocked(false)
+          }}
+          className="absolute inset-0 z-[1001] flex items-center justify-center bg-black/30 pt-20"
+        >
+          <span className="rounded-lg bg-act px-4 py-2.5 font-semibold text-white">
+            Move the map
+          </span>
+        </button>
+      )}
     </div>
   )
 }

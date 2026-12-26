@@ -1,5 +1,10 @@
 import type { DispatchLifeSafety, Pin } from '@bantayog/shared-validators'
-import { lifeSafetyFromTriage, pinSchema, placeFromOps } from '@bantayog/shared-validators'
+import {
+  kmBetween,
+  lifeSafetyFromTriage,
+  pinSchema,
+  placeFromOps,
+} from '@bantayog/shared-validators'
 
 /**
  * The rules behind the Incidents screen: which group an incident belongs to,
@@ -383,13 +388,6 @@ export const isLifeAtRisk = (incident: Pick<Incident, 'lifeSafety'>) =>
 const MINUTE = 60_000
 
 // ------------------------------------------------------------ duplicates ---
-
-export function kmBetween(a: Place, b: Place): number {
-  const rad = Math.PI / 180
-  const x = (b.lng - a.lng) * rad * Math.cos(((a.lat + b.lat) / 2) * rad)
-  const y = (b.lat - a.lat) * rad
-  return Math.hypot(x, y) * 6371
-}
 
 /** Same kind of problem, close by, around the same time. Only a suggestion. */
 export function likelySame(incident: Incident, others: Incident[]): Incident[] {

@@ -52,6 +52,10 @@ Three levels, each with everything its job needs and nothing it cannot use:
   doubt the app shows no distances and never calls two reports the same.
   `setIncidentPlace` lets the town or province correct both. It never blocks sending.
   The landmark is never written on `reports`, which citizens can read.
+- Only a person says that a pin is right: moving the map never ticks the box. The
+  app asks before it saves a place far from the town. Every change keeps the place
+  as it was (`before` on the `report_events` entry), and the last one can be put
+  back, doubt included.
 - An SOS stays open on the dispatch (`sosOpen`) until an admin says the responder
   is safe or has help (`answerSos`), even if the team was stopped meanwhile.
 - Mistakes can be taken back: a report marked not real can be opened again

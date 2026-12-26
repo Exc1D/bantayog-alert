@@ -134,11 +134,13 @@ export const callables = {
   setIncidentPlace: callable<
     {
       reportId: string
-      landmark: string
+      landmark?: string
       location?: { lat: number; lng: number }
+      /** Instead: the change to take back. */
+      putBack?: string
       idempotencyKey: IdempotencyKey
     },
-    { reportId: string; told: number }
+    { reportId: string; eventId: string }
   >('setIncidentPlace'),
   incidentHistory: callable<{ reportId: string }, { lines: HistoryLine[] }>('incidentHistory'),
   officeSeen: callable<Record<string, never>, { towns: Record<string, number> }>('officeSeen'),

@@ -142,6 +142,9 @@ export const setPlace = (reportId: string, landmark: string, place?: Place) =>
     }),
   )
 
+export const putPlaceBack = (reportId: string, change: string) =>
+  once((key) => callables.setIncidentPlace({ reportId, putBack: change, ...key }))
+
 export const loadHistory = async (reportId: string) =>
   (await callables.incidentHistory({ reportId })).lines
 

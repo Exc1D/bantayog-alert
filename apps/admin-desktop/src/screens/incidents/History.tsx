@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
-import { loadHistory } from '../../data/actions'
+import { loadHistory, putPlaceBack } from '../../data/actions'
 import { useLive } from '../../data/LiveData'
 import { useNames } from '../../data/useLook'
 import { useNow } from '../../data/useNow'
 import { historyWords, type HistoryLine } from '../../lib/history'
 import { requestState } from '../../lib/incidents'
 import { clock, teamNow } from '../../lib/words'
+import { useAction } from '../../ui/Notices'
+import { Button } from '../../ui/ui'
 
 // The server writes some lines just after the change itself.
 const SETTLE_MS = 1_000
@@ -18,6 +20,7 @@ function useLastChange(incidentId: string): string {
   const incident = incidents.find(({ id }) => id === incidentId)
   return JSON.stringify([
     [incident?.status, incident?.changedAt, incident?.isPublic],
+    [incident?.place, incident?.landmark, incident?.doubt],
     teams.map((team) => [team.dispatchId, team.sentAt, teamNow(team, now)]),
     teams.map((team) => [team.backupAt, team.handledAt, team.movedOnAt]),
     requests.map((request) => [request.id, requestState(request, now), request.handledAt]),
@@ -25,8 +28,29 @@ function useLastChange(incidentId: string): string {
   ])
 }
 
+function PutBack({ incidentId, change }: { incidentId: string; change: string }) {
+  const [busy, run] = useAction()
+  return (
+    <Button
+      busy={busy}
+      onClick={() => {
+        void run(() => putPlaceBack(incidentId, change), 'The old place is back.')
+      }}
+    >
+      Put the old place back
+    </Button>
+  )
+}
+
 /** Who did what and when, read only while someone has it open. */
-export function History({ incidentId }: { incidentId: string }) {
+export function History({
+  incidentId,
+  canChange = false,
+}: {
+  incidentId: string
+  /** Whether a wrong place can still be put back from here. */
+  canChange?: boolean
+}) {
   const names = useNames()
   const [open, setOpen] = useState(false)
   const [lines, setLines] = useState<HistoryLine[] | 'failed'>()
@@ -78,7 +102,14 @@ export function History({ incidentId }: { incidentId: string }) {
                 words && (
                   <li key={`${String(line.at)}-${String(i)}`} className="flex gap-3">
                     <time className="tnum w-32 shrink-0 text-quiet">{clock(line.at)}</time>
-                    <span className="min-w-0">{words}</span>
+                    <span className="min-w-0">
+                      {words}
+                      {line.putBack && canChange && (
+                        <span className="mt-1 block">
+                          <PutBack incidentId={incidentId} change={line.putBack} />
+                        </span>
+                      )}
+                    </span>
                   </li>
                 )
               )

@@ -48,6 +48,8 @@ const NOTICE = {
 }
 
 const DONE_MS = 6_000
+/** Long enough to read, see the mistake and press the button. */
+const UNDO_MS = 15_000
 
 /** One line that says what just happened, with a way back. */
 export function NoticesProvider({ children }: { children: ReactNode }) {
@@ -88,9 +90,12 @@ export function NoticesProvider({ children }: { children: ReactNode }) {
   // Failures stay until someone reads them.
   useEffect(() => {
     if (notice?.kind !== 'done') return
-    const timer = setTimeout(() => {
-      setNotice(null)
-    }, DONE_MS)
+    const timer = setTimeout(
+      () => {
+        setNotice(null)
+      },
+      notice.undo ? UNDO_MS : DONE_MS,
+    )
     return () => {
       clearTimeout(timer)
     }

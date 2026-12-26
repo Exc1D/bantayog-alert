@@ -208,6 +208,7 @@ const FAILURES: [RegExp, string][] = [
     'The town has not checked this report yet. Call them.',
   ],
   [/already notified/i, 'This person was already asked. Choose someone else.'],
+  [/place was changed again/i, 'The place was changed again after that. Look at it first.'],
   [/not available|off.?shift|not active/i, 'This person just went off duty. Choose someone else.'],
   [/ran out of time|expired/i, 'This request ran out of time. The town has to ask again.'],
   [/not one of yours|not your|not in your|not for your/i, 'This is outside your area.'],

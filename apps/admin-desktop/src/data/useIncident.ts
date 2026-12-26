@@ -6,6 +6,7 @@ import { toIncident, toTeam, type Incident, type Place, type Team } from '../lib
 import { resolveReportMedia, type MediaItem } from '../utils/media-fetch'
 import { DISPATCH_FIELDS, useLive, within } from './LiveData'
 import { useLiveQuery } from './useLiveQuery'
+import { useOps } from './useOps'
 
 /** One incident, open or finished. Undefined while loading, null if it is gone. */
 export function useIncident(id: string): Incident | null | undefined {
@@ -96,9 +97,13 @@ export function useJoined(incident: Pick<Incident, 'id' | 'townId'>): Incident[]
         where('mergedInto', '==', id),
         where('municipalityId', '==', townId),
       ),
-    (reportId, data) => toIncident(reportId, data),
+    (reportId, data) => ({ id: reportId, data }),
   )
-  return items
+  const opsOf = useOps(items)
+  return useMemo(
+    () => items.map((report) => toIncident(report.id, report.data, opsOf(report.id))),
+    [items, opsOf],
+  )
 }
 
 // An older position says where someone was, not where they are.

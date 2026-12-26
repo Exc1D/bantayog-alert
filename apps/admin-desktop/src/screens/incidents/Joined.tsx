@@ -6,6 +6,7 @@ import type { Incident } from '../../lib/incidents'
 import { ago, count, placeLine } from '../../lib/words'
 import { Button } from '../../ui/ui'
 import { useAction } from '../../ui/Notices'
+import { PlaceNotSure } from './PlaceNotSure'
 import { Reporter } from './Reporter'
 
 function JoinedReport({ report }: { report: Incident }) {
@@ -15,8 +16,10 @@ function JoinedReport({ report }: { report: Incident }) {
     <li className="rounded-xl border border-line bg-base p-3">
       <p>{report.description ? `“${report.description}”` : 'The caller wrote nothing more.'}</p>
       <p className="mt-0.5 text-[13px] text-quiet">
-        {placeLine(report)} · {ago(report.reportedAt, now)}
+        {placeLine({ ...report, landmark: undefined })} · {ago(report.reportedAt, now)}
       </p>
+      {report.landmark && <p className="font-semibold">Near: {report.landmark}</p>}
+      {report.doubt && <PlaceNotSure />}
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <Reporter incidentId={report.id} />
         <Button

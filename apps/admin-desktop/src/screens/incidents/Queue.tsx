@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, Copy, MapPinOff } from 'lucide-react'
+import { AlertTriangle, Copy } from 'lucide-react'
 import { peopleAtRisk, placeLine, typeName } from '../../lib/words'
 import type { LifeSafety, What } from '../../lib/incidents'
 import { DangerWord, TypeIcon } from '../../ui/ui'
+import { PlaceNotSure } from './PlaceNotSure'
 
 interface QueueRow extends What {
   id: string
@@ -93,8 +94,8 @@ export function QueueItem({ row, selected }: { row: QueueRow; selected: boolean 
           </span>
           {risk && <span className="mt-0.5 block text-[14px] font-bold text-alarm">{risk}</span>}
           {row.doubt && (
-            <span className="mt-0.5 flex items-center gap-1.5 text-[14px] font-semibold text-warn">
-              <MapPinOff size={15} aria-hidden="true" /> Place not sure
+            <span className="mt-0.5 block">
+              <PlaceNotSure />
             </span>
           )}
           {row.problem ? (

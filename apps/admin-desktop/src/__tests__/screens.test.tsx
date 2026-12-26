@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor, within } from '@testing-library/react'
+import { loadHistory } from '../data/actions'
 import { AGENCY, incident, live, MIN, open, person, PROVINCE, request, team, TOWN } from './office'
 
 const data = vi.hoisted<{
@@ -44,7 +45,8 @@ vi.mock('../data/actions', () => {
     markHandled: ok(),
     answerSos: ok(),
     separateReport: ok(),
-    setPlace: ok(),
+    setPlace: vi.fn(() => Promise.resolve({ eventId: 'e1' })),
+    putPlaceBack: ok(),
     wasSent: vi.fn(() => Promise.resolve(null)),
     loadHistory: vi.fn(() =>
       Promise.resolve([{ at: Date.now(), what: 'verified', who: 'Ana Reyes' }]),
@@ -68,7 +70,7 @@ vi.mock('../data/actions', () => {
 })
 // Leaflet needs a real browser; the walk-through in the browser covers the map.
 vi.mock('../screens/incidents/IncidentMap', () => ({ default: () => null }))
-const FOUND = { lat: 14.2, lng: 122.8 }
+const FOUND = { lat: 14.12, lng: 122.96 }
 vi.mock('../screens/incidents/PlaceMap', () => ({
   default: ({ onMove }: { onMove: (place: typeof FOUND) => void }) => (
     <button
@@ -193,9 +195,70 @@ describe('town admin', () => {
     const { user } = open('/incidents/i1')
     await user.click(await button('Set the place'))
     await user.click(await button('Drag the map'))
-    expect(screen.getByRole('checkbox', { name: 'The pin is on the right place' })).toBeChecked()
+    // A map moves by accident too, so only a person says that the pin is right.
+    const right = screen.getByRole('checkbox', { name: 'The pin is on the right place' })
+    expect(right).not.toBeChecked()
+    expect(await button('Save the words only')).toBeDisabled()
+    await user.click(right)
     await user.click(await button('Save this place'))
     expect(data.actions.setPlace).toHaveBeenLastCalledWith('i1', '', FOUND)
+    await user.click(await button('Put it back'))
+    expect(data.actions.putPlaceBack).toHaveBeenCalledWith('i1', 'e1')
+  })
+
+  it('never moves a good pin when only the words are new', async () => {
+    data.live = live(TOWN, { incidents: [incident({ place: { lat: 14.11, lng: 122.95 } })] })
+    const { user } = open('/incidents/i1')
+    await user.click(await button('Move the pin'))
+    await user.click(await button('Drag the map'))
+    await user.type(within(await screen.findByRole('dialog')).getByRole('textbox'), 'Pulang gate')
+    await user.click(await button('Save the words only'))
+    expect(data.actions.setPlace).toHaveBeenLastCalledWith('i1', 'Pulang gate', undefined)
+  })
+
+  it('asks before it saves a place far from the town', async () => {
+    data.live = live(TOWN, { incidents: [incident({ townId: 'capalonga', doubt: 'town' })] })
+    const { user } = open('/incidents/i1')
+    await user.click(await button('Set the place'))
+    await user.click(await button('Drag the map'))
+    await user.click(screen.getByRole('checkbox', { name: 'The pin is on the right place' }))
+    await user.click(await button('Save this place'))
+    const dialog = await screen.findByRole('dialog', { name: 'Is this place right?' })
+    expect(dialog).toHaveTextContent('km from the middle of Capalonga')
+    expect(data.actions.setPlace).not.toHaveBeenCalled()
+    await user.click(await button('Yes, save this place'))
+    expect(data.actions.setPlace).toHaveBeenCalledWith('i1', '', FOUND)
+  })
+
+  it('puts a wrong place back from the history', async () => {
+    vi.mocked(loadHistory).mockResolvedValueOnce([
+      { at: Date.now(), what: 'place_set', who: 'Ana Reyes', movedKm: 0.415, putBack: 'e7' },
+    ])
+    data.live = live(TOWN, { incidents: [incident()] })
+    const { user } = open('/incidents/i1')
+    await user.click(await screen.findByText(/Everything that happened/))
+    expect(await screen.findByText(/set the place on the map, moved 400 m/)).toBeVisible()
+    await user.click(await button('Put the old place back'))
+    expect(data.actions.putPlaceBack).toHaveBeenCalledWith('i1', 'e7')
+  })
+
+  it('gives no distance to a doubtful pin when joining, and sets those reports apart', async () => {
+    const place = { lat: 14.11, lng: 122.95 }
+    data.live = live(TOWN, {
+      incidents: [
+        incident({ place }),
+        incident({ id: 'i2', place }),
+        incident({ id: 'i3', place, doubt: 'town', landmark: 'Tapat ng Shell' }),
+      ],
+    })
+    const { user } = open('/incidents/i1')
+    await user.click(await button(/Compare and join/))
+    const rows = within(await screen.findByRole('dialog')).getAllByRole('checkbox')
+    const texts = rows.map((row) => row.closest('label')?.textContent)
+    expect(texts[0]).toContain('under 100 m away')
+    expect(texts[1]).toMatch(/Near: Tapat ng Shell.*Place not sure.*distance not known/)
+    expect(rows[1]).not.toBeChecked()
+    expect(screen.getByText(/We cannot tell how far these are/)).toBeVisible()
   })
 
   it('says who did not answer after someone else said yes', async () => {

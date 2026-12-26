@@ -16,6 +16,7 @@ import { useNow } from '../../data/useNow'
 import { useIncident, usePhotos, useTeamsSentTo } from '../../data/useIncident'
 import { useLook, useWatch } from '../../data/useLook'
 import {
+  DONE_STATUSES,
   likelySame,
   stageOf,
   type Incident,
@@ -392,7 +393,7 @@ export function Detail({ id }: { id: string }) {
       <Joined incident={incident} />
       <InlineMap incident={incident} />
       <MoreActions incident={incident} teams={teams} />
-      <History incidentId={id} />
+      <History incidentId={id} canChange={!DONE_STATUSES.includes(incident.status)} />
     </DetailPane>
   )
 }

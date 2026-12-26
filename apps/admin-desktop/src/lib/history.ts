@@ -1,4 +1,5 @@
 import { isCode } from './incidents'
+import { distance } from './words'
 
 /** One line of an incident's history, as the server sends it. */
 export interface HistoryLine {
@@ -10,6 +11,9 @@ export interface HistoryLine {
   insteadOf?: string
   agencyId?: string
   reason?: string
+  movedKm?: number
+  /** On the last change of the place: what to send to take it back. */
+  putBack?: string
 }
 
 const SOS_ANSWERS: Record<string, string> = {
@@ -23,6 +27,8 @@ type Words = (line: {
   agency: string
   reason: string
   insteadOf: string
+  /** ", moved 415 m", or nothing. */
+  moved: string
 }) => string
 
 const LINES: Record<string, Words> = {
@@ -39,7 +45,8 @@ const LINES: Record<string, Words> = {
   merge_duplicates: ({ who }) => `${who} joined other reports into this one`,
   separated: ({ who }) => `${who} made it its own incident again`,
   separated_from: ({ who }) => `${who} took a joined report out again`,
-  place_set: ({ who }) => `${who} set the place on the map`,
+  place_set: ({ who, moved }) => `${who} set the place on the map${moved}`,
+  place_put_back: ({ who, moved }) => `${who} put the old place back${moved}`,
   landmark_set: ({ who }) => `${who} wrote down the place`,
   agency_asked: ({ who, agency }) => `${who} asked ${agency} for a team`,
   agency_declined: ({ who, agency }) => `${agency} said no (${who})`,
@@ -82,6 +89,7 @@ export function historyWords(line: HistoryLine, agencyName: (id: string) => stri
     agency: line.agencyId ? agencyName(line.agencyId) : 'agency not known',
     reason: line.reason ?? '',
     insteadOf: line.insteadOf ?? 'another team',
+    moved: line.movedKm ? `, moved ${distance(line.movedKm)}` : '',
   })
   if (!words) return null
   return isWritten(line) ? `${words}: “${line.reason ?? ''}”` : words

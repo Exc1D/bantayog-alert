@@ -7,6 +7,7 @@ import { useNow } from '../data/useNow'
 import { openWork, toTowns, type Town } from '../lib/towns'
 import { AT_DESK_MS } from '../lib/troubles'
 import { ago, count, headline, peopleAtRisk, placeLine, typeName } from '../lib/words'
+import { PlaceNotSure } from './incidents/PlaceNotSure'
 import { Page } from '../ui/ui'
 import { CallTown } from './CallTown'
 
@@ -79,6 +80,7 @@ function StuckList({ town }: { town: Town }) {
                 {typeName(incident.type)}, {placeLine(incident)}
               </span>
               {risk && <span className="font-bold text-alarm">{risk}</span>}
+              {incident.doubt && <PlaceNotSure />}
             </Link>
           </li>
         )

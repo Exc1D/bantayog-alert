@@ -1,33 +1,96 @@
 import { lazy, Suspense, useState } from 'react'
 import { MapPin, MapPinOff } from 'lucide-react'
 import { MAX_LANDMARK } from '@bantayog/shared-validators'
-import { setPlace } from '../../data/actions'
+import { putPlaceBack, setPlace } from '../../data/actions'
 import { useLive } from '../../data/LiveData'
 import { DONE_STATUSES, isWorking, type Incident, type Place } from '../../lib/incidents'
+import { outsideTown, townName } from '../../lib/scope'
 import { PLACE_DOUBT } from '../../lib/words'
 import { Button, Dialog, DialogButtons, TextArea, Tick } from '../../ui/ui'
-import { useAction } from '../../ui/Notices'
+import { useAction, useNotices } from '../../ui/Notices'
 
 const PlaceMap = lazy(() => import('./PlaceMap'))
 
 type Placed = Pick<Incident, 'id' | 'townId' | 'place' | 'doubt' | 'landmark'>
 
+function savedWords(change: { newPin?: Place | undefined; going: boolean; doubt: unknown }) {
+  const { newPin, going, doubt } = change
+  if (newPin) {
+    return `Place saved.${going ? ' Call the team that is going, their map may show the old place.' : ''}`
+  }
+  return [
+    'Words saved.',
+    doubt && 'The pin is still not sure.',
+    going && 'Call the team that is going.',
+  ]
+    .filter(Boolean)
+    .join(' ')
+}
+
 function SetPlaceDialog({ incident, onClose }: { incident: Placed; onClose: () => void }) {
   const { teamsOn } = useLive()
   const [landmark, setLandmark] = useState(incident.landmark ?? '')
   const [place, setPlaceTo] = useState(incident.place)
-  // A pin in doubt is only right once a person says so, or moves it.
+  const [moved, setMoved] = useState(false)
+  // Only a person says that the pin is right. A map moves by accident too.
   const [sure, setSure] = useState(!incident.doubt)
+  const [asking, setAsking] = useState(false)
   const [busy, run] = useAction()
+  const notices = useNotices()
   const move = (to: Place) => {
     setPlaceTo(to)
-    setSure(true)
+    setMoved(true)
+    setSure(false)
   }
   const going = teamsOn(incident.id).some(isWorking)
-  const nothingNew = !sure && landmark.trim() === (incident.landmark ?? '')
-  const saved = sure
-    ? `Place saved.${going ? ' Call the team that is going, their map may show the old place.' : ''}`
-    : `Words saved. The pin is still not sure.${going ? ' Call the team that is going and tell them.' : ''}`
+  const newPin = sure && place && (moved || incident.doubt) ? place : undefined
+  const newWords = landmark.trim() !== (incident.landmark ?? '')
+  const farOff = newPin && outsideTown(newPin, incident.townId)
+
+  async function save() {
+    let change = ''
+    const ok = await run(async () => {
+      change = (await setPlace(incident.id, landmark, newPin)).eventId
+    })
+    if (!ok) return
+    notices.done(savedWords({ newPin, going, doubt: incident.doubt }), {
+      label: 'Put it back',
+      run: () => putPlaceBack(incident.id, change),
+    })
+    onClose()
+  }
+
+  if (asking && farOff) {
+    return (
+      <Dialog title="Is this place right?" onClose={onClose}>
+        <p className="text-[17px]">
+          It is <strong>{farOff}</strong>.
+        </p>
+        <p className="mt-2 text-soft">
+          Teams will be sent there. The incident stays with {townName(incident.townId)}.
+        </p>
+        <DialogButtons>
+          <Button
+            look="warn"
+            busy={busy}
+            onClick={() => {
+              void save()
+            }}
+          >
+            Yes, save this place
+          </Button>
+          <Button
+            look="act"
+            onClick={() => {
+              setAsking(false)
+            }}
+          >
+            Go back to the map
+          </Button>
+        </DialogButtons>
+      </Dialog>
+    )
+  }
   return (
     <Dialog title="Where are they?" onClose={onClose}>
       <TextArea
@@ -42,40 +105,45 @@ function SetPlaceDialog({ incident, onClose }: { incident: Placed; onClose: () =
         }}
       />
       <p className="mb-1.5 mt-4 font-semibold">Move the map until the pin stands on the place.</p>
-      <div className="h-64 overflow-hidden rounded-lg border border-line">
+      <div className="isolate h-[clamp(10rem,34dvh,16rem)] overflow-hidden rounded-lg border border-line">
         <Suspense>
-          <PlaceMap start={incident.place} townId={incident.townId} onMove={move} />
+          <PlaceMap start={place} townId={incident.townId} onMove={move} />
         </Suspense>
       </div>
-      <label
-        htmlFor="pin-is-right"
-        className="mt-3 flex min-h-11 cursor-pointer items-center gap-3 font-semibold"
+      <DialogButtons
+        confirm={
+          <label
+            htmlFor="pin-is-right"
+            className="flex min-h-11 cursor-pointer items-center gap-3 font-semibold"
+          >
+            <Tick
+              id="pin-is-right"
+              type="checkbox"
+              checked={sure}
+              onChange={() => {
+                setSure(!sure)
+              }}
+            />
+            The pin is on the right place
+          </label>
+        }
+        missing={
+          moved && !sure
+            ? 'Tick the box if the pin is right. If not, the pin stays where it was.'
+            : !newPin && !newWords && 'Write what is near them, or move the map.'
+        }
       >
-        <Tick
-          id="pin-is-right"
-          type="checkbox"
-          checked={sure}
-          onChange={() => {
-            setSure(!sure)
-          }}
-        />
-        The pin is on the right place
-      </label>
-      <DialogButtons missing={nothingNew && 'Write what is near them, or move the map.'}>
         <Button onClick={onClose}>Go back</Button>
         <Button
           look="act"
           busy={busy}
-          disabled={nothingNew}
+          disabled={!newPin && !newWords}
           onClick={() => {
-            void run(() => setPlace(incident.id, landmark, sure ? place : undefined), saved).then(
-              (ok) => {
-                if (ok) onClose()
-              },
-            )
+            if (farOff) setAsking(true)
+            else void save()
           }}
         >
-          {sure ? 'Save this place' : 'Save the words only'}
+          {newPin ? 'Save this place' : 'Save the words only'}
         </Button>
       </DialogButtons>
     </Dialog>

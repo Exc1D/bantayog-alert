@@ -19,6 +19,10 @@ export interface HistoryLine {
   insteadOf?: string
   agencyId?: string
   reason?: string
+  /** How far the pin was moved. */
+  movedKm?: number
+  /** On the last change of the place: what to send to take it back. */
+  putBack?: string
 }
 
 type Entry = Omit<HistoryLine, 'who' | 'team' | 'insteadOf'> & {
@@ -54,12 +58,16 @@ function entry(
 // The report follows its team, so these would say everything twice.
 const FROM_THE_TEAM = ['assigned', 'acknowledged', 'en_route', 'on_scene', 'resolved']
 
-function reportEntry(data: DocumentData): Entry | null {
+function reportEntry(data: DocumentData, lastPlaceEvent?: string): Entry | null {
   const what = text(data.eventType) ?? text(data.to)
   if (!what || what === 'report_submitted' || FROM_THE_TEAM.includes(what)) return null
   // Going back to 'verified' only says that the last team left.
   if (what === 'verified' && FROM_THE_TEAM.includes(String(data.from))) return null
-  return entry(data, what, { whoUid: data.actor })
+  return {
+    ...entry(data, what, { whoUid: data.actor }),
+    ...(typeof data.movedKm === 'number' && { movedKm: data.movedKm }),
+    ...(data.eventId === lastPlaceEvent && what !== 'place_put_back' && { putBack: data.eventId }),
+  }
 }
 
 /** Every event says who it happened to, so nobody is ever credited with another's work. */
@@ -151,8 +159,9 @@ export async function incidentHistoryCore(
 ): Promise<{ lines: HistoryLine[] }> {
   const about = (collection: string) =>
     db.collection(collection).where('reportId', '==', reportId).get()
-  const [report, reportEvents, dispatches, requests] = await Promise.all([
+  const [report, ops, reportEvents, dispatches, requests] = await Promise.all([
     db.collection('reports').doc(reportId).get(),
+    db.collection('report_ops').doc(reportId).get(),
     about('report_events'),
     about('dispatches'),
     about('agency_assistance_requests'),
@@ -178,8 +187,9 @@ export async function incidentHistoryCore(
     teamEvents.push(...snap.docs.map((d) => d.data()))
   }
 
+  const lastPlaceEvent = text(ops.data()?.placeEventId)
   const all = [
-    ...reportEvents.docs.flatMap((d) => reportEntry(d.data()) ?? []),
+    ...reportEvents.docs.flatMap((d) => reportEntry(d.data(), lastPlaceEvent) ?? []),
     ...teamEntries(reportId, teamEvents),
     ...silences(dispatches.docs, teamEvents, now.toMillis()),
   ]

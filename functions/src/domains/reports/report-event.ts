@@ -13,13 +13,18 @@ export function writeReportEvent(
       | 'separated_from'
       | 'place_set'
       | 'landmark_set'
+      | 'place_put_back'
     reportId: string
     actor: string
     at: number
     agencyId?: string
     reason?: string
+    /** How the place was before, so that it can be put back. */
+    before?: { location?: { lat: number; lng: number }; landmark: string; doubt: boolean }
+    movedKm?: number
   },
-): void {
+): string {
   const ref = db.collection('report_events').doc()
   tx.set(ref, { eventId: ref.id, ...event, schemaVersion: 1 })
+  return ref.id
 }

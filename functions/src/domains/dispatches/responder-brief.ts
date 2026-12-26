@@ -129,6 +129,13 @@ export async function eraseReporterDetails(db: Firestore, reportId: string): Pro
     await opsRef.update({ triage: without(triage, SENSITIVE_TRIAGE_FIELDS) })
   }
 
+  // The history repeats those words, and keeps the old ones to put back.
+  const events = await db.collection('report_events').where('reportId', '==', reportId).get()
+  for (const event of events.docs) {
+    const before = asRecord(event.data().before)
+    if (before) await event.ref.update({ reason: null, before: { ...before, landmark: '' } })
+  }
+
   const contacts = await db.collection('dispatch_contacts').where('reportId', '==', reportId).get()
   for (const contact of contacts.docs) await contact.ref.update({ phone: null })
 

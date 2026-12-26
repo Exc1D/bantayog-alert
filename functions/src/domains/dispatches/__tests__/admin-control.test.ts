@@ -658,7 +658,7 @@ describe('a place that is not where the people are', () => {
     await ask()
     await send(ana, 'res1')
     vi.mocked(sendFcmToResponder).mockClear()
-    expect(await setPlace(ana, { location: FOUND })).toEqual({ reportId: 'r1', told: 1 })
+    await setPlace(ana, { location: FOUND })
 
     const moved = { pin: 'exact', landmark: 'Likod ng simbahan', location: FOUND }
     expect(await agencyCopy()).toMatchObject(moved)
@@ -680,6 +680,34 @@ describe('a place that is not where the people are', () => {
         reason: 'Likod ng simbahan',
       }),
     )
+  })
+
+  test('can be put back exactly as it was, doubt and words too, but only the last change', async () => {
+    await seed()
+    await elsewhere()
+    await ask()
+    await send(ana, 'res1')
+    const putBack = (event: string) =>
+      setIncidentPlaceCore(db, { reportId: 'r1', putBack: event, actor: province, ...key() })
+    const first = await setPlace(ana, { location: FOUND })
+    const read1 = await incidentHistoryCore(db, { reportId: 'r1', actor: ana, now: key().now })
+    const line = read1.lines.find(({ what }) => what === 'place_set')
+    expect(line?.putBack).toBe(first.eventId)
+    expect(line?.movedKm).toBeCloseTo(15.5, 0)
+
+    const back = await putBack(first.eventId)
+    const old = { pin: 'caller', landmark: 'Tapat ng Shell', location: { lat: 14.1, lng: 122.9 } }
+    expect(await agencyCopy()).toMatchObject(old)
+    expect(await teamCopy()).toMatchObject(old)
+    expect((await read('reports/r1'))?.publicLocation).toEqual(old.location)
+    expect((await read('report_ops/r1'))?.requiresLocationFollowUp).toBe(true)
+    const read2 = await incidentHistoryCore(db, { reportId: 'r1', actor: ana, now: key().now })
+    expect(read2.lines.at(-1)).toMatchObject({ what: 'place_put_back' })
+    expect(read2.lines.some((one) => one.putBack)).toBe(false)
+
+    await setPlace(ana)
+    await expect(putBack(first.eventId)).rejects.toThrow('changed again')
+    await expect(putBack(back.eventId)).rejects.toThrow('changed again')
   })
 
   test('stays in doubt when only the words are known', async () => {
@@ -704,7 +732,14 @@ describe('a place that is not where the people are', () => {
     await elsewhere()
     await ask()
     await send(ana, 'res1')
+    await setPlace(ana, { location: FOUND })
     await eraseReporterDetails(db, 'r1')
+    const { lines } = await incidentHistoryCore(db, { reportId: 'r1', actor: ana, now: key().now })
+    const line = lines.find(({ what }) => what === 'place_set')
+    expect(line).toMatchObject({ who: 'Ana Reyes' })
+    expect(line).not.toHaveProperty('reason')
+    const events = await db.collection('report_events').where('reportId', '==', 'r1').get()
+    expect(JSON.stringify(events.docs.map((d) => d.data()))).not.toMatch(/Shell|simbahan/)
     expect((await read('report_ops/r1'))?.nearestLandmark).toBe('')
     expect(await teamCopy()).not.toHaveProperty('landmark')
     const copy = await agencyCopy()

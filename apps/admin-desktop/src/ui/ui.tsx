@@ -200,7 +200,8 @@ export function Dialog({
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
-      className="fixed inset-0 z-[1200] flex items-end justify-center bg-black/70 sm:items-center sm:p-4"
+      // Opened inside a spaced list, it would get that list's margin.
+      className="!m-0 fixed inset-0 z-[1200] flex items-end justify-center bg-black/70 sm:items-center sm:p-4"
     >
       <div
         ref={box}
@@ -231,18 +232,26 @@ export function Dialog({
 /** The buttons under a dialog: the action on the right, the way out beside it. */
 export function DialogButtons({
   missing,
+  confirm,
   children,
 }: {
+  /** Something to tick that the buttons depend on. */
+  confirm?: ReactNode
   /** What still has to be filled in, while the action cannot be used. */
   missing?: string | false | undefined
   children: ReactNode
 }) {
   return (
-    <div className="mt-5">
+    // Always in view, so nobody has to swipe past a map or a long list to find them.
+    <div className="sticky -bottom-5 z-10 -mx-5 -mb-5 mt-3 border-t border-line bg-panel px-5 pb-5 pt-2">
+      {confirm}
       <p role="status" className="mb-2 text-[14px] font-semibold text-warn sm:text-right">
         {missing}
       </p>
-      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">{children}</div>
+      {/* Side by side where they fit. Where they do not, the action comes first. */}
+      <div className="flex flex-wrap-reverse gap-2 [&>*]:grow sm:justify-end sm:[&>*]:grow-0">
+        {children}
+      </div>
     </div>
   )
 }

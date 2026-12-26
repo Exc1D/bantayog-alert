@@ -12,13 +12,13 @@ import {
 import { useLive } from '../../data/LiveData'
 import { useNames } from '../../data/useLook'
 import { useNow } from '../../data/useNow'
+import { kmBetween } from '@bantayog/shared-validators'
 import {
   agencyCode,
   bestAgencies,
   isLifeAtRisk,
   isWorking,
   keepFirst,
-  kmBetween,
   likelySame,
   safeToJoin,
   type Incident,
@@ -26,6 +26,7 @@ import {
 import { ago, distance, peopleAtRisk, typeName } from '../../lib/words'
 import { Button, Dialog, DialogButtons, Select, TextArea, Tick } from '../../ui/ui'
 import { useAction } from '../../ui/Notices'
+import { PlaceNotSure } from './PlaceNotSure'
 
 interface Props {
   incident: Incident
@@ -110,19 +111,26 @@ const inWords = (one: Incident) =>
     .join(', ')
 
 const SHOWN_OTHERS = 12
+const DAY_MS = 24 * 60 * 60_000
+
+/** Only between two pins that both show where the people are. */
+const kmApart = (a: Incident, b: Incident) =>
+  a.place && b.place && !a.doubt && !b.doubt ? kmBetween(a.place, b.place) : undefined
 
 function SameTick({
-  name,
-  detail,
+  report,
+  away,
   ticked,
   onToggle,
 }: {
-  name: string
-  detail: string
+  report: Incident
+  away: string
   ticked: boolean
   onToggle: () => void
 }) {
   const id = useId()
+  const now = useNow()
+  const { description, doubt, landmark, reportedAt } = report
   return (
     <label
       htmlFor={id}
@@ -130,8 +138,14 @@ function SameTick({
     >
       <Tick type="checkbox" id={id} checked={ticked} onChange={onToggle} />
       <span className="min-w-0">
-        <span className="block font-semibold">{name}</span>
-        <span className="block text-[14px] text-soft">{detail}</span>
+        <span className="block font-semibold">{inWords(report)}</span>
+        {landmark && <span className="block text-[14px] font-semibold">Near: {landmark}</span>}
+        {doubt && <PlaceNotSure />}
+        <span className="block text-[14px] text-soft">
+          {[away, ago(reportedAt, now), description && `“${description}”`]
+            .filter(Boolean)
+            .join(' · ')}
+        </span>
       </span>
     </label>
   )
@@ -139,26 +153,44 @@ function SameTick({
 
 export function JoinDialog({ incident, onClose }: Props) {
   const { incidents, teamsOn } = useLive()
-  const now = useNow()
   const navigate = useNavigate()
   const [busy, run] = useAction()
   const likely = likelySame(incident, incidents)
   const [ticked, setTicked] = useState(
     () => new Set(safeToJoin(incident, likely).map((other) => other.id)),
   )
-  const others = incidents
+  const all = incidents
     .filter((other) => other.id !== incident.id && other.townId === incident.townId)
-    .map((other) => ({
-      other,
-      km: incident.place && other.place ? kmBetween(incident.place, other.place) : undefined,
-      likely: likely.includes(other),
-    }))
-    .sort((a, b) => Number(b.likely) - Number(a.likely) || (a.km ?? 99) - (b.km ?? 99))
+    .map((other) => ({ other, km: kmApart(incident, other), likely: likely.includes(other) }))
+  const measured = all
+    .filter(({ km }) => km !== undefined)
+    .sort((a, b) => Number(b.likely) - Number(a.likely) || (a.km ?? 0) - (b.km ?? 0))
     .slice(0, SHOWN_OTHERS)
+  // Nothing says that these are close by. The same kind, around the same time, comes first.
+  const unlike = ({ other }: { other: Incident }) =>
+    Number(other.type !== incident.type) * DAY_MS + Math.abs(other.reportedAt - incident.reportedAt)
+  const unmeasured = all
+    .filter(({ km }) => km === undefined)
+    .sort((a, b) => unlike(a) - unlike(b))
+    .slice(0, SHOWN_OTHERS)
+  const others = [...measured, ...unmeasured]
   const together = [
     incident,
     ...others.map(({ other }) => other).filter(({ id }) => ticked.has(id)),
   ]
+  const tick = ({ other, km }: { other: Incident; km: number | undefined }) => (
+    <SameTick
+      key={other.id}
+      report={other}
+      away={km === undefined ? 'distance not known' : `${distance(km)} away`}
+      ticked={ticked.has(other.id)}
+      onToggle={() => {
+        const next = new Set(ticked)
+        if (!next.delete(other.id)) next.add(other.id)
+        setTicked(next)
+      }}
+    />
+  )
   const [keep, ...gone] = keepFirst(together, teamsOn)
   const alsoHasTeam = gone.find((one) => teamsOn(one.id).some(isWorking))
   const inDanger = gone.filter(isLifeAtRisk)
@@ -170,25 +202,13 @@ export function JoinDialog({ incident, onClose }: Props) {
         <fieldset>
           <legend className="mb-2 text-soft">Tick every report about this same incident.</legend>
           <div className="max-h-[44dvh] space-y-2 overflow-y-auto">
-            {others.map(({ other, km }) => (
-              <SameTick
-                key={other.id}
-                name={inWords(other)}
-                detail={[
-                  km !== undefined && `${distance(km)} away`,
-                  ago(other.reportedAt, now),
-                  other.description && `“${other.description}”`,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-                ticked={ticked.has(other.id)}
-                onToggle={() => {
-                  const next = new Set(ticked)
-                  if (!next.delete(other.id)) next.add(other.id)
-                  setTicked(next)
-                }}
-              />
-            ))}
+            {measured.map(tick)}
+            {unmeasured.length > 0 && (
+              <p className="pt-2 font-semibold text-warn">
+                We cannot tell how far these are. Ask the callers before you join.
+              </p>
+            )}
+            {unmeasured.map(tick)}
           </div>
         </fieldset>
       )}

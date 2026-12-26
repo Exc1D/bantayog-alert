@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { scopeFrom } from './scope'
+import { outsideTown, scopeFrom } from './scope'
 
 describe('scopeFrom', () => {
   it('knows the three kinds of admin', () => {
@@ -21,4 +21,12 @@ describe('scopeFrom', () => {
     expect(scopeFrom('u', { role: 'municipal_admin' })).toBeNull()
     expect(scopeFrom('u', { role: 'agency_admin', municipalityId: 'daet' })).toBeNull()
   })
+})
+
+it('asks about a place that may be in another town, and only then', () => {
+  expect(outsideTown({ lat: 14.1183, lng: 122.9561 }, 'daet')).toBeUndefined()
+  expect(outsideTown({ lat: 14.107, lng: 123.01 }, 'daet')).toMatch(/closer to Mercedes/)
+  expect(outsideTown({ lat: 14.1183, lng: 122.07 }, 'daet')).toMatch(
+    /^9\d\.\d km from the middle of Daet$/,
+  )
 })
