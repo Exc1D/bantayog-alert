@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertTriangle } from 'lucide-react'
+import { AlertTriangle, Copy } from 'lucide-react'
 import { peopleAtRisk, placeLine, typeName } from '../../lib/words'
 import type { LifeSafety, Severity } from '../../lib/incidents'
 import { TypeIcon } from '../../ui/ui'
@@ -41,6 +41,31 @@ export function QueueGroup({
       </div>
       <ul className="space-y-1.5">{children}</ul>
     </section>
+  )
+}
+
+/** Reports that look the same as the card above, one tap away. */
+export function Alike({
+  count,
+  open,
+  onToggle,
+}: {
+  count: number
+  open: boolean
+  onToggle: () => void
+}) {
+  return (
+    <li className="!mt-0">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={onToggle}
+        className="flex min-h-11 w-full items-center gap-2 rounded-lg px-4 text-left text-[14px] font-semibold text-info hover:bg-raised"
+      >
+        <Copy size={15} aria-hidden="true" />
+        {open ? 'Hide' : 'Show'} {count} more that may be the same
+      </button>
+    </li>
   )
 }
 

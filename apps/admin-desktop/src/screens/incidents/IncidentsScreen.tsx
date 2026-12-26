@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from 'react'
+import { Fragment, lazy, Suspense, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { collection, limit, orderBy, query, where } from 'firebase/firestore'
 import { Download, List, Map as MapIcon } from 'lucide-react'
@@ -10,6 +10,7 @@ import { useWhereabouts } from '../../data/useIncident'
 import {
   byDanger,
   DONE_STATUSES,
+  foldSame,
   groupOf,
   GROUPS,
   isWorking,
@@ -25,7 +26,7 @@ import { useWide } from '../../ui/useWide'
 import { useOffice } from '../Shell'
 import { AgencyCases } from './AgencyCases'
 import { Detail } from './Detail'
-import { QueueGroup, QueueItem } from './Queue'
+import { Alike, QueueGroup, QueueItem } from './Queue'
 
 const IncidentMap = lazy(() => import('./IncidentMap'))
 
@@ -63,6 +64,7 @@ function OpenList({ townId, selectedId }: { townId: string | undefined; selected
   const { isSeen } = useOffice()
   const now = useNow()
   const teamLine = useTeamLine()
+  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set())
   const shown = incidents.filter((incident) => !townId || incident.townId === townId)
   if (shown.length === 0) {
     return (
@@ -85,21 +87,46 @@ function OpenList({ townId, selectedId }: { townId: string | undefined; selected
             (Number(Boolean(b.problem)) - Number(Boolean(a.problem))) ||
           byDanger(a.incident, b.incident),
       )
+    const card = ({ incident, problem }: (typeof rows)[number]) => (
+      <QueueItem
+        key={incident.id}
+        selected={incident.id === selectedId}
+        row={{
+          ...incident,
+          when: ago(incident.reportedAt, now),
+          problem,
+          unread: group.id === 'check' && !isSeen(incident.id),
+          ...(group.id === 'moving' && { note: teamLine(incident) }),
+        }}
+      />
+    )
+    const byId = new Map(rows.map((row) => [row.incident.id, row]))
+    const cards = (incidents: Incident[]) =>
+      incidents.flatMap(({ id }) => byId.get(id) ?? []).map(card)
     return (
       <QueueGroup key={group.id} title={group.title} hint={group.hint} count={rows.length}>
-        {rows.map(({ incident, problem }) => (
-          <QueueItem
-            key={incident.id}
-            selected={incident.id === selectedId}
-            row={{
-              ...incident,
-              when: ago(incident.reportedAt, now),
-              problem,
-              unread: group.id === 'check' && !isSeen(incident.id),
-              ...(group.id === 'moving' && { note: teamLine(incident) }),
-            }}
-          />
-        ))}
+        {group.id !== 'check'
+          ? rows.map(card)
+          : foldSame(rows.map((row) => row.incident)).map(({ first, same }) => {
+              const open = unfolded.has(first.id) || same.some(({ id }) => id === selectedId)
+              return (
+                <Fragment key={first.id}>
+                  {cards([first])}
+                  {same.length > 0 && (
+                    <Alike
+                      count={same.length}
+                      open={open}
+                      onToggle={() => {
+                        const next = new Set(unfolded)
+                        if (!next.delete(first.id)) next.add(first.id)
+                        setUnfolded(next)
+                      }}
+                    />
+                  )}
+                  {open && cards(same)}
+                </Fragment>
+              )
+            })}
       </QueueGroup>
     )
   })

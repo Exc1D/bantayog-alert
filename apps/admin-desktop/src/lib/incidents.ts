@@ -394,13 +394,43 @@ export function likelySame(incident: Incident, others: Incident[]): Incident[] {
 }
 
 /**
- * Which of two reports about the same thing stays: the one a team is already
- * going to, else the one with the most danger. The other one's page closes.
+ * The report that stays, first, when several become one: the one a team is already going
+ * to, else the one with the most danger. The other ones' pages close.
  */
-export function reportToKeep(a: Incident, b: Incident, teamsOn: (id: string) => Team[]): Incident {
-  const teamDifference =
-    Number(teamsOn(b.id).some(isWorking)) - Number(teamsOn(a.id).some(isWorking))
-  return (teamDifference || byDanger(a, b)) <= 0 ? a : b
+export function keepFirst(reports: Incident[], teamsOn: (id: string) => Team[]): Incident[] {
+  const hasTeam = (one: Incident) => Number(teamsOn(one.id).some(isWorking))
+  return [...reports].sort((a, b) => hasTeam(b) - hasTeam(a) || byDanger(a, b))
+}
+
+/**
+ * The look-alikes to tick before anyone looks: never two with people in danger,
+ * because joining them would hide one group of people.
+ */
+export function safeToJoin(incident: Incident, likely: Incident[]): Incident[] {
+  let danger = isLifeAtRisk(incident)
+  return likely.filter((other) => {
+    if (!isLifeAtRisk(other)) return true
+    if (danger) return false
+    danger = true
+    return true
+  })
+}
+
+/**
+ * Folds reports that look the same under the most dangerous one, so forty
+ * reports about one flood do not bury the fire. A report with people trapped or
+ * hurt always keeps its own card: nearby houses are not the same people.
+ */
+export function foldSame(sorted: Incident[]): { first: Incident; same: Incident[] }[] {
+  const folded = new Set<string>()
+  return sorted.flatMap((first) => {
+    if (folded.has(first.id)) return []
+    const same = likelySame(first, sorted).filter(
+      (other) => !folded.has(other.id) && !isLifeAtRisk(other) && byDanger(first, other) <= 0,
+    )
+    for (const other of [first, ...same]) folded.add(other.id)
+    return [{ first, same }]
+  })
 }
 
 // ----------------------------------------------------------- who to send ---

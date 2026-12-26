@@ -207,7 +207,11 @@ function Tabs({ waiting, place }: { waiting: number; place: 'top' | 'bottom' }) 
             ].join(' ')
           }
         >
-          <Icon size={place === 'top' ? 18 : 22} aria-hidden="true" />
+          <Icon
+            size={place === 'top' ? 18 : 22}
+            className={place === 'top' ? 'hidden xl:block' : ''}
+            aria-hidden="true"
+          />
           {label}
           {to === '/incidents' && waiting > 0 && (
             <span
@@ -275,9 +279,9 @@ export function Shell() {
           </p>
         )}
         <header className="flex h-16 shrink-0 items-center gap-3 border-b border-line bg-panel px-4 lg:gap-5">
-          <div className="min-w-0 leading-tight">
+          <div className="min-w-0 leading-tight lg:min-w-fit">
             <p className="truncate text-[16px] font-bold">{name}</p>
-            <p className="text-[13px] text-quiet">{level}</p>
+            <p className="truncate text-[13px] text-quiet">{level}</p>
           </div>
           <Tabs waiting={waiting} place="top" />
           <div className="ml-auto flex items-center gap-1 sm:gap-2">
@@ -302,7 +306,10 @@ export function Shell() {
                 }}
                 className="hidden whitespace-nowrap sm:inline-flex"
               >
-                <Megaphone size={18} aria-hidden="true" /> Warn the public
+                <Megaphone size={18} aria-hidden="true" />
+                <span>
+                  Warn<span className="sr-only xl:not-sr-only"> the public</span>
+                </span>
               </Button>
             )}
             <AlarmButton alarm={alarm} ringing={ring.length > 0} />

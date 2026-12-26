@@ -7,7 +7,9 @@ import {
   likelySame,
   problemWith,
   rankChoices,
-  reportToKeep,
+  keepFirst,
+  foldSame,
+  safeToJoin,
   requestState,
   toIncident,
   toResponder,
@@ -176,13 +178,38 @@ describe('order and duplicates', () => {
     expect(likelySame(one, others)).toEqual([near])
   })
 
-  it('keeps the report a team is going to, else the more dangerous one', () => {
+  it('keeps the report a team is going to, else the most dangerous one', () => {
     const calm = incident({ id: 'calm' })
     const trapped = incident({ id: 'trapped', lifeSafety: trappedPeople })
-    const nobody = () => []
-    expect(reportToKeep(calm, trapped, nobody)).toBe(trapped)
-    expect(reportToKeep(trapped, calm, nobody)).toBe(trapped)
-    expect(reportToKeep(trapped, calm, (id) => (id === 'calm' ? [team()] : []))).toBe(calm)
+    expect(keepFirst([calm, trapped], () => [])[0]).toBe(trapped)
+    expect(keepFirst([trapped, calm], (id) => (id === 'calm' ? [team()] : []))[0]).toBe(calm)
+  })
+
+  it('never ticks two reports with people in danger by itself', () => {
+    const calm = incident({ id: 'calm' })
+    const a = incident({ id: 'a', lifeSafety: trappedPeople })
+    const b = incident({ id: 'b', lifeSafety: trappedPeople })
+    expect(safeToJoin(calm, [a, b])).toEqual([a])
+    expect(safeToJoin(a, [b, calm])).toEqual([calm])
+  })
+
+  it('folds look-alikes under one card, but never people in danger', () => {
+    const place = { lat: 14.11, lng: 122.95 }
+    const at = (id: string, more: Partial<Incident> = {}) => incident({ id, place, ...more })
+    const list = [
+      at('trapped', { lifeSafety: trappedPeople }),
+      at('trapped-next-door', { lifeSafety: trappedPeople }),
+      at('smoke-1'),
+      at('smoke-2'),
+      at('flood', { type: 'flood' }),
+    ]
+    const folded = foldSame(list)
+    expect(folded.map(({ first, same }) => [first.id, same.map(({ id }) => id)])).toEqual([
+      ['trapped', ['smoke-1', 'smoke-2']],
+      ['trapped-next-door', []],
+      ['flood', []],
+    ])
+    expect(folded.flatMap(({ first, same }) => [first, ...same])).toHaveLength(list.length)
   })
 })
 

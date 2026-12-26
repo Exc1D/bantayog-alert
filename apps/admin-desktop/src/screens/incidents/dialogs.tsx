@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   askAgency,
@@ -13,10 +13,12 @@ import { useNow } from '../../data/useNow'
 import {
   agencyCode,
   bestAgencies,
+  isLifeAtRisk,
   isWorking,
+  keepFirst,
   kmBetween,
   likelySame,
-  reportToKeep,
+  safeToJoin,
   type Incident,
 } from '../../lib/incidents'
 import { ago, distance, peopleAtRisk, typeName } from '../../lib/words'
@@ -100,65 +102,121 @@ export function NotRealDialog({ incident, onClose }: Props) {
   )
 }
 
+const inWords = (one: Incident) =>
+  [typeName(one.type), one.barangay, peopleAtRisk(one.lifeSafety)?.toLowerCase()]
+    .filter(Boolean)
+    .join(', ')
+
+const SHOWN_OTHERS = 12
+
+function SameTick({
+  name,
+  detail,
+  ticked,
+  onToggle,
+}: {
+  name: string
+  detail: string
+  ticked: boolean
+  onToggle: () => void
+}) {
+  const id = useId()
+  return (
+    <label
+      htmlFor={id}
+      className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 ${ticked ? 'border-info bg-info/10' : 'border-line hover:bg-raised'}`}
+    >
+      <Tick type="checkbox" id={id} checked={ticked} onChange={onToggle} />
+      <span className="min-w-0">
+        <span className="block font-semibold">{name}</span>
+        <span className="block text-[14px] text-soft">{detail}</span>
+      </span>
+    </label>
+  )
+}
+
 export function JoinDialog({ incident, onClose }: Props) {
   const { incidents, teamsOn } = useLive()
   const now = useNow()
   const navigate = useNavigate()
   const [busy, run] = useAction()
-  const likely = likelySame(incident, incidents).map((other) => other.id)
+  const likely = likelySame(incident, incidents)
+  const [ticked, setTicked] = useState(
+    () => new Set(safeToJoin(incident, likely).map((other) => other.id)),
+  )
   const others = incidents
     .filter((other) => other.id !== incident.id && other.townId === incident.townId)
     .map((other) => ({
       other,
       km: incident.place && other.place ? kmBetween(incident.place, other.place) : undefined,
-      likely: likely.includes(other.id),
+      likely: likely.includes(other),
     }))
     .sort((a, b) => Number(b.likely) - Number(a.likely) || (a.km ?? 99) - (b.km ?? 99))
-  const [chosen, setChosen] = useState<string | undefined>(likely[0])
-  const other = incidents.find(({ id }) => id === chosen)
-  const keep = other && reportToKeep(incident, other, teamsOn)
-  const describe = (one: Incident) =>
-    [typeName(one.type), one.barangay, peopleAtRisk(one.lifeSafety)?.toLowerCase()]
-      .filter(Boolean)
-      .join(', ')
+    .slice(0, SHOWN_OTHERS)
+  const together = [
+    incident,
+    ...others.map(({ other }) => other).filter(({ id }) => ticked.has(id)),
+  ]
+  const [keep, ...gone] = keepFirst(together, teamsOn)
+  const alsoHasTeam = gone.find((one) => teamsOn(one.id).some(isWorking))
+  const inDanger = gone.filter(isLifeAtRisk)
   return (
-    <Dialog title="Which report is the same?" onClose={onClose}>
+    <Dialog title="Which reports are the same?" onClose={onClose}>
       {others.length === 0 ? (
         <p className="text-soft">There is no other open report in this town.</p>
       ) : (
-        <Options
-          name="Choose the other report about this."
-          value={chosen}
-          onChange={setChosen}
-          options={others.slice(0, 8).map(({ other: one, km }) => ({
-            value: one.id,
-            label: describe(one),
-            hint: [
-              km !== undefined && `${distance(km)} away`,
-              ago(one.reportedAt, now),
-              one.description && `“${one.description}”`,
-            ]
-              .filter(Boolean)
-              .join(' · '),
-          }))}
-        />
+        <fieldset>
+          <legend className="mb-2 text-soft">Tick every report about this same incident.</legend>
+          <div className="max-h-[44dvh] space-y-2 overflow-y-auto">
+            {others.map(({ other, km }) => (
+              <SameTick
+                key={other.id}
+                name={inWords(other)}
+                detail={[
+                  km !== undefined && `${distance(km)} away`,
+                  ago(other.reportedAt, now),
+                  other.description && `“${other.description}”`,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+                ticked={ticked.has(other.id)}
+                onToggle={() => {
+                  const next = new Set(ticked)
+                  if (!next.delete(other.id)) next.add(other.id)
+                  setTicked(next)
+                }}
+              />
+            ))}
+          </div>
+        </fieldset>
       )}
-      {keep && (
-        <p className="mt-3 text-[15px]">
-          They become one incident: <strong>{describe(keep)}</strong>
-          {keep.id === incident.id ? ' (this one).' : ' (the other one).'}
-        </p>
-      )}
+      <div aria-live="polite" className="mt-3 space-y-1 text-[15px]">
+        {alsoHasTeam && (
+          <p className="text-warn">
+            Teams are already going to two of these. Untick one, or call back its team first.
+          </p>
+        )}
+        {keep && gone.length > 0 && !alsoHasTeam && (
+          <p>
+            {gone.length + 1} reports become one: <strong>{inWords(keep)}</strong>
+          </p>
+        )}
+        {inDanger.map((one) => (
+          <p key={one.id} className="font-semibold text-warn">
+            {inWords(one)}: join only if these are the same people.
+          </p>
+        ))}
+      </div>
       <DialogButtons>
         <Button onClick={onClose}>Go back</Button>
         <Button
           look="act"
           busy={busy}
-          disabled={!keep}
+          disabled={gone.length === 0 || alsoHasTeam !== undefined}
           onClick={() => {
             if (!keep) return
-            const gone = keep.id === other.id ? incident.id : other.id
-            void run(() => joinReports(keep.id, [gone]), 'Joined into one incident.').then((ok) => {
+            const ids = gone.map((one) => one.id)
+            void run(() => joinReports(keep.id, ids), 'Joined into one incident.').then((ok) => {
               if (!ok) return
               onClose()
               void navigate(`/incidents/${keep.id}`)

@@ -256,14 +256,26 @@ function SameIncidentHint({ incident }: { incident: Incident }) {
   const { incidents } = useLive()
   const now = useNow()
   const [joining, setJoining] = useState(false)
-  const same = likelySame(incident, incidents)[0]
+  const alike = likelySame(incident, incidents)
+  const same = alike[0]
   if (!same || (incident.status !== 'new' && incident.status !== 'awaiting_verify')) return null
   return (
     <div className="flex flex-wrap items-center gap-3 rounded-xl border border-warn/50 bg-warn/10 px-4 py-3">
       <p className="min-w-0 flex-1 text-[15px]">
-        <span className="font-bold text-warn">This may be the same incident</span> as the{' '}
-        {typeName(same.type).toLowerCase()} at {placeLine(same)}, reported{' '}
-        {ago(same.reportedAt, now)}.
+        {alike.length > 1 ? (
+          <>
+            <span className="font-bold text-warn">
+              {alike.length} other reports may be the same
+            </span>
+            : {typeName(same.type).toLowerCase()} within 500 m.
+          </>
+        ) : (
+          <>
+            <span className="font-bold text-warn">This may be the same incident</span> as the{' '}
+            {typeName(same.type).toLowerCase()} at {placeLine(same)}, reported{' '}
+            {ago(same.reportedAt, now)}.
+          </>
+        )}
       </p>
       <Button
         onClick={() => {
