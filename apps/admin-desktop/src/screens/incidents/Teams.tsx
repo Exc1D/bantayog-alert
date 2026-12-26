@@ -130,7 +130,7 @@ function TeamRow({
         </span>
         <span className="ml-auto flex items-center gap-2">
           <Tag tone={late ? 'warn' : tone(team)}>
-            {late ? 'No answer yet' : teamStatus(team.status)}
+            {late ? 'No answer yet' : teamStatus(team.status)}{' '}
             {waiting && !late && <span className="tnum">{countdown(team.answerBy, now)}</span>}
           </Tag>
         </span>

@@ -410,7 +410,7 @@ test.describe('reliability spine', () => {
       })
 
       currentCheckpoint = 'C07'
-      await expect(adminPage.getByText(/waiting for an answer \d+:\d\d/i)).toBeVisible({
+      await expect(adminPage.getByText(/^waiting for an answer \d+:\d\d$/i)).toBeVisible({
         timeout: 15_000,
       })
       await signInResponder(responderPage, env.responderBaseUrl)
