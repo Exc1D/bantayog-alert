@@ -153,6 +153,33 @@ describe('when the server is not heard', () => {
     expect(screen.getAllByText(/Call Responder ana/)[0]).toBeVisible()
   })
 
+  it.each([
+    ['town', TOWN, incident({ status: 'verified' }), /^Send Responder ana/],
+    ['agency', AGENCY, undefined, /^Yes\. Send Responder ana/],
+  ])('says to the %s that a send may not have gone out', async (_, scope, one, send) => {
+    data.live = live(scope, {
+      ...dead(),
+      incidents: one ? [one] : [],
+      requests: one ? [] : [request()],
+      responders: [person('ana')],
+    })
+    vi.mocked(data.actions.sendTeams as () => Promise<void>).mockReturnValueOnce(
+      new Promise(() => undefined),
+    )
+    const { user } = open('/incidents/i1')
+    await user.click(await button(send))
+    const said = await screen.findByText('We do not know if this went out. Call Responder ana.')
+    expect(said).toBeVisible()
+    expect(screen.queryByText(/Keep this page open/)).toBeNull()
+  })
+
+  it('says on the town card that the details have not arrived', async () => {
+    const { place: _, ...half } = incident({ partial: true, changedAt: Date.now() - 30 * MIN })
+    data.live = live(PROVINCE, { incidents: [half] })
+    open('/towns')
+    expect(await screen.findByText('Getting the details…')).toBeVisible()
+  })
+
   it('gives no danger level before it knows who is in danger', async () => {
     const { place: _, ...half } = incident({ partial: true })
     data.live = live(TOWN, { incidents: [half, incident({ id: 'i2' })] })

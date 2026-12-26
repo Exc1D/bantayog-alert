@@ -31,6 +31,7 @@ import { CallResponder, CallSilent } from './CallResponder'
 import { ChooseTeam, useChoices, usePicked } from './ChooseTeam'
 import { AskAgencyDialog, CloseDialog, JoinDialog, NotRealDialog, ReopenDialog } from './dialogs'
 import { SendButton } from './SendButton'
+import { SentUnsure, type Going } from './SentUnsure'
 import { TellTeam } from './TellTeam'
 import { useSend } from './useSend'
 
@@ -202,16 +203,24 @@ function SendCard(props: SendCardProps) {
   const [picked, pick] = usePicked(choices)
   const [publicText, setPublicText] = useState<string | null>(null)
   const [busy, run] = useAction()
-  const [going, setGoing] = useState<string | null>(null)
+  const [going, setGoing] = useState<Going | null>(null)
+  const { stale } = useLive()
   const send = useSend(names)
   const blank = publicText?.trim() === ''
   const confirm = () => confirmReal(incident, publicText?.trim())
   const who = picked.length > 2 ? `${String(picked.length)} people` : names(picked)
 
   // The list updates while they are being sent. Only the people chosen are shown.
+  if (going && stale) {
+    return (
+      <Card title="The connection was lost">
+        <SentUnsure {...going} />
+      </Card>
+    )
+  }
   if (going) {
     return (
-      <Card title={`Sending ${going}…`}>
+      <Card title={`Sending ${going.who}…`}>
         <p role="status" className="text-soft">
           Keep this page open for a moment.
         </p>
@@ -220,7 +229,7 @@ function SendCard(props: SendCardProps) {
   }
   const go = () => {
     onSending(true)
-    setGoing(who)
+    setGoing({ uids: picked, who })
     void run(async () => {
       if (check) await confirm()
       if (await send(incident.id, picked)) onSent?.()

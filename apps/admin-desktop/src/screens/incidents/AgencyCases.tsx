@@ -35,6 +35,7 @@ import { QueueGroup, QueueItem } from './Queue'
 import { Teams } from './Teams'
 import { TellTeam } from './TellTeam'
 import { SendButton } from './SendButton'
+import { SentUnsure, type Going } from './SentUnsure'
 import { useSend } from './useSend'
 import { ListLayout } from './ListLayout'
 
@@ -163,6 +164,8 @@ function Answer({ found }: { found: Case }) {
   const { choices, names } = useChoices(found)
   const [picked, pick] = usePicked(choices)
   const [busy, run] = useAction()
+  const [going, setGoing] = useState<Going | null>(null)
+  const { stale } = useLive()
   const send = useSend(names)
   const who = picked.length > 2 ? count(picked.length, 'person', 'people') : names(picked)
   const open = openRequest(found, now)
@@ -175,10 +178,12 @@ function Answer({ found }: { found: Case }) {
           <ChooseTeam choices={choices} picked={picked} onPick={pick} />
         </div>
       </section>
+      {busy && stale && going && <SentUnsure {...going} />}
       <SendButton
         label={who && `${open?.status === 'pending' ? 'Yes. ' : ''}Send ${who}`}
         busy={busy}
         onSend={() => {
+          setGoing({ uids: picked, who })
           void run(() => send(found.id, picked, open?.id))
         }}
       />

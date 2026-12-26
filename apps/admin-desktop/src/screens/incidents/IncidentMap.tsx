@@ -351,6 +351,8 @@ export default function IncidentMap({
   onPick?: (id: string) => void
 }) {
   const placed = pins.filter(isPlaced)
+  // The pictures carry the names too. Without a line only ours are left.
+  const [drawn, setDrawn] = useState(false)
   return (
     <div className="relative h-full w-full">
       <MapContainer
@@ -359,13 +361,13 @@ export default function IncidentMap({
         className="h-full w-full"
         zoomControl
       >
-        <Tiles />
+        <Tiles onDrawn={setDrawn} />
         <Camera
           on={placed.find((pin) => pin.id === selectedId)?.place}
           all={placed.map((pin) => pin.place)}
           townId={townId}
         />
-        {TOWNS.map((town) => (
+        {(drawn ? [] : TOWNS).map((town) => (
           <Marker
             key={town.id}
             position={[town.centroid.lat, town.centroid.lng]}

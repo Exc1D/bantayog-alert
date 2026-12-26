@@ -17,6 +17,7 @@ import { Button, Dialog, DialogButtons, Tag, type Tone } from '../../ui/ui'
 import { useAction } from '../../ui/Notices'
 import { CallResponder } from './CallResponder'
 import { ChooseTeam, useChoices, usePicked } from './ChooseTeam'
+import { SentUnsure, type Going } from './SentUnsure'
 
 type About = Pick<Incident, 'id' | 'type' | 'place' | 'doubt' | 'townId'>
 
@@ -40,16 +41,21 @@ function ReplaceDialog({
   const { choices, names } = useChoices(incident)
   const [picked, pick] = usePicked(choices)
   const [busy, run] = useAction()
-  const [going, setGoing] = useState<string | null>(null)
+  const [going, setGoing] = useState<Going | null>(null)
+  const { stale } = useLive()
   const uid = picked[0]
   const title = `Send someone in place of ${name}`
   // The list updates while the change is made, so it is not shown any more.
   if (going) {
     return (
       <Dialog title={title} onClose={onClose}>
-        <p role="status" className="py-4 text-[17px] font-semibold">
-          Sending {going}…
-        </p>
+        {stale ? (
+          <SentUnsure {...going} />
+        ) : (
+          <p role="status" className="py-4 text-[17px] font-semibold">
+            Sending {going.who}…
+          </p>
+        )}
       </Dialog>
     )
   }
@@ -65,7 +71,7 @@ function ReplaceDialog({
           onClick={() => {
             if (!uid) return
             const next = names([uid])
-            setGoing(next)
+            setGoing({ uids: [uid], who: next })
             void run(() => replaceTeam(team, uid), `Sent ${next} in place of ${name}.`).then(
               (ok) => {
                 if (ok) onClose()

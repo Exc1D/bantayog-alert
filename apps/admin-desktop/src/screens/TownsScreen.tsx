@@ -82,6 +82,7 @@ function StuckList({ town }: { town: Town }) {
               <span>
                 {typeName(incident.type)}, {placeLine(incident)}
               </span>
+              {incident.partial && <span className="text-soft">Getting the details…</span>}
               {risk && <span className="font-bold text-alarm">{risk}</span>}
               {incident.doubt && <PlaceNotSure />}
             </Link>
