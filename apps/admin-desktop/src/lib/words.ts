@@ -78,6 +78,13 @@ export function headline(troubles: Trouble[], teams: Team[], names: Names): stri
     : `${String(lost.length)} of ${String(lost.length + going)} teams could not go`
 }
 
+/** What to do about it: "Carlo said no. Send someone else". */
+export function helpTitle(troubles: Trouble[], teams: Team[], names: Names): string {
+  const kind = troubles[0]?.kind
+  const what = kind === 'sos' || kind === 'backup' ? 'Send help' : 'Send someone else'
+  return `${headline(troubles, teams, names) ?? ''}. ${what}`
+}
+
 const DONE_STATUS: Record<string, string> = {
   closed: 'Closed',
   cancelled: 'Taken back by the citizen',

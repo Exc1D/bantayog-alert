@@ -39,9 +39,21 @@ function ReplaceDialog({
   const { choices, names } = useChoices(incident)
   const [picked, pick] = usePicked(choices)
   const [busy, run] = useAction()
+  const [going, setGoing] = useState<string | null>(null)
   const uid = picked[0]
+  const title = `Send someone in place of ${name}`
+  // The list updates while the change is made, so it is not shown any more.
+  if (going) {
+    return (
+      <Dialog title={title} onClose={onClose}>
+        <p role="status" className="py-4 text-[17px] font-semibold">
+          Sending {going}…
+        </p>
+      </Dialog>
+    )
+  }
   return (
-    <Dialog title={`Send someone in place of ${name}`} onClose={onClose}>
+    <Dialog title={title} onClose={onClose}>
       <ChooseTeam choices={choices} picked={picked} onPick={pick} one />
       <DialogButtons missing={!uid && choices.length > 0 && 'Choose who goes instead.'}>
         <Button onClick={onClose}>Keep {name}</Button>
@@ -51,12 +63,14 @@ function ReplaceDialog({
           disabled={!uid}
           onClick={() => {
             if (!uid) return
-            void run(
-              () => replaceTeam(team, uid),
-              `Sent ${names([uid])} in place of ${name}.`,
-            ).then((ok) => {
-              if (ok) onClose()
-            })
+            const next = names([uid])
+            setGoing(next)
+            void run(() => replaceTeam(team, uid), `Sent ${next} in place of ${name}.`).then(
+              (ok) => {
+                if (ok) onClose()
+                else setGoing(null)
+              },
+            )
           }}
         >
           {uid ? `Send ${names([uid])}` : 'Choose someone'}
@@ -98,38 +112,39 @@ function Warning({ children }: { children: ReactNode }) {
   )
 }
 
-function TeamButtons({ team, incident, late }: { team: Team; incident: About; late: boolean }) {
+interface RowProps {
+  team: Team
+  onReplace: () => void
+}
+
+function TeamButtons({ team, onReplace, late }: RowProps & { late: boolean }) {
   const { responder } = useLive()
   const name = useNames().team(team)
-  const [asking, setAsking] = useState<'replace' | 'stop' | null>(null)
+  const [stopping, setStopping] = useState(false)
   const person = responder(team.responderUid)
-  const close = () => {
-    setAsking(null)
-  }
   return (
     <div className="mt-2 flex flex-wrap gap-2">
       {person && <CallResponder responder={person} />}
-      <Button
-        look={late ? 'act' : 'plain'}
-        className="px-3"
-        onClick={() => {
-          setAsking('replace')
-        }}
-      >
+      <Button look={late ? 'act' : 'plain'} className="px-3" onClick={onReplace}>
         Replace
       </Button>
       <Button
         className="px-3"
         onClick={() => {
-          setAsking('stop')
+          setStopping(true)
         }}
       >
         Stop this team
       </Button>
-      {asking === 'replace' && (
-        <ReplaceDialog team={team} incident={incident} name={name} onClose={close} />
+      {stopping && (
+        <StopDialog
+          team={team}
+          name={name}
+          onClose={() => {
+            setStopping(false)
+          }}
+        />
       )}
-      {asking === 'stop' && <StopDialog team={team} name={name} onClose={close} />}
     </div>
   )
 }
@@ -158,7 +173,7 @@ function TeamWarnings({ team }: { team: Team }) {
   )
 }
 
-function TeamRow({ team, incident }: { team: Team; incident: About }) {
+function TeamRow({ team, onReplace }: RowProps) {
   const names = useNames()
   const now = useNow()
   const late = isWaitingForAnswer(team) && team.answerBy < now
@@ -171,27 +186,47 @@ function TeamRow({ team, incident }: { team: Team; incident: About }) {
           <TeamNow team={team} late={late} />
         </span>
       </div>
-      <p className="mt-0.5 text-[13px] text-quiet">Sent {ago(team.sentAt, now)}</p>
+      <p className="mt-0.5 text-[13px] text-quiet">
+        Sent {ago(team.sentAt, now)}
+        {team.replacedBy && `. Replaced by ${names.team(team.replacedBy)}`}
+      </p>
       <TeamWarnings team={team} />
       {team.note && <p className="mt-1 text-[14px] text-soft">“{team.note}”</p>}
-      {isWorking(team) && <TeamButtons team={team} incident={incident} late={late} />}
+      {isWorking(team) && <TeamButtons team={team} onReplace={onReplace} late={late} />}
     </li>
   )
 }
 
 export function Teams({ teams, incident }: { teams: Team[]; incident: About }) {
-  // Someone who was replaced is history, not a team.
-  const shown = teams.filter((team) => team.status !== 'superseded')
-  if (shown.length === 0) return null
-  const rows = [...shown.filter(isWorking), ...shown.filter((team) => !isWorking(team))]
+  const names = useNames()
+  // Kept here, because the row of whoever is replaced changes before the answer comes.
+  const [replacing, setReplacing] = useState<{ team: Team; name: string } | null>(null)
+  if (teams.length === 0) return null
+  // Everyone who was ever sent stays, so it is always clear who was asked.
+  const rows = [...teams.filter(isWorking), ...teams.filter((team) => !isWorking(team))]
   return (
     <section aria-label="Teams">
       <h2 className="mb-2 text-[17px] font-bold">Teams</h2>
       <ul className="space-y-2">
         {rows.map((team) => (
-          <TeamRow key={team.dispatchId} team={team} incident={incident} />
+          <TeamRow
+            key={team.dispatchId}
+            team={team}
+            onReplace={() => {
+              setReplacing({ team, name: names.team(team) })
+            }}
+          />
         ))}
       </ul>
+      {replacing && (
+        <ReplaceDialog
+          {...replacing}
+          incident={incident}
+          onClose={() => {
+            setReplacing(null)
+          }}
+        />
+      )}
     </section>
   )
 }

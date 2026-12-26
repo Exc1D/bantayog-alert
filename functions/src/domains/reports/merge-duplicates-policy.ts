@@ -26,6 +26,7 @@ export interface MergeOpsRow {
 export interface MergeReportRow {
   id: string
   mediaRefs?: unknown
+  reportedAt: number
 }
 
 export interface BuildMergeEventDataInput {
@@ -92,7 +93,7 @@ export function validateMergeOpsRows(
 export function buildPrimaryMergeReportUpdate(
   primaryReportId: string,
   reportRows: MergeReportRow[],
-): { mediaRefs: string[] } {
+): { mediaRefs: string[]; firstReportedAt: number } {
   const mediaRefs = new Set<string>()
   const primary = reportRows.find((row) => row.id === primaryReportId)
   addMediaRefs(mediaRefs, primary?.mediaRefs)
@@ -102,7 +103,10 @@ export function buildPrimaryMergeReportUpdate(
     addMediaRefs(mediaRefs, row.mediaRefs)
   }
 
-  return { mediaRefs: Array.from(mediaRefs) }
+  return {
+    mediaRefs: Array.from(mediaRefs),
+    firstReportedAt: Math.min(...reportRows.map((row) => row.reportedAt)),
+  }
 }
 
 export function buildMergeDuplicateReportUpdate(primaryReportId: string): {

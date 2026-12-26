@@ -1,6 +1,6 @@
 import type { Transaction, DocumentReference } from 'firebase-admin/firestore'
 import type { ReportStatus } from '@bantayog/shared-validators'
-import type { ActiveTeam } from './dispatch-scope.js'
+import { sentByProvince, type ActiveTeam } from './dispatch-scope.js'
 import type { DispatchResponderCoreDeps } from './dispatch-responder-validation.js'
 import { dispatchIncident } from './dispatch-incident.js'
 import { writeDispatchContact, type ResponderBrief } from './responder-brief.js'
@@ -64,6 +64,7 @@ export function writeDispatchDocs(args: WriteDispatchDocsArgs): void {
     dispatchedAt: nowMillis,
     dispatchedBy: deps.actor.uid,
     dispatchedByRole: actorRole,
+    ...sentByProvince(deps.actor.claims),
     statusUpdatedAt: nowMillis,
     lastStatusAt: nowMillis,
     acknowledgementDeadlineAt: nowMillis + deadlineMs,

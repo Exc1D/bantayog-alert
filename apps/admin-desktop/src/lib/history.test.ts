@@ -7,6 +7,8 @@ const words = (line: Partial<Parameters<typeof historyWords>[0]>) =>
 it('says who sent whom', () => {
   const line = { what: 'pending', who: 'Ana Reyes', team: 'Carlo Nieva', agencyId: 'bfp' }
   expect(words(line)).toBe('Ana Reyes sent Carlo Nieva (BFP)')
+  const instead = { ...line, what: 'handed_over', insteadOf: 'Ben Fuego' }
+  expect(words(instead)).toBe('Ana Reyes sent Carlo Nieva (BFP) in place of Ben Fuego')
 })
 
 it('tells a stopped team from a report that was taken back', () => {

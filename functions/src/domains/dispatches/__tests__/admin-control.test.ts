@@ -70,6 +70,8 @@ async function seed() {
   await seedReport('r1', 'verified')
   for (const [uid, name, agencyId] of [
     ['bfp1', 'Ben Fuego', 'bfp'],
+    ['bfp2', 'Berta Fuego', 'bfp'],
+    ['bfp3', 'Bong Fuego', 'bfp'],
     ['res1', 'Carlo Nieva', 'mdrrmo-daet'],
   ] as const) {
     await db.collection('responders').doc(uid).set({
@@ -91,7 +93,7 @@ async function seed() {
   await db.doc('agencies/bfp').set({ displayName: 'BFP', shortCode: 'BFP' })
 }
 
-const send = (actor: typeof ana | typeof fire, responderUid: string, x = {}) =>
+const send = (actor: typeof ana | typeof fire | typeof province, responderUid: string, x = {}) =>
   dispatchResponderCore(db, { reportId: 'r1', responderUid, actor, ...x, ...key() })
 const sos = (uid: string) =>
   triggerSosCore(db, {
@@ -252,6 +254,88 @@ describe('"nobody else is needed"', () => {
   })
 })
 
+describe('an agency whose own team cannot go', () => {
+  const MIN = 60_000
+  const late = () => Timestamp.fromMillis(key().now.toMillis() + 20 * MIN)
+  const no = () =>
+    declineDispatchCore(db, {
+      dispatchId: 'r1_bfp1',
+      declineReason: 'Truck broken',
+      actor: { uid: 'bfp1', claims: { role: 'responder', municipalityId: 'daet' } },
+      ...key(),
+    })
+
+  test('may send another of its people, but only while its own needs help', async () => {
+    await seed()
+    await send(ana, 'bfp1')
+    await expect(send(fire, 'bfp2')).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    await no()
+    await expect(send(police, 'bfp2')).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    await send(fire, 'bfp2')
+    expect(await read('dispatches/r1_bfp1')).toHaveProperty('movedOnAt')
+    expect(await read('dispatches/r1_bfp2')).toMatchObject({ dispatchedByRole: 'agency_admin' })
+    await expect(send(fire, 'bfp3')).rejects.toMatchObject({ code: 'FORBIDDEN' })
+  })
+
+  test('may send help to its own person in danger', async () => {
+    await seed()
+    await send(ana, 'bfp1')
+    await onScene('bfp1')
+    await sos('bfp1')
+    await send(fire, 'bfp2')
+    expect(await read('dispatches/r1_bfp1')).toMatchObject({ status: 'on_scene', sosOpen: true })
+  })
+
+  test('may send another once its silent one is late', async () => {
+    await seed()
+    await send(ana, 'bfp1')
+    const now = late()
+    await dispatchResponderCore(db, {
+      reportId: 'r1',
+      responderUid: 'bfp2',
+      actor: fire,
+      idempotencyKey: crypto.randomUUID(),
+      now,
+    })
+    expect(await read('dispatches/r1_bfp1')).toMatchObject({ movedOnAt: now.toMillis() })
+  })
+
+  test('hears when the town went on without it', async () => {
+    await seed()
+    await send(ana, 'bfp1')
+    await no()
+    await send(ana, 'res1')
+    expect(await read('dispatches/r1_bfp1')).toMatchObject({ movedOnAt: START + tick * 1000 })
+    expect(await read('dispatches/r1_res1')).not.toHaveProperty('movedOnAt')
+  })
+
+  test('hears when the town closed the incident', async () => {
+    await seed()
+    await send(ana, 'bfp1')
+    await no()
+    await closeReportCore(db, { reportId: 'r1', closureSummary: 'Out', actor: ana, ...key() })
+    expect(await read('dispatches/r1_bfp1')).toMatchObject({ movedOnAt: START + tick * 1000 })
+  })
+
+  test('can say it has nobody else, and the town still has to decide', async () => {
+    await seed()
+    await send(ana, 'bfp1')
+    await no()
+    await markHandledCore(db, { kind: 'team', id: 'r1_bfp1', actor: fire, ...key() })
+    const team = await read('dispatches/r1_bfp1')
+    expect(team).toHaveProperty('movedOnAt')
+    expect(team).not.toHaveProperty('handledAt')
+  })
+})
+
+test('remembers when the province sent someone', async () => {
+  await seed()
+  await send(province, 'res1')
+  expect(await read('dispatches/r1_res1')).toMatchObject({ sentByProvince: true })
+  await send(ana, 'bfp1')
+  expect(await read('dispatches/r1_bfp1')).not.toHaveProperty('sentByProvince')
+})
+
 describe('undoing a mistake', () => {
   test('a report marked not real goes back to be checked', async () => {
     await seedReport('r1', 'new')
@@ -266,7 +350,7 @@ describe('undoing a mistake', () => {
 
   test('a joined report becomes its own incident again and takes its photos along', async () => {
     await seedReport('r1', 'verified', { mediaRefs: ['a'] })
-    await seedReport('r2', 'new', { mediaRefs: ['b'] })
+    await seedReport('r2', 'new', { mediaRefs: ['b'], submittedAt: START - 900_000 })
     await mergeDuplicatesCore(
       db,
       { primaryReportId: 'r1', duplicateReportIds: ['r2'], idempotencyKey: crypto.randomUUID() },
@@ -275,7 +359,10 @@ describe('undoing a mistake', () => {
         claims: { ...ana.claims, role: 'municipal_admin', active: true, auth_time: 0 },
       },
     )
-    expect(await read('reports/r1')).toMatchObject({ mediaRefs: ['a', 'b'] })
+    expect(await read('reports/r1')).toMatchObject({
+      mediaRefs: ['a', 'b'],
+      firstReportedAt: START - 900_000,
+    })
     const separate = (actor: typeof ana) =>
       separateReportCore(db, { reportId: 'r2', actor, ...key() })
     await expect(separate(labo)).rejects.toMatchObject({ code: 'FORBIDDEN' })
@@ -284,7 +371,10 @@ describe('undoing a mistake', () => {
     expect(report).toMatchObject({ status: 'new', mediaRefs: ['b'] })
     expect(report).not.toHaveProperty('mergedInto')
     expect(await read('report_ops/r2')).toMatchObject({ status: 'new' })
-    expect(await read('reports/r1')).toMatchObject({ mediaRefs: ['a'] })
+    expect(await read('reports/r1')).toMatchObject({
+      mediaRefs: ['a'],
+      firstReportedAt: START - 60_000,
+    })
     await expect(separate(ana)).rejects.toMatchObject({ code: 'FAILED_PRECONDITION' })
   })
 })
@@ -374,6 +464,20 @@ describe('replacing a team', () => {
       ['declined', 'Mia Santos', undefined],
       ['pending', 'Ben Fuego', undefined],
     ])
+  })
+
+  test('names whom they replaced, but not to another agency', async () => {
+    await seed()
+    await send(ana, 'res1')
+    await replace('res1', 'bfp1')
+    const instead = async (actor: typeof ana | typeof fire) =>
+      (await incidentHistoryCore(db, { reportId: 'r1', actor, now: key().now })).lines.find(
+        ({ what }) => what === 'handed_over',
+      )
+    expect(await instead(ana)).toMatchObject({ team: 'Ben Fuego', insteadOf: 'Carlo Nieva' })
+    const theirs = await instead(fire)
+    expect(theirs).toMatchObject({ team: 'Ben Fuego' })
+    expect(theirs).not.toHaveProperty('insteadOf')
   })
 
   test('leaves the trouble of the first person with the first person', async () => {

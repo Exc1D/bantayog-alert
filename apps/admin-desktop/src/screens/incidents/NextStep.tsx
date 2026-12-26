@@ -16,7 +16,7 @@ import {
   type Team,
 } from '../../lib/incidents'
 import { lookAt, type Look, type Trouble } from '../../lib/troubles'
-import { countdown, doneStatus, headline, teamSentence } from '../../lib/words'
+import { countdown, doneStatus, helpTitle, teamSentence } from '../../lib/words'
 import { Button, Tag, TextArea, Tick, type Tone } from '../../ui/ui'
 import { useAction } from '../../ui/Notices'
 import { CallResponder } from './CallResponder'
@@ -51,11 +51,16 @@ function answerOf(request: HelpRequest, teams: Team[], now: number): { tone: Ton
   if (state === 'declined') return { tone: 'warn', text: 'Said no' }
   if (state === 'expired') return { tone: 'warn', text: 'Did not answer' }
   if (state === 'pending') return { tone: 'info', text: 'Asked, waiting' }
-  // Their first yes is worth nothing once their own team could not go.
-  if (!own.some(isWorking) && own.some(fellThrough)) {
-    return { tone: 'warn', text: 'Their team could not go' }
+  // An agency says yes by sending someone. It counts once that person says yes.
+  const going = own.filter(isWorking)
+  if (going.some((team) => !isWaitingForAnswer(team))) return { tone: 'good', text: 'Said yes' }
+  if (going.some((team) => team.answerBy >= now)) {
+    return { tone: 'info', text: 'Waiting for their team' }
   }
-  return { tone: 'good', text: 'Said yes' }
+  if (going.length > 0) return { tone: 'warn', text: 'Their team did not answer' }
+  return own.some(fellThrough)
+    ? { tone: 'warn', text: 'Their team could not go' }
+    : { tone: 'good', text: 'Said yes' }
 }
 
 /** Agencies that were asked, so nobody asks twice or forgets a "no". */
@@ -335,13 +340,12 @@ function DoneCard({ incident, onReopen }: { incident: Incident; onReopen: () => 
 }
 
 /** What to say above the list of people to send. */
-function sendTitle(look: Look, asked: string | undefined, problem: string | null) {
+function sendTitle(look: Look, asked: string | undefined, help: string) {
   if (look.stage === 'check') {
     return { title: 'Is it real? Who should go?', hint: 'Call the citizen if you are not sure.' }
   }
   const kind = look.troubles[0]?.kind
-  if (kind === 'sos' || kind === 'backup') return { title: `${problem ?? ''}. Send help` }
-  if (kind && kind !== 'no_team') return { title: `${problem ?? ''}. Send someone else` }
+  if (kind && kind !== 'no_team') return { title: help }
   if (asked) {
     return { title: `Waiting for ${asked} to answer`, hint: 'You can also send someone yourself.' }
   }
@@ -383,7 +387,7 @@ function CheckOrSend({
       {...sendTitle(
         look,
         pending && names.agency(pending.agencyId),
-        headline(look.troubles, teams, names),
+        helpTitle(look.troubles, teams, names),
       )}
       ways={(confirm) =>
         check
@@ -431,7 +435,7 @@ function WhileMoving({
     )
   }
   const words = trouble
-    ? sendTitle(look, undefined, headline(look.troubles, teams, names))
+    ? sendTitle(look, undefined, helpTitle(look.troubles, teams, names))
     : { title: 'Send another team', hint: 'The first team stays on it.' }
   return (
     <SendCard

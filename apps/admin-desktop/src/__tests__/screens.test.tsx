@@ -6,8 +6,7 @@ const data = vi.hoisted<{
   live: unknown
   actions: Record<string, unknown>
   joined: unknown[]
-  seen: Record<string, number>
-}>(() => ({ live: {}, actions: {}, joined: [], seen: {} }))
+}>(() => ({ live: {}, actions: {}, joined: [] }))
 
 vi.mock('../app/firebase', () => ({ db: {}, rtdb: {}, auth: {}, functions: {} }))
 vi.mock('../data/LiveData', () => ({
@@ -30,7 +29,6 @@ vi.mock('../data/useIncident', () => ({
   useWhereabouts: () => new Map(),
   useJoined: () => data.joined,
 }))
-vi.mock('../data/useOfficeSeen', () => ({ AT_DESK_MS: 720_000, useOfficeSeen: () => data.seen }))
 vi.mock('../data/actions', () => {
   const ok = () => vi.fn(() => Promise.resolve())
   data.actions = {
@@ -80,7 +78,6 @@ beforeEach(() => {
     },
   )
   data.joined = []
-  data.seen = { daet: Date.now(), labo: Date.now() }
   localStorage.clear()
   sessionStorage.clear()
 })
@@ -126,6 +123,42 @@ describe('town admin', () => {
     await user.click(within(dialog).getByRole('button', { name: /^Stop/ }))
     await waitFor(() => {
       expect(data.actions.stopTeam).toHaveBeenCalled()
+    })
+  })
+
+  it('keeps the names still while someone is replaced, and keeps both on the page', async () => {
+    const other = { responderUid: 'ben', agencyId: 'bfp' }
+    data.live = live(TOWN, {
+      incidents: [incident({ status: 'assigned' })],
+      teams: [
+        team({ status: 'en_route' }),
+        team({ dispatchId: 'd0', responderUid: 'cel', status: 'superseded', replacedBy: other }),
+      ],
+      responders: [person('ana'), person('ben'), person('cel', { availability: 'busy' })],
+    })
+    let finish: () => void = () => undefined
+    const answer = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    vi.mocked(data.actions.replaceTeam as () => Promise<void>).mockReturnValueOnce(answer)
+    const { user } = open('/incidents/i1')
+    expect(await screen.findByText(/Replaced by Responder ben/)).toBeVisible()
+    await user.click(await button('Replace'))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Send Responder ben' }))
+    expect(await within(dialog).findByText('Sending Responder ben…')).toBeVisible()
+    expect(within(dialog).queryByRole('radio')).toBeNull()
+    finish()
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+  })
+
+  it('moves the keyboard to the incident that was opened', async () => {
+    data.live = live(TOWN, { incidents: [incident()] })
+    open('/incidents/i1')
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1, name: 'Fire' })).toHaveFocus()
     })
   })
 
@@ -289,6 +322,32 @@ describe('agency admin', () => {
     })
   })
 
+  it('sends someone else when the town sent its man and he is silent', async () => {
+    data.live = live(AGENCY, {
+      teams: [team({ sentAt: Date.now() - 6 * MIN, answerBy: Date.now() - MIN })],
+    })
+    const { user } = open('/incidents/i1')
+    expect(await screen.findByText('Responder ana did not answer. Send someone else')).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Call Daet MDRRMO 0917 555 0101' })).toBeVisible()
+    await user.click(await button(/^Send Responder ben/))
+    await waitFor(() => {
+      expect(data.actions.sendTeams).toHaveBeenCalledWith('i1', ['ben'], undefined)
+    })
+    await user.click(await button('We cannot send anyone'))
+    await waitFor(() => {
+      expect(data.actions.markHandled).toHaveBeenCalledWith([{ kind: 'team', id: 'd1' }])
+    })
+  })
+
+  it('can send help to its own person in danger, but not excuse itself', async () => {
+    const own = team({ status: 'on_scene', sosAt: Date.now() })
+    data.live = live(AGENCY, { teams: [own], sos: [own] })
+    open('/incidents/i1')
+    expect(await screen.findByText('Responder ana pressed SOS. Send help')).toBeVisible()
+    expect(await button(/^Send Responder ben/)).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'We cannot send anyone' })).toBeNull()
+  })
+
   it('cannot warn the public', async () => {
     data.live = live(AGENCY, { requests: [request()] })
     open('/incidents')
@@ -311,8 +370,8 @@ describe('provincial admin', () => {
   })
 
   it('never says all is well in a town where nobody is watching', async () => {
-    data.live = live(PROVINCE, { incidents: [incident()] })
-    data.seen = { daet: Date.now() - 180 * MIN }
+    const townsSeen = { daet: Date.now() - 180 * MIN }
+    data.live = live(PROVINCE, { incidents: [incident()], townsSeen })
     open('/towns')
     expect(await screen.findByText('Nobody is watching Daet')).toBeVisible()
     expect(screen.getByText('Admin last seen 3 hr ago. Call them')).toBeVisible()

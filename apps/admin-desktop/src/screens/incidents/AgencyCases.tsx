@@ -1,19 +1,29 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { XCircle } from 'lucide-react'
-import { declineRequest } from '../../data/actions'
+import { declineRequest, markHandled } from '../../data/actions'
 import { useLive } from '../../data/LiveData'
 import { useNow } from '../../data/useNow'
 import { useTeamsSentTo } from '../../data/useIncident'
 import { useNames, useTroubled } from '../../data/useLook'
-import { ownTroubles, pastWord, toCases, type Case } from '../../lib/cases'
-import { isWorking, type HelpRequest } from '../../lib/incidents'
+import { pastWord, toCases, type Case } from '../../lib/cases'
+import { isWorking, requestState, type HelpRequest } from '../../lib/incidents'
 import { townName } from '../../lib/scope'
 import { troubleKey } from '../../lib/troubles'
-import { ago, clock, count, countdown, headline, teamNow, type Names } from '../../lib/words'
+import {
+  ago,
+  clock,
+  count,
+  countdown,
+  headline,
+  helpTitle,
+  teamNow,
+  type Names,
+} from '../../lib/words'
 import { Button, Dialog, DialogButtons, Empty, TextArea } from '../../ui/ui'
 import { useAction } from '../../ui/Notices'
 import { useWide } from '../../ui/useWide'
+import { CallTown } from '../CallTown'
 import { useOffice } from '../office'
 import { ChooseTeam, useChoices, usePicked } from './ChooseTeam'
 import { DetailHead, DetailPane, InlineMap, RiskBanner } from './Detail'
@@ -76,73 +86,100 @@ function NoDialog({ request, onClose }: { request: HelpRequest; onClose: () => v
   )
 }
 
-function AnswerHead({ found, request }: { found: Case; request: HelpRequest }) {
+function AnswerHead({ found }: { found: Case }) {
   const now = useNow(1_000)
   const names = useNames()
-  const town = townName(request.townId)
-  const lost = headline(
-    ownTroubles({ ...found, requests: [request], sos: [] }, now),
-    found.teams,
-    names,
-  )
+  const { request, troubles, teams } = found
+  const town = townName(found.townId)
+  const asked = request && requestState(request, now) === 'pending'
   return (
     <>
       <h2 className="text-[19px] font-bold">
-        {lost ? `${lost}. Send someone else` : 'Can you send a team?'}
+        {troubles.length > 0 ? helpTitle(troubles, teams, names) : 'Can you send a team?'}
       </h2>
       <p className="mt-0.5 text-soft">
-        {found.lost ? (
-          `${town} is still waiting for your agency.`
-        ) : (
+        {asked ? (
           <>
             {town} asks for your help. Answer within{' '}
             <strong className="tnum text-ink">{countdown(request.expiresAt, now)}</strong>.
           </>
+        ) : troubles[0]?.kind === 'sos' ? (
+          `Send someone who is near, and call ${town}.`
+        ) : (
+          `${town} counts on your agency for this.`
         )}
       </p>
+      {asked && request.message && <p className="mt-2 text-[17px]">“{request.message}”</p>}
     </>
   )
 }
 
-function Answer({ found, request }: { found: Case; request: HelpRequest }) {
-  const { choices, names } = useChoices(found)
-  const [picked, pick] = usePicked(choices)
+/** "We have nobody": a request is refused in words, a team of our own is let go. */
+function CannotSend({ found, open }: { found: Case; open: HelpRequest | undefined }) {
   const [refusing, setRefusing] = useState(false)
   const [busy, run] = useAction()
-  const send = useSend(names)
-  const who = picked.length > 2 ? count(picked.length, 'person', 'people') : names(picked)
+  const lost = found.troubles.flatMap(({ kind, team }) =>
+    team && kind !== 'sos' ? [{ kind: 'team' as const, id: team.dispatchId }] : [],
+  )
+  // Nobody can be excused from an SOS. It ends when someone answers it.
+  if (!open && lost.length === 0) return null
   return (
     <>
-      <section aria-label="Next step" className="rounded-2xl border-2 border-info/70 bg-panel p-4">
-        <AnswerHead found={found} request={request} />
-        {request.message && <p className="mt-2 text-[17px]">“{request.message}”</p>}
-        <div className="mt-3">
-          <ChooseTeam choices={choices} picked={picked} onPick={pick} />
-        </div>
-      </section>
-      <SendButton
-        label={who && `${found.lost ? '' : 'Yes. '}Send ${who}`}
-        busy={busy}
-        onSend={() => {
-          void run(() => send(found.id, picked, request.id))
-        }}
-      />
       <Button
         className="w-full"
+        busy={busy}
         onClick={() => {
-          setRefusing(true)
+          if (open) setRefusing(true)
+          else void run(() => markHandled(lost), 'Noted. The town still has to send someone else.')
         }}
       >
         <XCircle size={18} aria-hidden="true" /> We cannot send anyone
       </Button>
-      {refusing && (
+      {refusing && open && (
         <NoDialog
-          request={request}
+          request={open}
           onClose={() => {
             setRefusing(false)
           }}
         />
       )}
+    </>
+  )
+}
+
+/** The request that sending someone answers, while the server still takes it. */
+function openRequest({ request }: Case, now: number): HelpRequest | undefined {
+  const state = request && requestState(request, now)
+  return state === 'pending' || state === 'accepted' ? request : undefined
+}
+
+function Answer({ found }: { found: Case }) {
+  const now = useNow()
+  const { choices, names } = useChoices(found)
+  const [picked, pick] = usePicked(choices)
+  const [busy, run] = useAction()
+  const send = useSend(names)
+  const who = picked.length > 2 ? count(picked.length, 'person', 'people') : names(picked)
+  const open = openRequest(found, now)
+  return (
+    <>
+      <section aria-label="Next step" className="rounded-2xl border-2 border-info/70 bg-panel p-4">
+        <AnswerHead found={found} />
+        <div className="mt-3">
+          <ChooseTeam choices={choices} picked={picked} onPick={pick} />
+        </div>
+      </section>
+      <SendButton
+        label={who && `${open?.status === 'pending' ? 'Yes. ' : ''}Send ${who}`}
+        busy={busy}
+        onSend={() => {
+          void run(() => send(found.id, picked, open?.id))
+        }}
+      />
+      <CannotSend
+        found={found}
+        open={open?.status === 'accepted' && found.teams.some(isWorking) ? undefined : open}
+      />
     </>
   )
 }
@@ -162,10 +199,16 @@ function useHeard({ id, request }: Case) {
 
 function CaseStep({ found }: { found: Case }) {
   const now = useNow()
-  const { request, group } = found
-  if (group === 'answer' && request) {
-    return <Answer key={request.id} found={found} request={request} />
+  const { request, group, teams } = found
+  const finished = found.troubles.every(({ kind }) => kind === 'sos') && !teams.some(isWorking)
+  if (group === 'answer' && !openRequest(found, now) && finished) {
+    return (
+      <p className="rounded-xl border border-line bg-panel px-4 py-3 font-semibold">
+        Your team’s work here has ended, but their SOS has no answer yet. Use the red bar.
+      </p>
+    )
   }
+  if (group === 'answer') return <Answer key={request?.id ?? found.id} found={found} />
   if (group !== 'past') return null
   return (
     <p className="rounded-xl border border-line bg-panel px-4 py-3 font-semibold">
@@ -189,6 +232,7 @@ function CaseDetail({ found }: { found: Case }) {
         when={`${request ? 'Asked' : 'Team sent'} ${ago(found.at, now)}, ${clock(found.at)}`}
       />
       <RiskBanner life={found.lifeSafety} />
+      <CallTown townId={found.townId} label={`${townName(found.townId)} MDRRMO`} />
       {words && <p className="whitespace-pre-wrap text-[17px]">“{words}”</p>}
       <CaseStep found={found} />
       <Teams teams={teams} incident={found} />
@@ -199,13 +243,13 @@ function CaseDetail({ found }: { found: Case }) {
 }
 
 const LISTS = [
-  { id: 'answer', title: 'Answer now', hint: 'A town is waiting for your team.' },
-  { id: 'moving', title: 'Our teams out', hint: 'Someone of yours is on it.' },
+  { id: 'answer', title: 'Answer now', hint: 'Send someone or say no.' },
+  { id: 'moving', title: 'Our teams out', hint: 'Your people were sent.' },
   { id: 'past', title: 'Last 24 hours', hint: 'Finished or refused.' },
 ] as const
 
 function caseLine(found: Case, names: Names, now: number): string {
-  if (found.lost) return 'Send someone else'
+  if (found.troubles.length > 0) return 'Send someone else'
   if (found.group === 'answer' && found.request) {
     return `Answer within ${countdown(found.request.expiresAt, now)}`
   }
@@ -220,11 +264,6 @@ function CaseList({ cases, selectedId }: { cases: Case[]; selectedId: string | u
   const { isSeen } = useOffice()
   const names = useNames()
   const now = useNow(5_000)
-  const troubled = useTroubled(now)
-  const problemOf = ({ id, teams }: Case) => {
-    const troubles = troubled.find((one) => one.id === id)?.troubles
-    return troubles ? headline(troubles, teams, names) : null
-  }
   return (
     <>
       {cases.every((entry) => entry.group === 'past') && (
@@ -246,7 +285,7 @@ function CaseList({ cases, selectedId }: { cases: Case[]; selectedId: string | u
                   ...entry,
                   when: ago(entry.at, now),
                   note: caseLine(entry, names, now),
-                  problem: entry.group === 'past' ? null : problemOf(entry),
+                  problem: headline(entry.troubles, entry.teams, names),
                   unread: entry.request !== undefined && !isSeen(entry.request.id),
                 }}
               />

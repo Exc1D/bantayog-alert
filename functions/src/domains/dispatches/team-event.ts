@@ -8,7 +8,7 @@ export function writeTeamEvent(
   tx: Transaction,
   db: Firestore,
   event: {
-    type: 'sos' | 'sos_answered' | 'backup_requested' | 'problem_handled'
+    type: 'sos' | 'sos_answered' | 'backup_requested' | 'problem_handled' | 'agency_has_nobody'
     dispatchId: string
     dispatch: DocumentData
     actorUid: string

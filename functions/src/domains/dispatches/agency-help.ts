@@ -7,8 +7,10 @@ import {
   type ReportStatus,
 } from '@bantayog/shared-validators'
 import { writeReportEvent } from '../reports/report-event.js'
+import { reportedAt } from '../reports/report-time.js'
 import { adminCallable, onceForAdmin, type AdminDeps } from '../shared/admin-callable.js'
 import { coversTown, isActiveTeamStatus } from './dispatch-scope.js'
+import { readTeamsInTrouble, writeMovedOn } from './moved-on.js'
 import { readResponderBrief } from './responder-brief.js'
 
 /** After this the town is told nobody answered, and can ask someone else. */
@@ -71,7 +73,7 @@ function incidentCopy(
     description: text(report.description, '').slice(0, 5000),
     municipalityLabel: text(report.municipalityLabel, text(report.municipalityId, '')),
     barangayId: text(report.barangayId, ''),
-    submittedAt: typeof report.submittedAt === 'number' ? report.submittedAt : nowMs,
+    submittedAt: reportedAt(report) || nowMs,
     ...(typeof lat === 'number' && typeof lng === 'number' && { location: { lat, lng } }),
     ...(lifeSafety && { lifeSafety }),
   }
@@ -109,9 +111,11 @@ export async function requestAgencyHelpCore(
       if (stillOpen) {
         throw new BantayogError(BantayogErrorCode.CONFLICT, 'This agency was already asked')
       }
+      const inTrouble = await readTeamsInTrouble(tx, db, deps.reportId, nowMs)
       const brief = await readResponderBrief(tx, db, deps.reportId)
       const atRisk = brief.lifeSafety?.trapped === true || brief.lifeSafety?.injured === true
       const shortCode: unknown = agencySnap.data()?.shortCode
+      writeMovedOn(tx, inTrouble, nowMs)
       tx.set(
         ref,
         agencyAssistanceRequestDocSchema.parse({

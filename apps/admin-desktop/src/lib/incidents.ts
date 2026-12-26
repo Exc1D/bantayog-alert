@@ -54,6 +54,11 @@ export interface Team {
   backupReason?: string
   /** Everything that went wrong before this moment was dealt with. */
   handledAt?: number
+  /** Someone else was sent, or the incident closed. An agency cannot see that itself. */
+  movedOnAt?: number
+  sentByProvince?: boolean
+  /** Who took this job over. */
+  replacedBy?: Pick<Team, 'responderUid' | 'agencyId'>
   /** What and where, for agencies that cannot read the report itself. */
   incident?: { type: string; severity: Severity; town: string; barangay: string; place?: Place }
   lifeSafety?: LifeSafety
@@ -134,7 +139,8 @@ export function toIncident(id: string, doc: Record<string, unknown>, triage?: un
   const place = toPlace(doc.publicLocation)
   const lifeSafety = lifeSafetyFromTriage(triage)
   const mergedInto = text(doc.mergedInto)
-  const reportedAt = toMillis(doc.submittedAt ?? doc.createdAt)
+  // The first call counts, also when it was joined into this report later.
+  const reportedAt = toMillis(doc.firstReportedAt ?? doc.submittedAt ?? doc.createdAt)
   return {
     id,
     type: text(doc.reportType) || 'other',
@@ -158,6 +164,7 @@ export const isCode = (value: unknown) => /^[a-z]+(_[a-z]+)+$/.test(text(value))
 
 export function toTeam(dispatchId: string, doc: Record<string, unknown>): Team {
   const assignedTo = (doc.assignedTo ?? {}) as Record<string, unknown>
+  const replacedBy = doc.replacedBy as Record<string, unknown> | undefined
   const incident = doc.incident as Record<string, unknown> | undefined
   const note =
     text(doc.resolutionSummary) ||
@@ -183,6 +190,11 @@ export function toTeam(dispatchId: string, doc: Record<string, unknown>): Team {
       sosByUid: text(doc.sosByUid) || text(assignedTo.uid),
     }),
     ...(doc.handledAt != null && { handledAt: toMillis(doc.handledAt) }),
+    ...(doc.movedOnAt != null && { movedOnAt: toMillis(doc.movedOnAt) }),
+    ...(doc.sentByProvince === true && { sentByProvince: true }),
+    ...(replacedBy && {
+      replacedBy: { responderUid: text(replacedBy.uid), agencyId: text(replacedBy.agencyId) },
+    }),
     ...(doc.backupRequestedAt != null && {
       backupAt: toMillis(doc.backupRequestedAt),
       backupReason: text(doc.backupReason),

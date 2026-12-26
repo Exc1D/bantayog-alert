@@ -21,6 +21,7 @@ import {
   type ActiveTeam,
 } from './dispatch-scope.js'
 import { readResponderBrief, writeDispatchContact, type ResponderBrief } from './responder-brief.js'
+import { readTeamsInTrouble, writeMovedOn } from './moved-on.js'
 import { openSosOf } from './team-event.js'
 
 /**
@@ -46,17 +47,24 @@ export interface HandOver {
   otherTeams: ActiveTeam[]
   /** Towns' requests the first person was sent for. */
   requests: DocumentReference[]
+  /** Teams that could not go, whose place is now taken. */
+  inTrouble: DocumentReference[]
 }
 
 /** Transaction reads: call before the transaction's first write. */
 export async function readHandOver(
   tx: Transaction,
   db: Firestore,
-  { fromRef, from, toUid }: { fromRef: DocumentReference; from: DocumentData; toUid: string },
+  {
+    fromRef,
+    from,
+    toUid,
+    at,
+  }: { fromRef: DocumentReference; from: DocumentData; toUid: string; at: number },
 ): Promise<HandOver> {
   const reportId = from.reportId as string
   const toRef = db.collection('dispatches').doc(reportId + '_' + toUid)
-  const [earlierSnap, reportSnap, brief, otherTeams, requests] = await Promise.all([
+  const [earlierSnap, reportSnap, brief, otherTeams, requests, inTrouble] = await Promise.all([
     tx.get(toRef),
     tx.get(db.collection('reports').doc(reportId)),
     readResponderBrief(tx, db, reportId),
@@ -66,6 +74,7 @@ export async function readHandOver(
         .collection('agency_assistance_requests')
         .where('fulfilledByDispatchIds', 'array-contains', fromRef.id),
     ),
+    readTeamsInTrouble(tx, db, reportId, at),
   ])
   const earlier = earlierSnap.data()
   if (isActiveTeamStatus(earlier?.status)) {
@@ -83,6 +92,7 @@ export async function readHandOver(
     brief,
     otherTeams,
     requests: requests.docs.map((d) => d.ref),
+    inTrouble,
   }
 }
 
@@ -134,7 +144,7 @@ export function writeHandOver(
     sentBy: Record<
       'dispatchedBy' | 'dispatchedByRole' | 'idempotencyKey' | 'idempotencyPayloadHash',
       unknown
-    >
+    > & { sentByProvince?: true }
   },
 ): DispatchIncident {
   const { fromRef, from, toRef, earlier, report, brief, requests } = handOver
@@ -172,6 +182,7 @@ export function writeHandOver(
     replacedBy: { uid: to.uid, agencyId: to.agencyId },
     lastStatusAt: at,
   })
+  writeMovedOn(tx, handOver.inTrouble, at, [fromRef.id, toRef.id])
   for (const request of requests) {
     if (first?.agencyId !== to.agencyId) break
     tx.update(request, { fulfilledByDispatchIds: FieldValue.arrayUnion(toRef.id) })

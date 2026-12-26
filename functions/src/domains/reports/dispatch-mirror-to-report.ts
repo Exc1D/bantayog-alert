@@ -140,7 +140,9 @@ export async function dispatchMirrorToReportCore(
     }
 
     // Handle terminal dispatch failure states to revert report back to verified
-    if (after.status === 'timed_out' || after.status === 'declined') {
+    // Only when it just happened: a later note on the same dispatch is not news.
+    const justFailed = before?.status !== after.status
+    if (justFailed && (after.status === 'timed_out' || after.status === 'declined')) {
       const next = reportAfterTeamLeft(await readActiveTeams(tx, db, reportRef.id, dispatchId))
       tx.update(reportRef, {
         ...next,

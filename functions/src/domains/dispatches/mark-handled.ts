@@ -18,6 +18,9 @@ const schema = z
  * "Nobody else is needed." A team that could not go, or an agency that said no,
  * stays at the top of the list until someone sends another team or says this.
  * It covers only what has gone wrong so far: a later problem shows up again.
+ *
+ * From an agency it means "we have nobody else to send". That ends it for the
+ * agency only: the town still has to decide.
  */
 export function markHandledCore(db: Firestore, deps: AdminDeps<z.infer<typeof schema>>) {
   const { kind, id, actor } = deps
@@ -34,10 +37,11 @@ export function markHandledCore(db: Firestore, deps: AdminDeps<z.infer<typeof sc
           : coversTown(actor.claims, doc.requestedByMunicipality)
       if (!allowed) throw new BantayogError(BantayogErrorCode.FORBIDDEN, 'Not yours to decide')
       const at = deps.now.toMillis()
-      tx.update(ref, { handledAt: at, handledBy: actor.uid })
+      const givesUp = actor.claims.role === 'agency_admin'
+      tx.update(ref, givesUp ? { movedOnAt: at } : { handledAt: at, handledBy: actor.uid })
       if (kind === 'team') {
         writeTeamEvent(tx, db, {
-          type: 'problem_handled',
+          type: givesUp ? 'agency_has_nobody' : 'problem_handled',
           dispatchId: id,
           dispatch: doc,
           actorUid: actor.uid,

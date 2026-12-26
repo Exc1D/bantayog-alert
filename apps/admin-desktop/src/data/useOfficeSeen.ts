@@ -2,10 +2,8 @@ import { useEffect, useState } from 'react'
 import { callables } from '../services/callables'
 import type { Scope } from '../lib/scope'
 
+// Shorter than AT_DESK_MS, so an open app never looks like an empty desk.
 const EVERY_MS = 10 * 60_000
-
-/** A town whose office reported in this recently has someone at the desk. */
-export const AT_DESK_MS = EVERY_MS + 2 * 60_000
 
 /**
  * Tells the server that someone is at this desk, and tells the province when

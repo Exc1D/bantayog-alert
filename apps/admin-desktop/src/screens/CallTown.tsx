@@ -1,12 +1,21 @@
 import { Link } from 'react-router-dom'
 import { Phone } from 'lucide-react'
+import { useLive } from '../data/LiveData'
 import { useTownContact } from '../data/useTownContact'
 
-/** The town's own hotline, for the province. */
+/** The town's own hotline, for the province and for the agencies it asks. */
 export function CallTown({ townId, label }: { townId: string; label: string }) {
+  const { scope } = useLive()
   const contact = useTownContact(townId)
   if (!contact) return null
   const { hotline } = contact
+  if (!hotline && scope.level === 'agency') {
+    return (
+      <p className="text-[14px] text-warn">
+        {label} has no hotline saved here. Reach them by radio.
+      </p>
+    )
+  }
   if (!hotline) {
     return (
       <Link to="/public?show=hotline" className="text-[14px] text-warn underline">

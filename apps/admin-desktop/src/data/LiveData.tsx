@@ -35,6 +35,7 @@ import {
 import type { Around } from '../lib/troubles'
 import type { Scope } from '../lib/scope'
 import { useLiveQuery } from './useLiveQuery'
+import { useOfficeSeen } from './useOfficeSeen'
 
 interface Live {
   scope: Scope
@@ -50,6 +51,8 @@ interface Live {
   responder: (uid: string) => Responder | undefined
   agencies: Map<string, Agency>
   requests: HelpRequest[]
+  /** When each town's office last had this app open. Only the province is told. */
+  townsSeen: Record<string, number> | undefined
   ready: boolean
   /** True when something on screen may be out of date. */
   stale: boolean
@@ -228,6 +231,7 @@ export function LiveData({ scope, children }: { scope: Scope; children: ReactNod
   )
 
   const agencies = useAgencies()
+  const townsSeen = useOfficeSeen(scope.level)
   const online = useOnline()
   const triageOf = useTriage(reports.items.map((report) => report.id))
 
@@ -268,6 +272,7 @@ export function LiveData({ scope, children }: { scope: Scope; children: ReactNod
       responder: (uid) => respondersById.get(uid),
       agencies,
       requests: requests.items,
+      townsSeen,
       ready,
       stale,
     }),
@@ -281,6 +286,7 @@ export function LiveData({ scope, children }: { scope: Scope; children: ReactNod
       respondersById,
       agencies,
       requests.items,
+      townsSeen,
       ready,
       stale,
     ],

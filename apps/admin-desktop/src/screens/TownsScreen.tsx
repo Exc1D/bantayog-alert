@@ -2,20 +2,19 @@ import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertTriangle } from 'lucide-react'
 import { useLive } from '../data/LiveData'
-import { useNames } from '../data/useLook'
+import { useNames, useWatch } from '../data/useLook'
 import { useNow } from '../data/useNow'
-import { AT_DESK_MS } from '../data/useOfficeSeen'
 import { openWork, toTowns, type Town } from '../lib/towns'
+import { AT_DESK_MS } from '../lib/troubles'
 import { ago, count, headline, peopleAtRisk, placeLine, typeName } from '../lib/words'
 import { Page } from '../ui/ui'
 import { CallTown } from './CallTown'
-import { useOffice } from './office'
 
 type Desk = { here: boolean; text: string } | null
 
 /** Whether someone in the town has this app open. Null until the server has answered. */
 function useDesk(now: number): (townId: string) => Desk {
-  const { townsSeen } = useOffice()
+  const { townsSeen } = useLive()
   return (townId) => {
     if (!townsSeen) return null
     const seen = townsSeen[townId]
@@ -53,8 +52,11 @@ function Numbers({ town }: { town: Town }) {
 }
 
 function statusLine(town: Town): string {
-  if (isBehind(town)) return `${count(town.stuck.length, 'incident')} waiting too long`
-  return openWork(town) === 0 ? 'Nothing open' : 'Nothing is late'
+  if (isBehind(town)) return `${count(town.stuck.length, 'incident needs', 'incidents need')} help`
+  if (openWork(town) === 0) return 'Nothing open'
+  return town.deciding > 0
+    ? `${count(town.deciding, 'problem')}, the town is deciding`
+    : `${count(openWork(town), 'open incident')}, all in time`
 }
 
 function StuckList({ town }: { town: Town }) {
@@ -137,7 +139,7 @@ function TownRow({ town, desk }: { town: Town; desk: Desk }) {
 }
 
 /** Never says that all is well when nobody is there to say so. */
-function title(behind: Town[], alone: Town[]): { title: string; hint: string } {
+function title(behind: Town[], alone: Town[], deciding: number): { title: string; hint: string } {
   const [first] = behind
   const [empty] = alone
   if (first) {
@@ -158,6 +160,12 @@ function title(behind: Town[], alone: Town[]): { title: string; hint: string } {
       hint: 'There is open work and no admin has the app open. Call them.',
     }
   }
+  if (deciding > 0) {
+    return {
+      title: 'The towns are deciding',
+      hint: `${count(deciding, 'incident has', 'incidents have')} a new problem. You are told if the town does not act within 5 minutes.`,
+    }
+  }
   return {
     title: 'No town is behind',
     hint: 'No incident is waiting too long. Open a town to see its incidents.',
@@ -169,9 +177,10 @@ export default function TownsScreen() {
   const { incidents, teams, responders, around } = useLive()
   const now = useNow()
   const deskOf = useDesk(now)
+  const watch = useWatch(now)
   const towns = useMemo(
-    () => toTowns({ incidents, teams, responders }, around, now),
-    [incidents, teams, responders, around, now],
+    () => toTowns({ incidents, teams, responders }, around, watch),
+    [incidents, teams, responders, around, watch],
   )
   const alone = towns.filter((town) => openWork(town) > 0 && deskOf(town.id)?.here === false)
   const rows = [
@@ -179,8 +188,9 @@ export default function TownsScreen() {
     ...alone.filter((town) => !isBehind(town)),
     ...towns.filter((town) => !isBehind(town) && !alone.includes(town)),
   ]
+  const deciding = towns.reduce((sum, town) => sum + town.deciding, 0)
   return (
-    <Page {...title(towns.filter(isBehind), alone)}>
+    <Page {...title(towns.filter(isBehind), alone, deciding)}>
       <ul className="space-y-3">
         {rows.map((town) => (
           <TownRow key={town.id} town={town} desk={deskOf(town.id)} />

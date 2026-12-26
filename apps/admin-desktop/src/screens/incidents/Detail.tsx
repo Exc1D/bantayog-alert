@@ -14,7 +14,7 @@ import { takeOffMap } from '../../data/actions'
 import { useLive } from '../../data/LiveData'
 import { useNow } from '../../data/useNow'
 import { useIncident, usePhotos, useTeamsSentTo } from '../../data/useIncident'
-import { useLook } from '../../data/useLook'
+import { useLook, useWatch } from '../../data/useLook'
 import { likelySame, stageOf, type Incident, type LifeSafety, type Team } from '../../lib/incidents'
 import { alarmKeys } from '../../lib/troubles'
 import { ago, clock, peopleAtRisk, placeLine, rescueDetails, typeName } from '../../lib/words'
@@ -83,6 +83,11 @@ export function DetailHead({
   back: string
   when: string
 }) {
+  // Whoever works without a mouse lands on the incident, not back at the top.
+  const title = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    title.current?.focus({ preventScroll: true })
+  }, [])
   return (
     <div>
       <Link
@@ -94,7 +99,13 @@ export function DetailHead({
       <div className="flex items-start gap-3">
         <TypeIcon type={incident.type} severity={incident.severity} size={52} />
         <div className="min-w-0">
-          <h1 className="text-[24px] font-bold leading-tight">{typeName(incident.type)}</h1>
+          <h1
+            ref={title}
+            tabIndex={-1}
+            className="rounded text-[24px] font-bold leading-tight outline-none"
+          >
+            {typeName(incident.type)}
+          </h1>
           <p className="text-[17px]">{placeLine(incident)}</p>
           <p className="text-[14px] text-quiet">{when}</p>
         </div>
@@ -259,13 +270,15 @@ export function InlineMap({
 /** Marks everything ringing for this incident as heard. */
 function useAttention(incident: Incident | null | undefined) {
   const { scope } = useLive()
-  const look = useLook(useNow())
+  const now = useNow()
+  const look = useLook(now)
+  const watch = useWatch(now)
   const { markSeen } = useOffice()
   const id = incident?.id
   const keys = useRef<string[]>([])
   useEffect(() => {
     if (!incident || scope.level === 'agency') return
-    keys.current = [incident.id, ...alarmKeys(incident, look(incident), Date.now(), scope.level)]
+    keys.current = [incident.id, ...alarmKeys(incident, look(incident), watch)]
   })
   const acknowledge = useCallback(() => {
     if (id) keys.current.forEach(markSeen)

@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { toCases, pastWord } from './cases'
 import { toHelpRequest, toTeam } from './incidents'
 
@@ -13,6 +13,7 @@ const request = (status: string) =>
     status,
     createdAt: NOW,
     expiresAt: NOW + 30 * MIN,
+    ...(status === 'declined' && { respondedAt: NOW + 2 * MIN }),
   })
 const team = (status: string) =>
   toTeam('d1', {
@@ -36,7 +37,10 @@ const only = (requestStatus: string, teamStatus?: string) => {
 it('puts a promise nobody is keeping back at the top', () => {
   expect(only('pending').group).toBe('answer')
   expect(only('accepted', 'en_route').group).toBe('moving')
-  expect(only('accepted', 'declined')).toMatchObject({ group: 'answer', lost: true })
+  expect(only('accepted', 'declined')).toMatchObject({
+    group: 'answer',
+    troubles: [{ kind: 'said_no' }],
+  })
 })
 
 it('lets it go once the agency said it has nobody else', () => {
@@ -47,4 +51,33 @@ it('lets it go once the agency said it has nobody else', () => {
 
 it('says when the town closed it', () => {
   expect(pastWord(only('fulfilled'), NOW)).toBe('The town closed this incident')
+})
+
+describe('its own team, sent by the town without asking', () => {
+  const sent = (change: Record<string, unknown>, minutes = 6) => {
+    const doc = {
+      reportId: 'i1',
+      status: 'pending',
+      assignedTo: { uid: 'r1', agencyId: 'bfp' },
+      dispatchedAt: NOW,
+      statusUpdatedAt: NOW,
+      acknowledgementDeadlineAt: NOW + 5 * MIN,
+      ...change,
+    }
+    const own = toTeam('d1', doc)
+    const about = { requests: [], teams: [own], sos: own.sosAt ? [own] : [] }
+    return toCases(['i1'], () => about, NOW + minutes * MIN)[0]?.group
+  }
+
+  it('needs an answer the moment it is late, says no or is in danger', () => {
+    expect(sent({}, 4)).toBe('moving')
+    expect(sent({}, 6)).toBe('answer')
+    expect(sent({ status: 'declined' })).toBe('answer')
+    expect(sent({ status: 'on_scene', sosOpen: true, sosTriggeredAt: NOW })).toBe('answer')
+  })
+
+  it('is over once someone else was sent, or after a day', () => {
+    expect(sent({ status: 'declined', movedOnAt: NOW + MIN })).toBe('past')
+    expect(sent({ status: 'declined' }, 25 * 60)).toBeUndefined()
+  })
 })

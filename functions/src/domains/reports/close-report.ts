@@ -16,6 +16,7 @@ import { isAccountActive } from '../ops/admin-auth.js'
 import { getAdminCallableCorsOrigins } from '../shared/callable-config.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
 import { readActiveTeams } from '../dispatches/dispatch-scope.js'
+import { readTeamsInTrouble, writeMovedOn } from '../dispatches/moved-on.js'
 
 export const closeReportRequestSchema = z.object({
   reportId: z.string().min(1).max(128),
@@ -105,12 +106,13 @@ export async function closeReportCore(
         // All reads before the first write: Firestore rejects a transaction that
         // reads after writing, which failed every close.
         const reportOpsRef = db.collection('report_ops').doc(deps.reportId)
-        const [reportOpsSnap, activeTeams, requests] = await Promise.all([
+        const [reportOpsSnap, activeTeams, requests, inTrouble] = await Promise.all([
           tx.get(reportOpsRef),
           readActiveTeams(tx, db, deps.reportId),
           tx.get(
             db.collection('agency_assistance_requests').where('reportId', '==', deps.reportId),
           ),
+          readTeamsInTrouble(tx, db, deps.reportId, deps.now.toMillis()),
         ])
 
         // Nobody has to answer for an incident that is over.
@@ -119,6 +121,8 @@ export async function closeReportCore(
             tx.update(request.ref, { status: 'fulfilled' })
           }
         }
+
+        writeMovedOn(tx, inTrouble, deps.now.toMillis())
 
         // Stand down every team so nobody can advance after closure.
         for (const team of activeTeams) {

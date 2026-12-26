@@ -31,6 +31,14 @@ export function toAdminClaims(token: Record<string, unknown>): AdminClaims {
   }
 }
 
+/**
+ * The province must hear at once when someone it sent does not answer: the town
+ * may not know they were sent. `dispatchedByRole` cannot say it, because every
+ * reader of it knows only towns and agencies.
+ */
+export const sentByProvince = (claims: AdminClaims): { sentByProvince?: true } =>
+  claims.role === 'provincial_superadmin' ? { sentByProvince: true } : {}
+
 /** The province covers every town; a municipal admin covers their own. */
 export function coversTown(claims: AdminClaims, municipalityId: unknown): boolean {
   if (typeof municipalityId !== 'string' || !municipalityId) return false

@@ -23,6 +23,7 @@ import {
   validateMergeActorClaims,
   validateMergeOpsRows,
 } from './merge-duplicates-policy.js'
+import { reportedAt } from './report-time.js'
 
 const STATUSES_WITH_A_TEAM = new Set(['assigned', 'acknowledged', 'en_route', 'on_scene'])
 
@@ -134,6 +135,7 @@ export async function mergeDuplicatesCore(
         const reportRows: MergeReportRow[] = reportSnaps.map((snap) => ({
           id: snap.id,
           mediaRefs: snap.data()?.mediaRefs,
+          reportedAt: reportedAt(snap.data()),
         }))
 
         tx.update(db.collection('reports').doc(primaryReportId), {

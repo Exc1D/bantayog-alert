@@ -167,16 +167,35 @@ describe('what rings', () => {
     about: Partial<Around>,
     minutes: number,
     level: 'town' | 'province',
+    townsSeen: Record<string, number> = { daet: NOW },
   ) => {
     const now = NOW + minutes * MIN
-    return alarmKeys(one, lookAt(one, around(about), now), now, level)
+    return alarmKeys(one, lookAt(one, around(about), now), { level, now, townsSeen })
   }
 
   it('rings in the town at once, and in the province only when the town is late', () => {
     const urgent = incident({ lifeSafety: trapped })
     expect(rings(urgent, {}, 0, 'town')).toEqual(['i1'])
-    expect(rings(urgent, {}, 4, 'province')).toEqual([])
-    expect(rings(urgent, {}, 8, 'province')).toEqual(['i1:unchecked'])
+    const big = incident({ severity: 'high' })
+    expect(rings(big, {}, 9, 'province')).toEqual([])
+    expect(rings(big, {}, 10, 'province')).toEqual(['i1:unchecked'])
+  })
+
+  it('does not make the province wait when lives are at risk or nobody is at the desk', () => {
+    const urgent = incident({ lifeSafety: trapped })
+    expect(rings(urgent, {}, 2, 'province')).toEqual([])
+    expect(rings(urgent, {}, 3, 'province')).toEqual(['i1:unchecked'])
+    const no = { teams: [team({ status: 'declined', changedAt: NOW })] }
+    const small = incident({ status: 'assigned', severity: 'low' })
+    expect(rings(small, no, 1, 'province')).toEqual([])
+    expect(rings(small, no, 1, 'province', {})).toHaveLength(1)
+    expect(rings(small, no, 1, 'province', { daet: NOW - 20 * MIN })).toHaveLength(1)
+  })
+
+  it('tells the province at once about someone the province sent', () => {
+    const silent = team({ sentByProvince: true, answerBy: NOW })
+    const small = incident({ status: 'assigned', severity: 'low' })
+    expect(rings(small, { teams: [silent] }, 1, 'province')).toHaveLength(1)
   })
 
   it('rings again for each new thing that goes wrong', () => {

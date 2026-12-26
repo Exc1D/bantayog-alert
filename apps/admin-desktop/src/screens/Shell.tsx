@@ -5,7 +5,6 @@ import { useAuth } from '@bantayog/shared-ui'
 import { useAlarm } from '../data/useAlarm'
 import { useLive } from '../data/LiveData'
 import { useNow } from '../data/useNow'
-import { useOfficeSeen } from '../data/useOfficeSeen'
 import { useSeen } from '../data/useSeen'
 import { useWaiting } from '../data/useWaiting'
 import { townName } from '../lib/scope'
@@ -147,11 +146,7 @@ export function Shell() {
   const warnPublic = useCallback<Office['warnPublic']>((about) => {
     setWarning(about ?? {})
   }, [])
-  const townsSeen = useOfficeSeen(scope.level)
-  const office = useMemo(
-    () => ({ warnPublic, markSeen, isSeen, townsSeen }),
-    [warnPublic, markSeen, isSeen, townsSeen],
-  )
+  const office = useMemo(() => ({ warnPublic, markSeen, isSeen }), [warnPublic, markSeen, isSeen])
   const leave = useCallback(() => {
     signOut().catch(notices.failed)
   }, [signOut, notices])

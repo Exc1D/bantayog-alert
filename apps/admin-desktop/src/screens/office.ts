@@ -7,8 +7,6 @@ export interface Office {
   warnPublic: (about?: { townId: string; incidentId: string }) => void
   markSeen: (id: string) => void
   isSeen: (id: string) => boolean
-  /** When each town's office last had this app open. Only the province is told. */
-  townsSeen: Record<string, number> | undefined
 }
 
 export const OfficeContext = createContext<Office | null>(null)

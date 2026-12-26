@@ -25,6 +25,7 @@ interface DispatchData {
   acknowledgementDeadlineAt?: number
   dispatchedBy?: string
   dispatchedByRole?: string
+  sentByProvince?: boolean
   idempotencyKey?: string
   idempotencyPayloadHash?: string
 }
@@ -317,6 +318,7 @@ export async function monitorDispatchDeadlinesCore(
             fromRef: dispatchRef,
             from: data,
             toUid: candidate.uid,
+            at: now,
           })
           const correlationId = crypto.randomUUID()
           // An admin asked for this job to be done; the first person's silence
@@ -334,6 +336,7 @@ export async function monitorDispatchDeadlinesCore(
               dispatchedByRole: dispatchedByRole ?? 'municipal_admin',
               idempotencyKey: idempotencyKey ?? correlationId,
               idempotencyPayloadHash: idempotencyPayloadHash ?? '0'.repeat(64),
+              ...(data.sentByProvince && { sentByProvince: true as const }),
             },
           })
           writeDeadlineExceededEvent(

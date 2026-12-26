@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react'
 import { agencyCode, byDanger, type Incident, type Team } from '../lib/incidents'
 import { ownTroubles } from '../lib/cases'
-import { isForLevel, lookAt, type Look, type Trouble } from '../lib/troubles'
+import { isForLevel, lookAt, type Look, type Trouble, type Watch } from '../lib/troubles'
 import type { Names } from '../lib/words'
 import { useLive } from './LiveData'
 
@@ -9,6 +9,13 @@ import { useLive } from './LiveData'
 export function useLook(now: number): (incident: Incident) => Look {
   const { around } = useLive()
   return useCallback((incident) => lookAt(incident, around(incident.id), now), [around, now])
+}
+
+/** What the town or the province should be told about right now. */
+export function useWatch(now: number): Watch {
+  const { scope, townsSeen } = useLive()
+  const level = scope.level === 'province' ? 'province' : 'town'
+  return useMemo(() => ({ level, now, townsSeen }), [level, now, townsSeen])
 }
 
 /** What to call a team or an agency on screen. */
@@ -39,6 +46,7 @@ interface Troubled {
 export function useTroubled(now: number): Troubled[] {
   const { scope, incidents, teams, around } = useLive()
   const look = useLook(now)
+  const watch = useWatch(now)
   return useMemo(() => {
     if (scope.level === 'agency') {
       return [...new Set(teams.map((team) => team.incidentId))].flatMap((id): Troubled[] => {
@@ -50,11 +58,10 @@ export function useTroubled(now: number): Troubled[] {
         return [{ id, incident: { id, ...where }, troubles, teams: own.teams }]
       })
     }
-    const { level } = scope
     return [...incidents].sort(byDanger).flatMap((incident): Troubled[] => {
-      const troubles = look(incident).troubles.filter((one) => isForLevel(one, level, now))
+      const troubles = look(incident).troubles.filter((one) => isForLevel(one, incident, watch))
       if (troubles.length === 0) return []
       return [{ id: incident.id, incident, troubles, teams: around(incident.id).teams }]
     })
-  }, [scope, incidents, teams, around, look, now])
+  }, [scope, incidents, teams, around, look, watch, now])
 }

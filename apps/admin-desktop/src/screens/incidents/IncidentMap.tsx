@@ -8,7 +8,6 @@ import { typeIcon } from '../../ui/type-icons'
 import { isLifeAtRisk, type LifeSafety, type Place, type Severity } from '../../lib/incidents'
 import { groupNear, spreadAround } from '../../lib/pins'
 import { TOWNS } from '../../lib/scope'
-import { useWide } from '../../ui/useWide'
 import { count, placeLine, typeName } from '../../lib/words'
 
 interface Pin {
@@ -247,12 +246,8 @@ function Pins({
 }
 
 function MapKey() {
-  const roomy = useWide(1024)
   return (
-    <details
-      open={roomy}
-      className="absolute bottom-2 left-2 z-[500] rounded-lg border border-line bg-panel/95 px-3 py-1 text-[13px]"
-    >
+    <details className="absolute bottom-2 left-2 z-[500] rounded-lg border border-line bg-panel/95 px-3 py-1 text-[13px]">
       <summary className="min-h-9 cursor-pointer py-1.5 font-semibold">What the marks mean</summary>
       <ul className="space-y-1 pb-1">
         {(['high', 'medium', 'low'] as const).map((severity) => (

@@ -5,7 +5,7 @@ import {
   isValidReportTransition,
   type ReportStatus,
 } from '@bantayog/shared-validators'
-import { readOpenRequestForAgency } from './assistance-request.js'
+import { readAgencyRequest } from './assistance-request.js'
 import { openSosOf } from './team-event.js'
 import {
   coversTown,
@@ -19,7 +19,7 @@ import {
 export interface DispatchResponderCoreDeps {
   reportId: string
   responderUid: string
-  /** The town's request this answers. Required for an agency admin. */
+  /** The town's request this answers. An agency needs one, or a team there that needs help. */
   requestId?: string
   idempotencyKey: string
   actor: { uid: string; claims: AdminClaims }
@@ -81,7 +81,7 @@ export async function validateDispatchTransaction({
   from: ReportStatus
   otherTeams: ActiveTeam[]
   openSos: Record<string, unknown>
-  request: Awaited<ReturnType<typeof readOpenRequestForAgency>> | null
+  request: Awaited<ReturnType<typeof readAgencyRequest>>
 }> {
   const [reportSnap, responderSnap, dispatchSnap, otherTeams] = await Promise.all([
     tx.get(reportRef),
@@ -114,7 +114,7 @@ export async function validateDispatchTransaction({
     throw new BantayogError(BantayogErrorCode.FORBIDDEN, 'Responder is not one of yours')
   }
   const request = isAgency
-    ? await readOpenRequestForAgency(tx, db, {
+    ? await readAgencyRequest(tx, db, {
         requestId: deps.requestId,
         reportId: deps.reportId,
         claims,

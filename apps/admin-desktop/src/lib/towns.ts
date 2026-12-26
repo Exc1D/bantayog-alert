@@ -9,7 +9,7 @@ import {
   type Team,
 } from './incidents'
 import { TOWNS } from './scope'
-import { isForLevel, lookAt, type Around, type Look } from './troubles'
+import { isForLevel, lookAt, type Around, type Look, type Watch } from './troubles'
 
 export interface Town {
   id: string
@@ -20,6 +20,8 @@ export interface Town {
   working: number
   ready: number
   risk: number
+  /** Incidents with a problem the town still has time to decide about. */
+  deciding: number
   /** Incidents the town has not dealt with in time. */
   stuck: { incident: Incident; look: Look; teams: Team[] }[]
 }
@@ -46,8 +48,9 @@ export function toTowns(
     responders,
   }: { incidents: Incident[]; teams: Team[]; responders: Responder[] },
   around: (id: string) => Around,
-  now: number,
+  watch: Watch,
 ): Town[] {
+  const { now } = watch
   const out = new Set(teams.filter(isWorking).map((team) => team.responderUid))
   return TOWNS.map(({ id, label }) => {
     const town: Town = {
@@ -58,6 +61,7 @@ export function toTowns(
       waiting: 0,
       working: 0,
       risk: 0,
+      deciding: 0,
       stuck: [],
       ready: responders.filter(
         (r) => r.townId === id && r.active && r.availability === 'available' && !out.has(r.uid),
@@ -69,9 +73,11 @@ export function toTowns(
       const column = columnOf(look, about, now)
       if (column) town[column] += 1
       if (isLifeAtRisk(incident)) town.risk += 1
-      const troubles = look.troubles.filter((trouble) => isForLevel(trouble, 'province', now))
+      const troubles = look.troubles.filter((trouble) => isForLevel(trouble, incident, watch))
       if (troubles.length > 0 || look.overdue) {
         town.stuck.push({ incident, look: { ...look, troubles }, teams: about.teams })
+      } else if (look.troubles.length > 0) {
+        town.deciding += 1
       }
     }
     return town

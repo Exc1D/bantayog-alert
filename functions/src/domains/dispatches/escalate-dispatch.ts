@@ -12,6 +12,7 @@ import {
   ADMIN_ROLES,
   managesDispatch,
   managesResponder,
+  sentByProvince,
   toAdminClaims,
   type AdminClaims,
 } from './dispatch-scope.js'
@@ -122,6 +123,7 @@ export async function escalateDispatchCore(db: Firestore, deps: EscalateDispatch
           fromRef: dispatchRef,
           from: dispatch,
           toUid: parsed.newResponderUid,
+          at: deps.now.toMillis(),
         })
         const to = {
           uid: parsed.newResponderUid,
@@ -139,6 +141,7 @@ export async function escalateDispatchCore(db: Firestore, deps: EscalateDispatch
           sentBy: {
             dispatchedBy: deps.actor.uid,
             dispatchedByRole: actorRole === 'agency_admin' ? 'agency_admin' : 'municipal_admin',
+            ...sentByProvince(deps.actor.claims),
             idempotencyKey: deps.idempotencyKey,
             idempotencyPayloadHash,
           },

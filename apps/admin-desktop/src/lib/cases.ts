@@ -1,6 +1,13 @@
-import { isWorking, requestState, type HelpRequest, type Incident, type Team } from './incidents'
+import {
+  isLifeAtRisk,
+  isWorking,
+  requestState,
+  type HelpRequest,
+  type Incident,
+  type Team,
+} from './incidents'
 import { townName } from './scope'
-import { isLostTeam, troublesWith, type Around, type Trouble } from './troubles'
+import { troublesWith, type Around, type Trouble } from './troubles'
 
 type About = Pick<
   Incident,
@@ -10,8 +17,8 @@ type About = Pick<
 /** One incident as an agency sees it: a town's request, its own team, or both. */
 export interface Case extends About {
   group: 'answer' | 'moving' | 'past'
-  /** Our people were sent and are not going. The town is still waiting for us. */
-  lost: boolean
+  /** What went wrong with our own people, and nobody has dealt with. */
+  troubles: Trouble[]
   request?: HelpRequest
   teams: Team[]
   at: number
@@ -40,14 +47,18 @@ function about(id: string, request: HelpRequest | undefined, teams: Team[]): Abo
 }
 
 /**
- * What an agency has to act on. Its people saying no is its problem only while
- * a town still counts on its yes. Otherwise the town already decides who goes.
+ * What an agency has to act on: its own people who could not go, whoever sent
+ * them. It ends when somebody else was sent, which only the server can tell an
+ * agency, or when the agency said that it has nobody else.
  */
 export function ownTroubles({ teams, requests, sos }: Around, now: number): Trouble[] {
   const [request] = requests
-  const promised = request !== undefined && requestState(request, now) === 'accepted'
+  const saidNoAt = request?.status === 'declined' ? (request.answeredAt ?? 0) : 0
   return troublesWith({ teams, sos, requests: [] }, now).filter(
-    (trouble) => promised || !isLostTeam(trouble),
+    ({ kind, at, team }) =>
+      kind === 'sos' ||
+      // The town keeps an old problem on its own list. An agency has moved on.
+      (Math.max(team?.movedOnAt ?? 0, saidNoAt) < at && now - at < DAY),
   )
 }
 
@@ -57,15 +68,22 @@ function toCase(id: string, around: Around, now: number): Case {
   const request = requests[0]
   const state = request && requestState(request, now)
   const going = teams.some(isWorking)
-  const lost = !going && ownTroubles(around, now).some(isLostTeam)
+  const troubles = ownTroubles(around, now)
   return {
     ...about(id, request, teams),
-    group: state === 'pending' || lost ? 'answer' : going ? 'moving' : 'past',
-    lost,
+    group: state === 'pending' || troubles.length > 0 ? 'answer' : going ? 'moving' : 'past',
+    troubles,
     teams,
     at: request?.createdAt ?? teams[0]?.sentAt ?? 0,
     ...(request && { request }),
   }
+}
+
+/** Our own person in danger, then people trapped or hurt, then the rest. */
+function urgency(found: Case): number {
+  if (found.group === 'past') return 3
+  if (found.troubles[0]?.kind === 'sos') return 0
+  return isLifeAtRisk(found) ? 1 : 2
 }
 
 export function toCases(
@@ -76,7 +94,7 @@ export function toCases(
   return [...new Set(ids)]
     .map((id) => toCase(id, around(id), now))
     .filter((found) => found.group !== 'past' || now - found.at < DAY)
-    .sort((a, b) => (a.group === 'past' ? b.at - a.at : a.at - b.at))
+    .sort((a, b) => urgency(a) - urgency(b) || (a.group === 'past' ? b.at - a.at : a.at - b.at))
 }
 
 /** Why an agency has nothing left to do here. */

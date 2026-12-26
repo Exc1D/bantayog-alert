@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { BantayogError, BantayogErrorCode } from '@bantayog/shared-validators'
 import { ADMIN_ROLES, coversTown, type AdminClaims } from '../dispatches/dispatch-scope.js'
 import { adminCallable, type AdminDeps } from '../shared/admin-callable.js'
+import { millis, reportedAt } from './report-time.js'
 
 const schema = z.object({ reportId: z.string().min(1).max(128) }).strict()
 
@@ -24,16 +25,11 @@ type Entry = Omit<HistoryLine, 'who' | 'team' | 'insteadOf'> & {
   whoUid?: string
   teamUid?: string
   insteadOfUid?: string
+  /** Whose agency they were from. */
+  insteadOfAgency?: string
 }
 
 const text = (value: unknown) => (typeof value === 'string' && value ? value : undefined)
-
-// Some writers store a Timestamp, others milliseconds.
-function millis(value: unknown): number {
-  if (typeof value === 'number') return value
-  const { toMillis } = (value ?? {}) as { toMillis?: () => number }
-  return toMillis ? toMillis.call(value) : 0
-}
 
 function entry(
   data: DocumentData,
@@ -71,11 +67,12 @@ function teamEntries(reportId: string, events: DocumentData[]): Entry[] {
   return events.flatMap((data) => {
     if (data.type === 'escalation_attempted') {
       const insteadOfUid = text(data.fromResponderUid)
+      const insteadOfAgency = text(data.fromAgencyId)
       return [
         {
           ...entry(data, 'handed_over', { whoUid: data.actorUid, teamUid: data.toResponderUid }),
-          // An agency is not told who another agency had sent.
-          ...(insteadOfUid && data.fromAgencyId === data.agencyId && { insteadOfUid }),
+          ...(insteadOfUid && { insteadOfUid }),
+          ...(insteadOfAgency && { insteadOfAgency }),
         },
       ]
     }
@@ -155,10 +152,14 @@ export async function incidentHistoryCore(
     ...reportEvents.docs.flatMap((d) => reportEntry(d.data()) ?? []),
     ...teamEntries(reportId, teamEvents),
   ]
+  const { role, agencyId } = actor.claims
+  // An agency is not told who another agency had sent.
+  const hideOthers = ({ insteadOfUid, ...line }: Entry): Entry =>
+    insteadOfUid && line.insteadOfAgency === agencyId ? { ...line, insteadOfUid } : line
   const own: Entry[] =
-    actor.claims.role === 'agency_admin'
-      ? all.filter((line) => line.agencyId === actor.claims.agencyId)
-      : [{ at: millis(data.submittedAt ?? data.createdAt), what: 'report_submitted' }, ...all]
+    role === 'agency_admin'
+      ? all.filter((line) => line.agencyId === agencyId).map(hideOthers)
+      : [{ at: reportedAt(data), what: 'report_submitted' }, ...all]
   const names = await namesOf(db, [
     ...new Set(
       own.flatMap((line) =>
@@ -170,7 +171,7 @@ export async function incidentHistoryCore(
   const first = ({ what }: Entry) => Number(what !== 'deadline_exceeded')
   const lines = own
     .sort((a, b) => a.at - b.at || first(a) - first(b))
-    .map(({ whoUid, teamUid, insteadOfUid, ...line }): HistoryLine => {
+    .map(({ whoUid, teamUid, insteadOfUid, insteadOfAgency: _, ...line }): HistoryLine => {
       const who = whoUid && names.get(whoUid)
       const team = teamUid && names.get(teamUid)
       const insteadOf = insteadOfUid && names.get(insteadOfUid)

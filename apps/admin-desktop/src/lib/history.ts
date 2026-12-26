@@ -6,6 +6,8 @@ export interface HistoryLine {
   what: string
   who?: string
   team?: string
+  /** Whose place they took. */
+  insteadOf?: string
   agencyId?: string
   reason?: string
 }
@@ -15,7 +17,13 @@ const SOS_ANSWERS: Record<string, string> = {
   help_there: 'Help is with them',
 }
 
-type Words = (line: { who: string; team: string; agency: string; reason: string }) => string
+type Words = (line: {
+  who: string
+  team: string
+  agency: string
+  reason: string
+  insteadOf: string
+}) => string
 
 const LINES: Record<string, Words> = {
   report_submitted: () => 'The report came in',
@@ -35,13 +43,15 @@ const LINES: Record<string, Words> = {
   agency_declined: ({ who, agency }) => `${agency} said no (${who})`,
   agency_answer_handled: ({ who, agency }) => `${who} decided to go on without ${agency}`,
   pending: ({ who, team, agency }) => `${who} sent ${team} (${agency})`,
-  handed_over: ({ who, team, agency }) => `${who} sent ${team} (${agency}) instead`,
+  handed_over: ({ who, team, agency, insteadOf }) =>
+    `${who} sent ${team} (${agency}) in place of ${insteadOf}`,
   accepted: ({ team }) => `${team} said yes`,
   acknowledged: ({ team }) => `${team} is getting ready`,
   en_route: ({ team }) => `${team} is on the way`,
   on_scene: ({ team }) => `${team} reached the scene`,
   resolved: ({ team }) => `${team} finished`,
   declined: ({ team }) => `${team} said no`,
+  deadline_exceeded: ({ team }) => `${team} did not answer in time`,
   needs_admin: ({ team }) => `${team} did not answer in time`,
   timed_out: ({ team }) => `${team} did not answer in time`,
   unable_to_complete: ({ team }) => `${team} could not finish`,
@@ -51,6 +61,8 @@ const LINES: Record<string, Words> = {
   sos: ({ team }) => `${team} pressed SOS`,
   sos_answered: ({ who, team, reason }) =>
     `${who} answered the SOS of ${team}. ${SOS_ANSWERS[reason] ?? ''}`.trim(),
+  agency_has_nobody: ({ who, team, agency }) =>
+    `${who} said ${agency} has nobody to send in place of ${team}`,
   problem_handled: ({ who, team }) => `${who} decided nobody is needed in place of ${team}`,
 }
 
@@ -67,6 +79,7 @@ export function historyWords(line: HistoryLine, agencyName: (id: string) => stri
     team: line.team ?? 'The responder',
     agency: line.agencyId ? agencyName(line.agencyId) : 'agency not known',
     reason: line.reason ?? '',
+    insteadOf: line.insteadOf ?? 'another team',
   })
   if (!words) return null
   return isWritten(line) ? `${words}: “${line.reason ?? ''}”` : words

@@ -81,12 +81,15 @@ describe('merge duplicates policy', () => {
 
   it('reconciles survivor media and loser terminal updates without undefined fields', () => {
     const primaryUpdate = buildPrimaryMergeReportUpdate('r1', [
-      { id: 'r1', mediaRefs: ['media-a', 7, 'media-b'] },
-      { id: 'r2', mediaRefs: ['media-b', 'media-c'] },
-      { id: 'r3', mediaRefs: 'not-an-array' },
+      { id: 'r1', mediaRefs: ['media-a', 7, 'media-b'], reportedAt: 30 },
+      { id: 'r2', mediaRefs: ['media-b', 'media-c'], reportedAt: 10 },
+      { id: 'r3', mediaRefs: 'not-an-array', reportedAt: 20 },
     ])
 
-    expect(primaryUpdate).toEqual({ mediaRefs: ['media-a', 'media-b', 'media-c'] })
+    expect(primaryUpdate).toEqual({
+      mediaRefs: ['media-a', 'media-b', 'media-c'],
+      firstReportedAt: 10,
+    })
     expect(buildMergeDuplicateReportUpdate('r1')).toEqual({
       status: 'merged_as_duplicate',
       mergedInto: 'r1',

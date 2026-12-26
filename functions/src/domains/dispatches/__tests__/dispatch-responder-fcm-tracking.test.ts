@@ -53,6 +53,11 @@ vi.mock('../dispatch-responder-writes.js', () => ({
   writeDispatchDocs: vi.fn(),
 }))
 
+vi.mock('../moved-on.js', () => ({
+  readTeamsInTrouble: vi.fn().mockResolvedValue([]),
+  writeMovedOn: vi.fn(),
+}))
+
 vi.mock('../../ops/admin-auth.js', () => ({
   isAccountActive: vi.fn().mockReturnValue(true),
 }))

@@ -16,6 +16,7 @@ import {
 } from './dispatch-responder-validation.js'
 import { describeIncident, dispatchIncident } from './dispatch-incident.js'
 import { writeDispatchDocs } from './dispatch-responder-writes.js'
+import { readTeamsInTrouble, writeMovedOn } from './moved-on.js'
 import { readResponderBrief } from './responder-brief.js'
 import { ADMIN_ROLES, answerDeadlineMs, toAdminClaims } from './dispatch-scope.js'
 
@@ -151,6 +152,7 @@ export async function dispatchResponderCore(
             dispatchRef,
           })
 
+        const inTrouble = await readTeamsInTrouble(tx, db, deps.reportId, deps.now.toMillis())
         // Last read of the transaction: every write below must come after it.
         const brief = await readResponderBrief(tx, db, deps.reportId)
 
@@ -158,6 +160,7 @@ export async function dispatchResponderCore(
 
         const reportEvRef = db.collection('report_events').doc()
 
+        writeMovedOn(tx, inTrouble, deps.now.toMillis(), [dispatchId])
         writeDispatchDocs({
           tx,
           deps,

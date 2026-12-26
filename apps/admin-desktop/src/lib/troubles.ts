@@ -160,31 +160,52 @@ export const isLostTeam = ({ kind }: Trouble) =>
 // The town answers first. The province hears about it when the town has not.
 const PROVINCE_GRACE = 5 * MINUTE
 
+/** An office that reported in this recently has someone at the desk. */
+export const AT_DESK_MS = 12 * MINUTE
+
+/** Who is looking, and what they know about the towns' offices. */
+export interface Watch {
+  level: 'town' | 'province'
+  now: number
+  /** When each town's office last had this app open. Undefined until it is known. */
+  townsSeen?: Record<string, number> | undefined
+}
+
+/** False only when it is known that nobody is there. */
+const isTownThere = (townId: string, { now, townsSeen }: Watch) =>
+  !townsSeen || now - (townsSeen[townId] ?? 0) < AT_DESK_MS
+
+/** The town gets time to decide, unless nobody is there or lives are at risk. */
+const graceOf = (incident: Incident, watch: Watch) =>
+  isLifeAtRisk(incident) || !isTownThere(incident.townId, watch) ? 0 : PROVINCE_GRACE
+
 export const troubleKey = (incidentId: string, { kind, at }: Trouble) =>
   `${incidentId}:${kind}:${String(at)}`
 
-/** What the province is told about. An SOS cannot wait for the town. */
-export const isForLevel = ({ kind, at }: Trouble, level: 'town' | 'province', now: number) =>
-  level === 'town' || kind === 'sos' || at + PROVINCE_GRACE <= now
+/**
+ * What this level is told about. The province hears at once about an SOS and
+ * about the people it sent itself, because the town may not know about them.
+ */
+export const isForLevel = (trouble: Trouble, incident: Incident, watch: Watch) =>
+  watch.level === 'town' ||
+  trouble.kind === 'sos' ||
+  trouble.team?.sentByProvince === true ||
+  trouble.at + graceOf(incident, watch) <= watch.now
 
 /**
  * What rings for this incident. Each reason has its own key, so opening an
  * incident does not silence the next thing that goes wrong with it.
  */
-export function alarmKeys(
-  incident: Incident,
-  look: Look,
-  now: number,
-  level: 'town' | 'province',
-): string[] {
+export function alarmKeys(incident: Incident, look: Look, watch: Watch): string[] {
   const urgent = isUrgent(incident)
   const keys = look.troubles
     .filter((trouble) => trouble.kind !== 'no_team' || urgent)
-    .filter((trouble) => isForLevel(trouble, level, now))
+    .filter((trouble) => isForLevel(trouble, incident, watch))
     .map((trouble) => troubleKey(incident.id, trouble))
   if (look.stage !== 'check' || !urgent) return keys
-  if (level === 'town') keys.push(incident.id)
-  const late = now - incident.changedAt - (level === 'town' ? 0 : PROVINCE_GRACE)
+  if (watch.level === 'town') keys.push(incident.id)
+  const late =
+    watch.now - incident.changedAt - (watch.level === 'town' ? 0 : graceOf(incident, watch))
   if (late >= patience(incident)) keys.push(`${incident.id}:unchecked`)
   return keys
 }

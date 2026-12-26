@@ -4,6 +4,7 @@ import { BantayogError, BantayogErrorCode } from '@bantayog/shared-validators'
 import { coversTown } from '../dispatches/dispatch-scope.js'
 import { adminCallable, onceForAdmin, type AdminDeps } from '../shared/admin-callable.js'
 import { writeReportEvent } from './report-event.js'
+import { reportedAt } from './report-time.js'
 
 const schema = z
   .object({
@@ -40,7 +41,11 @@ export function separateReportCore(db: Firestore, deps: AdminDeps<z.infer<typeof
         )
       }
       const keptRef = db.collection('reports').doc(report.mergedInto)
-      const kept = (await tx.get(keptRef)).data()
+      const [keptSnap, joined] = await Promise.all([
+        tx.get(keptRef),
+        tx.get(db.collection('reports').where('mergedInto', '==', keptRef.id)),
+      ])
+      const kept = keptSnap.data()
       const at = deps.now.toMillis()
 
       tx.update(ref, {
@@ -51,10 +56,15 @@ export function separateReportCore(db: Firestore, deps: AdminDeps<z.infer<typeof
       })
       if (opsSnap.exists) tx.update(opsRef, { status: 'new', updatedAt: at })
       const itsPhotos = photosOf(report)
-      if (kept && itsPhotos.length > 0) {
-        // The join copied these photos across. They show something else.
+      if (kept) {
+        const others = joined.docs.filter((d) => d.id !== reportId).map((d) => reportedAt(d.data()))
+        const own = reportedAt({ ...kept, firstReportedAt: undefined })
         tx.update(keptRef, {
-          mediaRefs: photosOf(kept).filter((photo) => !itsPhotos.includes(photo)),
+          firstReportedAt: Math.min(own, ...others),
+          // The join copied these photos across. They show something else.
+          ...(itsPhotos.length > 0 && {
+            mediaRefs: photosOf(kept).filter((photo) => !itsPhotos.includes(photo)),
+          }),
         })
       }
       writeReportEvent(tx, db, { eventType: 'separated', reportId, actor: actor.uid, at })
