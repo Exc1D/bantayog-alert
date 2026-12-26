@@ -13,7 +13,7 @@ const mockRecaptchaVerifier = {
 }
 
 // Mock Firebase auth (consolidated single mock)
-vi.mock('../../hooks/useOfficialEmergency.js', () => ({ useTownWatch: () => 'calm' }))
+vi.mock('../../hooks/useTownWatch.js', () => ({ useTownWatch: () => 'calm' }))
 vi.mock('firebase/auth', async (importOriginal) => {
   const auth = await importOriginal<typeof import('firebase/auth')>()
   return {
@@ -85,9 +85,8 @@ describe('LoginPage', () => {
     await userEvent.click(continueButton)
 
     await waitFor(() => {
-      expect(mockToast).toHaveBeenCalledWith(
+      expect(screen.getByRole('alert')).toHaveTextContent(
         'Please enter a valid Philippine mobile number',
-        'error',
       )
     })
   })
@@ -170,7 +169,7 @@ describe('LoginPage', () => {
     await userEvent.click(screen.getByRole('button', { name: /text me a code/i }))
 
     await waitFor(() => {
-      expect(mockToast).toHaveBeenCalledWith('Network error. Check your connection', 'error')
+      expect(screen.getByRole('alert')).toHaveTextContent('Network error. Check your connection')
     })
 
     await userEvent.click(screen.getByRole('button', { name: /text me a code/i }))
@@ -179,7 +178,7 @@ describe('LoginPage', () => {
       expect(signInWithPhoneNumber).toHaveBeenCalledTimes(2)
     })
     expect(RecaptchaVerifier).toHaveBeenCalledTimes(2)
-    expect(mockToast).not.toHaveBeenCalledWith('Failed to initialize reCAPTCHA', 'error')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(await screen.findByLabelText(/verification code/i)).toBeInTheDocument()
   })
 })
@@ -208,9 +207,8 @@ describe('LoginPage in Filipino', () => {
     await userEvent.click(screen.getByRole('button', { name: 'I-text ang code' }))
 
     await waitFor(() => {
-      expect(mockToast).toHaveBeenCalledWith(
+      expect(screen.getByRole('alert')).toHaveTextContent(
         'Maglagay ng wastong numero ng mobile sa Pilipinas',
-        'error',
       )
     })
   })

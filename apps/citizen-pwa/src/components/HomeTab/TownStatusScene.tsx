@@ -41,7 +41,7 @@ function AlertsBell({ unreadCount }: { unreadCount: number }) {
     <Link
       to="/alerts"
       aria-label={unreadCount > 0 ? t('home.bellUnread', { count: unreadCount }) : t('home.bell')}
-      className="relative flex h-11 w-11 items-center justify-center rounded-full bg-white text-surface-900"
+      className="relative flex h-11 w-11 items-center justify-center rounded-full bg-white text-surface-900 large:h-[52px] large:w-[52px]"
     >
       <Bell size={22} aria-hidden="true" />
       {unreadCount > 0 ? (
@@ -298,7 +298,7 @@ export function TownStatusScene({
         />
       </div>
       <div
-        className="flex items-center justify-between px-4"
+        className="flex items-center justify-between gap-2 px-4 large:flex-wrap"
         style={{ paddingTop: 'max(12px, env(safe-area-inset-top, 0px))' }}
       >
         {townId ? (
@@ -306,7 +306,7 @@ export function TownStatusScene({
         ) : (
           <span />
         )}
-        <div className="flex gap-2">
+        <div className="flex shrink-0 gap-2">
           <ShareTown status={status} place={place} now={now} checkedAt={checkedAt} />
           <AlertsBell unreadCount={unreadAlertCount} />
         </div>

@@ -24,11 +24,16 @@ describe('groupPosts', () => {
       post({ id: 'b', authorUid: 'ben', barangayLabel: 'Lag-on', body: 'Baha' }),
     ])
     expect(groups).toHaveLength(1)
-    expect(groups[0]).toMatchObject({
-      ids: ['a', 'b'],
-      voices: 2,
-      barangays: ['Bagasbas', 'Lag-on'],
-    })
+    expect(groups[0]).toMatchObject({ voices: 2, barangays: ['Bagasbas', 'Lag-on'] })
+  })
+
+  it('keeps the words on the card when a newer one-tap post agrees', () => {
+    const groups = groupPosts([
+      post({ id: 'b', authorUid: 'ben', body: 'Flooding', createdAt: 9 }),
+      post({}),
+    ])
+    expect(groups).toHaveLength(1)
+    expect(groups[0]).toMatchObject({ lead: { id: 'a' }, voices: 2, latestAt: 9 })
   })
 
   it('counts neighbors once, on their newest card only', () => {
@@ -47,7 +52,7 @@ describe('groupPosts', () => {
       post({ id: 'c', body: 'Flooding' }),
       post({ id: 'd', body: 'Flooding', municipalityId: 'basud' }),
     ])
-    expect(groups.map(({ ids }) => ids)).toEqual([['a'], ['b'], ['c'], ['d']])
+    expect(groups.map(({ lead }) => lead.id)).toEqual(['a', 'b', 'c', 'd'])
   })
 })
 

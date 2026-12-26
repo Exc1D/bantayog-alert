@@ -359,7 +359,7 @@ function TopBar({
   const { t } = useLanguage()
   return (
     <div
-      className="pointer-events-none absolute inset-x-0 top-0 z-[800] flex items-start px-4 [&>*]:pointer-events-auto [&>*]:shadow-lg"
+      className="pointer-events-none absolute inset-x-0 top-0 z-[800] flex items-start gap-2 px-4 [&>*]:pointer-events-auto [&>*]:shadow-lg"
       style={{ paddingTop: 'max(12px, env(safe-area-inset-top, 0px))' }}
     >
       <TownSelect
@@ -372,16 +372,18 @@ function TopBar({
         type="button"
         aria-pressed={isList}
         onClick={onToggleList}
-        className="ml-auto flex min-h-11 items-center gap-2 rounded-full border-0 bg-white px-4 text-base font-bold text-surface-900"
+        className="ml-auto flex min-h-11 shrink-0 items-center gap-2 rounded-full border-0 bg-white px-4 narrow:px-3 text-base font-bold text-surface-900"
       >
         {isList ? <MapIcon size={20} aria-hidden="true" /> : <List size={20} aria-hidden="true" />}
-        <span className="large:sr-only">{t(isList ? 'shell.tab.map' : 'map.list')}</span>
+        <span className="large:sr-only narrow:sr-only">
+          {t(isList ? 'shell.tab.map' : 'map.list')}
+        </span>
       </button>
       <button
         type="button"
         onClick={onRecenter}
         aria-label={t('map.recenter')}
-        className="ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-0 bg-white text-surface-900"
+        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-0 bg-white text-surface-900"
       >
         <Crosshair size={22} aria-hidden="true" />
       </button>

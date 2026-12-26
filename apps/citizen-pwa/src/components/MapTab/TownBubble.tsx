@@ -11,6 +11,12 @@ function guideKey(isActive: boolean, hasDonePins: boolean): MessageKey {
   return hasDonePins ? 'map.donePins' : 'map.noPins'
 }
 
+/** On a calm map every pin is over: nothing here may sound live. */
+function showKey(isActive: boolean, pinCount: number): MessageKey {
+  if (!isActive) return 'map.showDone'
+  return pinCount === 1 ? 'map.showPin' : 'map.showPins'
+}
+
 function PinGuide({
   isActive,
   hasDonePins,
@@ -30,7 +36,7 @@ function PinGuide({
       </p>
       {pinCount > 0 ? (
         <button type="button" onClick={onShowPins} className="btn btn--primary btn--full mt-3">
-          {t(pinCount === 1 ? 'map.showPin' : 'map.showPins')}
+          {t(showKey(isActive, pinCount))}
         </button>
       ) : null}
     </>

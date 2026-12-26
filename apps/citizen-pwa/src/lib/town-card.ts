@@ -8,10 +8,12 @@ const HEIGHT = 1350
 const SCENE_WIDTH = 390
 const SCENE_BOTTOM = 300
 /** A plain strip under the picture that says whose it is. */
-const FOOTER = 104
+const FOOTER = 120
 const PICTURE = HEIGHT - FOOTER
 const MARGIN = 48
 const PADDING = 56
+/** Any taller and it would cover Bantay and the landmark. */
+const MAX_BUBBLE = 660
 const INK = '#25292A'
 
 export interface TownCard {
@@ -20,9 +22,15 @@ export interface TownCard {
   bantay: SVGSVGElement
   town: string
   title: string
+  /** Read even on a small thumbnail: no reports is not the same as no danger. */
+  warning: string
   body: string
   /** Where the news comes from and when it was true. */
   source: string
+  /** Said when the water in the picture could be taken for a map. */
+  notMap: string
+  /** A picture in a chat cannot correct itself. */
+  checkAgain: string
 }
 
 async function toImage(
@@ -63,6 +71,8 @@ function wrap(context: CanvasRenderingContext2D, text: string, width: number): s
 
 interface Block {
   text: string
+  size: number
+  /** SIZE stands for the size, which depends on how much there is to say. */
   font: string
   color: string
   lineHeight: number
@@ -70,34 +80,74 @@ interface Block {
   gap: number
 }
 
-function blocksFor({ town, title, body, source }: TownCard): Block[] {
+function blocksFor({ town, title, warning, body, source }: TownCard): Block[] {
   const titleSize = title.length > 40 ? 78 : 96
   const blocks = [
-    { text: town, font: '700 40px Inter, sans-serif', color: '#0B6468', lineHeight: 48, gap: 0 },
+    {
+      text: town,
+      size: 40,
+      font: '700 SIZE Inter, sans-serif',
+      color: '#0B6468',
+      lineHeight: 48,
+      gap: 0,
+    },
     {
       text: title,
-      font: `800 ${String(titleSize)}px "Baloo 2", Inter, sans-serif`,
+      size: titleSize,
+      font: '800 SIZE "Baloo 2", Inter, sans-serif',
       color: INK,
       lineHeight: titleSize * 1.05,
       gap: 8,
     },
-    { text: body, font: '500 40px Inter, sans-serif', color: INK, lineHeight: 54, gap: 20 },
-    { text: source, font: '700 34px Inter, sans-serif', color: '#414849', lineHeight: 44, gap: 24 },
+    {
+      text: warning,
+      size: 44,
+      font: '700 SIZE Inter, sans-serif',
+      color: INK,
+      lineHeight: 54,
+      gap: 16,
+    },
+    {
+      text: body,
+      size: 40,
+      font: '500 SIZE Inter, sans-serif',
+      color: INK,
+      lineHeight: 54,
+      gap: 20,
+    },
+    {
+      text: source,
+      size: 34,
+      font: '700 SIZE Inter, sans-serif',
+      color: '#414849',
+      lineHeight: 44,
+      gap: 24,
+    },
   ]
   return blocks.filter(({ text }) => text)
+}
+
+/** The words in lines, a little smaller each time until the picture below has room. */
+function layOut(context: CanvasRenderingContext2D, card: TownCard) {
+  for (let scale = 1; ; scale -= 0.06) {
+    const blocks = blocksFor(card).map(({ text, size, lineHeight, gap, font, color }) => {
+      const scaledFont = font.replace('SIZE', `${String(Math.round(size * scale))}px`)
+      context.font = scaledFont
+      const lines = linesOf(context, text, WIDTH - 2 * (MARGIN + PADDING))
+      return { font: scaledFont, color, lines, lineHeight: lineHeight * scale, gap: gap * scale }
+    })
+    const height = blocks.reduce(
+      (total, { gap, lines, lineHeight }) => total + gap + lines.length * lineHeight,
+      2 * PADDING,
+    )
+    if (height <= MAX_BUBBLE || scale < 0.6) return { blocks, height }
+  }
 }
 
 /** The speech bubble, as tall as its words. */
 function drawBubble(context: CanvasRenderingContext2D, card: TownCard): void {
   const width = WIDTH - 2 * MARGIN
-  const blocks = blocksFor(card).map((block) => {
-    context.font = block.font
-    return { ...block, lines: linesOf(context, block.text, width - 2 * PADDING) }
-  })
-  const height = blocks.reduce(
-    (total, { gap, lines, lineHeight }) => total + gap + lines.length * lineHeight,
-    2 * PADDING,
-  )
+  const { blocks, height } = layOut(context, card)
   context.fillStyle = '#fff'
   context.beginPath()
   context.roundRect(MARGIN, MARGIN, width, height, 64)
@@ -123,17 +173,32 @@ function drawBubble(context: CanvasRenderingContext2D, card: TownCard): void {
   }
 }
 
-/** Whose picture this is, so nobody has to ask where it came from. */
-function drawName(context: CanvasRenderingContext2D): void {
+function drawPill(context: CanvasRenderingContext2D, text: string): void {
+  if (!text) return
+  context.font = '600 30px Inter, sans-serif'
+  const width = context.measureText(text).width + 48
+  const top = PICTURE - 60 - 28
+  context.fillStyle = 'rgb(37 41 42 / 0.85)'
+  context.beginPath()
+  context.roundRect(MARGIN, top, width, 60, 30)
+  context.fill()
+  context.fillStyle = '#fff'
+  context.fillText(text, MARGIN + 24, top + 32)
+}
+
+/** Whose picture this is, and where to see if it is still true. */
+function drawFooter(context: CanvasRenderingContext2D, checkAgain: string): void {
   const middle = PICTURE + FOOTER / 2 + 2
   context.fillStyle = '#fff'
   context.fillRect(0, PICTURE, WIDTH, FOOTER)
   context.fillStyle = '#0B6468'
   context.font = '800 46px "Baloo 2", Inter, sans-serif'
   context.fillText('Bantayog Alert', MARGIN, middle)
-  context.font = '600 32px Inter, sans-serif'
   context.textAlign = 'right'
-  context.fillText(window.location.host, WIDTH - MARGIN, middle)
+  context.font = '500 28px Inter, sans-serif'
+  context.fillText(checkAgain, WIDTH - MARGIN, middle - 19)
+  context.font = '700 30px Inter, sans-serif'
+  context.fillText(window.location.host, WIDTH - MARGIN, middle + 19)
 }
 
 export async function drawTownCard(card: TownCard): Promise<File> {
@@ -156,7 +221,8 @@ export async function drawTownCard(card: TownCard): Promise<File> {
   context.drawImage(scene, 0, 0, WIDTH, PICTURE)
   context.drawImage(bantay, WIDTH - bantayWidth - 40, PICTURE - bantayHeight - 8)
   drawBubble(context, card)
-  drawName(context)
+  drawPill(context, card.notMap)
+  drawFooter(context, card.checkAgain)
 
   const blob = await new Promise<Blob | null>((resolve) => {
     canvas.toBlob(resolve, 'image/jpeg', 0.9)

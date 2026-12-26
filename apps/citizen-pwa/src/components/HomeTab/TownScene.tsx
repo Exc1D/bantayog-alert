@@ -418,9 +418,10 @@ export function TownScene({
       viewBox="0 0 390 300"
       aria-hidden="true"
       data-sky={sky}
+      data-flooded={isFlooded || undefined}
       className="absolute bottom-0 left-0 w-full overflow-visible"
     >
-      <rect y="-600" width="390" height="900" fill={p.sky} />
+      <rect y="-1200" width="390" height="1500" fill={p.sky} />
       <circle cx="190" cy="148" r="84" fill={p.glow} opacity=".55" />
       <circle cx="190" cy="148" r="56" fill={p.glow} />
       <circle cx="190" cy="148" r="32" fill={p.orb} />

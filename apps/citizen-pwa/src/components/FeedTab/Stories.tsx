@@ -1,7 +1,6 @@
 import { Link } from 'react-router-dom'
 import { BadgeCheck } from 'lucide-react'
 import { useLanguage } from '../../hooks/useLanguage.js'
-import { usePublicIncidents } from '../../hooks/usePublicIncidents.js'
 import { compactTimeKey } from '../../lib/time-ago.js'
 import { placeName } from '../../utils/place-name.js'
 import { getHazardTypePresentation } from '../../utils/status-registry.js'
@@ -11,7 +10,7 @@ import type { PublicIncident } from '../MapTab/types.js'
 const MAX_STORIES = 8
 
 const CARD_CLASS =
-  'relative flex h-36 w-32 short:h-28 shrink-0 snap-start flex-col justify-end overflow-hidden rounded-2xl p-2.5 no-underline'
+  'relative flex h-36 w-32 shrink-0 short:h-20 snap-start flex-col justify-end overflow-hidden rounded-2xl p-2.5 no-underline'
 
 function Story({
   incident,
@@ -66,16 +65,25 @@ function Story({
         <span className="relative mt-1 truncate text-[0.8125rem] font-semibold leading-tight">
           {shortPlace}
         </span>
-        <span className="relative text-[0.8125rem] font-semibold leading-tight">{time}</span>
+        <span className="relative text-[0.8125rem] font-semibold leading-tight short:hidden">
+          {time}
+        </span>
       </Link>
     </li>
   )
 }
 
 /** Reports that staff have checked, as a row of story cards above what neighbors say. */
-export function Stories({ town, now }: { town: string; now: number }) {
+export function Stories({
+  incidents,
+  isOneTown,
+  now,
+}: {
+  incidents: readonly PublicIncident[]
+  isOneTown: boolean
+  now: number
+}) {
   const { t } = useLanguage()
-  const { incidents } = usePublicIncidents({ municipality: town }, 1)
   const stories = [...incidents].sort(byNews).slice(0, MAX_STORIES)
   if (stories.length === 0) return null
   return (
@@ -89,7 +97,7 @@ export function Stories({ town, now }: { town: string; now: number }) {
       </h2>
       <ul className="m-0 mt-2 flex snap-x list-none gap-2 overflow-x-auto scroll-px-4 px-4 py-0.5">
         {stories.map((incident) => (
-          <Story key={incident.id} incident={incident} now={now} isOneTown={town !== ''} />
+          <Story key={incident.id} incident={incident} now={now} isOneTown={isOneTown} />
         ))}
       </ul>
     </section>

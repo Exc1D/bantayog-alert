@@ -5,6 +5,7 @@ import { useLanguage } from '../../hooks/useLanguage.js'
 import { createSituationUpdate, type SituationCondition } from '../../services/situation-updates.js'
 import type { MessageKey } from '../../utils/translations.js'
 import { MUNI_LABELS_SORTED, MUNICIPALITY_LABELS } from '../SubmitReportForm/location-constants.js'
+import { ChosenRow } from '../ChosenRow.js'
 import { ErrorNote } from '../ErrorNote.js'
 import { pointToMissing } from '../point-to-missing.js'
 import { FIELD_CLASS } from '../field-class.js'
@@ -19,11 +20,9 @@ import {
 
 function ConditionTiles({
   options,
-  chosen,
   onChoose,
 }: {
   options: readonly SituationCondition[]
-  chosen: SituationCondition | ''
   onChoose: (condition: SituationCondition) => void
 }) {
   const { t } = useLanguage()
@@ -36,21 +35,17 @@ function ConditionTiles({
     >
       {options.map((condition) => {
         const { icon: Icon, color, labelKey } = CONDITIONS[condition]
-        const isChosen = chosen === condition
         return (
           <button
             key={condition}
             type="button"
-            aria-pressed={isChosen}
             onClick={() => {
               onChoose(condition)
             }}
             className="group flex flex-col items-center gap-1.5 border-0 bg-transparent p-0 text-center text-sm font-bold leading-tight text-surface-900"
           >
             <span
-              className={`chunky flex h-[60px] w-[60px] items-center justify-center rounded-[20px] pb-1 text-white group-active:translate-y-[3px] ${
-                isChosen ? 'ring-[3px] ring-surface-900 ring-offset-[3px]' : ''
-              }`}
+              className="chunky flex h-[60px] w-[60px] items-center justify-center rounded-[20px] pb-1 text-white group-active:translate-y-[3px]"
               style={{ backgroundColor: color }}
             >
               <Icon size={30} />
@@ -172,6 +167,79 @@ function NotARescue() {
   )
 }
 
+function Title({ onClose }: { onClose: (() => void) | null }) {
+  const { t } = useLanguage()
+  return (
+    <div className="flex items-start justify-between gap-3">
+      <h2 className="m-0 font-display text-[1.375rem] font-extrabold leading-tight text-surface-900">
+        {t('feed.composer.title')}
+      </h2>
+      {onClose ? (
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={t('common.close')}
+          className="-mr-1 -mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-0 bg-white text-surface-900"
+        >
+          <X size={20} aria-hidden="true" />
+        </button>
+      ) : null}
+    </div>
+  )
+}
+
+/** The pictures to choose from, or the one that was chosen. */
+function WhatItIsLike({
+  condition,
+  options,
+  onChoose,
+}: {
+  condition: SituationCondition | ''
+  options: readonly SituationCondition[]
+  onChoose: (condition: SituationCondition | '') => void
+}) {
+  const { t } = useLanguage()
+  if (!condition) return <ConditionTiles options={options} onChoose={onChoose} />
+  const { icon, color, labelKey } = CONDITIONS[condition]
+  return (
+    <>
+      <div className="mt-4">
+        <ChosenRow
+          icon={icon}
+          color={color}
+          label={t(labelKey)}
+          onChange={() => {
+            onChoose('')
+          }}
+        />
+      </div>
+      {condition === 'needs_help' ? <NotARescue /> : null}
+    </>
+  )
+}
+
+/** Said before anyone types, not after the server has refused. */
+function AccountFirst({ condition }: { condition: SituationCondition | '' }) {
+  const { t } = useLanguage()
+  // Someone who needs help is sent to a report, which takes no account.
+  if (!condition || condition === 'needs_help') return null
+  return (
+    <div className="mt-4 rounded-2xl bg-surface-100 p-4 text-surface-900">
+      <p className="m-0 text-base font-bold leading-snug">{t('feed.account.title')}</p>
+      <p className="m-0 mt-1 text-[0.9375rem] leading-snug">{t('feed.account.body')}</p>
+      <Link to="/register" className="btn btn--primary btn--full mt-3 no-underline">
+        {t('register.title')}
+      </Link>
+      <Link
+        to="/login"
+        className="mt-1 flex min-h-11 items-center justify-center text-[0.9375rem] font-bold text-brand-600 no-underline"
+      >
+        {t('profile.signIn')}
+      </Link>
+    </div>
+  )
+}
+
 /** The one thing still missing, so the person is told one step at a time. */
 function nextStep(
   draft: ComposerDraft,
@@ -191,12 +259,21 @@ function bodyFor(typed: string, condition: string): string {
   return words ? `${condition}. ${words}` : condition
 }
 
+/** An unfinished post keeps its own town; a new one starts in the town on screen. */
+function draftToStart(townId: string, startWith: SituationCondition | ''): ComposerDraft {
+  const saved = loadDraft()
+  const start: ComposerDraft =
+    saved?.condition || saved?.body ? saved : { townId, barangayLabel: '', condition: '', body: '' }
+  return startWith ? { ...start, townId, condition: startWith } : start
+}
+
 export function Composer({
   isAvailable,
   isOnline,
   townId,
   startWith,
-  isEmergency,
+  canSaySafe,
+  needsAccount,
   onStart,
   onPosted,
   onClose,
@@ -206,7 +283,9 @@ export function Composer({
   townId: string
   /** What was already tapped on the bar or under a neighbor's post. */
   startWith: SituationCondition | ''
-  isEmergency: boolean
+  /** Nobody can vouch for a whole area while an official alert is on, here or next door. */
+  canSaySafe: boolean
+  needsAccount: boolean
   /** The first tap or letter, so the form stays open while someone is using it. */
   onStart: () => void
   onPosted: () => void
@@ -214,19 +293,10 @@ export function Composer({
   onClose: (() => void) | null
 }) {
   const { t } = useLanguage()
-  const [draft, setDraft] = useState<ComposerDraft>(() => {
-    const saved = loadDraft()
-    // An unfinished post keeps its own town; a new one starts in the town on screen.
-    const start =
-      saved?.condition || saved?.body
-        ? saved
-        : { townId, barangayLabel: '', condition: '' as const, body: '' }
-    return startWith ? { ...start, townId, condition: startWith } : start
-  })
+  const [draft, setDraft] = useState(() => draftToStart(townId, startWith))
   const [isPosting, setIsPosting] = useState(false)
   const [hasFailed, setHasFailed] = useState(false)
-  // Nobody can vouch for a whole area while an official alert is on.
-  const options = CONDITION_ORDER.filter((condition) => !isEmergency || condition !== 'safe')
+  const options = CONDITION_ORDER.filter((condition) => canSaySafe || condition !== 'safe')
   const condition = options.find((option) => option === draft.condition) ?? ''
   const missing = nextStep({ ...draft, condition }, isOnline, isAvailable)
 
@@ -275,34 +345,19 @@ export function Composer({
       }}
       className="bg-white p-4"
     >
-      <div className="flex items-start justify-between gap-3">
-        <h2 className="m-0 font-display text-[1.375rem] font-extrabold leading-tight text-surface-900">
-          {t('feed.composer.title')}
-        </h2>
-        {onClose ? (
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t('common.close')}
-            className="-mr-1 -mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-0 bg-white text-surface-900"
-          >
-            <X size={20} aria-hidden="true" />
-          </button>
-        ) : null}
-      </div>
+      <Title onClose={onClose} />
 
-      <ConditionTiles
+      <WhatItIsLike
+        condition={condition}
         options={options}
-        chosen={condition}
         onChoose={(next) => {
           change({ condition: next })
         }}
       />
 
-      {condition === 'needs_help' ? <NotARescue /> : null}
-
       {/* One question at a time: the rest follows the first tap. */}
-      {condition || draft.body ? (
+      {needsAccount ? <AccountFirst condition={condition} /> : null}
+      {!needsAccount && (condition || draft.body) ? (
         <>
           <PlaceAndWords draft={draft} onChange={change} />
           <p className="m-0 mt-3 text-sm leading-snug text-surface-700">

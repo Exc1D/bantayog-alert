@@ -4,7 +4,7 @@ import { ChevronRight, KeyRound, LogOut, PawPrint, Settings, Share2, UserPlus } 
 import { useHomeTown } from '../hooks/useHomeTown.js'
 import { useLanguage } from '../hooks/useLanguage.js'
 import { useMyActiveReports } from '../hooks/useMyActiveReports.js'
-import { useTownWatch } from '../hooks/useOfficialEmergency.js'
+import { useTownWatch } from '../hooks/useTownWatch.js'
 import { useToast } from '../hooks/useToast.js'
 import { compactTimeKey } from '../lib/time-ago.js'
 import { getHazardTypePresentation, type StatusIcon } from '../utils/status-registry.js'

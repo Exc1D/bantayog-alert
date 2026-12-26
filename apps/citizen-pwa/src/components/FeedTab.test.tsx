@@ -1,9 +1,10 @@
 import '@testing-library/jest-dom/vitest'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 
 const {
+  mockMe,
   mockUpdates,
   mockIncidents,
   mockAlerts,
@@ -12,6 +13,7 @@ const {
   mockHasFirebaseConfig,
   mockUseOnlineStatus,
 } = vi.hoisted(() => ({
+  mockMe: vi.fn(),
   mockUpdates: vi.fn(),
   mockIncidents: vi.fn(),
   mockAlerts: vi.fn(),
@@ -22,12 +24,13 @@ const {
 }))
 
 vi.mock('../hooks/useSituationUpdates.js', () => ({
-  useSituationUpdates: (filters: unknown) => mockUpdates(filters) as unknown,
+  useSituationUpdates: () => mockUpdates() as unknown,
 }))
 vi.mock('../hooks/usePublicIncidents.js', () => ({
   usePublicIncidents: (...args: unknown[]) => mockIncidents(...args) as unknown,
 }))
 vi.mock('../hooks/useAlerts.js', () => ({ useAlerts: () => mockAlerts() as unknown }))
+vi.mock('../hooks/useMe.js', () => ({ useMe: () => mockMe() as unknown }))
 vi.mock('../services/situation-updates.js', () => ({
   createSituationUpdate: (update: unknown) => mockCreate(update) as unknown,
   reportSituationUpdate: (...args: unknown[]) => mockReport(...args) as unknown,
@@ -59,6 +62,17 @@ const EMERGENCY = {
   ],
   loading: false,
   error: null,
+}
+
+const INCIDENT = {
+  id: 'inc-1',
+  reportType: 'flood',
+  severity: 'high',
+  status: 'verified',
+  barangayId: 'Bagasbas',
+  municipalityLabel: 'Daet',
+  publicLocation: { lat: 14.1, lng: 122.9 },
+  submittedAt: Date.now() - 5 * 60_000,
 }
 
 function post(overrides: Record<string, unknown> = {}) {
@@ -112,6 +126,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   localStorage.clear()
   setHomeTown('daet')
+  mockMe.mockReturnValue({ uid: 'me', needsAccount: false })
   mockHasFirebaseConfig.mockReturnValue(true)
   mockUseOnlineStatus.mockReturnValue({ isOnline: true, navigatorOnline: true })
   mockAlerts.mockReturnValue({ alerts: [], loading: false, error: null })
@@ -128,18 +143,36 @@ afterEach(() => {
 describe('FeedTab', () => {
   it('opens on the town this phone watches, and says when nobody posted there', () => {
     renderFeed()
-    expect(mockUpdates).toHaveBeenLastCalledWith({ municipality: 'Daet' })
     expect(screen.getByText('No posts from Daet in 24 hours.')).toBeInTheDocument()
   })
 
   it('shows another town, or every town, from the tabs', () => {
+    setFeed({
+      updates: [
+        post(),
+        post({ id: 'labo', municipalityId: 'labo', municipalityLabel: 'Labo', body: 'Rain.' }),
+      ],
+    })
     renderFeed()
-    const town = screen.getByRole('combobox', { name: 'Filter by municipality' })
-    fireEvent.change(town, { target: { value: 'labo' } })
-    expect(mockUpdates).toHaveBeenLastCalledWith({ municipality: 'Labo' })
+    expect(screen.queryByText('Rain.')).not.toBeInTheDocument()
+    fireEvent.change(screen.getByRole('combobox', { name: 'Filter by municipality' }), {
+      target: { value: 'labo' },
+    })
+    expect(screen.getByText('Rain.')).toBeInTheDocument()
+    expect(screen.queryByText('Knee-deep near the bridge.')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'All towns' }))
-    expect(mockUpdates).toHaveBeenLastCalledWith({ municipality: '' })
-    expect(screen.getByText(/No posts from Camarines Norte/)).toBeInTheDocument()
+    expect(screen.getAllByRole('article')).toHaveLength(2)
+  })
+
+  it('fills a quiet day with what got done here and what is up in other towns', () => {
+    mockIncidents.mockReturnValue({ incidents: [{ ...INCIDENT, status: 'resolved' }] })
+    setFeed({
+      updates: [post({ municipalityId: 'labo', municipalityLabel: 'Labo', body: 'Rain.' })],
+    })
+    renderFeed()
+    expect(screen.getByText('No posts from Daet in 24 hours.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'This week in Daet' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'In other towns' })).toHaveTextContent('Rain.')
   })
 
   it('shows only posts from the last 24 hours, marked as unverified', () => {
@@ -152,7 +185,6 @@ describe('FeedTab', () => {
     renderFeed()
     expect(screen.getByText('Knee-deep near the bridge.')).toBeInTheDocument()
     expect(screen.queryByText('Yesterday.')).not.toBeInTheDocument()
-    expect(screen.getByText('1 neighbor says: Flooding.')).toBeInTheDocument()
     expect(screen.getByText(/Unverified/)).toBeInTheDocument()
   })
 
@@ -196,6 +228,14 @@ describe('FeedTab', () => {
     expect(mockCreate).not.toHaveBeenCalled()
   })
 
+  it('offers no "no problem" beside a town that has an emergency', () => {
+    mockAlerts.mockReturnValue(EMERGENCY)
+    setHomeTown('labo')
+    renderFeed()
+    expect(screen.getByRole('button', { name: 'Flooding' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'No problem here' })).not.toBeInTheDocument()
+  })
+
   it('never lets Bantay play while an official emergency covers the town', () => {
     const { container, unmount } = renderFeed()
     expect(container.querySelector('header')).toHaveAttribute('data-calm', 'true')
@@ -206,8 +246,8 @@ describe('FeedTab', () => {
     expect(emergency.container.querySelector('header')).toHaveAttribute('data-calm', 'false')
   })
 
-  it('sends a post to the moderators', async () => {
-    setFeed({ updates: [post()] })
+  it('sends only the flagged post to the moderators', async () => {
+    setFeed({ updates: [post(), post({ id: 'u2', authorUid: 'another', body: 'Flooding' })] })
     renderFeed()
     fireEvent.click(screen.getByRole('button', { name: /^More about this post/ }))
     fireEvent.click(
@@ -216,31 +256,25 @@ describe('FeedTab', () => {
     await waitFor(() => {
       expect(mockReport).toHaveBeenCalledWith('u1', 'Needs review')
     })
+    // Nobody else is flagged for agreeing with it.
+    expect(mockReport).toHaveBeenCalledOnce()
     expect(await screen.findByText('Flagged. Staff will look at it.')).toBeInTheDocument()
   })
 })
 
 describe('Posts people can act on', () => {
-  it('counts neighbors who say the same, not posts, and lets one more join in one tap', async () => {
+  it('counts neighbors who report the same, not posts, without lending them words', () => {
     setFeed({
       updates: [
         post(),
         post({ id: 'u2', authorUid: 'someone', body: 'Still rising.' }),
-        post({ id: 'u3', authorUid: 'another', body: 'Flooding' }),
+        post({ id: 'u3', authorUid: 'another', barangayLabel: 'Lag-on', body: 'Flooding' }),
       ],
     })
     renderFeed()
     expect(screen.getAllByRole('article')).toHaveLength(2)
-    expect(screen.getAllByText('2 neighbors say this')).toHaveLength(1)
-
-    fireEvent.click(screen.getAllByRole('button', { name: 'Same here' })[0]!)
-    expect(screen.getByRole('button', { name: 'Flooding', pressed: true })).toBeInTheDocument()
-    fireEvent.click(shareButton())
-    await waitFor(() => {
-      expect(mockCreate).toHaveBeenCalledWith(
-        expect.objectContaining({ condition: 'flooding', body: 'Flooding' }),
-      )
-    })
+    expect(screen.getAllByText('2 neighbors report Flooding')).toHaveLength(1)
+    expect(screen.getByText('Bagasbas, Lag-on')).toBeInTheDocument()
   })
 
   it('sends a post that needs help to the rescue report', () => {
@@ -251,25 +285,153 @@ describe('Posts people can act on', () => {
   })
 
   it('shows reports staff have checked as cards that open the map', () => {
-    mockIncidents.mockReturnValue({
-      incidents: [
-        {
-          id: 'inc-1',
-          reportType: 'flood',
-          severity: 'high',
-          status: 'verified',
-          barangayId: 'unknown',
-          municipalityLabel: 'Daet',
-          publicLocation: { lat: 14.1, lng: 122.9 },
-          submittedAt: Date.now() - 5 * 60_000,
-        },
-      ],
-    })
+    mockIncidents.mockReturnValue({ incidents: [{ ...INCIDENT, barangayId: 'unknown' }] })
     renderFeed()
     expect(screen.getByRole('link', { name: /^Flood in Daet, 5m ago/ })).toHaveAttribute(
       'href',
       '/map?municipality=Daet&pin=inc-1',
     )
+  })
+
+  it('opens the map only on a checked report of the same thing in the same barangay', () => {
+    mockIncidents.mockReturnValue({ incidents: [INCIDENT] })
+    setFeed({ updates: [post(), post({ id: 'u2', barangayLabel: 'Lag-on', body: 'Rising.' })] })
+    renderFeed()
+    const links = screen.getAllByRole('link', { name: 'Map' })
+    expect(links).toHaveLength(1)
+    expect(links[0]).toHaveAttribute('href', '/map?municipality=Daet&pin=inc-1')
+  })
+})
+
+describe('Same here', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    setFeed({ updates: [post()] })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const agree = () => fireEvent.click(screen.getByRole('button', { name: 'Same here' }))
+  const wait = () => act(() => vi.advanceTimersByTimeAsync(5000))
+
+  it('is one tap: it waits a moment, then posts once', async () => {
+    const { unmount } = renderFeed()
+    agree()
+    expect(screen.getByRole('status')).toHaveTextContent('Telling your neighbors: Flooding')
+    expect(mockCreate).not.toHaveBeenCalled()
+
+    await wait()
+    expect(mockCreate).toHaveBeenCalledExactlyOnceWith({
+      municipalityId: 'daet',
+      municipalityLabel: 'Daet',
+      hazardType: 'flood',
+      condition: 'flooding',
+      body: 'Flooding',
+    })
+    expect(screen.getByText('You too')).toBeInTheDocument()
+    unmount()
+    expect(mockCreate).toHaveBeenCalledOnce()
+  })
+
+  it('takes a wrong tap back', async () => {
+    const { unmount } = renderFeed()
+    agree()
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(screen.getByRole('button', { name: 'Same here' })).toBeInTheDocument()
+    await wait()
+    unmount()
+    expect(mockCreate).not.toHaveBeenCalled()
+  })
+
+  it('still sends when the person moves on to another screen', () => {
+    const { unmount } = renderFeed()
+    agree()
+    unmount()
+    expect(mockCreate).toHaveBeenCalledOnce()
+  })
+
+  it('offers it again when it did not go through', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    mockCreate.mockRejectedValue(new Error('rate limited'))
+    renderFeed()
+    agree()
+    await wait()
+    expect(screen.getByRole('button', { name: 'Same here' })).toBeInTheDocument()
+    expect(consoleError).toHaveBeenCalled()
+    consoleError.mockRestore()
+  })
+
+  it('remembers what I already said, and does not ask me to agree with myself', () => {
+    setFeed({
+      updates: [post(), post({ id: 'mine', authorUid: 'me', body: 'Flooding' })],
+    })
+    const { unmount } = renderFeed()
+    expect(screen.getByText('You too')).toBeInTheDocument()
+    unmount()
+
+    setFeed({ updates: [post({ authorUid: 'me' })] })
+    renderFeed()
+    expect(screen.queryByText('You too')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Same here' })).not.toBeInTheDocument()
+  })
+
+  it.each([
+    [
+      'this phone lives in another town',
+      () => {
+        setHomeTown('labo')
+      },
+    ],
+    [
+      'there is no signal',
+      () => mockUseOnlineStatus.mockReturnValue({ isOnline: false, navigatorOnline: false }),
+    ],
+  ])('opens the form instead when %s', async (_why, arrange) => {
+    arrange()
+    renderFeed()
+    fireEvent.click(screen.getByRole('button', { name: 'All towns' }))
+    agree()
+    expect(screen.getByLabelText('Anything to add?')).toBeInTheDocument()
+    await wait()
+    expect(mockCreate).not.toHaveBeenCalled()
+  })
+})
+
+// The server refuses posts and flags from phones without an account.
+describe('Without an account', () => {
+  beforeEach(() => {
+    mockMe.mockReturnValue({ uid: 'me', needsAccount: true })
+    setFeed({ updates: [post()] })
+  })
+
+  it('says so before anyone types, and keeps what was tapped', () => {
+    renderFeed()
+    fireEvent.click(screen.getByRole('button', { name: 'Same here' }))
+    expect(screen.getByText('You need a free account to post here.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Create account' })).toHaveAttribute(
+      'href',
+      '/register',
+    )
+    expect(screen.queryByRole('button', { name: 'Share it' })).not.toBeInTheDocument()
+    expect(localStorage.getItem(DRAFT_KEY)).toContain('flooding')
+    expect(mockCreate).not.toHaveBeenCalled()
+  })
+
+  it('still shows someone who needs help the way to a rescue report', () => {
+    renderFeed()
+    openComposer()
+    fireEvent.click(screen.getByRole('button', { name: 'Needs help' }))
+    expect(screen.getByRole('link', { name: 'Ask for help' })).toHaveAttribute('href', '/report')
+    expect(screen.queryByRole('link', { name: 'Create account' })).not.toBeInTheDocument()
+  })
+
+  it('says why a post cannot be flagged', () => {
+    renderFeed()
+    fireEvent.click(screen.getByRole('button', { name: /^More about this post/ }))
+    fireEvent.click(screen.getByRole('button', { name: /^Flag this post/ }))
+    expect(screen.getByText('You need a free account to flag a post.')).toBeInTheDocument()
+    expect(mockReport).not.toHaveBeenCalled()
   })
 })
 
@@ -347,7 +509,7 @@ describe('Sharing an update', () => {
     renderFeed()
     openComposer()
     expect(screen.getByLabelText('Anything to add?')).toHaveValue('Water is rising.')
-    expect(screen.getByRole('button', { name: 'Flooding' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Change' })).toBeInTheDocument()
   })
 
   it('keeps the text and says so when posting fails', async () => {
@@ -399,7 +561,7 @@ describe('FeedTab in Filipino', () => {
     setFeed({ updates: [post()] })
     const { container } = renderFeed()
     expect(container.querySelector('[lang="fil"]')).toBeInTheDocument()
-    expect(screen.getByText('1 kapitbahay ang nagsabi: Baha.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Baha, Bagasbas, Daet' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Balitaan ang kapitbahay' }))
     expect(screen.getByRole('group', { name: 'Kumusta diyan?' })).toBeInTheDocument()
   })

@@ -6,10 +6,16 @@ import { CONDITIONS } from './conditions.js'
 /** What people post about most: one tap away, like the shortcuts under a status box. */
 const SHORTCUTS = ['flooding', 'power_outage', 'blocked_road'] as const
 
-export function ComposerBar({ onOpen }: { onOpen: (condition: SituationCondition | '') => void }) {
+export function ComposerBar({
+  isEmergency,
+  onOpen,
+}: {
+  isEmergency: boolean
+  onOpen: (condition: SituationCondition | '') => void
+}) {
   const { t } = useLanguage()
   return (
-    <section className="bg-white px-4 pt-3">
+    <section className={`bg-white px-4 pt-3 ${isEmergency ? 'short:pb-3' : ''}`}>
       <div className="flex items-center gap-3">
         <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-100 text-brand-600 large:hidden">
           <UserRound size={24} aria-hidden="true" />
@@ -27,7 +33,9 @@ export function ComposerBar({ onOpen }: { onOpen: (condition: SituationCondition
       <div
         role="group"
         aria-label={t('feed.quick')}
-        className="mt-2.5 grid grid-cols-[repeat(auto-fit,minmax(min(100%,6.2rem),1fr))] border-t border-surface-200"
+        className={`mt-2.5 grid grid-cols-[repeat(auto-fit,minmax(min(100%,6.2rem),1fr))] border-t border-surface-200 ${
+          isEmergency ? 'short:hidden' : ''
+        }`}
       >
         {SHORTCUTS.map((condition) => {
           const { icon: Icon, color, labelKey } = CONDITIONS[condition]

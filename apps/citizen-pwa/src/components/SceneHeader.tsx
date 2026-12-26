@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { useHomeTown } from '../hooks/useHomeTown.js'
-import { useTownWatch } from '../hooks/useOfficialEmergency.js'
+import { useTownWatch } from '../hooks/useTownWatch.js'
 import { usePageTitle } from '../hooks/usePageTitle.js'
 import { Bantay, type BantayMood } from './HomeTab/Bantay.js'
 import type { TownGift } from './HomeTab/daily-questions.js'

@@ -37,6 +37,8 @@ module.exports = {
       screens: {
         short: { raw: '(max-height: 700px)' },
         large: { raw: '(max-width: 19.5rem)' },
+        // The small phones most people here have.
+        narrow: { raw: '(max-width: 379px)' },
       },
       fontFamily: {
         sans: ['-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'system-ui', 'sans-serif'],

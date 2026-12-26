@@ -30,17 +30,17 @@ export function TownSelect({
   const emptyLabel = allLabel ?? t('home.town.choose')
   return (
     <label
-      className={`relative inline-flex items-center gap-1.5 font-bold text-surface-900 focus-within:ring-4 focus-within:ring-surface-900 ${
+      className={`relative inline-flex min-w-0 items-center gap-1.5 font-bold text-surface-900 focus-within:ring-4 focus-within:ring-surface-900 ${
         isLarge
           ? 'chunky mt-3 min-h-12 w-full justify-center rounded-2xl bg-[#FFC93C] px-4 text-lg'
           : 'min-h-11 rounded-full bg-white px-3.5 text-base'
       }`}
     >
-      <MapPin size={18} aria-hidden="true" className="text-[#D93A22]" />
-      <span aria-hidden="true" hidden={isIcon}>
+      <MapPin size={18} aria-hidden="true" className="shrink-0 text-[#D93A22]" />
+      <span aria-hidden="true" hidden={isIcon} className="truncate">
         {MUNI_LABELS_SORTED.find(({ id }) => id === townId)?.label ?? emptyLabel}
       </span>
-      <ChevronDown size={18} aria-hidden="true" />
+      <ChevronDown size={18} aria-hidden="true" className="shrink-0" />
       <select
         aria-label={label}
         value={townId}

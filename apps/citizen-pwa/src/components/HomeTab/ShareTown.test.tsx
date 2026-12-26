@@ -46,6 +46,25 @@ describe('ShareTown', () => {
     expect(words).not.toMatch(/safe/i)
   })
 
+  it('says where, for each kind of trouble', async () => {
+    drawTownCard.mockResolvedValue(undefined)
+    const report = (reportType: string, barangayId: string) => ({ reportType, barangayId })
+    show({
+      kind: 'active',
+      isStale: false,
+      alertElsewhere: null,
+      incidents: [
+        report('flood', 'Bagasbas'),
+        report('flood', 'Lag-on'),
+        report('landslide', 'unknown'),
+      ],
+    } as never)
+    fireEvent.click(screen.getByRole('button', { name: 'Share this' }))
+    await waitFor(() => {
+      expect(shareText.mock.calls[0]?.[0]).toContain('Flood: Bagasbas, Lag-on\nLandslide\n')
+    })
+  })
+
   it('mentions an alert in the next town', async () => {
     drawTownCard.mockResolvedValue(undefined)
     show({ kind: 'quiet', alertElsewhere: { title: 'Signal No. 3 over Basud' } as never })

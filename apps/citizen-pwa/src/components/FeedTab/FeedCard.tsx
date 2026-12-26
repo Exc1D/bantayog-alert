@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Ellipsis, Flag, Hand, LifeBuoy, Map as MapIcon, Share2, UserRound } from 'lucide-react'
 import { useLanguage } from '../../hooks/useLanguage.js'
@@ -8,6 +8,7 @@ import { compactTimeKey } from '../../lib/time-ago.js'
 import type { SituationCondition, SituationUpdate } from '../../services/situation-updates.js'
 import { CONDITIONS } from './conditions.js'
 import { ownWords, type PostGroup } from './group-posts.js'
+import type { Agreement } from './useAgree.js'
 
 /** During an official alert one person's "no problem" must not look like an all-clear. */
 const ONE_VIEW = { labelKey: 'feed.card.oneView', icon: UserRound, color: '#5B6770' } as const
@@ -119,16 +120,53 @@ function LongWords({
   )
 }
 
+function AgreeButton({ agreement, onAgree }: { agreement: Agreement; onAgree: () => void }) {
+  const { t } = useLanguage()
+  if (agreement !== 'none') {
+    return (
+      <p className={`${ACTION_CLASS} m-0 text-brand-600`}>
+        <Hand size={20} fill="currentColor" fillOpacity={0.25} aria-hidden="true" />
+        {t('feed.sameDone')}
+      </p>
+    )
+  }
+  return (
+    <button type="button" onClick={onAgree} className={ACTION_CLASS}>
+      <Hand size={20} aria-hidden="true" />
+      {t('feed.same')}
+    </button>
+  )
+}
+
+/** One tap told the town something: a moment to take it back. */
+function UndoBar({ condition, onUndo }: { condition: string; onUndo: () => void }) {
+  const { t } = useLanguage()
+  return (
+    <div className="flex min-h-12 items-center gap-3 bg-brand-100 pl-4 pr-1.5 text-[0.9375rem] leading-snug">
+      <p role="status" className="m-0 min-w-0 flex-1">
+        {t('feed.agreeing', { condition })}
+      </p>
+      <button
+        type="button"
+        onClick={onUndo}
+        className="min-h-11 rounded-xl border-0 bg-transparent px-3 text-base font-bold text-brand-600 underline underline-offset-4"
+      >
+        {t('feed.undo')}
+      </button>
+    </div>
+  )
+}
+
 function Actions({
   update,
+  pinId,
   shareWords,
-  canAgree,
-  onAgree,
+  children,
 }: {
   update: SituationUpdate
+  pinId: string | undefined
   shareWords: string
-  canAgree: boolean
-  onAgree: () => void
+  children: ReactNode
 }) {
   const { t } = useLanguage()
   const { toast } = useToast()
@@ -147,19 +185,17 @@ function Actions({
           {t('feed.composer.askForHelp')}
         </Link>
       ) : null}
-      {canAgree ? (
-        <button type="button" onClick={onAgree} className={ACTION_CLASS}>
-          <Hand size={20} aria-hidden="true" />
-          {t('feed.same')}
-        </button>
+      {children}
+      {/* Neighbors' posts are not on the map, so this only opens a checked report of the same thing. */}
+      {pinId ? (
+        <Link
+          to={`/map?municipality=${encodeURIComponent(update.municipalityLabel)}&pin=${encodeURIComponent(pinId)}`}
+          className={ACTION_CLASS}
+        >
+          <MapIcon size={20} aria-hidden="true" />
+          {t('feed.map')}
+        </Link>
       ) : null}
-      <Link
-        to={`/map?municipality=${encodeURIComponent(update.municipalityLabel)}`}
-        className={ACTION_CLASS}
-      >
-        <MapIcon size={20} aria-hidden="true" />
-        {t('feed.map')}
-      </Link>
       <button type="button" onClick={() => void share()} className={ACTION_CLASS}>
         <Share2 size={20} aria-hidden="true" />
         {t('feed.share')}
@@ -196,23 +232,46 @@ function Words({
   return <BigWords shown={shown} words={words} />
 }
 
-function Voices({ group: { voices, barangays }, color }: { group: PostGroup; color: string }) {
+/** How many report the same thing. Not "say this": the words above are one person's. */
+function Voices({
+  group: { lead, voices, barangays, latestAt },
+  shown: { color, label },
+}: {
+  group: PostGroup
+  shown: Presentation
+}) {
   const { t } = useLanguage()
   if (voices < 2) return null
+  const latest = compactTimeKey(latestAt)
+  const details = [
+    barangays.join(', '),
+    latestAt > lead.createdAt
+      ? t('feed.latest', { time: t(latest.key, { count: latest.count }) })
+      : '',
+  ]
   return (
-    <p className="m-0 flex items-center gap-2 px-4 py-2.5 text-sm font-semibold leading-snug">
+    <div className="flex items-center gap-2.5 px-4 py-2.5 text-sm leading-snug">
       <span
-        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-white"
+        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-white"
         style={{ backgroundColor: color }}
       >
-        <Hand size={14} aria-hidden="true" />
+        <Hand size={16} aria-hidden="true" />
       </span>
-      {t(barangays.length > 1 ? 'feed.samePlaces' : 'feed.othersSame', {
-        count: voices,
-        places: barangays.join(', '),
-      })}
-    </p>
+      <p className="m-0">
+        <span className="block font-bold">
+          {t('feed.voices', { count: voices, condition: label })}
+        </span>
+        {details.filter(Boolean).join(' · ')}
+      </p>
+    </div>
   )
+}
+
+function presentationOf(condition: SituationCondition, isEmergency: boolean) {
+  // A post written by a newer app version can carry a condition this one does not know.
+  const known = (CONDITIONS as Partial<typeof CONDITIONS>)[condition] ?? CONDITIONS.other
+  if (condition !== 'safe') return known
+  return { ...ONE_VIEW, labelKey: isEmergency ? ONE_VIEW.labelKey : known.labelKey }
 }
 
 /** One neighbor's post, laid out the way people know from other apps. */
@@ -220,7 +279,10 @@ export function FeedCard({
   group,
   isOneTown,
   isEmergency,
+  pinId,
+  agreement,
   onAgree,
+  onUndo,
   onReport,
   isReporting,
   position,
@@ -230,7 +292,12 @@ export function FeedCard({
   /** The tab already names the town. */
   isOneTown: boolean
   isEmergency: boolean
+  /** A checked report of the same thing in the same barangay. */
+  pinId: string | undefined
+  /** Absent on my own post, and where agreeing makes no sense. */
+  agreement: Agreement | null
   onAgree: () => void
+  onUndo: () => void
   onReport: () => void
   isReporting: boolean
   position: number
@@ -238,12 +305,8 @@ export function FeedCard({
 }) {
   const { t } = useLanguage()
   const update = group.lead
-  // A post written by a newer app version can carry a condition this one does not know.
-  const known = (CONDITIONS as Partial<typeof CONDITIONS>)[update.condition] ?? CONDITIONS.other
   const isQuiet = update.condition === 'safe'
-  const condition = isQuiet
-    ? { ...ONE_VIEW, labelKey: isEmergency ? ONE_VIEW.labelKey : known.labelKey }
-    : known
+  const condition = presentationOf(update.condition, isEmergency)
   const shown: Presentation = { ...condition, label: t(condition.labelKey) }
   const place = [update.barangayLabel, update.municipalityLabel].filter(Boolean).join(', ')
   const heading = t('feed.card.heading', { condition: shown.label, location: place })
@@ -279,18 +342,22 @@ export function FeedCard({
         <PostMenu title={heading} isReporting={isReporting} onReport={onReport} />
       </div>
       <Words shown={shown} words={ownWords(update)} isQuiet={isQuiet} />
-      <Voices group={group} color={condition.color} />
+      <Voices group={group} shown={shown} />
+      {agreement === 'undoable' ? <UndoBar condition={shown.label} onUndo={onUndo} /> : null}
       <Actions
         update={update}
+        pinId={pinId}
         shareWords={t('feed.shareText', {
           condition: shown.label,
           place,
           body: update.body,
           link: `${window.location.origin}/feed`,
         })}
-        canAgree={update.condition !== 'needs_help' && !(isQuiet && isEmergency)}
-        onAgree={onAgree}
-      />
+      >
+        {agreement && !(isQuiet && isEmergency) ? (
+          <AgreeButton agreement={agreement} onAgree={onAgree} />
+        ) : null}
+      </Actions>
     </article>
   )
 }

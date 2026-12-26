@@ -9,13 +9,15 @@ import {
 import { useToast } from '../hooks/useToast.js'
 import { BackButton } from '../components/BackButton.js'
 import { FIELD_CLASS } from '../components/field-class.js'
+import { PhoneInput, Problem } from '../components/PhoneInput.js'
 import { skyForHour } from '../components/HomeTab/TownScene.js'
 import { SceneHeader } from '../components/SceneHeader.js'
 import { auth, hasFirebaseConfig } from '../services/firebase.js'
-import { getStoredPhone, setStoredPhone } from '../services/phone-session-storage.js'
+import { getStoredPhone } from '../services/phone-session-storage.js'
 import { useLanguage } from '../hooks/useLanguage.js'
 import { authErrorKey } from '../utils/auth-error-key.js'
 import { toSignInPhone } from '../utils/sign-in-phone.js'
+import type { MessageKey } from '../utils/translations.js'
 
 export function LoginPage() {
   const navigate = useNavigate()
@@ -27,6 +29,7 @@ export function LoginPage() {
   const [phone, setPhone] = useState(() => getStoredPhone())
   const [otp, setOtp] = useState('')
   const [loading, setLoading] = useState(false)
+  const [problem, setProblem] = useState<MessageKey | null>(null)
   const [verificationId, setVerificationId] = useState<string | null>(null)
   const recaptchaContainerRef = useRef<HTMLDivElement>(null)
   const recaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null)
@@ -63,21 +66,22 @@ export function LoginPage() {
 
     const normalizedPhone = toSignInPhone(phone)
     if (!normalizedPhone) {
-      toast(t('login.invalidPhone'), 'error')
+      setProblem('login.invalidPhone')
       return
     }
 
     if (!hasFirebaseConfig()) {
-      toast(t('auth.unavailable'), 'error')
+      setProblem('auth.unavailable')
       return
     }
 
     const verifier = ensureRecaptchaVerifier()
     if (!verifier) {
-      toast(t('auth.recaptchaFailed'), 'error')
+      setProblem('auth.recaptchaFailed')
       return
     }
 
+    setProblem(null)
     setLoading(true)
     try {
       const confirmationResult = await signInWithPhoneNumber(auth(), normalizedPhone, verifier)
@@ -85,7 +89,7 @@ export function LoginPage() {
       setStep('otp')
     } catch (error) {
       console.error('SMS send error:', error)
-      toast(t(authErrorKey(error, 'authError.unexpected')), 'error')
+      setProblem(authErrorKey(error, 'authError.unexpected'))
       verifier.clear()
       recaptchaVerifierRef.current = null
     } finally {
@@ -97,10 +101,11 @@ export function LoginPage() {
     e.preventDefault()
 
     if (!verificationId || otp.length !== 6) {
-      toast(t('login.needCode'), 'error')
+      setProblem('login.needCode')
       return
     }
 
+    setProblem(null)
     setLoading(true)
     try {
       const credential = PhoneAuthProvider.credential(verificationId, otp)
@@ -109,7 +114,7 @@ export function LoginPage() {
       timeoutRef.current = setTimeout(() => void navigate('/profile'), 500)
     } catch (error) {
       console.error('OTP verification error:', error)
-      toast(t(authErrorKey(error, 'authError.unexpected')), 'error')
+      setProblem(authErrorKey(error, 'authError.unexpected'))
     } finally {
       setLoading(false)
     }
@@ -135,22 +140,16 @@ export function LoginPage() {
             className="px-4 pt-5"
             onSubmit={(e) => void handlePhoneSubmit(e)}
           >
-            <label className="block text-base font-bold text-surface-900">
-              {t('auth.phoneLabel')}
-              <input
-                name="phone"
-                autoComplete="tel"
-                type="tel"
-                value={phone}
-                onChange={(e) => {
-                  setPhone(e.target.value)
-                  setStoredPhone(e.target.value)
-                }}
-                placeholder="0917 123 4567"
-                className={FIELD_CLASS}
-                disabled={loading}
-              />
-            </label>
+            <PhoneInput
+              label={t('auth.phoneLabel')}
+              value={phone}
+              onChange={(next) => {
+                setPhone(next)
+                setProblem(null)
+              }}
+              problem={problem}
+              isDisabled={loading}
+            />
             <button type="submit" disabled={loading} className="btn btn--primary btn--full mt-4">
               {t(loading ? 'common.sending' : 'register.sendCode')}
             </button>
@@ -180,6 +179,7 @@ export function LoginPage() {
                 maxLength={6}
               />
             </label>
+            <Problem of={problem} />
             <button
               type="submit"
               disabled={loading || otp.length !== 6}
@@ -192,6 +192,7 @@ export function LoginPage() {
               onClick={() => {
                 setStep('phone')
                 setOtp('')
+                setProblem(null)
               }}
               className="mt-1 min-h-11 w-full border-0 bg-transparent text-[0.9375rem] font-bold text-brand-600"
             >

@@ -3,6 +3,7 @@ import { useLanguage } from '../../hooks/useLanguage.js'
 import type { RescueDetails } from '../../services/rescue-details.js'
 import { getHazardTypePresentation } from '../../utils/status-registry.js'
 import type { MessageKey } from '../../utils/translations.js'
+import { ChosenRow } from '../ChosenRow.js'
 import { FIELD_CLASS } from '../field-class.js'
 import { HAZARD_TILE_CLASS, HazardTile, REPORT_TYPES, type ReportType } from '../HazardTile.js'
 import { PhotoField } from './PhotoField.js'
@@ -78,12 +79,16 @@ export function WhatStep({
     )
   }
 
+  const hazard = getHazardTypePresentation(answers.reportType)
   return (
     <ReportScreen>
       <ReportHeader title={t('step1.title')} step={1} onBack={onBack} />
       <div className="grid grid-cols-1 gap-7 px-4 pb-8 pt-5">
-        <ChosenType
-          type={answers.reportType}
+        <ChosenRow
+          icon={hazard.icon}
+          color={hazard.colorToken}
+          label={t(hazard.labelKey)}
+          announcement={t('step1.typeChosen', { type: t(hazard.labelKey) })}
           onChange={() => {
             setIsChoosingType(true)
           }}
@@ -245,33 +250,6 @@ function TypePicker({ onPick }: { onPick: (type: ReportType) => void }) {
         </li>
       ))}
     </ul>
-  )
-}
-
-function ChosenType({ type, onChange }: { type: string; onChange: () => void }) {
-  const { t } = useLanguage()
-  const { icon: Icon, colorToken, labelKey } = getHazardTypePresentation(type)
-  return (
-    <div
-      className="flex min-h-14 items-center gap-3 rounded-2xl py-1.5 pl-4 pr-1.5 text-white"
-      style={{ backgroundColor: colorToken }}
-    >
-      <Icon size={30} className="shrink-0" />
-      <p
-        role="status"
-        className="m-0 min-w-0 flex-1 font-display text-xl font-extrabold leading-tight"
-      >
-        <span className="sr-only">{t('step1.typeChosen', { type: t(labelKey) })}</span>
-        <span aria-hidden="true">{t(labelKey)}</span>
-      </p>
-      <button
-        type="button"
-        onClick={onChange}
-        className="min-h-11 rounded-xl border-0 bg-white px-4 text-sm font-bold text-surface-900"
-      >
-        {t('common.change')}
-      </button>
-    </div>
   )
 }
 

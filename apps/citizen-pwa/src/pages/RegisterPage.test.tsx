@@ -10,7 +10,7 @@ const { mockToast, mockLinkWithPhoneNumber } = vi.hoisted(() => ({
   mockLinkWithPhoneNumber: vi.fn(),
 }))
 
-vi.mock('../hooks/useOfficialEmergency.js', () => ({ useTownWatch: () => 'calm' }))
+vi.mock('../hooks/useTownWatch.js', () => ({ useTownWatch: () => 'calm' }))
 vi.mock('firebase/auth', () => ({
   linkWithPhoneNumber: (...args: unknown[]) => mockLinkWithPhoneNumber(...args),
   // A function, not an arrow: the page constructs it with `new`.
@@ -69,12 +69,11 @@ describe('RegisterPage', () => {
     fireEvent.click(screen.getByText('Text me a code'))
 
     await waitFor(() => {
-      expect(mockToast).toHaveBeenCalledWith(
+      expect(screen.getByRole('alert')).toHaveTextContent(
         'This number is already linked to another account. Sign in instead.',
-        'error',
       )
     })
-    expect(mockToast).not.toHaveBeenCalledWith(expect.stringContaining('Firebase'), 'error')
+    expect(screen.getByRole('alert')).not.toHaveTextContent('Firebase')
   })
 })
 

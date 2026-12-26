@@ -11,8 +11,3 @@ export function useTownWatch(townId: string | undefined): 'emergency' | 'nearby'
   if (alert && isEmergencyAlert(alert)) return 'emergency'
   return nearbyAlert({ alerts, now, townId }) ? 'nearby' : 'calm'
 }
-
-/** True while an official emergency alert covers this town. Nothing plays then. */
-export function useOfficialEmergency(townId: string | undefined): boolean {
-  return useTownWatch(townId) === 'emergency'
-}

@@ -7,12 +7,14 @@ import { registerCitizen } from '../services/callables.js'
 import { useToast } from '../hooks/useToast.js'
 import { BackButton } from '../components/BackButton.js'
 import { FIELD_CLASS } from '../components/field-class.js'
+import { PhoneInput, Problem } from '../components/PhoneInput.js'
 import { skyForHour } from '../components/HomeTab/TownScene.js'
 import { SceneHeader } from '../components/SceneHeader.js'
-import { getStoredPhone, setStoredPhone } from '../services/phone-session-storage.js'
+import { getStoredPhone } from '../services/phone-session-storage.js'
 import { useLanguage } from '../hooks/useLanguage.js'
 import { authErrorKey } from '../utils/auth-error-key.js'
 import { toSignInPhone } from '../utils/sign-in-phone.js'
+import type { MessageKey } from '../utils/translations.js'
 
 type Step = 'phone' | 'otp' | 'name' | 'consent'
 
@@ -32,6 +34,7 @@ export function RegisterPage() {
   const [otp, setOtp] = useState('')
   const [displayName, setDisplayName] = useState('')
   const [consentGiven, setConsentGiven] = useState(false)
+  const [problem, setProblem] = useState<MessageKey | null>(null)
   const [loading, setLoading] = useState(false)
   const [confirmationResult, setConfirmationResult] = useState<{
     confirm: (code: string) => Promise<unknown>
@@ -66,26 +69,27 @@ export function RegisterPage() {
     try {
       firebaseAuth = auth()
     } catch {
-      toast(t('auth.unavailable'), 'error')
+      setProblem('auth.unavailable')
       return null
     }
     const currentUser = firebaseAuth.currentUser
     if (!currentUser) {
-      toast(t('register.notSignedIn'), 'error')
+      setProblem('register.notSignedIn')
       return null
     }
     return { firebaseAuth, currentUser }
-  }, [toast, t])
+  }, [])
 
   const handleSendOtp = useCallback(async () => {
     const number = toSignInPhone(phone)
     if (!number) {
-      toast(t('login.invalidPhone'), 'error')
+      setProblem('login.invalidPhone')
       return
     }
     const signedIn = signedInUser()
     if (!signedIn) return
     const { firebaseAuth, currentUser } = signedIn
+    setProblem(null)
     setLoading(true)
     try {
       const recaptchaVerifier = new RecaptchaVerifier(firebaseAuth, 'recaptcha-container', {
@@ -97,44 +101,47 @@ export function RegisterPage() {
       setStep('otp')
     } catch (e: unknown) {
       console.error('[register] sending the verification code failed:', e)
-      toast(t(authErrorKey(e, 'register.sendFailed')), 'error')
+      setProblem(authErrorKey(e, 'register.sendFailed'))
     } finally {
       setLoading(false)
     }
-  }, [phone, signedInUser, toast, t])
+  }, [phone, signedInUser])
 
   const handleVerifyOtp = useCallback(async () => {
     if (!confirmationResult) return
+    setProblem(null)
     setLoading(true)
     try {
       await confirmationResult.confirm(otp)
       setStep('name')
     } catch (e: unknown) {
       console.error('[register] verifying the code failed:', e)
-      toast(t(authErrorKey(e, 'authError.invalidCode')), 'error')
+      setProblem(authErrorKey(e, 'authError.invalidCode'))
     } finally {
       setLoading(false)
     }
-  }, [confirmationResult, otp, toast, t])
+  }, [confirmationResult, otp])
 
   const handleSaveName = useCallback(async () => {
     const signedIn = signedInUser()
     if (!signedIn) return
     const { currentUser } = signedIn
+    setProblem(null)
     setLoading(true)
     try {
       await updateProfile(currentUser, { displayName })
       setStep('consent')
     } catch (e: unknown) {
       console.error('[register] saving the name failed:', e)
-      toast(t(authErrorKey(e, 'register.saveNameFailed')), 'error')
+      setProblem(authErrorKey(e, 'register.saveNameFailed'))
     } finally {
       setLoading(false)
     }
-  }, [displayName, signedInUser, toast, t])
+  }, [displayName, signedInUser])
 
   const handleConsent = useCallback(async () => {
     if (!consentGiven) return
+    setProblem(null)
     setLoading(true)
     try {
       await registerCitizen()
@@ -143,7 +150,7 @@ export function RegisterPage() {
       void navigate('/', { replace: true })
     } catch (e: unknown) {
       console.error('[register] registerCitizen failed:', e)
-      toast(t(authErrorKey(e, 'register.failed')), 'error')
+      setProblem(authErrorKey(e, 'register.failed'))
     } finally {
       setLoading(false)
     }
@@ -164,7 +171,10 @@ export function RegisterPage() {
         <div id="recaptcha-container" />
 
         <div className="px-4 pt-5">
-          <div className="mb-5 flex gap-2" aria-hidden="true">
+          <p className="m-0 text-sm font-bold text-surface-700">
+            {t('register.step', { step: STEPS.indexOf(step) + 1, count: STEPS.length })}
+          </p>
+          <div className="mb-5 mt-1.5 flex gap-2" aria-hidden="true">
             {STEPS.map((s, index) => (
               <span
                 key={s}
@@ -182,25 +192,15 @@ export function RegisterPage() {
                 void handleSendOtp()
               }}
             >
-              <label
-                htmlFor="register-phone"
-                className="block text-base font-bold text-surface-900"
-              >
-                {t('register.phonePrompt')}
-              </label>
-              <input
-                id="register-phone"
-                name="phone"
-                type="tel"
-                autoComplete="tel"
+              <PhoneInput
+                label={t('register.phonePrompt')}
                 value={phone}
-                onChange={(e) => {
-                  setPhone(e.target.value)
-                  setStoredPhone(e.target.value)
+                onChange={(next) => {
+                  setPhone(next)
+                  setProblem(null)
                 }}
-                maxLength={20}
-                placeholder="0917 123 4567"
-                className={FIELD_CLASS}
+                problem={problem}
+                isDisabled={loading}
               />
               <button type="submit" disabled={loading} className="btn btn--primary btn--full mt-4">
                 {t(loading ? 'register.sending' : 'register.sendCode')}
@@ -228,6 +228,7 @@ export function RegisterPage() {
                 maxLength={6}
                 className={`${FIELD_CLASS} text-center font-mono text-2xl tracking-[0.5em]`}
               />
+              <Problem of={problem} />
               <button
                 type="button"
                 onClick={() => {
@@ -260,6 +261,7 @@ export function RegisterPage() {
                 placeholder={t('register.namePlaceholder')}
                 className={FIELD_CLASS}
               />
+              <Problem of={problem} />
               <button
                 type="button"
                 onClick={() => {
@@ -299,6 +301,7 @@ export function RegisterPage() {
                   {t('register.consent')}
                 </span>
               </label>
+              <Problem of={problem} />
               <button
                 type="button"
                 onClick={() => {

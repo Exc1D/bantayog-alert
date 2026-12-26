@@ -4,9 +4,15 @@ import { useLanguage } from '../../hooks/useLanguage.js'
 import { useToast } from '../../hooks/useToast.js'
 import { shareText } from '../../lib/share-text.js'
 import { drawTownCard } from '../../lib/town-card.js'
+import { getHazardTypePresentation } from '../../utils/status-registry.js'
 import type { MessageKey } from '../../utils/translations.js'
+import type { PublicIncident } from '../MapTab/types.js'
 import { statusMessage } from './town-message.js'
 import type { TownStatus } from './town-status.js'
+
+type Translate = ReturnType<typeof useLanguage>['t']
+
+const MAX_LINES = 3
 
 const WHEN = new Intl.DateTimeFormat('en-PH', {
   month: 'short',
@@ -26,6 +32,34 @@ function sourceOf(
   if (status.kind === 'active' && !status.isStale)
     return { key: 'home.share.active', at: checkedAt }
   return null
+}
+
+/**
+ * What family asks next. For reports that is "where?". Never "25 minutes ago":
+ * that would be wrong by the time someone reads it.
+ */
+function detailsOf(status: TownStatus, body: string, t: Translate): string {
+  if (status.kind === 'alert') return body
+  if (status.kind === 'active') return whereOf(status.incidents, t)
+  const nearby = 'alertElsewhere' in status ? status.alertElsewhere : null
+  return nearby ? t('home.share.nearby', { title: nearby.title }) : ''
+}
+
+function whereOf(incidents: readonly PublicIncident[], t: Translate): string {
+  const barangays = new Map<string, Set<string>>()
+  for (const { reportType, barangayId } of incidents) {
+    const names = barangays.get(reportType) ?? new Set()
+    if (barangayId !== 'unknown') names.add(barangayId)
+    barangays.set(reportType, names)
+  }
+  return [...barangays]
+    .slice(0, MAX_LINES)
+    .map(([type, names]) =>
+      [t(getHazardTypePresentation(type).labelKey), [...names].join(', ')]
+        .filter(Boolean)
+        .join(': '),
+    )
+    .join('\n')
 }
 
 /** Sends the town picture and its one sentence to family, the way news already travels. */
@@ -48,14 +82,14 @@ export function ShareTown({
   if (!source) return null
 
   const { title, body = '' } = statusMessage(status, { place, now, checkedAt }, t)
-  const nearby = 'alertElsewhere' in status ? status.alertElsewhere : null
-  // "25 minutes ago" would be wrong by the time someone reads it.
-  const news = nearby ? t('home.share.nearby', { title: nearby.title }) : ''
   const card = {
     town: `${place}, Camarines Norte`,
     title,
-    body: status.kind === 'alert' ? body : news,
+    warning: status.kind === 'quiet' ? t('home.share.noDanger') : '',
+    body: detailsOf(status, body, t),
     source: t(source.key, { time: WHEN.format(source.at) }),
+    notMap: t('home.scene.notMap'),
+    checkAgain: t('home.share.check'),
   }
 
   async function draw(): Promise<File | undefined> {
@@ -64,7 +98,12 @@ export function ShareTown({
     const bantay = header?.querySelector<SVGSVGElement>('svg.bantay')
     if (!scene || !bantay) return undefined
     try {
-      return await drawTownCard({ ...card, scene, bantay })
+      return await drawTownCard({
+        ...card,
+        notMap: scene.dataset.flooded ? card.notMap : '',
+        scene,
+        bantay,
+      })
     } catch (err: unknown) {
       // The words still go out without the picture.
       console.warn('[home] could not draw the town card:', err)
@@ -75,7 +114,7 @@ export function ShareTown({
   async function share(): Promise<void> {
     setIsDrawing(true)
     const picture = await draw()
-    const words = [card.title, card.body, card.source, window.location.origin]
+    const words = [card.title, card.warning, card.body, card.source, window.location.origin]
     const result = await shareText(words.filter(Boolean).join('\n'), picture)
     setIsDrawing(false)
     if (result === 'copied') toast(t('secret.copied'), 'success')
@@ -89,7 +128,7 @@ export function ShareTown({
       aria-label={t('home.share')}
       disabled={isDrawing}
       onClick={() => void share()}
-      className="flex h-11 w-11 items-center justify-center rounded-full border-0 bg-white text-surface-900 large:hidden"
+      className="flex h-11 w-11 items-center justify-center rounded-full border-0 bg-white text-surface-900 large:h-[52px] large:w-[52px]"
     >
       <Share2 size={21} aria-hidden="true" />
     </button>

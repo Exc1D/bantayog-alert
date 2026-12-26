@@ -4,8 +4,8 @@ type ShareResult = 'shared' | 'copied' | 'cancelled' | 'failed'
 export async function shareText(text: string, picture?: File): Promise<ShareResult> {
   if ('share' in navigator) {
     const files = picture ? [picture] : []
-    const canSendPicture = files.length > 0 && navigator.canShare({ files })
     try {
+      const canSendPicture = files.length > 0 && navigator.canShare({ files })
       await navigator.share(canSendPicture ? { text, files } : { text })
       return 'shared'
     } catch (err: unknown) {

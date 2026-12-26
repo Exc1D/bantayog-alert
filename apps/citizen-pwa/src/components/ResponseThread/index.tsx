@@ -284,17 +284,22 @@ function Followed({ report }: { report: MyReport }) {
           title={t(timeline.headline)}
           {...sceneFor(report)}
           isCompact
-          controls={
-            <>
-              <BackButton />
-              <p className="m-0 rounded-full bg-white px-4 py-2 text-sm font-bold text-surface-900">
-                {t('track.hazardReport', { hazard })} ·{' '}
-                <span className="font-mono">{report.publicRef}</span>
-              </p>
-            </>
-          }
+          controls={<BackButton />}
         >
-          <p className="mt-1">{t(timeline.explanation)}</p>
+          <p className="pb-3 text-[0.9375rem] text-surface-700">
+            {[
+              t('track.hazardReport', { hazard }),
+              report.municipalityLabel,
+              EVENT_DATE.format(report.submittedAt),
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+            <span className="block">
+              {t('sent.reportNumber')}{' '}
+              <span className="font-mono font-bold">{report.publicRef}</span>
+            </span>
+          </p>
+          <p>{t(timeline.explanation)}</p>
           <p className="mt-1.5 font-bold">{t(timeline.nextStep)}</p>
         </SceneHeader>
         <div className="grid grid-cols-1 gap-7 px-4 pt-5">

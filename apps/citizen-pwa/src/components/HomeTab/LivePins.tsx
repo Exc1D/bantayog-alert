@@ -17,7 +17,7 @@ export function LivePins({ incidents, place }: { incidents: PublicIncident[]; pl
     <>
       <ul
         aria-label={t('home.scene.pins')}
-        className="m-0 flex shrink-0 list-none self-end p-0 pb-3"
+        className="m-0 flex shrink-0 list-none self-end p-0 pb-9"
       >
         {[...byType].slice(0, MAX_PINS).map(([type, group]) => {
           const hazard = getHazardTypePresentation(type)

@@ -2,11 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { hasFirebaseConfig } from '../services/firebase.js'
 import { subscribeSituationUpdates, type SituationUpdate } from '../services/situation-updates.js'
 
-export interface SituationUpdateFilters {
-  municipality: string
-}
-
-export function useSituationUpdates(filters: SituationUpdateFilters): {
+/** The latest posts of the whole province. Pick a town on the phone: another query costs reads. */
+export function useSituationUpdates(): {
   updates: SituationUpdate[]
   loading: boolean
   error: unknown
@@ -41,10 +38,7 @@ export function useSituationUpdates(filters: SituationUpdateFilters): {
     const unsubscribe = subscribeSituationUpdates(
       (allUpdates) => {
         if (versionRef.current !== currentVersion) return
-        const filtered = filters.municipality
-          ? allUpdates.filter((update) => update.municipalityLabel === filters.municipality)
-          : allUpdates
-        setUpdates(filtered)
+        setUpdates(allUpdates)
         setError(null)
         setLastUpdatedAt(Date.now())
         setLoading(false)
@@ -58,7 +52,7 @@ export function useSituationUpdates(filters: SituationUpdateFilters): {
     return () => {
       unsubscribe()
     }
-  }, [firebaseConfigured, filters.municipality, retryToken])
+  }, [firebaseConfigured, retryToken])
 
   return { updates, loading, error, lastUpdatedAt, retry }
 }

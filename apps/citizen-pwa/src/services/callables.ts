@@ -1,6 +1,6 @@
 import { httpsCallable } from 'firebase/functions'
 import type { InboxPayload } from '@bantayog/shared-validators'
-import { fns } from './firebase.js'
+import { auth, fns } from './firebase.js'
 
 export interface SubmitCitizenReportInput {
   clientCreatedAt: number
@@ -43,6 +43,16 @@ export async function requestDataExport(): Promise<{
   }
 }
 
+/** The sign-in token from before does not know about the account for up to an hour. */
+async function refreshSignIn(): Promise<void> {
+  try {
+    await auth().currentUser?.getIdToken(true)
+  } catch (err: unknown) {
+    // The account exists; it only starts to count a little later.
+    console.warn('[registerCitizen] could not refresh the sign-in token:', err)
+  }
+}
+
 export async function registerCitizen(): Promise<{
   uid: string
   role: string
@@ -59,6 +69,7 @@ export async function registerCitizen(): Promise<{
     ) {
       throw new Error('invalid server response')
     }
+    await refreshSignIn()
     return { uid: data.uid, role: data.role, accountStatus: data.accountStatus }
   } catch (err) {
     throw new Error(

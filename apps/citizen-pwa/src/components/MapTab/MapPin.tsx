@@ -95,7 +95,8 @@ function PinFace({
         <hazard.icon size={27} />
       </span>
       {isActive ? null : (
-        <span className="absolute -right-1 -top-1 flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-surface-900 text-white">
+        // Leaflet lifts every svg on the map to z-index 200.
+        <span className="absolute -right-1 -top-1 z-[201] flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-surface-900 text-white">
           <CheckCircle2 size={14} />
         </span>
       )}
