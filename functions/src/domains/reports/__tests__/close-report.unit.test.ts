@@ -331,10 +331,11 @@ describe('closeReportCore', () => {
     ).rejects.toMatchObject({ code: 'FORBIDDEN' })
   })
 
-  it('throws FAILED_PRECONDITION when report is not resolved', async () => {
+  it('refuses a report nobody has confirmed yet', async () => {
+    mockIsValidReportTransition.mockReturnValueOnce(false)
     mockDb = createMockDb({
       reportId: 'rep-5',
-      status: 'verified',
+      status: 'new',
       municipalityId: 'daet',
     })
 
@@ -355,8 +356,7 @@ describe('closeReportCore', () => {
 
   it('allows resolved→closed through the isValidReportTransition guard', async () => {
     // The real transition table includes resolved→closed, so this verifies
-    // both the FAILED_PRECONDITION guard (from === 'resolved') and the
-    // isValidReportTransition guard pass for the normal happy path.
+    // the isValidReportTransition guard passes for the normal happy path.
     mockDb = createMockDb({
       reportId: 'rep-6',
       status: 'resolved',
@@ -376,29 +376,6 @@ describe('closeReportCore', () => {
     })
 
     expect(result.status).toBe('closed')
-  })
-
-  it('throws INVALID_STATUS_TRANSITION when transition is invalid', async () => {
-    mockIsValidReportTransition.mockReturnValueOnce(false)
-    mockDb = createMockDb({
-      reportId: 'rep-invalid-transition',
-      status: 'resolved',
-      municipalityId: 'daet',
-    })
-
-    await expect(
-      closeReportCore(mockDb, {
-        reportId: 'rep-invalid-transition',
-        idempotencyKey: '550e8400-e29b-41d4-a716-446655440000',
-        actor: {
-          uid: 'admin-1',
-          claims: { role: 'municipal_admin', municipalityId: 'daet', active: true },
-        },
-        now: {
-          toMillis: () => 1713350400000,
-        } as unknown as import('firebase-admin/firestore').Timestamp,
-      }),
-    ).rejects.toMatchObject({ code: 'INVALID_STATUS_TRANSITION' })
   })
 
   it('passes correct idempotency key to withIdempotency', async () => {

@@ -86,22 +86,19 @@ export async function closeReportCore(
         const from = reportData.status as ReportStatus
         const to = 'closed' as const
 
-        if (from !== 'resolved') {
+        if (!isValidReportTransition(from, to)) {
           throw new BantayogError(
             BantayogErrorCode.FAILED_PRECONDITION,
-            `closeReport requires status resolved (got: ${from})`,
+            `closeReport is only valid on a confirmed, open report (got: ${from})`,
             { reportId: deps.reportId, from },
           )
         }
-
-        if (!isValidReportTransition(from, to)) {
+        // The admin overrules the field here (a dead phone, a false alarm found
+        // late), so the record has to say why.
+        if (from !== 'resolved' && deps.closureSummary === undefined) {
           throw new BantayogError(
-            BantayogErrorCode.INVALID_STATUS_TRANSITION,
-            'invalid transition',
-            {
-              from,
-              to,
-            },
+            BantayogErrorCode.INVALID_ARGUMENT,
+            'closureSummary is required to close before a team finished',
           )
         }
 

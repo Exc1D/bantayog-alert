@@ -45,6 +45,13 @@ export const REPORT_TRANSITIONS: readonly [ReportStatus, ReportStatus][] = [
   ['en_route', 'on_scene'],
   ['on_scene', 'resolved'],
   ['resolved', 'closed'],
+  // An admin may end a confirmed incident at any stage, with a reason.
+  ['verified', 'closed'],
+  ['reopened', 'closed'],
+  ['assigned', 'closed'],
+  ['acknowledged', 'closed'],
+  ['en_route', 'closed'],
+  ['on_scene', 'closed'],
   ['closed', 'reopened'],
   ['reopened', 'assigned'],
   // Admin cancellations from any active state

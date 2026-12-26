@@ -174,6 +174,27 @@ describe('what each admin level can do', () => {
     })
   })
 
+  describe('ending an incident early', () => {
+    test('a confirmed incident can be closed at any stage, but not without a reason', async () => {
+      await seed()
+      await send(town, 'bfp1')
+      await expect(
+        closeReportCore(db, { reportId: 'r1', actor: town, ...key() }),
+      ).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' })
+      const closureSummary = 'False alarm, checked by phone'
+      await closeReportCore(db, { reportId: 'r1', closureSummary, actor: town, ...key() })
+      expect(await read('reports/r1')).toMatchObject({ status: 'closed', closureSummary })
+      expect(await read('dispatches/r1_bfp1')).toMatchObject({ status: 'cancelled' })
+    })
+
+    test('an unchecked report is marked not real instead of closed', async () => {
+      await seed('new')
+      await expect(
+        closeReportCore(db, { reportId: 'r1', closureSummary: 'x', actor: town, ...key() }),
+      ).rejects.toMatchObject({ code: 'FAILED_PRECONDITION' })
+    })
+  })
+
   describe('agency', () => {
     test('sends its own people when a town asks, and the request says so', async () => {
       await seed()
