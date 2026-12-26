@@ -151,43 +151,49 @@ body {
   align-items: center;
   justify-content: center;
   gap: 0.625rem;
-  padding: 0.75rem 1rem;
-  border-radius: 0.75rem;
-  font-size: 0.875rem;
-  font-weight: 600;
+  min-height: 3.25rem;
+  padding: 0.625rem 1rem 0.875rem;
+  border-radius: 1rem;
+  font-size: 1rem;
+  font-weight: 700;
   border: none;
+  box-shadow: inset 0 -4px 0 rgb(0 0 0 / 0.24);
   cursor: pointer;
   transition:
-    transform 0.18s var(--ease-spring),
+    transform 0.08s ease,
     background-color 0.15s;
   touch-action: manipulation;
 }
 
 .btn:not(:disabled):active {
-  transform: scale(0.96);
+  transform: translateY(3px);
+  box-shadow: none;
 }
 
-.btn:focus {
+.btn:focus-visible {
   outline: none;
   box-shadow:
     0 0 0 2px var(--color-card),
     0 0 0 4px var(--color-primary);
 }
 
+/* Off, but still easy to read: the words say what is waiting. */
 .btn:disabled {
-  opacity: 0.5;
+  background: #d5dedd;
+  color: #4f5859;
+  box-shadow: none;
   cursor: not-allowed;
 }
 
-.btn--primary {
-  background: var(--color-primary);
+.btn--primary:not(:disabled) {
+  background: #0d7377;
   color: var(--color-text-inverse);
 }
 .btn--primary:hover:not(:disabled) {
-  background: var(--color-primary-hover);
+  background: #095457;
 }
 
-.btn--secondary {
+.btn--secondary:not(:disabled) {
   background: var(--color-surface);
   color: var(--color-primary);
 }
@@ -195,7 +201,7 @@ body {
   background: var(--color-border);
 }
 
-.btn--amber {
+.btn--amber:not(:disabled) {
   background: var(--color-amber-bg);
   color: var(--color-text-inverse);
 }
@@ -203,7 +209,7 @@ body {
   background: var(--color-queued-fg);
 }
 
-.btn--red {
+.btn--red:not(:disabled) {
   background: var(--color-danger-deep);
   color: var(--color-text-inverse);
 }
@@ -1459,17 +1465,22 @@ body {
 
 /* ── Home: Bantay and his hill ─────────────────────────────── */
 
-/* A button with a solid bottom edge that sinks when pressed. Set --edge to a
-   darker shade of the button. */
+/* A button with a solid bottom edge that sinks when pressed. */
 .chunky {
-  box-shadow: 0 4px 0 var(--edge, rgb(0 0 0 / 0.18));
+  box-shadow: inset 0 -4px 0 rgb(0 0 0 / 0.24);
   transition:
     transform 0.08s ease,
     box-shadow 0.08s ease;
 }
 .chunky:active {
-  transform: translateY(4px);
-  box-shadow: none;
+  transform: translateY(3px);
+  box-shadow: inset 0 0 0 rgb(0 0 0 / 0.24);
+}
+
+.bantay-night {
+  --fur: #a97143;
+  --fur-dark: #80522c;
+  --cream: #c9bfb4;
 }
 
 .bantay-tail,
@@ -1568,7 +1579,7 @@ body {
 }
 
 /* No ambient movement while there is danger, or when the person asked for less. */
-[data-calm='false'] :is(.bantay-tail, .bantay-head, .scene-drift, .scene-bob) {
+[data-calm='false'] :is(.bantay-tail, .bantay-head, .bantay-blink, .scene-drift, .scene-bob) {
   animation: none;
 }
 @media (prefers-reduced-motion: reduce) {

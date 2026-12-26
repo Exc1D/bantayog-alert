@@ -35,7 +35,8 @@ export type TownStatus =
   | { kind: 'choose' }
   | { kind: 'checking' }
   | { kind: 'unknown' }
-  | { kind: 'quiet' }
+  /** `alertElsewhere`: calm here, but another town has an official emergency. */
+  | { kind: 'quiet'; alertElsewhere: boolean }
   | { kind: 'active'; incidents: PublicIncident[]; isStale: boolean }
   | { kind: 'alert'; alert: AlertDoc; isEmergency: boolean }
 
@@ -46,6 +47,10 @@ export function isCurrentAlert(alert: AlertDoc, now: number): boolean {
 
 function coversTown(alert: AlertDoc, townId: string | undefined): boolean {
   return !townId || !alert.municipalityIds || alert.municipalityIds.includes(townId)
+}
+
+function isEmergencyAlert(alert: AlertDoc): boolean {
+  return alert.severity === 'critical' || alert.severity === 'high'
 }
 
 function leadingAlert({ alerts, now, townId }: TownStatusInput): AlertDoc | undefined {
@@ -87,7 +92,7 @@ export function getTownStatus(input: TownStatusInput): TownStatus {
     return {
       kind: 'alert',
       alert,
-      isEmergency: alert.severity === 'critical' || alert.severity === 'high',
+      isEmergency: isEmergencyAlert(alert),
     }
   }
   if (!input.townId) return { kind: 'choose' }
@@ -103,5 +108,11 @@ export function getTownStatus(input: TownStatusInput): TownStatus {
   if (input.alertsError || input.incidentsError || !input.incidentsComplete) {
     return { kind: 'unknown' }
   }
-  return { kind: 'quiet' }
+  // An alert that covered this town would have led above, so any left is elsewhere.
+  return {
+    kind: 'quiet',
+    alertElsewhere: input.alerts.some(
+      (other) => isEmergencyAlert(other) && isCurrentAlert(other, input.now),
+    ),
+  }
 }

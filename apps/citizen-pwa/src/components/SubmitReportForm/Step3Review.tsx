@@ -315,7 +315,7 @@ function SubmitActions({
   // English keeps its Filipino gloss; in Filipino the text already is that.
   const isEnglish = language === 'en'
   return (
-    <div className="sticky bottom-0 z-float bg-surface-100/90 border-t border-surface-200 px-5 py-4 space-y-3">
+    <div className="sticky bottom-0 z-float bg-white border-t border-surface-200 px-5 py-4 space-y-3">
       <label htmlFor="consent-checkbox-bottom" className="flex items-start gap-3 cursor-pointer">
         <div className="mt-0.5">
           <input
@@ -409,7 +409,7 @@ export function Step3Review({
   }
 
   return (
-    <div lang={language} className="min-h-[100dvh] bg-surface-100 flex flex-col">
+    <div lang={language} className="min-h-[100dvh] bg-white flex flex-col">
       <WizardHeader titleKey="step3.title" step={3} onBack={onBack} />
 
       <div className="flex-1 overflow-y-auto no-scrollbar px-5 py-4 space-y-6">

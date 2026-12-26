@@ -11,7 +11,7 @@ import {
   HelpCircle,
   Info,
   MapPin,
-  Megaphone,
+  UsersRound,
   MountainSnow,
   Radio,
   Search,
@@ -101,45 +101,47 @@ const operationalStage: Record<string, StatusEntry> = {
   not_accepted: { colorToken: 'var(--danger-500)', icon: CircleX, labelKey: 'stage.not_accepted' },
 }
 
+// One colour per hazard on every screen, dark enough for a white icon on top.
+// How serious it is goes in the severity label, never in these.
 const hazardType: Record<string, StatusEntry> = {
-  fire: { colorToken: 'var(--danger-500)', icon: Flame, labelKey: 'hazardType.fire' },
-  flood: { colorToken: 'var(--brand-600)', icon: Waves, labelKey: 'hazardType.flood' },
+  fire: { colorToken: '#EE5A24', icon: Flame, labelKey: 'hazardType.fire' },
+  flood: { colorToken: '#2476D8', icon: Waves, labelKey: 'hazardType.flood' },
   earthquake: {
-    colorToken: 'var(--warning-500)',
+    colorToken: '#8A6D1F',
     icon: AlertTriangle,
     labelKey: 'hazardType.earthquake',
   },
-  typhoon: { colorToken: 'var(--info-500)', icon: Wind, labelKey: 'hazardType.typhoon' },
+  typhoon: { colorToken: '#6A4FD0', icon: Wind, labelKey: 'hazardType.typhoon' },
   landslide: {
-    colorToken: 'var(--warning-500)',
+    colorToken: '#96612F',
     icon: MountainSnow,
     labelKey: 'hazardType.landslide',
   },
-  storm_surge: { colorToken: 'var(--brand-600)', icon: Waves, labelKey: 'hazardType.storm_surge' },
-  medical: { colorToken: 'var(--danger-500)', icon: HeartPulse, labelKey: 'hazardType.medical' },
-  accident: { colorToken: 'var(--warning-500)', icon: Car, labelKey: 'hazardType.accident' },
+  storm_surge: { colorToken: '#1C5FA8', icon: Waves, labelKey: 'hazardType.storm_surge' },
+  medical: { colorToken: '#C21F1F', icon: HeartPulse, labelKey: 'hazardType.medical' },
+  accident: { colorToken: '#C77700', icon: Car, labelKey: 'hazardType.accident' },
   structural: {
-    colorToken: 'var(--warning-500)',
+    colorToken: '#50697C',
     icon: BrickWall,
     labelKey: 'hazardType.structural',
   },
-  security: { colorToken: 'var(--danger-500)', icon: ShieldAlert, labelKey: 'hazardType.security' },
+  security: { colorToken: '#7A2E5D', icon: ShieldAlert, labelKey: 'hazardType.security' },
   public_disturbance: {
-    colorToken: 'var(--warning-500)',
-    icon: Megaphone,
+    colorToken: '#C4397F',
+    icon: UsersRound,
     labelKey: 'hazardType.public_disturbance',
   },
   power_outage: {
-    colorToken: 'var(--warning-500)',
+    colorToken: '#B0700A',
     icon: Zap,
     labelKey: 'hazardType.power_outage',
   },
   road_blocked: {
-    colorToken: 'var(--warning-500)',
+    colorToken: '#B5501B',
     icon: TrafficCone,
     labelKey: 'hazardType.road_blocked',
   },
-  other: { colorToken: 'var(--surface-600)', icon: HelpCircle, labelKey: 'hazardType.other' },
+  other: { colorToken: '#0D7D73', icon: HelpCircle, labelKey: 'hazardType.other' },
 }
 
 const freshness: Record<string, StatusEntry> = {

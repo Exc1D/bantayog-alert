@@ -28,7 +28,7 @@ function IncidentRow({ incident, now }: { incident: PublicIncident; now: number 
         </span>
         <span className="min-w-0 flex-1">
           <span className="block text-base font-bold leading-tight">{t(hazard.labelKey)}</span>
-          <span className="block truncate text-sm text-surface-600">
+          <span className="block text-sm leading-tight text-surface-600">
             {t(ago.key, { count: ago.count })}
           </span>
         </span>

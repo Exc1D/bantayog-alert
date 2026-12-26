@@ -1,3 +1,6 @@
+import type { ReactElement } from 'react'
+import type { TownGift } from './daily-questions.js'
+
 // The view from Bantay's hill. The sky follows the clock on ordinary days and
 // the status when something is happening, so the screen changes before a word
 // is read.
@@ -92,15 +95,15 @@ const PALETTES: Record<Sky, Palette> = {
     lamp: '#FFF3B0',
   },
   emergency: {
-    sky: '#B3171D',
-    glow: '#D8322F',
-    orb: '#F26B4E',
-    cloud: '#8F1016',
-    far: '#7A0E14',
-    sea: '#5C0A10',
-    wave: '#A6262A',
-    hill: '#3E2226',
-    hillShade: '#2E171B',
+    sky: '#5C0A10',
+    glow: '#8A1A1C',
+    orb: '#C4452F',
+    cloud: '#430609',
+    far: '#3D080C',
+    sea: '#2E0A0F',
+    wave: '#6E2026',
+    hill: '#241519',
+    hillShade: '#190D10',
     lamp: '#FFE27A',
   },
 }
@@ -170,7 +173,95 @@ function Bangka() {
   )
 }
 
-export function TownScene({ sky }: { sky: Sky }) {
+const FLOWERS: readonly [x: number, y: number, color: string][] = [
+  [12, 280, '#FF7A9A'],
+  [32, 291, '#FFC93C'],
+  [58, 293, '#FFFFFF'],
+  [112, 284, '#FF7A9A'],
+  [128, 293, '#FFC93C'],
+  [148, 285, '#FFFFFF'],
+]
+
+function Flowers() {
+  return (
+    <g>
+      {FLOWERS.map(([x, y, color]) => (
+        <g key={x} transform={`translate(${String(x)} ${String(y)})`}>
+          <path d="M0 0 v9" stroke="#1F6B3A" strokeWidth="2.4" strokeLinecap="round" />
+          {[0, 72, 144, 216, 288].map((angle) => (
+            <circle
+              key={angle}
+              cy="-4"
+              r="3.4"
+              fill={color}
+              transform={`rotate(${String(angle)})`}
+            />
+          ))}
+          <circle r="2.4" fill="#E8503A" />
+        </g>
+      ))}
+    </g>
+  )
+}
+
+function NeighborBoat() {
+  return (
+    <g className="scene-bob" transform="translate(-36 0)">
+      <path d="M196 200 V180 L180 198 Z" fill="#6A4FD0" />
+      <path d="M178 201 H212 Q208 209 195 209 Q182 209 178 201Z" fill="#FFF1D6" />
+    </g>
+  )
+}
+
+function Carabao() {
+  return (
+    <g transform="translate(48 262) scale(.95)">
+      <path
+        d="M52 14 q8 2 6 16"
+        fill="none"
+        stroke="#4A4F5C"
+        strokeWidth="3"
+        strokeLinecap="round"
+      />
+      <path d="M20 18 h7 v18 h-7Z M42 18 h7 v18 h-7Z" fill="#4A4F5C" />
+      <path d="M14 12 Q34 2 52 10 Q58 22 50 28 H20 Q10 24 14 12Z" fill="#5E6474" />
+      <path d="M2 12 Q10 4 18 10 Q20 22 12 28 Q2 28 2 12Z" fill="#6D7486" />
+      <path
+        d="M4 11 Q-6 8 -4 -3 M15 9 Q24 4 20 -5"
+        fill="none"
+        stroke="#E9DFC8"
+        strokeWidth="4"
+        strokeLinecap="round"
+      />
+      <circle cx="7" cy="16" r="1.7" fill="#1E1B22" />
+      <circle cx="14" cy="16" r="1.7" fill="#1E1B22" />
+      <ellipse cx="9" cy="25" rx="5" ry="3" fill="#4A4F5C" />
+    </g>
+  )
+}
+
+function Kite() {
+  return (
+    <g>
+      <path d="M111 236 Q150 190 162 132" fill="none" stroke="#fff" strokeWidth="1.4" />
+      <g className="scene-bob">
+        <path d="M162 104 L176 122 L162 146 L148 122 Z" fill="#E8503A" />
+        <path d="M162 104 L176 122 H148 Z" fill="#FFC93C" />
+        <path d="M162 146 q-8 8 0 14 q8 6 0 14" fill="none" stroke="#E8503A" strokeWidth="2.6" />
+      </g>
+    </g>
+  )
+}
+
+/** Things the town gains for good as daily questions are answered. */
+const GIFT_ART: Record<TownGift, () => ReactElement> = {
+  flowers: Flowers,
+  boat: NeighborBoat,
+  carabao: Carabao,
+  kite: Kite,
+}
+
+export function TownScene({ sky, gifts }: { sky: Sky; gifts: readonly TownGift[] }) {
   const p = PALETTES[sky]
   return (
     <svg
@@ -200,7 +291,6 @@ export function TownScene({ sky }: { sky: Sky }) {
       ) : null}
       <g fill={p.cloud} className="scene-drift">
         <path d="M118 128 q4 -16 20 -12 q10 -14 24 -2 q18 -2 16 14 Z" />
-        <path d="M330 78 q4 -12 16 -9 q8 -11 19 -1 q14 -1 12 10 Z" />
       </g>
       <path d="M0 184 L52 140 L96 176 L150 132 L214 184 L262 156 L310 184 Z" fill={p.far} />
       <rect y="182" width="390" height="120" fill={p.sea} />
@@ -217,6 +307,10 @@ export function TownScene({ sky }: { sky: Sky }) {
       <Watchtower lamp={p.lamp} />
       <House x={6} y={226} roof="#F2793D" lamp={p.lamp} />
       <House x={94} y={236} roof="#2F7DE1" lamp={p.lamp} />
+      {gifts.map((gift) => {
+        const Gift = GIFT_ART[gift]
+        return <Gift key={gift} />
+      })}
     </svg>
   )
 }

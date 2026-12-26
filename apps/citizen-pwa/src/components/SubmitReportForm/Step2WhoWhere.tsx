@@ -169,7 +169,7 @@ export function Step2WhoWhere({
     (locationMethod === 'manual' && !!selectedMunicipalityId)
 
   return (
-    <div lang={language} className="min-h-[100dvh] bg-surface-100 flex flex-col">
+    <div lang={language} className="min-h-[100dvh] bg-white flex flex-col">
       <WizardHeader titleKey="step2.title" step={2} onBack={onBack} />
 
       {/* Content */}
@@ -362,7 +362,7 @@ export function Step2WhoWhere({
       {/* Bottom action — always rendered so users always see what to do next.
           Before a location method is picked, show a polite hint instead of
           hiding the entire region (which previously felt like silent failure). */}
-      <div className="sticky bottom-0 z-float bg-surface-100/90 border-t border-surface-200 px-5 py-4">
+      <div className="sticky bottom-0 z-float bg-white border-t border-surface-200 px-5 py-4">
         {locationMethod === null ? (
           <p role="status" className="text-center text-sm font-medium text-surface-700">
             {t('step2.pickMethodHint')}

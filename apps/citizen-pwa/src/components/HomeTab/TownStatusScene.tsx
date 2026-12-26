@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Bell, ChevronDown, MapPin } from 'lucide-react'
+import { Bell, ChevronDown, MapPin, Siren } from 'lucide-react'
 import { setHomeTown } from '../../hooks/useHomeTown.js'
 import { useLanguage } from '../../hooks/useLanguage.js'
 import { useHaptics } from '../../lib/haptics.js'
@@ -9,15 +9,21 @@ import { getHazardTypePresentation, getSeverityPresentation } from '../../utils/
 import type { MessageKey } from '../../utils/translations.js'
 import { MUNI_LABELS_SORTED } from '../SubmitReportForm/location-constants.js'
 import { Bantay, type BantayMood } from './Bantay.js'
+import { Backpack } from './Backpack.js'
+import type { TownGift } from './daily-questions.js'
+import { GO_BAG_ITEMS, GO_BAG_SECTION_ID, type GoBag } from './go-bag.js'
 import type { TownStatus } from './town-status.js'
 import { skyForHour, TownScene, type Sky } from './TownScene.js'
 
-const CALM_KINDS: ReadonlySet<TownStatus['kind']> = new Set(['quiet', 'choose'])
+/** Nothing known to be wrong anywhere: only then may Bantay play. */
+function isCalmStatus(status: TownStatus): boolean {
+  return status.kind === 'choose' || (status.kind === 'quiet' && !status.alertElsewhere)
+}
 
 function moodFor(status: TownStatus): BantayMood {
   if (status.kind === 'alert' && status.isEmergency) return 'alarm'
   if (status.kind === 'unknown') return 'lost'
-  return CALM_KINDS.has(status.kind) ? 'happy' : 'alert'
+  return isCalmStatus(status) ? 'happy' : 'alert'
 }
 
 function skyFor(status: TownStatus, now: number): Sky {
@@ -47,7 +53,7 @@ function TownPicker({
     <label
       className={`relative inline-flex items-center gap-1.5 font-bold text-surface-900 focus-within:ring-4 focus-within:ring-surface-900 ${
         isLarge
-          ? 'chunky mt-3 min-h-12 w-full justify-center rounded-2xl bg-[#FFC93C] px-4 text-lg [--edge:#C48F00]'
+          ? 'chunky mt-3 min-h-12 w-full justify-center rounded-2xl bg-[#FFC93C] px-4 text-lg'
           : 'min-h-11 rounded-full bg-white px-3.5 text-base'
       }`}
     >
@@ -89,7 +95,7 @@ function AlertsBell({ unreadCount }: { unreadCount: number }) {
       {unreadCount > 0 ? (
         <span
           data-testid="home-alert-badge"
-          className="absolute -right-1 -top-1 flex h-6 min-w-6 items-center justify-center rounded-full bg-danger-600 px-1 text-xs font-bold text-white"
+          className="absolute -right-1 -top-1 flex h-6 min-w-6 items-center justify-center rounded-full border-2 border-white bg-danger-600 px-1 text-xs font-bold text-white"
         >
           {unreadCount > 9 ? '9+' : unreadCount}
         </span>
@@ -124,7 +130,13 @@ function activeMessage(
   }
 }
 
-function statusMessage(status: TownStatus, place: string, now: number, t: Translate): Message {
+const CLOCK = new Intl.DateTimeFormat('en-PH', { hour: 'numeric', minute: '2-digit' })
+
+function statusMessage(
+  status: TownStatus,
+  { place, now, checkedAt }: { place: string; now: number; checkedAt: number | null },
+  t: Translate,
+): Message {
   switch (status.kind) {
     case 'alert':
       return { title: status.alert.title, body: status.alert.body }
@@ -135,7 +147,10 @@ function statusMessage(status: TownStatus, place: string, now: number, t: Transl
     case 'unknown':
       return { title: t('home.now.unknownTitle', { place }), body: t('home.now.unknownBody') }
     case 'quiet':
-      return { title: t('home.now.quietTitle', { place }), body: t('home.now.quietBody') }
+      return {
+        title: t('home.now.quietTitle', { place }),
+        body: t('home.now.quietBody', { time: CLOCK.format(checkedAt ?? now) }),
+      }
     case 'active':
       return activeMessage(status, place, now, t)
   }
@@ -162,19 +177,72 @@ function Eyebrow({ status, now }: { status: TownStatus; now: number }) {
 const ACTION_CLASS =
   'chunky mt-3 flex min-h-12 items-center justify-center rounded-2xl px-4 text-base font-bold text-white no-underline'
 
+/** The one thing worth tapping for this status. */
+function StatusAction({
+  status,
+  place,
+  hasBag,
+}: {
+  status: TownStatus
+  place: string
+  hasBag: boolean
+}) {
+  const { t } = useLanguage()
+  switch (status.kind) {
+    case 'choose':
+      return <TownPicker townId={undefined} isLarge />
+    case 'active':
+      return (
+        <Link
+          to={`/map?municipality=${encodeURIComponent(place)}`}
+          className={`${ACTION_CLASS} bg-brand-600`}
+        >
+          {t('home.now.seeMap')}
+        </Link>
+      )
+    case 'alert':
+      return (
+        <>
+          {status.isEmergency && hasBag ? (
+            <p className="mt-1.5 text-[15px] font-bold text-surface-900">
+              {t('home.now.bagReady')}
+            </p>
+          ) : null}
+          <Link to="/alerts" className={`${ACTION_CLASS} bg-surface-900`}>
+            {t('home.now.viewAlert')}
+          </Link>
+        </>
+      )
+    case 'quiet':
+      return status.alertElsewhere ? (
+        <Link
+          to="/alerts"
+          className="mt-1 flex min-h-11 items-center gap-2 text-[15px] font-bold leading-tight text-danger-600"
+        >
+          <Siren size={20} aria-hidden="true" className="shrink-0" />
+          {t('home.now.alertElsewhere')}
+        </Link>
+      ) : null
+    default:
+      return null
+  }
+}
+
 function StatusBubble({
   status,
   place,
   now,
-  townId,
+  checkedAt,
+  hasBag,
 }: {
   status: TownStatus
   place: string
   now: number
-  townId: string | undefined
+  checkedAt: number | null
+  hasBag: boolean
 }) {
   const { t } = useLanguage()
-  const { title, body } = statusMessage(status, place, now, t)
+  const { title, body } = statusMessage(status, { place, now, checkedAt }, t)
   return (
     <div
       role="status"
@@ -182,26 +250,15 @@ function StatusBubble({
       className="relative mx-4 mt-3 rounded-[26px] bg-white px-5 pb-4 pt-3.5"
     >
       <Eyebrow status={status} now={now} />
-      <h1 className="m-0 font-display text-[27px] font-extrabold leading-[1.08] text-surface-900">
+      <h1 className="m-0 font-display text-[27px] font-extrabold leading-[1.08] text-surface-900 short:text-[24px]">
         {title}
       </h1>
       {body ? (
-        <p className="mt-1.5 line-clamp-4 text-[15px] leading-snug text-surface-700">{body}</p>
+        <p className="mt-1.5 line-clamp-4 text-[15px] leading-snug text-surface-700 short:line-clamp-3">
+          {body}
+        </p>
       ) : null}
-      {status.kind === 'choose' ? <TownPicker townId={townId} isLarge /> : null}
-      {status.kind === 'active' ? (
-        <Link
-          to={`/map?municipality=${encodeURIComponent(place)}`}
-          className={`${ACTION_CLASS} bg-brand-600 [--edge:#074B4E]`}
-        >
-          {t('home.now.seeMap')}
-        </Link>
-      ) : null}
-      {status.kind === 'alert' ? (
-        <Link to="/alerts" className={`${ACTION_CLASS} bg-danger-600 [--edge:#821010]`}>
-          {t('home.now.viewAlert')}
-        </Link>
-      ) : null}
+      <StatusAction status={status} place={place} hasBag={hasBag} />
       {/* The bubble's tail points at Bantay. */}
       <svg
         viewBox="0 0 30 22"
@@ -215,13 +272,25 @@ function StatusBubble({
 }
 
 /** Tap Bantay and he hops. Only on calm days; otherwise he is on duty. */
-function PettableBantay({ mood, isCalm }: { mood: BantayMood; isCalm: boolean }) {
+function PettableBantay({
+  mood,
+  isCalm,
+  isNight,
+  hasBag,
+}: {
+  mood: BantayMood
+  isCalm: boolean
+  isNight: boolean
+  hasBag: boolean
+}) {
   const { t } = useLanguage()
   const haptics = useHaptics()
   const [pets, setPets] = useState(0)
-  const size = 'block h-[190px] w-auto'
+  const size = `block h-[190px] w-auto ${mood === 'alarm' ? 'short:h-24' : 'short:h-[120px]'}`
 
-  if (!isCalm) return <Bantay mood={mood} className={size} />
+  if (!isCalm) {
+    return <Bantay mood={mood} className={size} isNight={isNight} hasBag={hasBag} />
+  }
   return (
     <button
       type="button"
@@ -233,7 +302,7 @@ function PettableBantay({ mood, isCalm }: { mood: BantayMood; isCalm: boolean })
       className="relative block border-0 bg-transparent p-0"
     >
       <span key={pets} className={`block ${pets > 0 ? 'bantay-hop' : ''}`}>
-        <Bantay mood={mood} className={size} />
+        <Bantay mood={mood} className={size} isNight={isNight} />
       </span>
       {pets > 0 ? (
         <span
@@ -255,19 +324,44 @@ function PettableBantay({ mood, isCalm }: { mood: BantayMood; isCalm: boolean })
   )
 }
 
+/** The real go-bag, filling up as items are ticked. Jumps to the checklist. */
+function BagOnTheHill({ packed }: { packed: GoBag['packed'] }) {
+  const { t } = useLanguage()
+  return (
+    <button
+      type="button"
+      aria-label={t('home.scene.bag', { count: packed.length, total: GO_BAG_ITEMS.length })}
+      onClick={() => {
+        document.getElementById(GO_BAG_SECTION_ID)?.scrollIntoView({ block: 'center' })
+      }}
+      className="-mr-3 mb-1 border-0 bg-transparent p-0"
+    >
+      <Backpack packed={packed} className="block h-[76px] w-auto short:h-14" />
+    </button>
+  )
+}
+
 export function TownStatusScene({
   now,
+  checkedAt,
   status,
   townId,
   unreadAlertCount,
+  packed,
+  gifts,
 }: {
   now: number
+  checkedAt: number | null
   status: TownStatus
   townId: string | undefined
   unreadAlertCount: number
+  packed: GoBag['packed']
+  gifts: readonly TownGift[]
 }) {
-  const isCalm = CALM_KINDS.has(status.kind)
+  const isCalm = isCalmStatus(status)
+  const sky = skyFor(status, now)
   const place = MUNI_LABELS_SORTED.find(({ id }) => id === townId)?.label ?? ''
+  const hasBag = packed.length > 0
   return (
     <header
       data-testid="town-scene"
@@ -275,7 +369,7 @@ export function TownStatusScene({
       className="relative isolate overflow-hidden"
     >
       <div className="absolute inset-0 -z-10">
-        <TownScene sky={skyFor(status, now)} />
+        <TownScene sky={sky} gifts={isCalm ? gifts : []} />
       </div>
       <div
         className="flex items-center justify-between px-4"
@@ -284,9 +378,15 @@ export function TownStatusScene({
         {townId ? <TownPicker townId={townId} /> : <span />}
         <AlertsBell unreadCount={unreadAlertCount} />
       </div>
-      <StatusBubble status={status} place={place} now={now} townId={townId} />
-      <div className="mt-3 flex justify-end pr-6">
-        <PettableBantay mood={moodFor(status)} isCalm={isCalm} />
+      <StatusBubble status={status} place={place} now={now} checkedAt={checkedAt} hasBag={hasBag} />
+      <div className="mt-3 flex items-end justify-end pr-4">
+        {isCalm && hasBag ? <BagOnTheHill packed={packed} /> : null}
+        <PettableBantay
+          mood={moodFor(status)}
+          isCalm={isCalm}
+          isNight={sky === 'night'}
+          hasBag={hasBag}
+        />
       </div>
     </header>
   )

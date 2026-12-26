@@ -1,11 +1,13 @@
-// Bantay, the dog who watches over the town. He is a second way to read the
-// status, never the only one: the text beside him always says it in words.
+// Bantay, the dog who watches over the town. Each mood has its own pose, so he
+// reads at arm's length. He is a second way to see the status, never the only
+// one: the text beside him always says it in words.
 
 export type BantayMood = 'happy' | 'alert' | 'alarm' | 'lost'
 
-const FUR = '#E39A4C'
-const FUR_DARK = '#C27A33'
-const CREAM = '#FFF1D6'
+// Coat colours come from CSS so .bantay-night can dim them.
+const FUR = 'var(--fur, #E39A4C)'
+const FUR_DARK = 'var(--fur-dark, #C27A33)'
+const CREAM = 'var(--cream, #FFF1D6)'
 const INK = '#2B1D14'
 const TONGUE = '#F0718A'
 const SUN_RAYS = [0, 45, 90, 135, 180, 225, 270, 315]
@@ -14,7 +16,7 @@ const EAR_TILT: Record<BantayMood, readonly [left: number, right: number]> = {
   happy: [0, 0],
   alert: [8, 8],
   alarm: [12, 12],
-  lost: [-20, 6],
+  lost: [-34, -34],
 }
 
 const BROWS: Record<BantayMood, string> = {
@@ -83,7 +85,7 @@ function Eyes({ mood }: { mood: BantayMood }) {
   )
 }
 
-function Body() {
+function SittingBody() {
   return (
     <>
       <path
@@ -137,64 +139,209 @@ function Bandana() {
   )
 }
 
-export function Bantay({ mood, className = '' }: { mood: BantayMood; className?: string }) {
+/** The bag packed on calm days, worn when it is time to go. */
+function WornBag() {
+  return (
+    <g>
+      <rect x="112" y="92" width="62" height="54" rx="14" fill="#E8503A" />
+      <path
+        d="M112 112 V106 Q112 92 126 92 H160 Q174 92 174 106 V112 Q143 126 112 112Z"
+        fill="#B93621"
+      />
+      <rect x="126" y="122" width="34" height="18" rx="6" fill="#F27A5E" />
+      <path d="M143 126 v10 M138 131 h10" stroke="#fff" strokeWidth="4" strokeLinecap="round" />
+      <rect x="116" y="82" width="54" height="13" rx="6.5" fill="#2F7DE1" />
+      <path d="M128 82 v13 M158 82 v13" stroke="#FFC93C" strokeWidth="4" />
+    </g>
+  )
+}
+
+function Leg({ x, isFar = false, lean = 0 }: { x: number; isFar?: boolean; lean?: number }) {
+  return (
+    <g transform={`rotate(${String(lean)} ${String(x)} 168)`}>
+      <rect x={x - 10} y="160" width="20" height="54" rx="9" fill={isFar ? FUR_DARK : FUR} />
+      {isFar ? null : (
+        <path d={`M${String(x - 10)} 201 h20 v4 q0 9 -9 9 h-2 q-9 0 -9 -9Z`} fill={CREAM} />
+      )}
+    </g>
+  )
+}
+
+/** On his feet, facing the town. Braced: legs planted wide, hackles up. */
+function StandingBody({ isBraced, hasBag }: { isBraced: boolean; hasBag: boolean }) {
+  const lean = isBraced ? 13 : 0
+  return (
+    <>
+      <path
+        d={
+          isBraced
+            ? 'M176 138 C190 128 192 108 188 90'
+            : 'M174 144 C196 140 202 116 188 104 C180 98 170 104 174 113'
+        }
+        fill="none"
+        stroke={FUR}
+        strokeWidth="15"
+        strokeLinecap="round"
+      />
+      <path
+        d={isBraced ? 'M190 104 L188 90' : 'M188 104 C180 98 170 104 174 113'}
+        fill="none"
+        stroke={CREAM}
+        strokeWidth="15"
+        strokeLinecap="round"
+      />
+      <Leg x={104} isFar lean={lean} />
+      <Leg x={152} isFar lean={-lean} />
+      <path
+        d="M66 134 C80 114 150 116 172 126 C190 136 188 168 174 180 C150 188 110 188 86 182 C64 174 58 152 66 134Z"
+        fill={FUR}
+      />
+      <ellipse cx="80" cy="158" rx="17" ry="22" fill={CREAM} />
+      <ellipse cx="166" cy="162" rx="18" ry="22" fill={FUR_DARK} opacity=".55" />
+      <Leg x={82} lean={lean} />
+      <Leg x={168} lean={-lean} />
+      {isBraced && !hasBag ? (
+        <path d="M116 122 l5 -11 l7 9 l6 -12 l7 11 l6 -11 l6 11 l6 -9 l4 11Z" fill={FUR_DARK} />
+      ) : null}
+      {hasBag ? <WornBag /> : null}
+    </>
+  )
+}
+
+function Head({ mood }: { mood: BantayMood }) {
   const [leftTilt, rightTilt] = EAR_TILT[mood]
   const earsUp = mood === 'alert' || mood === 'alarm'
   return (
-    <svg
-      viewBox="36 4 164 214"
-      aria-hidden="true"
-      data-mood={mood}
-      className={`bantay bantay-${mood} ${className}`}
-    >
+    <g className="bantay-head">
+      <Ear tilt={leftTilt} isUp={earsUp} />
+      <Ear tilt={rightTilt} isUp={earsUp} isRight />
+      <path
+        d="M100 36 C64 36 46 58 46 88 C46 116 70 137 100 137 C130 137 154 116 154 88 C154 58 136 36 100 36Z"
+        fill={FUR}
+      />
+      <path
+        d="M100 38 C95 52 95 66 90 78 C74 86 66 98 70 112 C75 128 88 135 100 135 C112 135 125 128 130 112 C134 98 126 86 110 78 C105 66 105 52 100 38Z"
+        fill={CREAM}
+      />
+      {mood === 'happy' ? (
+        <g fill="#F2A07B" opacity=".7">
+          <ellipse cx="60" cy="101" rx="8" ry="5" />
+          <ellipse cx="140" cy="101" rx="8" ry="5" />
+        </g>
+      ) : null}
+      <Eyes mood={mood} />
+      <path d={BROWS[mood]} fill="none" stroke={FUR_DARK} strokeWidth="4.4" strokeLinecap="round" />
+      <Mouth mood={mood} />
+      <path
+        d="M100 88 C109 88 114 91 114 96 C114 103 105 108 100 108 C95 108 86 103 86 96 C86 91 91 88 100 88Z"
+        fill={INK}
+      />
+      <ellipse cx="96" cy="93" rx="4" ry="2" fill="#fff" opacity=".55" />
+    </g>
+  )
+}
+
+/** Paw over the brow, looking for a town he cannot see. */
+function SearchingPaw() {
+  return (
+    <>
+      <path
+        d="M142 168 C176 154 178 96 146 66"
+        fill="none"
+        stroke={FUR}
+        strokeWidth="20"
+        strokeLinecap="round"
+      />
+      <path
+        d="M152 72 C140 58 118 56 108 62"
+        fill="none"
+        stroke={CREAM}
+        strokeWidth="17"
+        strokeLinecap="round"
+      />
+      <path d="M113 55 v8 M121 54 v8" stroke={FUR_DARK} strokeWidth="2.4" strokeLinecap="round" />
+    </>
+  )
+}
+
+function SittingBantay({ mood }: { mood: BantayMood }) {
+  return (
+    <>
       <g className="bantay-tail">
         <path
-          d="M138 192 C176 194 192 162 178 142 C169 131 154 138 159 151"
+          d={
+            mood === 'lost'
+              ? 'M138 200 C158 206 176 206 190 200'
+              : 'M138 192 C176 194 192 162 178 142 C169 131 154 138 159 151'
+          }
           fill="none"
           stroke={FUR}
           strokeWidth="16"
           strokeLinecap="round"
         />
         <path
-          d="M178 142 C169 131 154 138 159 151"
+          d={mood === 'lost' ? 'M178 204 L190 200' : 'M178 142 C169 131 154 138 159 151'}
           fill="none"
           stroke={CREAM}
           strokeWidth="16"
           strokeLinecap="round"
         />
       </g>
-      <Body />
+      <SittingBody />
       <Bandana />
-      <g transform={mood === 'lost' ? 'rotate(-9 100 124)' : undefined}>
-        <g className="bantay-head">
-          <Ear tilt={leftTilt} isUp={earsUp} />
-          <Ear tilt={rightTilt} isUp={earsUp} isRight />
-          <path
-            d="M100 36 C64 36 46 58 46 88 C46 116 70 137 100 137 C130 137 154 116 154 88 C154 58 136 36 100 36Z"
-            fill={FUR}
-          />
-          <path
-            d="M100 38 C95 52 95 66 90 78 C74 86 66 98 70 112 C75 128 88 135 100 135 C112 135 125 128 130 112 C134 98 126 86 110 78 C105 66 105 52 100 38Z"
-            fill={CREAM}
-          />
-          <ellipse cx="60" cy="101" rx="8" ry="5" fill="#F2A07B" opacity=".7" />
-          <ellipse cx="140" cy="101" rx="8" ry="5" fill="#F2A07B" opacity=".7" />
-          <Eyes mood={mood} />
-          <path
-            d={BROWS[mood]}
-            fill="none"
-            stroke={FUR_DARK}
-            strokeWidth="4.4"
-            strokeLinecap="round"
-          />
-          <Mouth mood={mood} />
-          <path
-            d="M100 88 C109 88 114 91 114 96 C114 103 105 108 100 108 C95 108 86 103 86 96 C86 91 91 88 100 88Z"
-            fill={INK}
-          />
-          <ellipse cx="96" cy="93" rx="4" ry="2" fill="#fff" opacity=".55" />
-        </g>
+      <g transform={mood === 'lost' ? 'rotate(-6 100 124)' : undefined}>
+        <Head mood={mood} />
       </g>
+      {mood === 'lost' ? <SearchingPaw /> : null}
+    </>
+  )
+}
+
+function StandingBantay({ mood, hasBag }: { mood: BantayMood; hasBag: boolean }) {
+  const isBraced = mood === 'alarm'
+  return (
+    <>
+      <StandingBody isBraced={isBraced} hasBag={hasBag} />
+      <g transform={isBraced ? 'translate(-20 10)' : 'translate(-20 0) rotate(-5 100 124)'}>
+        <Bandana />
+        <Head mood={mood} />
+      </g>
+      {isBraced ? (
+        <path
+          d="M20 112 L8 105 M18 126 H4 M20 140 L8 147"
+          stroke="#fff"
+          strokeWidth="5"
+          strokeLinecap="round"
+        />
+      ) : null}
+    </>
+  )
+}
+
+export function Bantay({
+  mood,
+  className = '',
+  isNight = false,
+  hasBag = false,
+}: {
+  mood: BantayMood
+  className?: string
+  isNight?: boolean
+  /** Shown on his back when he is standing. */
+  hasBag?: boolean
+}) {
+  return (
+    <svg
+      viewBox="0 2 206 214"
+      aria-hidden="true"
+      data-mood={mood}
+      className={`bantay bantay-${mood} ${isNight ? 'bantay-night' : ''} ${className}`}
+    >
+      {mood === 'happy' || mood === 'lost' ? (
+        <SittingBantay mood={mood} />
+      ) : (
+        <StandingBantay mood={mood} hasBag={hasBag} />
+      )}
     </svg>
   )
 }

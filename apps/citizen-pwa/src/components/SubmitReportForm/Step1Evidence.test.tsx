@@ -1,6 +1,6 @@
 import { afterEach, describe, it, expect, vi } from 'vitest'
 import { setLanguage } from '../../hooks/useLanguage.js'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { Step1Evidence } from './Step1Evidence.js'
 
 function makeFile(name: string, type: string, sizeBytes: number): File {
@@ -83,17 +83,15 @@ describe('Step1Evidence — incident type validation', () => {
     )
   })
 
-  it('announces the chosen hazard and keeps its label readable', () => {
+  it('folds the choices away once one is picked, and lets it be changed', () => {
     renderStep1()
-    const flood = screen.getByRole('button', { name: /^flood$/i })
-    expect(flood).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(screen.getByRole('button', { name: /^flood$/i }))
+    expect(screen.getByRole('status')).toHaveTextContent('Reporting: Flood')
+    expect(screen.queryByRole('button', { name: /^fire$/i })).not.toBeInTheDocument()
 
-    fireEvent.click(flood)
-
-    expect(flood).toHaveAttribute('aria-pressed', 'true')
-    // Hazard hues (warning-500 is 3.2:1 on white) fail AA as text; the
-    // border, tint and icon carry the colour, the label stays dark.
-    expect(within(flood).getByText('Flood')).toHaveClass('text-surface-900')
+    fireEvent.click(screen.getByRole('button', { name: 'Change' }))
+    fireEvent.click(screen.getByRole('button', { name: /^fire$/i }))
+    expect(screen.getByRole('status')).toHaveTextContent('Reporting: Fire')
   })
 
   it('requires a short description before continuing', () => {
@@ -178,11 +176,19 @@ describe('Step1Evidence — incident type validation', () => {
     expect(onNext).toHaveBeenCalledWith(expect.not.objectContaining({ rescue: expect.anything() }))
   })
 
-  it('reveals less common incident types on demand', () => {
-    renderStep1()
-    expect(screen.queryByRole('button', { name: /^landslide$/i })).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /more incident types/i }))
-    expect(screen.getByRole('button', { name: /^landslide$/i })).toBeInTheDocument()
+  it('asks nothing twice when the type was already tapped on Home', () => {
+    render(
+      <Step1Evidence
+        onNext={vi.fn()}
+        onBack={vi.fn()}
+        onStartFastReport={vi.fn()}
+        initialReportType="landslide"
+      />,
+    )
+    expect(screen.getByRole('status')).toHaveTextContent('Reporting: Landslide')
+    expect(screen.queryByText(/what type of incident/i)).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: /trapped or hurt/i })).not.toBeInTheDocument()
+    expect(screen.getByText('Write what happened first.')).toBeInTheDocument()
   })
 })
 

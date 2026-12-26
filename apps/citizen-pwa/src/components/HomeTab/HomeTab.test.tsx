@@ -4,7 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setHomeTown } from '../../hooks/useHomeTown.js'
 import { setLanguage } from '../../hooks/useLanguage.js'
 import type { PublicIncident } from '../MapTab/types.js'
-import { DAILY_QUESTIONS, localDay, questionForDay } from './daily-questions.js'
+import {
+  DAILY_QUESTIONS,
+  earnedGifts,
+  localDay,
+  nextGift,
+  questionForDay,
+} from './daily-questions.js'
 import { HomeDataProvider, type HomeDataContextValue } from './HomeDataContext.js'
 import { HomeTab } from './index.js'
 
@@ -13,9 +19,7 @@ const usePublicIncidentsMock = vi.hoisted(() => vi.fn())
 vi.mock('../../hooks/usePublicIncidents.js', () => ({
   usePublicIncidents: usePublicIncidentsMock,
 }))
-vi.mock('../../hooks/useMunicipalityContact.js', () => ({
-  useMunicipalityContact: () => ({ label: 'Daet MDRRMO', hotline: '(054) 721-1216' }),
-}))
+vi.mock('../../services/firebase.js', () => ({ db: vi.fn(), hasFirebaseConfig: () => false }))
 
 const NOW = new Date(2026, 5, 10, 9, 0).getTime()
 
@@ -53,6 +57,7 @@ function answerWith(over: object = {}) {
   usePublicIncidentsMock.mockReturnValue({
     incidents: [],
     isComplete: true,
+    checkedAt: NOW - 60_000,
     loading: false,
     error: null,
     ...over,
@@ -99,6 +104,7 @@ describe('Home', () => {
     })
 
     expect(headline()).toHaveTextContent('No active reports in Basud')
+    expect(screen.getByText(/^Last checked 8:59/)).toBeInTheDocument()
     expect(usePublicIncidentsMock).toHaveBeenLastCalledWith({ municipality: 'Basud' }, 7)
   })
 
@@ -135,6 +141,28 @@ describe('Home', () => {
     expect(screen.queryByText("Bantay's question today")).not.toBeInTheDocument()
   })
 
+  it('mentions an emergency in another town instead of looking carefree', () => {
+    renderHome({ alerts: [{ ...stormAlert, municipalityIds: ['basud'] }], unreadAlertCount: 1 })
+
+    expect(headline()).toHaveTextContent('No active reports in Daet')
+    expect(screen.getByRole('link', { name: /official alert in another town/ })).toHaveAttribute(
+      'href',
+      '/alerts',
+    )
+    expect(isCalm()).toBe('false')
+  })
+
+  it("offers Daet's hotline in Daet, and only 911 in a town without its own", () => {
+    renderHome()
+    expect(screen.getByRole('link', { name: 'Call Daet MDRRMO' })).toBeInTheDocument()
+
+    act(() => {
+      setHomeTown('basud')
+    })
+    expect(screen.queryByRole('link', { name: 'Call Daet MDRRMO' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Call 911' })).toBeInTheDocument()
+  })
+
   it('starts a report of the tapped kind in one tap', () => {
     renderHome()
     expect(screen.getByRole('link', { name: 'Fire' })).toHaveAttribute('href', '/report?type=fire')
@@ -163,7 +191,7 @@ describe('daily question', () => {
     unmount()
     renderHome()
     expect(screen.getByText(question.why)).toBeInTheDocument()
-    expect(screen.getByText(/1 paw collected/)).toBeInTheDocument()
+    expect(screen.getByText(/1 paw print\./)).toBeInTheDocument()
   })
 
   it('teaches the right answer after a wrong one, and still gives the paw', () => {
@@ -174,7 +202,7 @@ describe('daily question', () => {
     expect(
       screen.getByText(new RegExp(`The answer: ${question.options[question.answer]}`)),
     ).toBeInTheDocument()
-    expect(screen.getByText(/1 paw collected/)).toBeInTheDocument()
+    expect(screen.getByText(/1 paw print\./)).toBeInTheDocument()
   })
 
   it('keeps every paw after days away and asks something new', () => {
@@ -184,7 +212,16 @@ describe('daily question', () => {
     )
     renderHome()
     fireEvent.click(screen.getByRole('button', { name: question.options[question.answer] }))
-    expect(screen.getByText(/5 paws collected/)).toBeInTheDocument()
+    expect(screen.getByText(/5 paw prints\./)).toBeInTheDocument()
+  })
+
+  it('gives the town something new at set numbers of paw prints', () => {
+    renderHome()
+    fireEvent.click(screen.getByRole('button', { name: question.options[question.answer] }))
+    expect(screen.getByText('New in your town: flowers!')).toBeInTheDocument()
+    expect(earnedGifts(7)).toEqual(['flowers', 'boat', 'carabao'])
+    expect(nextGift(7)).toEqual({ gift: 'kite', pawsLeft: 7 })
+    expect(nextGift(14)).toBeNull()
   })
 
   it('has the same answer in both languages', () => {
@@ -205,8 +242,18 @@ describe('go-bag', () => {
 
   it('celebrates when everything is packed', () => {
     renderHome()
-    const bag = screen.getByRole('region', { name: /go-bag/i })
+    const bag = screen.getByRole('region', { name: /go.bag/i })
     for (const item of within(bag).getAllByRole('button')) fireEvent.click(item)
-    expect(screen.getByRole('heading', { name: 'Your go-bag is ready!' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /^Your go.bag is ready!$/ })).toBeInTheDocument()
+  })
+
+  it('becomes a plain checklist in an emergency', () => {
+    localStorage.setItem('bantayog_go_bag', JSON.stringify(['water', 'food']))
+    renderHome({ alerts: [stormAlert] })
+
+    expect(screen.getByRole('heading', { name: 'Have these ready' })).toBeInTheDocument()
+    expect(screen.getByText(/^Not packed yet: Flashlight, Medicine/)).toBeInTheDocument()
+    expect(screen.getByText(/^Keep your go.bag ready/)).toBeInTheDocument()
+    expect(screen.queryByText(/of 12/)).not.toBeInTheDocument()
   })
 })

@@ -8,7 +8,9 @@ import { useMunicipalityContact } from '../../hooks/useMunicipalityContact.js'
 import { usePublicIncidents } from '../../hooks/usePublicIncidents.js'
 import { relativeTimeKey } from '../../lib/time-ago.js'
 import { MUNI_LABELS_SORTED, MUNICIPALITY_LABELS } from '../SubmitReportForm/location-constants.js'
-import { DailyQuestionCard } from './DailyQuestionCard.js'
+import { earnedGifts } from './daily-questions.js'
+import { DailyQuestionCard, useDailyQuestion } from './DailyQuestionCard.js'
+import { useGoBag } from './go-bag.js'
 import { GoBagCard } from './GoBagCard.js'
 import { HappeningList } from './HappeningList.js'
 import { useHomeData } from './HomeDataContext.js'
@@ -23,7 +25,13 @@ const INCIDENT_DAYS = 7
 
 type IncidentResult = ReturnType<typeof usePublicIncidents>
 
-const NOT_ASKED: IncidentResult = { incidents: [], isComplete: false, loading: false, error: null }
+const NOT_ASKED: IncidentResult = {
+  incidents: [],
+  isComplete: false,
+  checkedAt: null,
+  loading: false,
+  error: null,
+}
 
 function useNow(): number {
   const [now, setNow] = useState(() => Date.now())
@@ -89,6 +97,8 @@ function HomeScreen({
     now,
     townId,
   })
+  const bag = useGoBag()
+  const daily = useDailyQuestion(now)
   const earlier = earlierAlert(alerts, townId, now)
   const isEmergency = status.kind === 'alert' && status.isEmergency
 
@@ -97,6 +107,9 @@ function HomeScreen({
       <div className="mx-auto w-full max-w-lg pb-12">
         <TownStatusScene
           now={now}
+          checkedAt={incidentResult.checkedAt}
+          packed={bag.packed}
+          gifts={earnedGifts(daily.paws)}
           status={status}
           townId={townId}
           unreadAlertCount={unreadAlertCount}
@@ -107,16 +120,21 @@ function HomeScreen({
             <YourReportCard reports={reports} />
           </div>
         ) : null}
-        <QuickReport contact={contact} />
+        <QuickReport contact={contact} townId={townId} />
         <div className="grid grid-cols-1 gap-5 px-4">
+          {isEmergency ? <GoBagCard bag={bag} isEmergency /> : null}
           <HappeningList
             incidents={incidentResult.incidents}
             now={now}
             place={townId ? (MUNICIPALITY_LABELS[townId] ?? '') : ''}
           />
           {/* Nothing playful while an official emergency is on. */}
-          {isEmergency ? null : <DailyQuestionCard now={now} />}
-          <GoBagCard />
+          {isEmergency ? null : (
+            <>
+              <DailyQuestionCard daily={daily} />
+              <GoBagCard bag={bag} isEmergency={false} />
+            </>
+          )}
         </div>
       </div>
     </div>

@@ -428,17 +428,17 @@ export function CitizenShell({ children }: { children: ReactNode }) {
                         onClick={() => {
                           handleNav(path)
                         }}
-                        className="chunky absolute -top-6 flex h-[60px] w-[60px] items-center justify-center rounded-[22px] border-0 bg-danger-600 [--edge:#821010] focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-danger-600"
+                        className="chunky absolute top-1 flex h-9 w-16 items-center justify-center rounded-2xl border-0 pb-0.5 before:absolute before:-bottom-6 before:-top-1 before:left-0 before:right-0 bg-danger-600 focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-danger-600"
                         {...reportFabGestureProps(prefersReducedMotion)}
                       >
                         <motion.div
                           variants={REPORT_ICON_VARIANTS}
                           transition={{ type: 'spring', stiffness: 400, damping: 15 }}
                         >
-                          <Icon size={30} strokeWidth={2.25} className="text-white" />
+                          <Icon size={24} strokeWidth={2.5} className="text-white" />
                         </motion.div>
                       </motion.button>
-                      <span className="absolute bottom-[9px] text-[13px] font-bold leading-none text-danger-600">
+                      <span className="pointer-events-none absolute bottom-[9px] whitespace-nowrap text-[13px] font-bold leading-none text-danger-600">
                         {label}
                       </span>
                     </div>

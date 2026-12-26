@@ -46,12 +46,15 @@ export function usePublicIncidents(
   incidents: PublicIncident[]
   /** False until the server sent every incident in the window, uncapped. */
   isComplete: boolean
+  /** When the server last answered, by this phone's clock. */
+  checkedAt: number | null
   loading: boolean
   error: unknown
 } {
   const firebaseConfigured = hasFirebaseConfig()
   const [incidents, setIncidents] = useState<PublicIncident[]>([])
   const [isComplete, setIsComplete] = useState(false)
+  const [checkedAt, setCheckedAt] = useState<number | null>(null)
   const [loading, setLoading] = useState(firebaseConfigured)
   const [error, setError] = useState<unknown>(null)
   const versionRef = useRef(0)
@@ -109,6 +112,7 @@ export function usePublicIncidents(
           setError(null)
           setIncidents(filtered)
           setIsComplete(snap.docs.length < MAX_INCIDENTS)
+          setCheckedAt(Date.now())
           setLoading(false)
         }
         void buildIncidents()
@@ -124,5 +128,5 @@ export function usePublicIncidents(
     }
   }, [firebaseConfigured, filters.municipality, days])
 
-  return { incidents, isComplete, loading, error }
+  return { incidents, isComplete, checkedAt, loading, error }
 }

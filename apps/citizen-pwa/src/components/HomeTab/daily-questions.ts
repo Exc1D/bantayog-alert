@@ -191,3 +191,22 @@ export function questionForDay(day: number, language: Language): DailyQuestion {
   if (!entry) throw new Error(`No daily question for day ${String(day)}`)
   return entry[language]
 }
+
+export type TownGift = 'flowers' | 'boat' | 'carabao' | 'kite'
+
+// Paws needed. Few enough that the first gift comes with the first answer.
+const TOWN_GIFTS: readonly { gift: TownGift; paws: number }[] = [
+  { gift: 'flowers', paws: 1 },
+  { gift: 'boat', paws: 3 },
+  { gift: 'carabao', paws: 7 },
+  { gift: 'kite', paws: 14 },
+]
+
+export function earnedGifts(paws: number): TownGift[] {
+  return TOWN_GIFTS.filter((entry) => paws >= entry.paws).map(({ gift }) => gift)
+}
+
+export function nextGift(paws: number): { gift: TownGift; pawsLeft: number } | null {
+  const next = TOWN_GIFTS.find((entry) => paws < entry.paws)
+  return next ? { gift: next.gift, pawsLeft: next.paws - paws } : null
+}

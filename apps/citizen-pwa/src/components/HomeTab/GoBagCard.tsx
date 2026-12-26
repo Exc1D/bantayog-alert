@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import {
   Banknote,
   BatteryCharging,
@@ -13,95 +12,114 @@ import {
   Radio,
   Shirt,
   SprayCan,
+  type LucideIcon,
 } from 'lucide-react'
 import { useLanguage } from '../../hooks/useLanguage.js'
 import { useHaptics } from '../../lib/haptics.js'
-import { readFromPhone, saveToPhone } from '../../lib/phone-store.js'
+import { Backpack } from './Backpack.js'
+import { GO_BAG_ITEMS, GO_BAG_SECTION_ID, type GoBag, type GoBagItem } from './go-bag.js'
 
-const STORAGE_KEY = 'bantayog_go_bag'
-
-const ITEMS = [
-  { id: 'water', labelKey: 'home.bag.water', Icon: Droplets },
-  { id: 'food', labelKey: 'home.bag.food', Icon: Cookie },
-  { id: 'light', labelKey: 'home.bag.light', Icon: Flashlight },
-  { id: 'medicine', labelKey: 'home.bag.medicine', Icon: Pill },
-  { id: 'firstAid', labelKey: 'home.bag.firstAid', Icon: HeartPulse },
-  { id: 'papers', labelKey: 'home.bag.papers', Icon: FileText },
-  { id: 'power', labelKey: 'home.bag.power', Icon: BatteryCharging },
-  { id: 'radio', labelKey: 'home.bag.radio', Icon: Radio },
-  { id: 'whistle', labelKey: 'home.bag.whistle', Icon: Megaphone },
-  { id: 'clothes', labelKey: 'home.bag.clothes', Icon: Shirt },
-  { id: 'hygiene', labelKey: 'home.bag.hygiene', Icon: SprayCan },
-  { id: 'cash', labelKey: 'home.bag.cash', Icon: Banknote },
-] as const
-
-function readPacked(): string[] {
-  const saved = readFromPhone(STORAGE_KEY)
-  return Array.isArray(saved) ? ITEMS.map(({ id }) => id).filter((id) => saved.includes(id)) : []
+const ICONS: Record<GoBagItem, LucideIcon> = {
+  water: Droplets,
+  food: Cookie,
+  light: Flashlight,
+  medicine: Pill,
+  firstAid: HeartPulse,
+  papers: FileText,
+  power: BatteryCharging,
+  radio: Radio,
+  whistle: Megaphone,
+  clothes: Shirt,
+  hygiene: SprayCan,
+  cash: Banknote,
 }
 
-export function GoBagCard() {
+const TOTAL = GO_BAG_ITEMS.length
+
+function BagSummary({ packed, isEmergency }: { packed: GoBag['packed']; isEmergency: boolean }) {
   const { t } = useLanguage()
-  const haptics = useHaptics()
-  const [packed, setPacked] = useState(readPacked)
-  const isReady = packed.length === ITEMS.length
-
-  const toggle = (id: string) => {
-    const next = packed.includes(id) ? packed.filter((item) => item !== id) : [...packed, id]
-    setPacked(next)
-    saveToPhone(STORAGE_KEY, next)
-    haptics.light()
+  const missing = GO_BAG_ITEMS.filter((item) => !packed.includes(item))
+  const isReady = missing.length === 0
+  if (isEmergency) {
+    // A checklist now, not a game: no score, just what is still missing.
+    const items = missing.map((item) => t(`home.bag.${item}`)).join(', ')
+    return (
+      <>
+        <h2 id="go-bag-title" className={TITLE_CLASS}>
+          {t('home.bag.goTitle')}
+        </h2>
+        {isReady ? null : (
+          <p className="mt-1 text-sm font-semibold text-[#6B4300]">
+            {t('home.bag.missing', { items })}
+          </p>
+        )}
+      </>
+    )
   }
-
   return (
-    <section aria-labelledby="go-bag-title" className="rounded-[28px] bg-[#FFE3A3] p-5">
-      <h2
-        id="go-bag-title"
-        className="m-0 font-display text-[22px] font-extrabold leading-tight text-[#4A2A00]"
-      >
+    <>
+      <h2 id="go-bag-title" className={TITLE_CLASS}>
         {t(isReady ? 'home.bag.readyTitle' : 'home.bag.title')}
       </h2>
       <p role="status" className="mt-1 text-sm font-semibold text-[#6B4300]">
         {isReady
           ? t('home.bag.readyBody')
-          : t('home.bag.progress', { count: packed.length, total: ITEMS.length })}
+          : t('home.bag.progress', { count: packed.length, total: TOTAL })}
       </p>
-      <div aria-hidden="true" className="mt-3 flex gap-1">
-        {ITEMS.map(({ id }, index) => (
-          <span
-            key={id}
-            className={`h-2 flex-1 rounded-full ${index < packed.length ? 'bg-[#E8503A]' : 'bg-[#F5C766]'}`}
-          />
-        ))}
+    </>
+  )
+}
+
+const TITLE_CLASS = 'm-0 font-display text-[22px] font-extrabold leading-tight text-[#4A2A00]'
+
+export function GoBagCard({ bag, isEmergency }: { bag: GoBag; isEmergency: boolean }) {
+  const { t } = useLanguage()
+  const haptics = useHaptics()
+  const { packed, toggle } = bag
+  return (
+    <section
+      id={GO_BAG_SECTION_ID}
+      aria-labelledby="go-bag-title"
+      className="rounded-[28px] bg-[#FFE3A3] p-5"
+    >
+      <div className="flex items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <BagSummary packed={packed} isEmergency={isEmergency} />
+        </div>
+        <Backpack
+          key={packed.length}
+          packed={packed}
+          className={`h-24 w-auto shrink-0 ${isEmergency || packed.length === 0 ? '' : 'bantay-hop'}`}
+        />
       </div>
       <ul className="m-0 mt-4 grid list-none grid-cols-4 gap-x-2 gap-y-3 p-0">
-        {ITEMS.map(({ id, labelKey, Icon }) => {
-          const isPacked = packed.includes(id)
+        {GO_BAG_ITEMS.map((item) => {
+          const Icon = ICONS[item]
+          const isPacked = packed.includes(item)
           return (
-            <li key={id}>
+            <li key={item}>
               <button
                 type="button"
                 aria-pressed={isPacked}
                 onClick={() => {
-                  toggle(id)
+                  toggle(item)
+                  haptics.light()
                 }}
                 className="flex w-full flex-col items-center gap-1.5 border-0 bg-transparent p-0 text-[13px] font-semibold leading-tight text-[#4A2A00]"
               >
                 <span
-                  className={`chunky relative flex h-14 w-14 items-center justify-center rounded-2xl ${
-                    isPacked
-                      ? 'bg-[#0D7377] text-white [--edge:#074B4E]'
-                      : 'bg-white text-[#8A5A00] [--edge:#E8BE62]'
+                  className={`chunky relative flex h-14 w-14 items-center justify-center rounded-2xl pb-1 ${
+                    isPacked ? 'bg-[#1E7B34] text-white' : 'bg-white text-[#8A5A00]'
                   }`}
                 >
                   <Icon size={26} aria-hidden="true" />
                   {isPacked ? (
-                    <span className="absolute -right-1.5 -top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-[#E8503A] text-white">
-                      <Check size={15} strokeWidth={3.5} aria-hidden="true" />
+                    <span className="absolute -right-1.5 -top-1.5 flex h-6 w-6 items-center justify-center rounded-full border-2 border-[#1E7B34] bg-white text-[#1E7B34]">
+                      <Check size={14} strokeWidth={4} aria-hidden="true" />
                     </span>
                   ) : null}
                 </span>
-                {t(labelKey)}
+                {t(`home.bag.${item}`)}
               </button>
             </li>
           )
