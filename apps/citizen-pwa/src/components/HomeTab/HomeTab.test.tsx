@@ -1,0 +1,259 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setHomeTown } from '../../hooks/useHomeTown.js'
+import { setLanguage } from '../../hooks/useLanguage.js'
+import type { PublicIncident } from '../MapTab/types.js'
+import {
+  DAILY_QUESTIONS,
+  earnedGifts,
+  localDay,
+  nextGift,
+  questionForDay,
+} from './daily-questions.js'
+import { HomeDataProvider, type HomeDataContextValue } from './HomeDataContext.js'
+import { HomeTab } from './index.js'
+
+const usePublicIncidentsMock = vi.hoisted(() => vi.fn())
+
+vi.mock('../../hooks/usePublicIncidents.js', () => ({
+  usePublicIncidents: usePublicIncidentsMock,
+}))
+vi.mock('../../services/firebase.js', () => ({ db: vi.fn(), hasFirebaseConfig: () => false }))
+
+const NOW = new Date(2026, 5, 10, 9, 0).getTime()
+
+const flood: PublicIncident = {
+  id: 'i1',
+  reportType: 'flood',
+  severity: 'high',
+  status: 'verified',
+  barangayId: 'Lag-on',
+  municipalityLabel: 'Daet',
+  publicLocation: { lat: 14.1, lng: 122.9 },
+  submittedAt: NOW - 25 * 60_000,
+}
+
+const stormAlert = {
+  id: 'a1',
+  title: 'Signal No. 3 over Daet',
+  body: 'Move inland before 6 PM.',
+  severity: 'critical' as const,
+  publishedAt: NOW - 60_000,
+  publishedBy: 'pdrrmo',
+}
+
+const NO_DATA: HomeDataContextValue = {
+  alerts: [],
+  alertsLoading: false,
+  alertsError: null,
+  reports: [],
+  reportsLoading: false,
+  reportsError: null,
+  unreadAlertCount: 0,
+}
+
+function answerWith(over: object = {}) {
+  usePublicIncidentsMock.mockReturnValue({
+    incidents: [],
+    isComplete: true,
+    checkedAt: NOW - 60_000,
+    loading: false,
+    error: null,
+    ...over,
+  })
+}
+
+function renderHome(over: Partial<HomeDataContextValue> = {}) {
+  return render(
+    <MemoryRouter>
+      <HomeDataProvider value={{ ...NO_DATA, ...over }}>
+        <HomeTab />
+      </HomeDataProvider>
+    </MemoryRouter>,
+  )
+}
+
+const headline = () => screen.getByRole('heading', { level: 1 })
+const isCalm = () => screen.getByTestId('town-scene').getAttribute('data-calm')
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: NOW, toFake: ['Date', 'setInterval', 'clearInterval'] })
+  localStorage.clear()
+  setHomeTown('daet')
+  answerWith()
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.clearAllMocks()
+  act(() => {
+    setLanguage('en')
+  })
+})
+
+describe('Home', () => {
+  it('asks which town to watch, and reads nothing until it knows', () => {
+    setHomeTown(undefined)
+    renderHome()
+    expect(headline()).toHaveTextContent('Which town should I watch')
+    expect(usePublicIncidentsMock).not.toHaveBeenCalled()
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Your town' }), {
+      target: { value: 'basud' },
+    })
+
+    expect(headline()).toHaveTextContent('No active reports in Basud')
+    expect(screen.getByText(/^Last checked 8:59/)).toBeInTheDocument()
+    expect(usePublicIncidentsMock).toHaveBeenLastCalledWith({ municipality: 'Basud' }, 7)
+  })
+
+  it('says how many reports are active and leads to them on the map', () => {
+    answerWith({ incidents: [flood] })
+    renderHome()
+
+    expect(headline()).toHaveTextContent('1 active report in Daet')
+    expect(screen.getByText('Latest: Flood, 25 minutes ago')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'See it on the map' })).toHaveAttribute(
+      'href',
+      '/map?municipality=Daet',
+    )
+    expect(isCalm()).toBe('false')
+  })
+
+  it('never looks calm when the town could not be checked', () => {
+    answerWith({ error: new Error('offline'), isComplete: false })
+    renderHome()
+
+    expect(headline()).toHaveTextContent("I can't check Daet right now")
+    expect(screen.getByText(/does not mean it is safe/)).toBeInTheDocument()
+    expect(isCalm()).toBe('false')
+    expect(screen.queryByRole('button', { name: 'Pet Bantay' })).not.toBeInTheDocument()
+  })
+
+  it('puts an official emergency first and stops everything playful', () => {
+    renderHome({ alerts: [stormAlert], unreadAlertCount: 1 })
+
+    expect(headline()).toHaveTextContent('Signal No. 3 over Daet')
+    expect(screen.getByRole('link', { name: 'Read the alert' })).toHaveAttribute('href', '/alerts')
+    expect(isCalm()).toBe('false')
+    expect(screen.queryByRole('button', { name: 'Pet Bantay' })).not.toBeInTheDocument()
+    expect(screen.queryByText("Bantay's question today")).not.toBeInTheDocument()
+  })
+
+  it('mentions an emergency in another town instead of looking carefree', () => {
+    renderHome({ alerts: [{ ...stormAlert, municipalityIds: ['basud'] }], unreadAlertCount: 1 })
+
+    expect(headline()).toHaveTextContent('No active reports in Daet')
+    expect(screen.getByRole('link', { name: 'Signal No. 3 over Daet' })).toHaveAttribute(
+      'href',
+      '/alerts',
+    )
+    expect(isCalm()).toBe('false')
+  })
+
+  it("offers Daet's hotline in Daet, and only 911 in a town without its own", () => {
+    renderHome()
+    expect(screen.getByRole('link', { name: 'Call Daet MDRRMO' })).toBeInTheDocument()
+
+    act(() => {
+      setHomeTown('basud')
+    })
+    expect(screen.queryByRole('link', { name: 'Call Daet MDRRMO' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Call 911' })).toBeInTheDocument()
+  })
+
+  it('starts a report of the tapped kind in one tap', () => {
+    renderHome()
+    expect(screen.getByRole('link', { name: 'Fire' })).toHaveAttribute('href', '/report?type=fire')
+    expect(screen.getByRole('link', { name: 'Someone is trapped' })).toHaveAttribute(
+      'href',
+      '/report?need=trapped',
+    )
+    expect(screen.getByRole('link', { name: 'Call 911' })).toHaveAttribute('href', 'tel:911')
+  })
+
+  it('lets a calm Bantay be petted', () => {
+    const { container } = renderHome()
+    fireEvent.click(screen.getByRole('button', { name: 'Pet Bantay' }))
+    expect(container.querySelector('.bantay-hop')).toBeInTheDocument()
+  })
+})
+
+describe('daily question', () => {
+  const question = questionForDay(localDay(NOW), 'en')
+
+  it('explains the answer, counts a paw and remembers both', () => {
+    const { unmount } = renderHome()
+    fireEvent.click(screen.getByRole('button', { name: question.options[question.answer] }))
+    expect(screen.getByText(question.why)).toBeInTheDocument()
+
+    unmount()
+    renderHome()
+    expect(screen.getByText(question.why)).toBeInTheDocument()
+    expect(screen.getByText(/1 paw print\./)).toBeInTheDocument()
+  })
+
+  it('teaches the right answer after a wrong one, and still gives the paw', () => {
+    renderHome()
+    fireEvent.click(
+      screen.getByRole('button', { name: question.options[question.answer === 0 ? 1 : 0] }),
+    )
+    expect(
+      screen.getByText(new RegExp(`The answer: ${question.options[question.answer]}`)),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/1 paw print\./)).toBeInTheDocument()
+  })
+
+  it('keeps every paw after days away and asks something new', () => {
+    localStorage.setItem(
+      'bantayog_daily_question',
+      JSON.stringify({ day: localDay(NOW) - 9, choice: 0, paws: 4 }),
+    )
+    renderHome()
+    fireEvent.click(screen.getByRole('button', { name: question.options[question.answer] }))
+    expect(screen.getByText(/5 paw prints\./)).toBeInTheDocument()
+  })
+
+  it('gives the town something new at set numbers of paw prints', () => {
+    renderHome()
+    fireEvent.click(screen.getByRole('button', { name: question.options[question.answer] }))
+    expect(screen.getByText('New in your town: flowers!')).toBeInTheDocument()
+    expect(earnedGifts(7)).toEqual(['flowers', 'boat', 'carabao'])
+    expect(nextGift(7)).toEqual({ gift: 'kite', pawsLeft: 7 })
+    expect(nextGift(14)).toBeNull()
+  })
+
+  it('has the same answer in both languages', () => {
+    for (const { en, fil } of DAILY_QUESTIONS) expect(fil.answer).toBe(en.answer)
+  })
+})
+
+describe('go-bag', () => {
+  it('ticks items off and remembers them', () => {
+    const { unmount } = renderHome()
+    fireEvent.click(screen.getByRole('button', { name: 'Water' }))
+    expect(screen.getByText(/1 of 12/)).toBeInTheDocument()
+
+    unmount()
+    renderHome()
+    expect(screen.getByRole('button', { name: 'Water' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('celebrates when everything is packed', () => {
+    renderHome()
+    const bag = screen.getByRole('region', { name: /go.bag/i })
+    for (const item of within(bag).getAllByRole('button')) fireEvent.click(item)
+    expect(screen.getByRole('heading', { name: /^Your go.bag is ready!$/ })).toBeInTheDocument()
+  })
+
+  it('becomes a plain checklist in an emergency', () => {
+    localStorage.setItem('bantayog_go_bag', JSON.stringify(['water', 'food']))
+    renderHome({ alerts: [stormAlert] })
+
+    expect(screen.getByRole('heading', { name: 'Have these ready' })).toBeInTheDocument()
+    expect(screen.getByText(/^Not packed yet: Flashlight, Medicine/)).toBeInTheDocument()
+    expect(screen.getByText(/^Keep your go.bag ready/)).toBeInTheDocument()
+    expect(screen.queryByText(/of 12/)).not.toBeInTheDocument()
+  })
+})

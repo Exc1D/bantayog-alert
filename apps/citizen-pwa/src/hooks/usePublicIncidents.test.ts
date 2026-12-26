@@ -58,6 +58,35 @@ beforeEach(() => {
 })
 
 describe('usePublicIncidents', () => {
+  it('says the list is incomplete when it hit the cap', async () => {
+    const doc = {
+      reportType: 'flood',
+      severity: 'high',
+      status: 'verified',
+      barangayId: 'brgy-1',
+      municipalityLabel: 'Basud',
+      publicLocation: { lat: 14.1, lng: 122.9 },
+      submittedAt: 1000,
+    }
+    let emit!: (snap: object) => void
+    mockOnSnapshot.mockImplementation(
+      (_q: unknown, _options: unknown, onNext: (snap: object) => void) => {
+        emit = onNext
+        return vi.fn()
+      },
+    )
+    const { result } = renderHook(() => usePublicIncidents({ municipality: 'Daet' }))
+
+    emit(makeSnap(Array.from({ length: 99 }, () => doc)))
+    await waitFor(() => {
+      expect(result.current.isComplete).toBe(true)
+    })
+    emit(makeSnap(Array.from({ length: 100 }, () => doc)))
+    await waitFor(() => {
+      expect(result.current.isComplete).toBe(false)
+    })
+  })
+
   it('starts in loading state', () => {
     mockOnSnapshot.mockReturnValue(() => {
       return void 0

@@ -35,6 +35,13 @@ function numberField(data: Record<string, unknown>, key: string): number | undef
   return typeof value === 'number' ? value : undefined
 }
 
+function stringListField(data: Record<string, unknown>, key: string): string[] | undefined {
+  const value = data[key]
+  if (!Array.isArray(value)) return undefined
+  const items = value.filter((item): item is string => typeof item === 'string')
+  return items.length > 0 ? items : undefined
+}
+
 function severityField(data: Record<string, unknown>, hazardType: string): AlertDoc['severity'] {
   const severity = stringField(data, 'severity')
   if (
@@ -52,6 +59,8 @@ function severityField(data: Record<string, unknown>, hazardType: string): Alert
 // fallow-ignore-next-line complexity
 function mapAlertDoc(id: string, data: Record<string, unknown>): AlertDoc {
   const hazardType = stringField(data, 'hazardType') ?? 'alert'
+  const municipalityIds = stringListField(data, 'affectedMunicipalityIds')
+  const endsAt = numberField(data, 'effectiveUntil')
   return {
     id: stringField(data, 'id') ?? stringField(data, 'alertId') ?? id,
     title: stringField(data, 'title') ?? HAZARD_TITLE[hazardType] ?? 'Alert',
@@ -59,6 +68,8 @@ function mapAlertDoc(id: string, data: Record<string, unknown>): AlertDoc {
     severity: severityField(data, hazardType),
     publishedAt: numberField(data, 'publishedAt') ?? numberField(data, 'declaredAt') ?? 0,
     publishedBy: stringField(data, 'publishedBy') ?? stringField(data, 'declaredBy') ?? '',
+    ...(municipalityIds ? { municipalityIds } : {}),
+    ...(endsAt === undefined ? {} : { endsAt }),
   }
 }
 

@@ -1,27 +1,17 @@
 import { useLanguage } from '../../hooks/useLanguage.js'
 import { useEffect, useRef, useState } from 'react'
-import {
-  Camera,
-  Car,
-  Flame,
-  HelpCircle,
-  Wind,
-  Waves,
-  BrickWall,
-  MountainSnow,
-  Megaphone,
-  X,
-} from 'lucide-react'
+import { Camera, X } from 'lucide-react'
 import { Button } from '../ui/Button'
 import type { RescueDetails } from '../../services/rescue-details.js'
 import { WizardHeader } from './WizardHeader'
 import { RescueDetailsFields } from './RescueDetailsFields.js'
 import type { FastReportPreset } from './useReportWizard.js'
+import { getHazardTypePresentation } from '../../utils/status-registry.js'
 import type { MessageKey } from '../../utils/translations.js'
+import { HAZARD_TILE_CLASS, HazardTile, REPORT_TYPES, type ReportType } from '../HazardTile.js'
 
 const MAX_PHOTO_BYTES = 20 * 1024 * 1024 // 20 MB
 const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
-const COMMON_INCIDENT_COUNT = 4
 
 interface Step1EvidenceProps {
   onNext: (data: {
@@ -44,81 +34,6 @@ interface Step1EvidenceProps {
   /** When set, a "Someone trapped or hurt?" card leads to the one-screen fast report. */
   onStartFastReport?: (preset: FastReportPreset) => void
 }
-
-const INCIDENT_TYPES = [
-  {
-    value: 'flood',
-    labelKey: 'incident.flood',
-    Icon: Waves,
-    colorClass: 'text-info-500',
-    selBorder: 'border-info-500',
-    selBg: 'bg-info-500/10',
-    selText: 'text-info-500',
-  },
-  {
-    value: 'fire',
-    labelKey: 'incident.fire',
-    Icon: Flame,
-    colorClass: 'text-danger-500',
-    selBorder: 'border-danger-500',
-    selBg: 'bg-danger-500/10',
-    selText: 'text-danger-500',
-  },
-  {
-    value: 'accident',
-    labelKey: 'incident.accident',
-    Icon: Car,
-    colorClass: 'text-warning-500',
-    selBorder: 'border-warning-500',
-    selBg: 'bg-warning-500/10',
-    selText: 'text-warning-500',
-  },
-  {
-    value: 'typhoon',
-    labelKey: 'incident.typhoon',
-    Icon: Wind,
-    colorClass: 'text-warning-500',
-    selBorder: 'border-warning-500',
-    selBg: 'bg-warning-500/10',
-    selText: 'text-warning-500',
-  },
-  {
-    value: 'landslide',
-    labelKey: 'incident.landslide',
-    Icon: MountainSnow,
-    colorClass: 'text-surface-600',
-    selBorder: 'border-surface-600',
-    selBg: 'bg-surface-600/10',
-    selText: 'text-surface-600',
-  },
-  {
-    value: 'structural',
-    labelKey: 'incident.structural',
-    Icon: BrickWall,
-    colorClass: 'text-danger-500',
-    selBorder: 'border-danger-500',
-    selBg: 'bg-danger-500/10',
-    selText: 'text-danger-500',
-  },
-  {
-    value: 'public_disturbance',
-    labelKey: 'incident.public_disturbance',
-    Icon: Megaphone,
-    colorClass: 'text-warning-500',
-    selBorder: 'border-warning-500',
-    selBg: 'bg-warning-500/10',
-    selText: 'text-warning-500',
-  },
-  {
-    value: 'other',
-    labelKey: 'incident.other',
-    Icon: HelpCircle,
-    colorClass: 'text-surface-500',
-    selBorder: 'border-surface-500',
-    selBg: 'bg-surface-500/10',
-    selText: 'text-surface-500',
-  },
-] as const
 
 export function Step1Evidence({
   onNext,
@@ -143,9 +58,8 @@ export function Step1Evidence({
   const [urgencyReason, setUrgencyReason] = useState(initialUrgencyReason)
   const [rescue, setRescue] = useState<RescueDetails>(initialRescue)
   const someoneNeedsHelp = peopleInjured || peopleTrapped
-  const [showAllIncidentTypes, setShowAllIncidentTypes] = useState(() =>
-    INCIDENT_TYPES.slice(COMMON_INCIDENT_COUNT).some(({ value }) => value === initialReportType),
-  )
+  // Arriving from Home with a type already tapped, nobody is asked again.
+  const [isChoosingType, setIsChoosingType] = useState(!initialReportType)
   // Errors are kept as message keys so a language switch re-renders them.
   const [reportTypeError, setReportTypeError] = useState<MessageKey | null>(null)
   const [descriptionError, setDescriptionError] = useState<MessageKey | null>(null)
@@ -245,61 +159,34 @@ export function Step1Evidence({
   }
 
   return (
-    <div lang={language} className="min-h-[100dvh] bg-surface-100 flex flex-col">
+    <div lang={language} className="min-h-[100dvh] bg-white flex flex-col">
       <WizardHeader titleKey="step1.title" step={1} onBack={onBack} />
 
       {/* Content */}
       <div className="flex-1 overflow-y-auto no-scrollbar px-5 py-4 space-y-6">
-        {onStartFastReport && <FastReportEntry onStart={onStartFastReport} />}
+        {isChoosingType && onStartFastReport ? (
+          <FastReportEntry onStart={onStartFastReport} />
+        ) : null}
 
-        {/* Incident type grid */}
         <div>
-          <p className="text-sm font-semibold text-surface-700 mb-3 block">
-            {t('step1.typeQuestion')}
-          </p>
-          <div className="grid grid-cols-2 gap-3">
-            {(showAllIncidentTypes
-              ? INCIDENT_TYPES
-              : INCIDENT_TYPES.slice(0, COMMON_INCIDENT_COUNT)
-            ).map(({ value, labelKey, Icon, colorClass, selBorder, selBg, selText }) => {
-              const isSelected = reportType === value
-              return (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={isSelected}
-                  onClick={() => {
-                    setReportType(value)
-                    setReportTypeError(null)
-                  }}
-                  className={`flex flex-col items-center justify-center gap-2 min-h-[80px] px-3 py-3 rounded-xl border-2 transition-all active:scale-95 ${
-                    isSelected
-                      ? `${selBorder} ${selBg} shadow-sm`
-                      : 'border-surface-200 bg-white hover:border-surface-300'
-                  }`}
-                >
-                  <Icon size={28} className={isSelected ? selText : colorClass} />
-                  {/* Hazard hues fail AA as text; the label stays dark. */}
-                  <span
-                    className={`text-sm ${isSelected ? 'font-semibold text-surface-900' : 'font-medium text-surface-600'}`}
-                  >
-                    {t(labelKey)}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              setShowAllIncidentTypes((isShowingAll) => !isShowingAll)
-            }}
-            className="mt-2 flex min-h-11 w-full items-center justify-center rounded-lg bg-transparent text-sm font-semibold text-brand-600"
-          >
-            {showAllIncidentTypes ? t('step1.fewerTypes') : t('step1.moreTypes')}
-          </button>
+          {isChoosingType ? (
+            <IncidentTypePicker
+              onPick={(type) => {
+                setReportType(type)
+                setReportTypeError(null)
+                setIsChoosingType(false)
+              }}
+            />
+          ) : (
+            <ChosenType
+              type={reportType}
+              onChange={() => {
+                setIsChoosingType(true)
+              }}
+            />
+          )}
           {reportTypeError && (
-            <p role="alert" className="mt-2 text-xs text-danger-500 font-medium">
+            <p role="alert" className="mt-2 text-sm text-danger-500 font-medium">
               {t(reportTypeError)}
             </p>
           )}
@@ -308,7 +195,7 @@ export function Step1Evidence({
         <div>
           <label
             htmlFor="report-description"
-            className="text-sm font-semibold text-surface-700 mb-2 block"
+            className="mb-2 block font-display text-[22px] font-extrabold leading-tight text-surface-900"
           >
             {t('step1.description')}
           </label>
@@ -453,7 +340,12 @@ export function Step1Evidence({
       </div>
 
       {/* Bottom action */}
-      <div className="sticky bottom-0 z-float bg-surface-100/90 border-t border-surface-200 px-5 py-4">
+      <div className="sticky bottom-0 z-float border-t border-surface-200 bg-white px-5 py-3">
+        {reportType && !description.trim() ? (
+          <p className="m-0 mb-2 text-center text-sm font-semibold text-surface-600">
+            {t('step1.writeFirst')}
+          </p>
+        ) : null}
         <Button
           variant="primary"
           fullWidth
@@ -467,6 +359,59 @@ export function Step1Evidence({
   )
 }
 
+function IncidentTypePicker({ onPick }: { onPick: (type: ReportType) => void }) {
+  const { t } = useLanguage()
+  return (
+    <>
+      <h2 className="m-0 mb-4 font-display text-[22px] font-extrabold leading-tight text-surface-900">
+        {t('step1.typeQuestion')}
+      </h2>
+      <ul className="m-0 grid list-none grid-cols-4 gap-x-2 gap-y-4 p-0">
+        {REPORT_TYPES.map((type) => (
+          <li key={type}>
+            <button
+              type="button"
+              className={HAZARD_TILE_CLASS}
+              onClick={() => {
+                onPick(type)
+              }}
+            >
+              <HazardTile type={type} />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}
+
+function ChosenType({ type, onChange }: { type: string; onChange: () => void }) {
+  const { t } = useLanguage()
+  const { icon: Icon, colorToken, labelKey } = getHazardTypePresentation(type)
+  return (
+    <div
+      className="flex min-h-14 items-center gap-3 rounded-2xl py-1.5 pl-4 pr-1.5 text-white"
+      style={{ backgroundColor: colorToken }}
+    >
+      <Icon size={30} className="shrink-0" />
+      <p
+        role="status"
+        className="m-0 min-w-0 flex-1 font-display text-xl font-extrabold leading-tight"
+      >
+        <span className="sr-only">{t('step1.typeChosen', { type: t(labelKey) })}</span>
+        <span aria-hidden="true">{t(labelKey)}</span>
+      </p>
+      <button
+        type="button"
+        onClick={onChange}
+        className="min-h-11 rounded-xl border-0 bg-white px-4 text-sm font-bold text-surface-900"
+      >
+        {t('step1.changeType')}
+      </button>
+    </div>
+  )
+}
+
 // First thing on the report screen: a person in danger should not have to
 // pick a hazard, write a description and attach a photo before help is asked.
 function FastReportEntry({ onStart }: { onStart: (preset: FastReportPreset) => void }) {
@@ -475,9 +420,12 @@ function FastReportEntry({ onStart }: { onStart: (preset: FastReportPreset) => v
     <section
       lang={language}
       aria-labelledby="fast-report-entry-title"
-      className="rounded-xl border-2 border-danger-500 bg-danger-500/10 p-4 space-y-3"
+      className="rounded-3xl bg-[#FFE9E3] p-4 space-y-3"
     >
-      <h2 id="fast-report-entry-title" className="m-0 text-base font-bold text-surface-900">
+      <h2
+        id="fast-report-entry-title"
+        className="m-0 font-display text-xl font-extrabold leading-tight text-surface-900"
+      >
         {t('fast.entryTitle')}
       </h2>
       <div className="grid grid-cols-2 gap-2">
@@ -486,7 +434,7 @@ function FastReportEntry({ onStart }: { onStart: (preset: FastReportPreset) => v
           onClick={() => {
             onStart('trapped')
           }}
-          className="min-h-12 rounded-xl bg-danger-500 px-3 text-sm font-bold text-white active:scale-[0.98]"
+          className="chunky min-h-14 rounded-2xl border-0 bg-danger-600 px-3 pb-2 pt-1 text-base font-bold leading-tight text-white"
         >
           {t('fast.trapped')}
         </button>
@@ -495,7 +443,7 @@ function FastReportEntry({ onStart }: { onStart: (preset: FastReportPreset) => v
           onClick={() => {
             onStart('injured')
           }}
-          className="min-h-12 rounded-xl bg-danger-500 px-3 text-sm font-bold text-white active:scale-[0.98]"
+          className="chunky min-h-14 rounded-2xl border-0 bg-danger-600 px-3 pb-2 pt-1 text-base font-bold leading-tight text-white"
         >
           {t('fast.injured')}
         </button>

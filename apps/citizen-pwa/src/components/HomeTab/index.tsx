@@ -1,243 +1,40 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { motion } from 'framer-motion'
+import { Link } from 'react-router-dom'
+import { ChevronRight, Siren } from 'lucide-react'
 import type { AlertDoc } from '@bantayog/shared-types'
-import { usePublicIncidents } from '../../hooks/usePublicIncidents.js'
-import { useMunicipalityContact } from '../../hooks/useMunicipalityContact.js'
-import { useReducedMotion } from '../../hooks/useReducedMotion.js'
-import { hasEmergencyAlert } from '../../utils/emergency.js'
-import type { PublicIncident } from '../MapTab/types.js'
-import { MUNI_LABELS_SORTED } from '../SubmitReportForm/location-constants.js'
-import { HomeHeader } from './HomeHeader.js'
-import { HomeHero } from './HomeHero.js'
-import { useHomeData } from './HomeDataContext.js'
+import { useHomeTown } from '../../hooks/useHomeTown.js'
 import { useLanguage } from '../../hooks/useLanguage.js'
-import { EmergencyContactsCard, NearbyCard, YourReportCard } from './modules/SecondaryStack.js'
+import { useMunicipalityContact } from '../../hooks/useMunicipalityContact.js'
+import { usePublicIncidents } from '../../hooks/usePublicIncidents.js'
+import { relativeTimeKey } from '../../lib/time-ago.js'
+import { MUNI_LABELS_SORTED, MUNICIPALITY_LABELS } from '../SubmitReportForm/location-constants.js'
+import { earnedGifts } from './daily-questions.js'
+import { DailyQuestionCard, useDailyQuestion } from './DailyQuestionCard.js'
+import { useGoBag } from './go-bag.js'
+import { GoBagCard } from './GoBagCard.js'
+import { HappeningList } from './HappeningList.js'
+import { useHomeData } from './HomeDataContext.js'
+import { QuickReport } from './QuickReport.js'
+import { earlierAlert, getTownStatus } from './town-status.js'
+import { TownStatusScene } from './TownStatusScene.js'
+import { YourReportCard } from './YourReportCard.js'
 
-interface LocationPoint {
-  lat: number
-  lng: number
+// A week: long enough for a road still blocked since Monday, short enough
+// that a calm day costs almost no database reads.
+const INCIDENT_DAYS = 7
+
+type IncidentResult = ReturnType<typeof usePublicIncidents>
+
+const NOT_ASKED: IncidentResult = {
+  incidents: [],
+  isComplete: false,
+  checkedAt: null,
+  loading: false,
+  error: null,
 }
 
-interface HomeBriefModulesProps {
-  alerts: AlertDoc[]
-  alertsError: Error | null
-  alertsLoading: boolean
-  isEmergency: boolean
-  locationLabel?: string
-  municipality: string
-  prefersReducedMotion: boolean
-  reports: ReturnType<typeof useHomeData>['reports']
-  reportsError: string | null
-  reportsLoading: boolean
-  updatedAt: number
-  userLocation?: LocationPoint
-}
-
-interface HomeBriefContentProps extends HomeBriefModulesProps {
-  hasKnownLocation: boolean
-  incidents: PublicIncident[]
-  incidentsError: unknown
-  incidentsLoading: boolean
-  onRetryNearby?: () => void
-}
-
-const HOME_EASE = [0.2, 0, 0, 1] as const
-
-function heroMotionProps(prefersReducedMotion: boolean, isEmergency: boolean) {
-  if (prefersReducedMotion) {
-    return {
-      initial: { opacity: 0 },
-      animate: { opacity: 1 },
-      transition: { duration: 0 },
-    }
-  }
-  if (isEmergency) {
-    return {
-      initial: { opacity: 0, scale: 0.985 },
-      animate: { opacity: 1, scale: 1 },
-      transition: { duration: 0.22, ease: HOME_EASE },
-    }
-  }
-  return {
-    initial: { opacity: 0, y: 12 },
-    animate: { opacity: 1, y: 0 },
-    transition: { duration: 0.3, ease: HOME_EASE, delay: 0.1 },
-  }
-}
-
-function secondaryMotionProps(prefersReducedMotion: boolean, isEmergency: boolean, delay: number) {
-  if (prefersReducedMotion) {
-    return {
-      initial: { opacity: 0 },
-      animate: { opacity: 1 },
-      transition: { duration: 0 },
-    }
-  }
-  if (isEmergency) {
-    return {
-      initial: { opacity: 0, y: 0 },
-      animate: { opacity: 0.68, y: 0 },
-      transition: { duration: 0.2, ease: HOME_EASE, delay: 0.08 },
-    }
-  }
-  return {
-    initial: { opacity: 0, y: 8 },
-    animate: { opacity: 1, y: 0 },
-    transition: { type: 'spring' as const, stiffness: 260, damping: 30, delay },
-  }
-}
-
-function municipalityIdFromLabel(label: string | undefined): string | undefined {
-  const normalized = label?.trim().toLocaleLowerCase()
-  if (!normalized) return undefined
-  return MUNI_LABELS_SORTED.find((municipality) => {
-    return municipality.label.toLocaleLowerCase() === normalized
-  })?.id
-}
-
-function HomeBriefContent({
-  alerts,
-  alertsError,
-  alertsLoading,
-  hasKnownLocation,
-  incidents,
-  incidentsError,
-  incidentsLoading,
-  isEmergency,
-  locationLabel,
-  onRetryNearby,
-  prefersReducedMotion,
-  reports,
-  reportsError,
-  reportsLoading,
-  updatedAt,
-  userLocation,
-}: HomeBriefContentProps) {
-  return (
-    <>
-      <motion.div
-        data-testid="home-motion-hero"
-        {...heroMotionProps(prefersReducedMotion, isEmergency)}
-      >
-        <HomeHero
-          alerts={alerts}
-          alertsError={alertsError}
-          alertsLoading={alertsLoading}
-          hasKnownLocation={hasKnownLocation}
-          incidents={incidents}
-          incidentsError={incidentsError}
-          incidentsLoading={incidentsLoading}
-          {...(locationLabel ? { locationLabel } : {})}
-          reportsError={reportsError}
-          reportsLoading={reportsLoading}
-          updatedAt={updatedAt}
-        />
-      </motion.div>
-      <div data-testid="home-secondary-stack">
-        <motion.div
-          data-testid="home-motion-report"
-          {...secondaryMotionProps(prefersReducedMotion, isEmergency, 0.16)}
-        >
-          <YourReportCard error={reportsError} loading={reportsLoading} reports={reports} />
-        </motion.div>
-        <motion.div
-          data-testid="home-motion-nearby"
-          {...secondaryMotionProps(prefersReducedMotion, isEmergency, 0.21)}
-        >
-          <NearbyCard
-            error={incidentsError}
-            incidents={incidents}
-            loading={incidentsLoading}
-            {...(onRetryNearby ? { onRetry: onRetryNearby } : {})}
-            {...(userLocation ? { userLocation } : {})}
-          />
-        </motion.div>
-      </div>
-    </>
-  )
-}
-
-function HomeBriefIncidentSource({
-  onRetryNearby,
-  ...props
-}: HomeBriefModulesProps & { onRetryNearby: () => void; userLocation: LocationPoint }) {
-  const { incidents, loading, error } = usePublicIncidents({ municipality: props.municipality })
-
-  return (
-    <HomeBriefContent
-      {...props}
-      hasKnownLocation={true}
-      incidents={incidents}
-      incidentsError={error}
-      incidentsLoading={loading}
-      onRetryNearby={onRetryNearby}
-    />
-  )
-}
-
-function HomeBriefModules(props: HomeBriefModulesProps) {
-  const [retryKey, setRetryKey] = useState(0)
-
-  if (!props.userLocation) {
-    return (
-      <HomeBriefContent
-        {...props}
-        hasKnownLocation={false}
-        incidents={[]}
-        incidentsError={null}
-        incidentsLoading={false}
-      />
-    )
-  }
-
-  return (
-    <HomeBriefIncidentSource
-      key={retryKey}
-      {...props}
-      onRetryNearby={() => {
-        setRetryKey((value) => value + 1)
-      }}
-      userLocation={props.userLocation}
-    />
-  )
-}
-
-export function HomeTab() {
-  const navigate = useNavigate()
-  const { language, t } = useLanguage()
+function useNow(): number {
   const [now, setNow] = useState(() => Date.now())
-  const prefersReducedMotion = useReducedMotion()
-  const {
-    alerts,
-    alertsError,
-    alertsLoading,
-    reports,
-    reportsError,
-    reportsLoading,
-    unreadAlertCount,
-  } = useHomeData()
-  const locationLabel = reports.find((report) =>
-    report.municipalityLabel?.trim(),
-  )?.municipalityLabel
-  const municipalityId = municipalityIdFromLabel(locationLabel)
-  const emergencyContact = useMunicipalityContact(municipalityId)
-  const knownLocation = reports.find(
-    (report) => Number.isFinite(report.lat) && Number.isFinite(report.lng),
-  )
-  const userLocation =
-    knownLocation && locationLabel ? { lat: knownLocation.lat, lng: knownLocation.lng } : undefined
-  const updatedAt = Math.max(
-    0,
-    ...alerts.map((alert) => alert.publishedAt),
-    ...reports.map((report) => report.lastStatusAt ?? report.submittedAt),
-  )
-  const isEmergency = hasEmergencyAlert(alerts)
-
-  const openAlerts = () => {
-    void navigate('/alerts')
-  }
-
   useEffect(() => {
     const timer = window.setInterval(() => {
       setNow(Date.now())
@@ -246,53 +43,115 @@ export function HomeTab() {
       window.clearInterval(timer)
     }
   }, [])
+  return now
+}
+
+/** The town picked on this phone, or else where the person last reported from. */
+function useWatchedTown(): string | undefined {
+  const chosen = useHomeTown()
+  const { reports } = useHomeData()
+  if (chosen) return chosen
+  const label = reports.find((report) => report.municipalityLabel?.trim())?.municipalityLabel
+  return MUNI_LABELS_SORTED.find((town) => town.label === label?.trim())?.id
+}
+
+function EarlierAlertLink({ alert, now }: { alert: AlertDoc; now: number }) {
+  const { t } = useLanguage()
+  const ago = relativeTimeKey(alert.publishedAt, now)
+  return (
+    <Link
+      to="/alerts"
+      className="flex min-h-14 items-center gap-3 rounded-2xl bg-[#FFE9E3] px-4 py-2 text-surface-900 no-underline"
+    >
+      <Siren size={22} aria-hidden="true" className="shrink-0 text-danger-600" />
+      <span className="min-w-0 flex-1">
+        <span className="block text-[13px] text-surface-700">
+          {t('home.now.earlierAlert', { time: t(ago.key, { count: ago.count }) })}
+        </span>
+        <span className="block truncate text-[15px] font-bold">{alert.title}</span>
+      </span>
+      <ChevronRight size={20} aria-hidden="true" className="shrink-0" />
+    </Link>
+  )
+}
+
+function HomeScreen({
+  incidentResult,
+  townId,
+}: {
+  incidentResult: IncidentResult
+  townId: string | undefined
+}) {
+  const { language } = useLanguage()
+  const now = useNow()
+  const { alerts, alertsError, alertsLoading, reports, unreadAlertCount } = useHomeData()
+  const contact = useMunicipalityContact(townId)
+  const status = getTownStatus({
+    alerts,
+    alertsError,
+    alertsLoading,
+    incidents: incidentResult.incidents,
+    incidentsComplete: incidentResult.isComplete,
+    incidentsError: incidentResult.error,
+    incidentsLoading: incidentResult.loading,
+    now,
+    townId,
+  })
+  const bag = useGoBag()
+  const daily = useDailyQuestion(now)
+  const earlier = earlierAlert(alerts, townId, now)
+  const isEmergency = status.kind === 'alert' && status.isEmergency
 
   return (
-    <div data-testid="home-tab" lang={language} className="h-full overflow-y-auto bg-surface-50">
-      <div className="mx-auto w-full max-w-lg">
-        <HomeHeader
-          isEmergency={isEmergency}
+    <div data-testid="home-tab" lang={language} className="h-full overflow-y-auto bg-white">
+      <div className="mx-auto w-full max-w-lg pb-12">
+        <TownStatusScene
           now={now}
-          onOpenAlerts={openAlerts}
-          prefersReducedMotion={prefersReducedMotion}
+          checkedAt={incidentResult.checkedAt}
+          packed={bag.packed}
+          gifts={earnedGifts(daily.paws)}
+          status={status}
+          townId={townId}
           unreadAlertCount={unreadAlertCount}
-          {...(locationLabel ? { locationLabel } : {})}
-          {...(updatedAt > 0 ? { updatedAt } : {})}
         />
-
-        <HomeBriefModules
-          alerts={alerts}
-          alertsError={alertsError}
-          alertsLoading={alertsLoading}
-          isEmergency={isEmergency}
-          municipality={locationLabel ?? ''}
-          prefersReducedMotion={prefersReducedMotion}
-          reports={reports}
-          reportsError={reportsError}
-          reportsLoading={reportsLoading}
-          updatedAt={updatedAt > 0 ? updatedAt : now}
-          {...(locationLabel ? { locationLabel } : {})}
-          {...(userLocation ? { userLocation } : {})}
-        />
-
-        <motion.section
-          data-home-slot="Today's weather"
-          className="min-h-24 border-b border-surface-200 px-5 py-5"
-          {...secondaryMotionProps(prefersReducedMotion, isEmergency, 0.26)}
-        >
-          <p className="m-0 text-xs font-bold uppercase tracking-[0.08em] text-surface-600">
-            {t('home.weather.title')}
-          </p>
-          <p className="mt-3 text-sm text-surface-600">{t('home.weather.unavailable')}</p>
-        </motion.section>
-
-        <motion.div
-          data-testid="home-motion-emergency-contacts"
-          {...secondaryMotionProps(prefersReducedMotion, isEmergency, 0.31)}
-        >
-          <EmergencyContactsCard contact={emergencyContact} />
-        </motion.div>
+        {earlier || reports.length > 0 ? (
+          <div className="grid grid-cols-1 gap-3 px-4 pt-4">
+            {earlier ? <EarlierAlertLink alert={earlier} now={now} /> : null}
+            <YourReportCard reports={reports} />
+          </div>
+        ) : null}
+        <QuickReport contact={contact} townId={townId} isEmergency={isEmergency} />
+        <div className="grid grid-cols-1 gap-5 px-4">
+          {isEmergency ? <GoBagCard bag={bag} isEmergency /> : null}
+          <HappeningList
+            incidents={incidentResult.incidents}
+            now={now}
+            place={townId ? (MUNICIPALITY_LABELS[townId] ?? '') : ''}
+          />
+          {/* Nothing playful while an official emergency is on. */}
+          {isEmergency ? null : (
+            <>
+              <DailyQuestionCard daily={daily} />
+              <GoBagCard bag={bag} isEmergency={false} />
+            </>
+          )}
+        </div>
       </div>
     </div>
   )
+}
+
+function HomeWithIncidents({ townId }: { townId: string }) {
+  const incidentResult = usePublicIncidents(
+    { municipality: MUNICIPALITY_LABELS[townId] ?? '' },
+    INCIDENT_DAYS,
+  )
+  return <HomeScreen incidentResult={incidentResult} townId={townId} />
+}
+
+export function HomeTab() {
+  const townId = useWatchedTown()
+  // No town, no question: the database is not read until there is one to ask about.
+  if (!townId) return <HomeScreen incidentResult={NOT_ASKED} townId={undefined} />
+  return <HomeWithIncidents key={townId} townId={townId} />
 }

@@ -2,7 +2,7 @@ import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { useReportWizard } from './useReportWizard.js'
+import { useReportWizard, type UseReportWizardOptions } from './useReportWizard.js'
 import type { WizardSnapshot } from '../../services/wizard-snapshot.js'
 
 const snapshotLoadMock = vi.hoisted(() => vi.fn())
@@ -78,8 +78,12 @@ function renderLocation(step2: WizardSnapshot['step2']): string {
   return `${String(step2.location.lat)},${String(step2.location.lng)}`
 }
 
-function WizardHarness({ onNavigateHome = vi.fn() }: { onNavigateHome?: () => void }) {
-  const wizard = useReportWizard({ onNavigateHome })
+function SavedWords({ step1: saved }: { step1: { description: string } | null }) {
+  return <p data-testid="description">{renderText(saved?.description)}</p>
+}
+
+function WizardHarness(options: Partial<UseReportWizardOptions>) {
+  const wizard = useReportWizard({ onNavigateHome: vi.fn(), ...options })
 
   return (
     <div>
@@ -88,6 +92,7 @@ function WizardHarness({ onNavigateHome = vi.fn() }: { onNavigateHome?: () => vo
       <p data-testid="has-step1">{String(Boolean(wizard.formData.step1))}</p>
       <p data-testid="has-step2">{String(Boolean(wizard.formData.step2))}</p>
       <p data-testid="report-type">{renderText(wizard.formData.step1?.reportType)}</p>
+      <SavedWords step1={wizard.formData.step1} />
       <p data-testid="step2-name">{renderText(wizard.formData.step2?.reporterName)}</p>
       <p data-testid="step2-phone">{renderText(wizard.formData.step2?.reporterMsisdn)}</p>
       <p data-testid="step2-location">{renderLocation(wizard.formData.step2)}</p>
@@ -383,6 +388,46 @@ describe('useReportWizard', () => {
     })
     expect(snapshotClearMock).toHaveBeenCalled()
     expect(screen.getByTestId('draft-ref')).toHaveTextContent('BA-123')
+  })
+
+  it('arrives with the type tapped on Home already chosen', async () => {
+    snapshotLoadMock.mockResolvedValue(null)
+    render(<WizardHarness linkedType="fire" />)
+
+    await waitFor(() => {
+      expect(screen.getByTestId('report-type')).toHaveTextContent('fire')
+    })
+    expect(screen.getByTestId('step')).toHaveTextContent('1')
+  })
+
+  it('keeps the words of a saved draft when another type is tapped on Home', async () => {
+    snapshotLoadMock.mockResolvedValue(makeSnapshot({ step: 3, step1, step2 }))
+    render(<WizardHarness linkedType="fire" />)
+
+    await waitFor(() => {
+      expect(screen.getByTestId('report-type')).toHaveTextContent('fire')
+    })
+    expect(screen.getByTestId('step')).toHaveTextContent('1')
+    expect(screen.getByTestId('description')).toHaveTextContent(step1.description)
+    expect(screen.getByTestId('step2-name')).toHaveTextContent('Ana')
+  })
+
+  it('ignores a link with an unknown type or need', async () => {
+    snapshotLoadMock.mockResolvedValue(null)
+    render(<WizardHarness linkedType="dragon" linkedNeed="snacks" />)
+
+    await waitFor(() => {
+      expect(screen.getByTestId('loaded')).toHaveTextContent('true')
+    })
+    expect(screen.getByTestId('has-step1')).toHaveTextContent('false')
+    expect(screen.getByTestId('fast-preset')).toHaveTextContent('none')
+  })
+
+  it('goes straight to the fast report when Home was told someone is hurt', () => {
+    snapshotLoadMock.mockResolvedValue(null)
+    render(<WizardHarness linkedNeed="injured" />)
+
+    expect(screen.getByTestId('fast-preset')).toHaveTextContent('injured')
   })
 
   it('opens the fast report with the tapped answer and returns to step 1 on back', async () => {

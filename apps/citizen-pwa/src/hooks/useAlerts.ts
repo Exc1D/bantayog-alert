@@ -3,11 +3,18 @@ import { subscribeAlerts } from '../services/firebase-web/firestore.js'
 import { db, hasFirebaseConfig } from '../services/firebase.js'
 import type { AlertDoc } from '@bantayog/shared-types'
 
-export function useAlerts(): { alerts: AlertDoc[]; loading: boolean; error: Error | null } {
+export function useAlerts(): {
+  alerts: AlertDoc[]
+  loading: boolean
+  error: Error | null
+  /** When the server last confirmed this list; null before the first answer. */
+  checkedAt: number | null
+} {
   const firebaseConfigured = hasFirebaseConfig()
   const [alerts, setAlerts] = useState<AlertDoc[]>([])
   const [loading, setLoading] = useState(firebaseConfigured)
   const [error, setError] = useState<Error | null>(null)
+  const [checkedAt, setCheckedAt] = useState<number | null>(null)
 
   useEffect(() => {
     if (!firebaseConfigured) {
@@ -20,6 +27,7 @@ export function useAlerts(): { alerts: AlertDoc[]; loading: boolean; error: Erro
       db(),
       (docs) => {
         setAlerts(docs)
+        setCheckedAt(Date.now())
         setError(null)
         setLoading(false)
       },
@@ -34,5 +42,5 @@ export function useAlerts(): { alerts: AlertDoc[]; loading: boolean; error: Erro
     return unsubscribe
   }, [firebaseConfigured])
 
-  return { alerts, loading, error }
+  return { alerts, loading, error, checkedAt }
 }

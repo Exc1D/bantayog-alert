@@ -32,8 +32,11 @@ module.exports = {
           50: '#F8FAFA',
         },
       },
+      // Small phones: art gives way so the report buttons stay on screen.
+      screens: { short: { raw: '(max-height: 700px)' } },
       fontFamily: {
         sans: ['-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'system-ui', 'sans-serif'],
+        display: ['"Baloo 2"', 'Inter', 'system-ui', 'sans-serif'],
       },
       borderRadius: {
         sm: '8px',

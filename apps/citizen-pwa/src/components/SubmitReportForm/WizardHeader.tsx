@@ -17,7 +17,7 @@ export function WizardHeader({
   const { t } = useLanguage()
   return (
     <>
-      <div className="sticky top-0 z-nav bg-surface-100/90 border-b border-surface-200 px-4 py-3 flex items-center gap-3">
+      <div className="sticky top-0 z-nav bg-white border-b border-surface-200 px-4 py-3 flex items-center gap-3">
         <button
           type="button"
           onClick={onBack}
@@ -26,8 +26,10 @@ export function WizardHeader({
         >
           <ArrowLeft size={24} className="text-surface-700" />
         </button>
-        <h1 className="text-lg font-semibold text-surface-900 flex-1">{t(titleKey)}</h1>
-        <span className="text-sm font-medium text-surface-400">{t('wizard.stepOf', { step })}</span>
+        <h1 className="flex-1 font-display text-xl font-extrabold leading-tight text-surface-900">
+          {t(titleKey)}
+        </h1>
+        <span className="text-sm font-medium text-surface-600">{t('wizard.stepOf', { step })}</span>
       </div>
 
       <div className="flex items-center gap-2 px-5 pt-4 pb-2">
@@ -39,7 +41,7 @@ export function WizardHeader({
               <div
                 className={`h-2 flex-1 rounded-full transition-colors duration-300 ${
                   isCompleted || isCurrent ? 'bg-brand-500' : 'bg-surface-200'
-                } ${isCurrent ? 'motion-safe:animate-pulse' : ''}`}
+                } `}
               />
             </div>
           )

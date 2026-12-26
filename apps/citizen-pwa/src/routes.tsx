@@ -89,11 +89,10 @@ function RouteFallback() {
 function RootLayout() {
   const navigate = useNavigate()
   const { pathname } = useLocation()
-  // The splash is a 2.5 s brand moment for opening the app at home. A deep link
-  // (a notification tap, the "Report an emergency" shortcut, a shared report)
-  // already says where the person needs to be: never hold them behind it.
-  const [showSplash, setShowSplash] = useState(() => pathname === '/')
   const hasCompletedOnboarding = useUIStore((s) => s.hasCompletedOnboarding)
+  // The splash is a 2.5 s hello for the very first visit. Someone coming back
+  // to check on their town, or arriving by a deep link, never waits behind it.
+  const [showSplash, setShowSplash] = useState(() => pathname === '/' && !hasCompletedOnboarding)
   useResumeRegistration()
 
   const onSplashDone = useCallback(() => {

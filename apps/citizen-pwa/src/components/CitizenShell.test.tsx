@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createMemoryRouter, Outlet, RouterProvider } from 'react-router-dom'
 import { CitizenShell } from './CitizenShell.js'
 import { HomeTab } from './HomeTab/index.js'
@@ -112,6 +112,7 @@ function renderShell(
   })
   mockUseMyActiveReports.mockReturnValue({ reports: activeReports, loading: false })
   mockUseAlertReadState.mockReturnValue({
+    isUnread: () => unreadAlerts > 0,
     unreadCount: () => unreadAlerts,
     markAsRead: vi.fn(),
   })
@@ -131,6 +132,7 @@ function renderShell(
           { index: true, element: home ? <HomeTab /> : <div>Map content</div> },
           { path: 'report', element: <div>Report content</div> },
           { path: 'feed', element: <div>Feed content</div> },
+          { path: 'alerts', element: <div>Alerts content</div> },
         ],
       },
     ],
@@ -147,7 +149,7 @@ describe('CitizenShell', () => {
     expect(screen.getByRole('button', { name: /home/i })).toHaveAttribute('aria-current', 'page')
   })
 
-  it('feeds Home header from the shell-owned alert and report sources', () => {
+  it('feeds Home from the shell-owned alert and report sources', () => {
     renderShell('/', {
       alerts: [
         {
@@ -175,45 +177,14 @@ describe('CitizenShell', () => {
       unreadAlerts: 1,
     })
 
-    expect(screen.getByText('1')).toBeInTheDocument()
-    expect(screen.getByText('Daet')).toBeInTheDocument()
-    expect(screen.getByText(/^Updated /)).toBeInTheDocument()
-  })
-
-  it('pauses the report FAB ambient motion while Home shows an official alert', () => {
-    renderShell('/', {
-      alerts: [
-        {
-          id: 'alert-1',
-          title: 'Flood alert',
-          body: 'Stay alert near waterways.',
-          severity: 'high',
-          publishedAt: Date.now() - 60_000,
-          publishedBy: 'admin-1',
-        },
-      ],
-      home: true,
-    })
-
-    expect(screen.getByRole('button', { name: 'Report' })).not.toHaveClass('fab-breathe')
-  })
-
-  it('keeps report FAB ambient motion for non-emergency Home alerts', () => {
-    renderShell('/', {
-      alerts: [
-        {
-          id: 'alert-1',
-          title: 'Weather advisory',
-          body: 'Expect light rain.',
-          severity: 'low',
-          publishedAt: Date.now() - 60_000,
-          publishedBy: 'admin-1',
-        },
-      ],
-      home: true,
-    })
-
-    expect(screen.getByRole('button', { name: 'Report' })).toHaveClass('fab-breathe')
+    expect(screen.getByTestId('home-alert-badge')).toHaveTextContent('1')
+    expect(screen.getByRole('heading', { level: 1, name: 'Flood alert' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /your report/i })).toHaveAttribute(
+      'href',
+      '/track/a1b2c3d4',
+    )
+    // The alert already leads Home: a popup saying the same would only be in the way.
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   it('keeps the report FAB a single tab stop', () => {
@@ -293,25 +264,32 @@ describe('CitizenShell', () => {
     expect(screen.queryByRole('button', { name: /active report/i })).not.toBeInTheDocument()
   })
 
-  it('shows a centered modal notification for received alerts', () => {
-    act(() => {
-      renderShell('/', {
-        alerts: [
-          {
-            id: 'alert-1',
-            title: 'Flood Alert',
-            body: 'Responders are on their way to low-lying areas.',
-            severity: 'high',
-            publishedAt: 1713350800000,
-            publishedBy: 'admin-1',
-          },
-        ],
-      })
-    })
+  const floodAlert = {
+    id: 'alert-1',
+    title: 'Flood Alert',
+    body: 'Responders are on their way to low-lying areas.',
+    severity: 'high' as const,
+    publishedAt: Date.now() - 60_000,
+    publishedBy: 'admin-1',
+  }
+
+  it('shows a centered modal notification for a new alert', () => {
+    renderShell('/feed', { alerts: [floodAlert], unreadAlerts: 1 })
 
     const dialog = screen.getByRole('dialog', { name: /flood alert/i })
     expect(dialog).toHaveTextContent('Responders are on their way')
     expect(dialog.className).toContain('top-1/2')
+  })
+
+  it.each([
+    ['already read', '/feed', floodAlert, 0],
+    ['two days old', '/feed', { ...floodAlert, publishedAt: Date.now() - 48 * 3_600_000 }, 1],
+    ['received while writing a report', '/report', floodAlert, 1],
+    ['already on screen in Alerts', '/alerts', floodAlert, 1],
+  ])('does not interrupt with an alert that is %s', (_, pathname, alert, unreadAlerts) => {
+    renderShell(pathname, { alerts: [alert], unreadAlerts })
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 })
 

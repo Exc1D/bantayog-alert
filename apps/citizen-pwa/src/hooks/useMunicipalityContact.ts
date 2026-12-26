@@ -16,6 +16,11 @@ export const DEFAULT_CONTACT: MunicipalityContact = {
   hotline: '(054) 721-1216',
 }
 
+/** The fallback is Daet's own number. Under any other town it reads as a mistake. */
+export function hasOwnHotline(contact: MunicipalityContact, townId: string | undefined): boolean {
+  return contact !== DEFAULT_CONTACT || townId === 'daet'
+}
+
 interface MunicipalityDocLike {
   mdrrmoLabel?: unknown
   mdrrmoHotline?: unknown
@@ -30,8 +35,10 @@ function pickString(value: unknown): string | undefined {
 
 function toContact(data: MunicipalityDocLike | undefined): MunicipalityContact {
   if (!data) return DEFAULT_CONTACT
+  const hotline = pickString(data.mdrrmoHotline)
+  // The fallback number is Daet's: never show it under another town's name.
+  if (!hotline) return DEFAULT_CONTACT
   const label = pickString(data.mdrrmoLabel) ?? `${pickString(data.label) ?? 'MDRRMO'} MDRRMO`
-  const hotline = pickString(data.mdrrmoHotline) ?? DEFAULT_CONTACT.hotline
   return { label, hotline }
 }
 

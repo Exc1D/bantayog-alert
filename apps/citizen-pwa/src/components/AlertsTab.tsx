@@ -1,240 +1,287 @@
-import { useState } from 'react'
-import { Siren, Bell, AlertTriangle, Building2 } from 'lucide-react'
-import type { ReactNode } from 'react'
-import { useAlerts } from '../hooks/useAlerts.js'
-import { useAlertReadState } from '../hooks/useAlertReadState.js'
-import { AlertDetailSheet } from './AlertDetailSheet.js'
-import { severityMeta } from '../utils/alertUtils.js'
-import { compactTimeKey } from '../lib/time-ago.js'
-import { useLanguage } from '../hooks/useLanguage.js'
-import { getSeverityPresentation } from '../utils/status-registry.js'
+import { useEffect, useState } from 'react'
+import { Building2, ChevronRight, MapPin } from 'lucide-react'
 import type { AlertDoc } from '@bantayog/shared-types'
+import { useAlertReadState } from '../hooks/useAlertReadState.js'
+import { useAlerts } from '../hooks/useAlerts.js'
+import { useLanguage } from '../hooks/useLanguage.js'
+import { compactTimeKey } from '../lib/time-ago.js'
+import { getSeverityPresentation } from '../utils/status-registry.js'
+import { AlertDetailSheet } from './AlertDetailSheet.js'
+import { EmergencyCalls } from './EmergencyCalls.js'
+import { Bantay, type BantayMood } from './HomeTab/Bantay.js'
+import { byUrgency, isCurrentAlert, isEmergencyAlert } from './HomeTab/town-status.js'
+import { skyForHour, TownScene, type Sky } from './HomeTab/TownScene.js'
+import { SignalGuide } from './SignalGuide.js'
+import { MUNICIPALITY_LABELS } from './SubmitReportForm/location-constants.js'
 
-const SEVERITY_ORDER: Record<string, number> = {
-  critical: 0,
-  high: 1,
-  medium: 2,
-  low: 3,
-  info: 4,
+type ListedAlert = AlertDoc & { issuedBy?: string }
+
+function townNames(alert: ListedAlert): string {
+  return (alert.municipalityIds ?? []).map((id) => MUNICIPALITY_LABELS[id] ?? id).join(', ')
 }
 
-function severityBorderClass(): string {
-  // Side-stripe borders removed (WCAG AAA violation)
-  // Severity is conveyed via icon + badge instead
-  return 'border-surface-200'
-}
-
-function severityIconColor(severity: string): string {
-  switch (severity) {
-    case 'critical':
-      return '#dc2626'
-    case 'high':
-    case 'warning':
-    case 'medium':
-      return '#d97706'
-    case 'low':
-      return '#64748b'
-    case 'info':
-      return '#2563eb'
-    default:
-      return '#059669'
-  }
-}
-
-function severityIcon(severity: string): ReactNode {
-  if (severity === 'critical' || severity === 'high') return <Siren size={16} />
-  return <Bell size={16} />
+/** Spans only, so it can sit inside a button. */
+function AlertFacts({
+  alert,
+  isUnread,
+  isWhole = false,
+}: {
+  alert: ListedAlert
+  isUnread: boolean
+  isWhole?: boolean
+}) {
+  const { t } = useLanguage()
+  const severity = getSeverityPresentation(alert.severity)
+  const published = compactTimeKey(alert.publishedAt)
+  const towns = townNames(alert)
+  return (
+    <span className="block min-w-0 flex-1">
+      <span className="flex flex-wrap items-center gap-2 text-[13px] text-surface-700">
+        <span
+          className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold"
+          style={{ backgroundColor: severity.bg, color: severity.fg }}
+        >
+          <severity.icon size={14} />
+          <span>{t(severity.labelKey)}</span>
+        </span>
+        <span>{t(published.key, { count: published.count })}</span>
+        {isUnread ? (
+          <span className="rounded-full bg-danger-600 px-2 py-0.5 text-xs font-bold text-white">
+            {t('alerts.new')}
+          </span>
+        ) : null}
+      </span>
+      <span
+        className={`mt-2 block text-balance font-display font-extrabold leading-[1.15] ${isWhole ? 'text-2xl' : 'text-[21px]'}`}
+      >
+        {alert.title}
+      </span>
+      <span
+        className={
+          isWhole
+            ? 'mt-1.5 block whitespace-pre-wrap text-[17px] leading-normal text-surface-900'
+            : 'mt-1 line-clamp-3 text-[15px] leading-snug text-surface-700'
+        }
+      >
+        {alert.body}
+      </span>
+      {towns ? (
+        <span className="mt-2 flex items-center gap-1.5 text-sm font-semibold">
+          <MapPin size={16} aria-hidden="true" className="shrink-0" />
+          <span>{towns}</span>
+        </span>
+      ) : null}
+      {alert.issuedBy ? (
+        <span className="mt-1 flex items-center gap-1.5 text-sm text-surface-700">
+          <Building2 size={16} aria-hidden="true" className="shrink-0" />
+          <span>{t('alerts.issuedBy', { issuer: alert.issuedBy })}</span>
+        </span>
+      ) : null}
+    </span>
+  )
 }
 
 function AlertCard({
   alert,
-  onClick,
+  isCurrent,
   isUnread,
-  style,
+  onClick,
 }: {
-  alert: AlertDoc & { issuedBy?: string }
-  onClick: () => void
+  alert: ListedAlert
+  isCurrent: boolean
   isUnread: boolean
-  style?: React.CSSProperties
+  onClick: () => void
 }) {
-  const { t } = useLanguage()
-  const { bg, color } = severityMeta(alert.severity)
-  const label = t(getSeverityPresentation(alert.severity).labelKey)
-  const published = compactTimeKey(alert.publishedAt)
-  const icon = severityIcon(alert.severity)
-  const borderClass = severityBorderClass()
-  const iconColor = severityIconColor(alert.severity)
-
   return (
     <button
       type="button"
       data-testid={`alert-card-${alert.id}`}
       onClick={onClick}
-      className={`bg-white rounded-xl mx-3 my-2 overflow-hidden border ${borderClass} text-left w-full cursor-pointer hover:bg-surface-50 transition-colors relative motion-fade-in card-hover`}
-      style={style}
+      className={`flex w-full items-center gap-2 rounded-3xl border-0 p-4 text-left text-surface-900 active:brightness-95 ${
+        isCurrent ? 'bg-[#FFE9E3]' : 'bg-surface-100'
+      }`}
     >
-      {/* Unread indicator dot */}
-      {isUnread && (
-        <span
-          className="absolute top-4 right-4 w-2 h-2 rounded-full bg-brand-500"
-          aria-hidden="true"
-        />
-      )}
-
-      <div className="p-4">
-        <div className="flex items-start justify-between">
-          <span
-            aria-hidden="true"
-            className="flex-shrink-0 flex items-center mr-2"
-            style={{ color: iconColor }}
-          >
-            {icon}
-          </span>
-          <p className="font-semibold text-surface-900 text-sm flex-1">{alert.title}</p>
-          <span className="text-xs text-surface-500 ml-2 flex-shrink-0">
-            {t(published.key, { count: published.count })}
-          </span>
-        </div>
-        <p className="text-xs text-surface-700 mt-1 leading-relaxed">{alert.body}</p>
-        {alert.issuedBy && (
-          <p className="text-xs text-surface-500 mt-1 flex items-center gap-1">
-            <Building2 size={12} aria-hidden="true" />
-            {t('alerts.issuedBy', { issuer: alert.issuedBy })}
-          </p>
-        )}
-        <p className="text-xs text-surface-500 mt-2">
-          <span
-            style={{
-              display: 'inline-block',
-              padding: '2px 8px',
-              borderRadius: 999,
-              fontSize: '0.75rem',
-              fontWeight: 700,
-              letterSpacing: '0.05em',
-              background: bg,
-              color,
-            }}
-          >
-            {label}
-          </span>
-        </p>
-      </div>
+      <AlertFacts alert={alert} isUnread={isUnread} />
+      <ChevronRight size={22} aria-hidden="true" className="shrink-0 text-surface-600" />
     </button>
   )
 }
 
-function SkeletonCard() {
+/** With one alert in effect there is nothing to choose: show all of it, and who to call. */
+function OnlyAlert({ alert }: { alert: ListedAlert }) {
+  const { isUnread, markAsRead } = useAlertReadState()
+  const isNew = isUnread(alert.id)
+  useEffect(() => {
+    if (isNew) markAsRead(alert.id)
+  }, [alert.id, isNew, markAsRead])
   return (
-    <div className="bg-white rounded-xl mx-3 my-2 overflow-hidden border border-surface-200">
-      <div className="p-4 flex gap-2">
-        <div className="w-6 h-6 rounded-full shimmer-gradient flex-shrink-0" />
-        <div className="flex-1">
-          <div className="h-3.5 w-[65%] rounded shimmer-gradient mb-2" />
-          <div className="h-3 w-[90%] rounded shimmer-gradient mb-1.5" />
-          <div className="h-3 w-[70%] rounded shimmer-gradient mb-2.5" />
-          <div className="h-4 w-14 rounded-full shimmer-gradient" />
-        </div>
+    <article className="rounded-3xl bg-[#FFE9E3] p-4 text-surface-900">
+      <AlertFacts alert={alert} isUnread={false} isWhole />
+      <EmergencyCalls />
+    </article>
+  )
+}
+
+type Watch = 'checking' | 'unknown' | 'quiet' | 'advisory' | 'emergency'
+
+const MOOD: Record<Watch, BantayMood> = {
+  checking: 'alert',
+  unknown: 'lost',
+  quiet: 'happy',
+  advisory: 'alert',
+  emergency: 'alarm',
+}
+
+function watchFor(current: ListedAlert[], isLoading: boolean, hasError: boolean): Watch {
+  if (current.some(isEmergencyAlert)) return 'emergency'
+  if (current.length > 0) return 'advisory'
+  if (hasError) return 'unknown'
+  return isLoading ? 'checking' : 'quiet'
+}
+
+function skyFor(watch: Watch, openedAt: number): Sky {
+  if (watch === 'emergency') return 'emergency'
+  if (watch === 'unknown') return 'fog'
+  return skyForHour(new Date(openedAt).getHours())
+}
+
+const CLOCK = new Intl.DateTimeFormat('en-PH', { hour: 'numeric', minute: '2-digit' })
+
+function WatchMessage({
+  watch,
+  currentCount,
+  isStale,
+  checkedAt,
+}: {
+  watch: Watch
+  currentCount: number
+  isStale: boolean
+  checkedAt: number | null
+}) {
+  const { t } = useLanguage()
+  if (watch === 'checking') return <p role="status">{t('alerts.loading')}…</p>
+  if (watch === 'unknown') {
+    return (
+      <div role="alert">
+        <p className="font-bold">{t('alerts.error')}</p>
+        <p>{t('home.now.unknownBody')}</p>
       </div>
+    )
+  }
+  if (watch === 'quiet') {
+    return (
+      <div role="status">
+        <p className="font-bold">{t('alerts.empty')}</p>
+        {checkedAt ? <p>{t('alerts.checkedAt', { time: CLOCK.format(checkedAt) })}</p> : null}
+      </div>
+    )
+  }
+  return (
+    <div role="status">
+      <p className={`font-bold ${watch === 'emergency' ? 'text-danger-600' : ''}`}>
+        {watch === 'emergency'
+          ? t('alerts.emergencyStrip')
+          : t(currentCount === 1 ? 'alerts.currentOne' : 'alerts.currentMany', {
+              count: currentCount,
+            })}
+      </p>
+      {isStale ? <p>{t('home.now.stale')}</p> : null}
     </div>
   )
 }
 
 export function AlertsTab() {
-  const { alerts, loading, error } = useAlerts()
+  const { alerts, loading, error, checkedAt } = useAlerts()
   const { language, t } = useLanguage()
-  const { markAsRead, isUnread, unreadCount } = useAlertReadState()
-  const [selectedAlert, setSelectedAlert] = useState<(AlertDoc & { issuedBy?: string }) | null>(
-    null,
-  )
+  const { markAsRead, isUnread } = useAlertReadState()
+  const [selectedAlert, setSelectedAlert] = useState<ListedAlert | null>(null)
+  const [openedAt] = useState(() => Date.now())
 
-  const sorted = [...alerts].sort(
-    (a, b) =>
-      (SEVERITY_ORDER[a.severity] ?? 99) - (SEVERITY_ORDER[b.severity] ?? 99) ||
-      b.publishedAt - a.publishedAt,
-  )
-
-  const hasCritical = sorted.some((a) => a.severity === 'critical')
-  const alertIds = sorted.map((a) => a.id)
-  const unread = unreadCount(alertIds)
-
-  const handleAlertClick = (alert: AlertDoc & { issuedBy?: string }) => {
-    setSelectedAlert(alert)
-    markAsRead(alert.id)
-  }
+  const current = alerts.filter((alert) => isCurrentAlert(alert, openedAt)).sort(byUrgency)
+  const earlier = alerts
+    .filter((alert) => !isCurrentAlert(alert, openedAt))
+    .sort((a, b) => b.publishedAt - a.publishedAt)
+  const watch = watchFor(current, loading, Boolean(error))
+  const sky = skyFor(watch, openedAt)
+  const onlyAlert = current.length === 1 ? current[0] : undefined
+  const isQuiet = current.length === 0
+  const groups = [
+    { titleKey: 'alerts.currentTitle', list: current, isCurrent: true },
+    { titleKey: 'alerts.earlierTitle', list: earlier, isCurrent: false },
+  ] as const
 
   return (
-    <div
-      lang={language}
-      className="h-full overflow-y-auto"
-      style={{ WebkitOverflowScrolling: 'touch' }}
-    >
-      {/* Sticky header */}
-      <div className="sticky top-0 z-10 bg-white/95 px-4 py-4 border-b border-surface-200">
-        <h1 className="text-xl font-bold text-surface-900">{t('alerts.title')}</h1>
-        {unread > 0 && (
-          <p className="text-xs text-surface-500 mt-1">
-            {t(unread === 1 ? 'alerts.unreadOne' : 'alerts.unreadMany', { count: unread })}
-          </p>
-        )}
-      </div>
-
-      {/* Active emergency strip */}
-      {hasCritical && (
-        <div className="bg-danger-600/10 border-b border-danger-600/20 px-4 py-2 flex items-center gap-2">
-          <AlertTriangle size={16} className="text-danger-600 flex-shrink-0" />
-          <span className="text-sm font-bold text-danger-600">{t('alerts.emergencyStrip')}</span>
-        </div>
-      )}
-
-      {/* Content */}
-      <div className="py-3 pb-6">
-        {loading ? (
-          <div role="status" aria-live="polite">
-            <span className="sr-only">{t('alerts.loading')}</span>
-            <SkeletonCard />
-            <SkeletonCard />
+    <div lang={language} className="h-full overflow-y-auto bg-white">
+      <div className="mx-auto w-full max-w-lg pb-10">
+        <header
+          data-calm={watch === 'quiet'}
+          className={`relative isolate overflow-hidden px-4 ${
+            // In an emergency the warning comes before the picture.
+            isQuiet ? '' : 'flex items-end gap-1'
+          }`}
+          style={{ paddingTop: 'max(16px, env(safe-area-inset-top, 0px))' }}
+        >
+          <div className="absolute inset-0 -z-10">
+            <TownScene sky={sky} gifts={[]} />
           </div>
-        ) : error && sorted.length === 0 ? (
           <div
-            role="alert"
-            aria-live="assertive"
-            aria-atomic="true"
-            className="flex flex-col items-center justify-center min-h-[50vh] text-surface-500 px-4 text-center"
+            className={`rounded-[26px] bg-white px-5 pb-4 pt-3 text-[15px] leading-snug text-surface-900 [&_p]:m-0 ${
+              isQuiet ? '' : 'mb-5 min-w-0 flex-1'
+            }`}
           >
-            <AlertTriangle size={40} className="text-danger-600 mb-2" />
-            <p className="font-bold text-surface-900 text-sm mb-1">{t('alerts.error')}</p>
-            <p className="text-xs">{t('alerts.errorBody')}</p>
-          </div>
-        ) : sorted.length === 0 ? (
-          <div
-            role="status"
-            aria-live="polite"
-            aria-atomic="true"
-            className="flex flex-col items-center justify-center min-h-[50vh] text-surface-500 px-4 text-center"
-          >
-            <Bell size={40} className="mb-2" />
-            <p className="font-bold text-surface-900 text-sm mb-1">{t('alerts.empty')}</p>
-            <p className="text-xs">{t('alerts.emptyBody')}</p>
-          </div>
-        ) : (
-          sorted.map((alert, index) => (
-            <AlertCard
-              key={alert.id}
-              alert={alert}
-              onClick={() => {
-                handleAlertClick(alert)
-              }}
-              isUnread={isUnread(alert.id)}
-              style={{ '--i': index } as React.CSSProperties}
+            <h1 className="m-0 font-display text-[27px] font-extrabold leading-[1.1]">
+              {t('alerts.title')}
+            </h1>
+            <WatchMessage
+              watch={watch}
+              currentCount={current.length}
+              isStale={Boolean(error)}
+              checkedAt={checkedAt}
             />
-          ))
+          </div>
+          <Bantay
+            mood={MOOD[watch]}
+            isNight={sky === 'night'}
+            className={
+              isQuiet
+                ? 'ml-auto mt-3 block h-[150px] w-auto short:h-24'
+                : 'block h-[124px] w-auto shrink-0'
+            }
+          />
+        </header>
+
+        {groups.map(({ titleKey, list, isCurrent }) =>
+          list.length > 0 ? (
+            <section key={titleKey} className="px-4 pt-5">
+              <h2 className="m-0 mb-3 font-display text-[22px] font-extrabold leading-tight text-surface-900">
+                {t(titleKey)}
+              </h2>
+              <div className="grid grid-cols-1 gap-3">
+                {isCurrent && onlyAlert ? <OnlyAlert alert={onlyAlert} /> : null}
+                {(isCurrent && onlyAlert ? [] : list).map((alert) => (
+                  <AlertCard
+                    key={alert.id}
+                    alert={alert}
+                    isCurrent={isCurrent}
+                    isUnread={isUnread(alert.id)}
+                    onClick={() => {
+                      setSelectedAlert(alert)
+                      markAsRead(alert.id)
+                    }}
+                  />
+                ))}
+              </div>
+            </section>
+          ) : null,
         )}
+        <SignalGuide />
       </div>
 
-      {/* Alert detail sheet */}
       <AlertDetailSheet
         alert={selectedAlert}
         open={selectedAlert !== null}
+        towns={selectedAlert ? townNames(selectedAlert) : ''}
+        isCurrent={selectedAlert !== null && isCurrentAlert(selectedAlert, openedAt)}
         onClose={() => {
           setSelectedAlert(null)
         }}

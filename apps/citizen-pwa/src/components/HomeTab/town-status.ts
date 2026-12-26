@@ -1,0 +1,121 @@
+import { ACTIVE_REPORT_STATUSES, type AlertDoc } from '@bantayog/shared-types'
+import type { PublicIncident } from '../MapTab/types.js'
+
+const DAY_MS = 24 * 60 * 60 * 1000
+const EARLIER_ALERT_MS = 7 * DAY_MS
+
+const ACTIVE_STATUSES: ReadonlySet<string> = new Set([...ACTIVE_REPORT_STATUSES, 'reopened'])
+
+const SEVERITY_ORDER: Record<AlertDoc['severity'], number> = {
+  critical: 0,
+  high: 1,
+  medium: 2,
+  low: 3,
+  info: 4,
+}
+
+export function isActiveIncident(incident: PublicIncident): boolean {
+  return ACTIVE_STATUSES.has(incident.status)
+}
+
+export interface TownStatusInput {
+  alerts: AlertDoc[]
+  alertsError: unknown
+  alertsLoading: boolean
+  incidents: PublicIncident[]
+  /** False when the list was cut short, so "none in this town" proves nothing. */
+  incidentsComplete: boolean
+  incidentsError: unknown
+  incidentsLoading: boolean
+  now: number
+  townId: string | undefined
+}
+
+export type TownStatus =
+  | { kind: 'choose' }
+  | { kind: 'checking' }
+  | { kind: 'unknown' }
+  /** `alertElsewhere`: calm here, but another town has an official emergency. */
+  | { kind: 'quiet'; alertElsewhere: AlertDoc | null }
+  | { kind: 'active'; incidents: PublicIncident[]; isStale: boolean }
+  | { kind: 'alert'; alert: AlertDoc; isEmergency: boolean }
+
+/** Alerts are never taken down, so one without an end time stops leading after a day. */
+export function isCurrentAlert(alert: AlertDoc, now: number): boolean {
+  return now < (alert.endsAt ?? alert.publishedAt + DAY_MS)
+}
+
+function coversTown(alert: AlertDoc, townId: string | undefined): boolean {
+  return !townId || !alert.municipalityIds || alert.municipalityIds.includes(townId)
+}
+
+export function isEmergencyAlert(alert: AlertDoc): boolean {
+  return alert.severity === 'critical' || alert.severity === 'high'
+}
+
+/** Most serious first, then newest. */
+export function byUrgency(a: AlertDoc, b: AlertDoc): number {
+  return SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] || b.publishedAt - a.publishedAt
+}
+
+function leadingAlert({ alerts, now, townId }: TownStatusInput): AlertDoc | undefined {
+  return alerts
+    .filter((alert) => isCurrentAlert(alert, now) && coversTown(alert, townId))
+    .sort(byUrgency)[0]
+}
+
+/** The newest alert for this town from the past week that no longer leads Home. */
+export function earlierAlert(
+  alerts: AlertDoc[],
+  townId: string | undefined,
+  now: number,
+): AlertDoc | null {
+  return (
+    alerts
+      .filter(
+        (alert) =>
+          !isCurrentAlert(alert, now) &&
+          coversTown(alert, townId) &&
+          now - alert.publishedAt < EARLIER_ALERT_MS,
+      )
+      .sort((a, b) => b.publishedAt - a.publishedAt)[0] ?? null
+  )
+}
+
+/**
+ * What Home may say about the town right now.
+ *
+ * Order matters. Danger we know about always shows, even if something else
+ * failed to load. "Quiet" comes last: only when every source has answered.
+ */
+export function getTownStatus(input: TownStatusInput): TownStatus {
+  const alert = leadingAlert(input)
+  if (alert) {
+    return {
+      kind: 'alert',
+      alert,
+      isEmergency: isEmergencyAlert(alert),
+    }
+  }
+  if (!input.townId) return { kind: 'choose' }
+
+  const active = input.incidents
+    .filter(isActiveIncident)
+    .sort((a, b) => b.submittedAt - a.submittedAt)
+  if (active.length > 0) {
+    return { kind: 'active', incidents: active, isStale: Boolean(input.incidentsError) }
+  }
+
+  if (input.alertsLoading || input.incidentsLoading) return { kind: 'checking' }
+  if (input.alertsError || input.incidentsError || !input.incidentsComplete) {
+    return { kind: 'unknown' }
+  }
+  // An alert that covered this town would have led above, so any left is elsewhere.
+  return {
+    kind: 'quiet',
+    alertElsewhere:
+      input.alerts
+        .filter((other) => isEmergencyAlert(other) && isCurrentAlert(other, input.now))
+        .sort(byUrgency)[0] ?? null,
+  }
+}

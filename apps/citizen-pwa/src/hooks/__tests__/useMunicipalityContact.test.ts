@@ -71,7 +71,7 @@ describe('useMunicipalityContact', () => {
     expect(result.current).toEqual(DEFAULT_CONTACT)
   })
 
-  it('falls back to label-based contact when municipality doc lacks mdrrmo fields', () => {
+  it('names the town from its label when it has a hotline but no MDRRMO label', () => {
     const { result } = renderHook(() => useMunicipalityContact('mercedes'))
 
     act(() => {
@@ -79,17 +79,18 @@ describe('useMunicipalityContact', () => {
         exists: () => true,
         data: () => ({
           label: 'Mercedes',
+          mdrrmoHotline: '0917 000 0000',
         }),
       })
     })
 
     expect(result.current).toEqual({
       label: 'Mercedes MDRRMO',
-      hotline: DEFAULT_CONTACT.hotline,
+      hotline: '0917 000 0000',
     })
   })
 
-  it('falls back to DEFAULT_CONTACT.hotline when mdrrmoHotline is missing', () => {
+  it("never shows the fallback number under another town's name", () => {
     const { result } = renderHook(() => useMunicipalityContact('vinzons'))
 
     act(() => {
@@ -101,9 +102,6 @@ describe('useMunicipalityContact', () => {
       })
     })
 
-    expect(result.current).toEqual({
-      label: 'Vinzons MDRRMO',
-      hotline: DEFAULT_CONTACT.hotline,
-    })
+    expect(result.current).toEqual(DEFAULT_CONTACT)
   })
 })

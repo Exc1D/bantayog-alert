@@ -10,8 +10,8 @@ import {
   mapPublicIncidentData,
 } from './public-incident-mapping.js'
 
-// Always load the last 30 days — municipality filter is applied client-side.
-const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000
+const DAY_MS = 24 * 60 * 60 * 1000
+const MAX_INCIDENTS = 100
 
 async function resolveMediaUrls(
   incidentId: string,
@@ -35,13 +35,26 @@ async function resolveMediaUrls(
   return urls
 }
 
-export function usePublicIncidents(filters: Filters): {
+/**
+ * Public incidents from the last `days` days, newest first. The municipality
+ * filter is applied on the phone, after the list is capped.
+ */
+export function usePublicIncidents(
+  filters: Filters,
+  days = 30,
+): {
   incidents: PublicIncident[]
+  /** False until the server sent every incident in the window, uncapped. */
+  isComplete: boolean
+  /** When the server last answered, by this phone's clock. */
+  checkedAt: number | null
   loading: boolean
   error: unknown
 } {
   const firebaseConfigured = hasFirebaseConfig()
   const [incidents, setIncidents] = useState<PublicIncident[]>([])
+  const [isComplete, setIsComplete] = useState(false)
+  const [checkedAt, setCheckedAt] = useState<number | null>(null)
   const [loading, setLoading] = useState(firebaseConfigured)
   const [error, setError] = useState<unknown>(null)
   const versionRef = useRef(0)
@@ -57,13 +70,13 @@ export function usePublicIncidents(filters: Filters): {
       return undefined
     }
 
-    const cutoff = Date.now() - THIRTY_DAYS_MS
+    const cutoff = Date.now() - days * DAY_MS
     const q = query(
       collection(db(), 'reports'),
       where('visibilityClass', '==', 'public_alertable'),
       where('submittedAt', '>=', cutoff),
       orderBy('submittedAt', 'desc'),
-      limit(100),
+      limit(MAX_INCIDENTS),
     )
 
     const unsub = onConfirmedSnapshot(
@@ -98,6 +111,8 @@ export function usePublicIncidents(filters: Filters): {
           if (versionRef.current !== snapshotVersion) return
           setError(null)
           setIncidents(filtered)
+          setIsComplete(snap.docs.length < MAX_INCIDENTS)
+          setCheckedAt(Date.now())
           setLoading(false)
         }
         void buildIncidents()
@@ -111,7 +126,7 @@ export function usePublicIncidents(filters: Filters): {
     return () => {
       unsub()
     }
-  }, [firebaseConfigured, filters.municipality])
+  }, [firebaseConfigured, filters.municipality, days])
 
-  return { incidents, loading, error }
+  return { incidents, isComplete, checkedAt, loading, error }
 }

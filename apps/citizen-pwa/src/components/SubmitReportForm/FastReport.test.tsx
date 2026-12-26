@@ -46,7 +46,7 @@ describe('FastReport', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Mabilis na ulat' })).toBeInTheDocument()
     expect(document.querySelector('[lang="fil"]')).not.toBeNull()
     expect(screen.getByRole('link', { name: /tumawag sa 911/i })).toHaveAttribute('href', 'tel:911')
-    expect(screen.getByRole('button', { name: 'May na-trap' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: /^May na.trap$/ })).toHaveAttribute(
       'aria-pressed',
       'true',
     )

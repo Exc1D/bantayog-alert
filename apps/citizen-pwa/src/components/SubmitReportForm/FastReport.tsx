@@ -203,8 +203,8 @@ export function FastReport({
   const { language, t } = useLanguage()
 
   return (
-    <div lang={language} className="min-h-[100dvh] bg-surface-100 flex flex-col">
-      <div className="sticky top-0 z-nav bg-surface-100/90 border-b border-surface-200 px-4 py-3 flex items-center gap-3">
+    <div lang={language} className="min-h-[100dvh] bg-white flex flex-col">
+      <div className="sticky top-0 z-nav bg-white border-b border-surface-200 px-4 py-3 flex items-center gap-3">
         {/* Leaving mid-save would drop the answers and hide a failed save. */}
         <button
           type="button"
@@ -215,7 +215,9 @@ export function FastReport({
         >
           <ArrowLeft size={24} className="text-surface-700" />
         </button>
-        <h1 className="text-lg font-semibold text-surface-900 flex-1">{t('fast.title')}</h1>
+        <h1 className="flex-1 font-display text-xl font-extrabold leading-tight text-surface-900">
+          {t('fast.title')}
+        </h1>
       </div>
 
       <div className="flex-1 overflow-y-auto no-scrollbar px-5 py-4 space-y-6">
@@ -392,7 +394,7 @@ function SendBar({
 }) {
   const { language, t } = useLanguage()
   return (
-    <div className="sticky bottom-0 z-float bg-surface-100 border-t border-surface-200 px-5 py-4 space-y-3">
+    <div className="sticky bottom-0 z-float bg-white border-t border-surface-200 px-5 py-4 space-y-3">
       {message && (
         <p role="alert" className="m-0 text-sm font-semibold text-danger-600">
           {message}
