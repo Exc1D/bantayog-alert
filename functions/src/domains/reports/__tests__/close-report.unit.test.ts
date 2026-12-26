@@ -58,6 +58,7 @@ function createMockDb(seed?: MockDbSeed) {
     [`report_ops/${seed?.reportOps?.reportId ?? ''}`, seed?.reportOps],
   ])
   const txGetFn = vi.fn((ref: { path?: string }) => {
+    if (ref.path === 'query:requests') return Promise.resolve({ docs: [] })
     if (ref.path === 'query:active-teams') return Promise.resolve({ docs: activeTeam })
     const data = stored.get(ref.path ?? '')
     return Promise.resolve({ exists: data !== undefined, data: () => (data ? { ...data } : null) })
@@ -88,7 +89,10 @@ function createMockDb(seed?: MockDbSeed) {
       d.path = `${name}/${id ?? 'auto-id'}`
       return d
     },
-    where: () => ({ where: () => ({ path: 'query:active-teams' }) }),
+    where: () => ({
+      path: 'query:requests',
+      where: () => ({ path: 'query:active-teams' }),
+    }),
   }))
 
   const runTransaction = vi.fn(async (callback: (tx: MockTx) => Promise<unknown>) =>
