@@ -30,6 +30,7 @@ export { triggerSOS } from './domains/agency/trigger-sos.js'
 export { requestBackup } from './domains/agency/request-backup.js'
 export { markDispatchUnableToComplete } from './domains/dispatches/mark-dispatch-unable-to-complete.js'
 export {
+  reinstateResponder,
   suspendResponder,
   revokeResponder,
   bulkAvailabilityOverride,

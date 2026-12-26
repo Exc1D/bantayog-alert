@@ -24,14 +24,7 @@ import {
 
 const log = logDimension('responderRoster')
 
-const suspendResponderSchema = z
-  .object({
-    uid: z.string().min(1).max(128),
-    idempotencyKey: z.uuid(),
-  })
-  .strict()
-
-const revokeResponderSchema = z
+const responderStatusSchema = z
   .object({
     uid: z.string().min(1).max(128),
     idempotencyKey: z.uuid(),
@@ -48,12 +41,14 @@ const bulkAvailabilityOverrideSchema = z
   })
   .strict()
 
-interface SuspendRevokeDeps {
+type ResponderAccountStatus = 'active' | 'suspended' | 'revoked'
+
+interface AccountStatusDeps {
   uid: string
   idempotencyKey: string
   actor: { uid: string; claims: AdminClaims }
   now: Timestamp
-  targetStatus: 'suspended' | 'revoked'
+  targetStatus: ResponderAccountStatus
 }
 
 interface ResponderStatusDoc {
@@ -64,7 +59,7 @@ interface ResponderStatusDoc {
 
 function buildResponderStatusClaims(
   responder: ResponderStatusDoc,
-  targetStatus: 'suspended' | 'revoked',
+  targetStatus: ResponderAccountStatus,
   nowMillis: number,
 ) {
   const municipalityId =
@@ -86,7 +81,7 @@ function buildResponderStatusClaims(
 async function syncResponderAuthStatus(
   db: Firestore,
   uid: string,
-  targetStatus: 'suspended' | 'revoked',
+  targetStatus: ResponderAccountStatus,
   nowMillis: number,
 ) {
   const responderSnap = await db.collection('responders').doc(uid).get()
@@ -101,10 +96,10 @@ async function syncResponderAuthStatus(
   await adminAuth.revokeRefreshTokens(uid)
 }
 
-async function suspendOrRevokeResponderCore(
+async function setResponderAccountStatusCore(
   db: Firestore,
-  deps: SuspendRevokeDeps,
-): Promise<{ uid: string; status: 'suspended' | 'revoked' }> {
+  deps: AccountStatusDeps,
+): Promise<{ uid: string; status: ResponderAccountStatus }> {
   const { uid, idempotencyKey, actor, now, targetStatus } = deps
 
   const { now: _now, targetStatus: _targetStatus, ...idempotentPayload } = deps
@@ -146,6 +141,13 @@ async function suspendOrRevokeResponderCore(
         if (responder.accountStatus === targetStatus) {
           return { uid, status: targetStatus }
         }
+        // A pause can be undone. Removing someone is final.
+        if (targetStatus === 'active' && responder.accountStatus !== 'suspended') {
+          throw new BantayogError(
+            BantayogErrorCode.FAILED_PRECONDITION,
+            'Only a paused account can be turned back on',
+          )
+        }
 
         tx.update(responderRef, {
           accountStatus: targetStatus,
@@ -175,12 +177,7 @@ async function suspendOrRevokeResponderCore(
   return result
 }
 
-type ResponderStatusSchema = z.ZodType<{ uid: string; idempotencyKey: string }>
-
-function createResponderStatusCallable(
-  schema: ResponderStatusSchema,
-  targetStatus: 'suspended' | 'revoked',
-) {
+function createResponderStatusCallable(targetStatus: ResponderAccountStatus) {
   return onCall(
     {
       region: 'asia-southeast1',
@@ -191,11 +188,11 @@ function createResponderStatusCallable(
     async (request: CallableRequest<unknown>) => {
       const actor = requireAuth(request, ADMIN_ROLES)
 
-      const parsed = schema.safeParse(request.data)
+      const parsed = responderStatusSchema.safeParse(request.data)
       if (!parsed.success) throw new HttpsError('invalid-argument', 'malformed payload')
 
       try {
-        return await suspendOrRevokeResponderCore(adminDb, {
+        return await setResponderAccountStatusCore(adminDb, {
           uid: parsed.data.uid,
           idempotencyKey: parsed.data.idempotencyKey,
           actor: {
@@ -213,9 +210,11 @@ function createResponderStatusCallable(
   )
 }
 
-export const suspendResponder = createResponderStatusCallable(suspendResponderSchema, 'suspended')
+export const suspendResponder = createResponderStatusCallable('suspended')
 
-export const revokeResponder = createResponderStatusCallable(revokeResponderSchema, 'revoked')
+export const reinstateResponder = createResponderStatusCallable('active')
+
+export const revokeResponder = createResponderStatusCallable('revoked')
 
 interface BulkAvailabilityOverrideDeps {
   uids: string[]

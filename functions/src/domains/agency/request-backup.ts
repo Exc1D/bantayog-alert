@@ -68,6 +68,13 @@ export async function requestBackupCore(
           schemaVersion: 1,
         })
 
+        // On the dispatch as well: that is the record every admin screen watches.
+        // Without it nobody at the office learns that a team is calling for help.
+        tx.update(db.collection('dispatches').doc(dispatchId), {
+          backupRequestedAt: nowMs,
+          backupReason: reason,
+        })
+
         tx.set(db.collection('admin_notifications').doc(), {
           type: 'backup_requested',
           dispatchId,

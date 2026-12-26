@@ -135,6 +135,13 @@ describe('requestBackupCore', () => {
         status: 'pending',
       })
 
+      // The admin screens watch the dispatch, so the call for help must be on it.
+      const dispatch = await db.collection('dispatches').doc('dispatch-1').get()
+      expect(dispatch.data()).toMatchObject({
+        backupRequestedAt: expect.any(Number),
+        backupReason: 'Need additional units',
+      })
+
       const notifications = await db
         .collection('admin_notifications')
         .where('type', '==', 'backup_requested')
