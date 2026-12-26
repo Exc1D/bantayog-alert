@@ -159,6 +159,8 @@ function openRequest({ request }: Case, now: number): HelpRequest | undefined {
   return state === 'pending' || state === 'accepted' ? request : undefined
 }
 
+const STEP = 'rounded-2xl border-2 border-info/70 bg-panel p-4'
+
 function Answer({ found }: { found: Case }) {
   const now = useNow()
   const { choices, names } = useChoices(found)
@@ -169,16 +171,23 @@ function Answer({ found }: { found: Case }) {
   const send = useSend(names)
   const who = picked.length > 2 ? count(picked.length, 'person', 'people') : names(picked)
   const open = openRequest(found, now)
+  if (busy && stale && going) {
+    return (
+      <section aria-label="Next step" className={STEP}>
+        <h2 className="mb-1 text-[19px] font-bold">The connection was lost</h2>
+        <SentUnsure {...going} />
+      </section>
+    )
+  }
   return (
     <>
-      <section aria-label="Next step" className="rounded-2xl border-2 border-info/70 bg-panel p-4">
+      <section aria-label="Next step" className={STEP}>
         <AnswerHead found={found} />
         <div className="mt-3">
           <CallSilent troubles={needsSomeone(found)} />
           <ChooseTeam choices={choices} picked={picked} onPick={pick} />
         </div>
       </section>
-      {busy && stale && going && <SentUnsure {...going} />}
       <SendButton
         label={who && `${open?.status === 'pending' ? 'Yes. ' : ''}Send ${who}`}
         busy={busy}
