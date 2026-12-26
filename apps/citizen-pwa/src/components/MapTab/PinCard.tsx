@@ -56,8 +56,8 @@ function CardShell({
           <hazard.icon size={30} />
         </span>
         <div className="min-w-0">
-          <h2 className="m-0 font-display text-[22px] font-extrabold leading-tight">{title}</h2>
-          <p className="m-0 mt-0.5 flex items-start gap-1 text-[15px] font-semibold leading-snug">
+          <h2 className="m-0 font-display text-[1.375rem] font-extrabold leading-tight">{title}</h2>
+          <p className="m-0 mt-0.5 flex items-start gap-1 text-[0.9375rem] font-semibold leading-snug">
             <MapPin size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
             {place}
           </p>
@@ -141,7 +141,7 @@ export function MyReportCard({
       time={t('map.detail.reported', { time: t(reported.key, { count: reported.count }) })}
       onClose={onClose}
     >
-      <p className="m-0 mt-3 flex items-start gap-2 rounded-2xl bg-brand-100 px-3.5 py-3 text-[15px] font-bold leading-snug">
+      <p className="m-0 mt-3 flex items-start gap-2 rounded-2xl bg-brand-100 px-3.5 py-3 text-[0.9375rem] font-bold leading-snug">
         <stage.icon size={19} className="mt-px shrink-0 text-brand-600" />
         {t(timeline.headline)}
       </p>
@@ -156,7 +156,7 @@ export function MyReportCard({
         <button
           type="button"
           onClick={onWithdraw}
-          className="mt-1 min-h-11 w-full border-0 bg-transparent text-[15px] font-bold text-danger-600"
+          className="mt-1 min-h-11 w-full border-0 bg-transparent text-[0.9375rem] font-bold text-danger-600"
         >
           {t('map.peek.withdrawLabel')}
         </button>

@@ -74,7 +74,7 @@ export function HappeningList({
     <section aria-labelledby="happening-title">
       <h2
         id="happening-title"
-        className="m-0 font-display text-[22px] font-extrabold leading-tight text-surface-900"
+        className="m-0 font-display text-[1.375rem] font-extrabold leading-tight text-surface-900"
       >
         {t('home.list.title', { place })}
       </h2>

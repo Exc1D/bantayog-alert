@@ -116,7 +116,9 @@ export function PhotoField({
             <Camera size={28} aria-hidden="true" />
           </span>
           <span>
-            <span className="block text-[17px] font-bold leading-tight">{t('step1.tapPhoto')}</span>
+            <span className="block text-[1.0625rem] font-bold leading-tight">
+              {t('step1.tapPhoto')}
+            </span>
             <span className="mt-0.5 block text-sm leading-snug text-surface-700">
               {t('step1.photoSafe')}
             </span>

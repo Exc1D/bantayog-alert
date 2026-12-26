@@ -165,7 +165,7 @@ export function LoginPage() {
           >
             <label className="block text-base font-bold text-surface-900">
               {t('auth.otpLabel')}
-              <span className="block text-[15px] font-normal">{phone}</span>
+              <span className="block text-[0.9375rem] font-normal">{phone}</span>
               <input
                 name="otp"
                 autoComplete="one-time-code"
@@ -194,7 +194,7 @@ export function LoginPage() {
                 setStep('phone')
                 setOtp('')
               }}
-              className="mt-1 min-h-11 w-full border-0 bg-transparent text-[15px] font-bold text-brand-600"
+              className="mt-1 min-h-11 w-full border-0 bg-transparent text-[0.9375rem] font-bold text-brand-600"
             >
               {t('login.changePhone')}
             </button>

@@ -45,7 +45,9 @@ export function DeleteSheet({ withdrawal }: { withdrawal: ReturnType<typeof useW
         >
           {t('withdraw.title')}
         </h2>
-        <p className="m-0 mt-2 text-[15px] leading-snug text-surface-900">{t('withdraw.body')}</p>
+        <p className="m-0 mt-2 text-[0.9375rem] leading-snug text-surface-900">
+          {t('withdraw.body')}
+        </p>
         <p className="m-0 mt-4 rounded-2xl bg-surface-100 px-4 py-3 text-base font-bold text-surface-900">
           {t(getHazardTypePresentation(asking.reportType).labelKey)}
           <span className="block text-sm font-normal">{asking.publicRef}</span>

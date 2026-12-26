@@ -288,7 +288,7 @@ export function RegisterPage() {
                 <p className="m-0 text-base font-bold text-surface-900">
                   {t('register.privacyTitle')}
                 </p>
-                <p className="m-0 mt-1 text-[15px] leading-snug text-surface-900">
+                <p className="m-0 mt-1 text-[0.9375rem] leading-snug text-surface-900">
                   {t('register.privacyBody')}
                 </p>
               </div>
@@ -301,7 +301,7 @@ export function RegisterPage() {
                   }}
                   className="mt-0.5 h-6 w-6 shrink-0 accent-brand-600"
                 />
-                <span className="text-[15px] leading-snug text-surface-900">
+                <span className="text-[0.9375rem] leading-snug text-surface-900">
                   {t('register.consent')}
                 </span>
               </label>

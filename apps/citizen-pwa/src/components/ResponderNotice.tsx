@@ -51,7 +51,7 @@ export function ResponderNotice({ reports }: { reports: MyReport[] }) {
         <Bantay mood="alert" className="mx-auto block h-32 w-auto" />
         <h2
           id="responder-notice-title"
-          className="m-0 mt-2 font-display text-[27px] font-extrabold leading-tight"
+          className="m-0 mt-2 font-display text-[1.6875rem] font-extrabold leading-tight"
         >
           {t('notice.respondersTitle')}
         </h2>

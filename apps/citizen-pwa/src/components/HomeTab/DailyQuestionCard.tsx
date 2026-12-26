@@ -100,7 +100,7 @@ export function DailyQuestionCard({ daily }: { daily: DailyQuestionState }) {
           <h2 id="daily-question-title" className="m-0 text-sm font-bold text-[#FFD98A]">
             {t('home.daily.title')}
           </h2>
-          <p className="mt-1 font-display text-[22px] font-bold leading-[1.2]">{question}</p>
+          <p className="mt-1 font-display text-[1.375rem] font-bold leading-[1.2]">{question}</p>
         </div>
         <Bantay mood="happy" className="-mr-2 -mt-1 h-24 w-auto shrink-0" />
       </div>
@@ -110,7 +110,7 @@ export function DailyQuestionCard({ daily }: { daily: DailyQuestionState }) {
           <p className="m-0 font-display text-xl font-extrabold text-[#FFD98A]">
             {t(isRight ? 'home.daily.right' : 'home.daily.wrong')} {options[answer]}.
           </p>
-          <p className="mt-1 text-[15px] leading-snug">{why}</p>
+          <p className="mt-1 text-[0.9375rem] leading-snug">{why}</p>
           <GiftProgress paws={daily.paws} />
         </div>
       ) : (

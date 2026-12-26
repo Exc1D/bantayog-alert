@@ -95,7 +95,7 @@ function MapCredit() {
       href="https://www.openstreetmap.org/copyright"
       target="_blank"
       rel="noopener noreferrer"
-      className="pointer-events-auto mb-2 inline-block rounded-full bg-white/90 px-2.5 py-1 text-[11px] leading-none text-surface-900 no-underline"
+      className="pointer-events-auto mb-2 inline-block rounded-full bg-white/90 px-2.5 py-1 text-[0.6875rem] leading-none text-surface-900 no-underline"
     >
       © OpenStreetMap contributors
     </a>

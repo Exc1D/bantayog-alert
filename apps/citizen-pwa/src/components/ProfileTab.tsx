@@ -19,7 +19,7 @@ import { useAccount } from './ProfileTab/useAccount.js'
 import { ReportRow } from './ReportRow.js'
 import { SceneHeader } from './SceneHeader.js'
 
-const TITLE_CLASS = 'm-0 font-display text-[22px] font-extrabold leading-tight text-surface-900'
+const TITLE_CLASS = 'm-0 font-display text-[1.375rem] font-extrabold leading-tight text-surface-900'
 
 function MyReports({
   reports: { reports, loading, error, retry },
@@ -63,7 +63,7 @@ function MyReports({
             ))}
         </ul>
       ) : error ? null : (
-        <p role="status" className="m-0 mt-1 text-[15px] leading-snug text-surface-700">
+        <p role="status" className="m-0 mt-1 text-[0.9375rem] leading-snug text-surface-700">
           {loading ? t('track.loading') : t('profile.emptyBody')}
         </p>
       )}
@@ -77,7 +77,7 @@ function PawPrints() {
   const { paws } = useDailyQuestion(now)
   const gift = nextGift(paws)
   return (
-    <span className="mt-2 flex items-start gap-1.5 text-[15px] font-semibold leading-snug">
+    <span className="mt-2 flex items-start gap-1.5 text-[0.9375rem] font-semibold leading-snug">
       <PawPrint size={18} aria-hidden="true" className="mt-0.5 shrink-0" />
       <span>
         {t(paws === 1 ? 'home.daily.pawsOne' : 'home.daily.pawsMany', { count: paws })}
@@ -102,10 +102,10 @@ function ReadyCard({ isEmergency }: { isEmergency: boolean }) {
       className="flex items-center gap-4 rounded-[28px] bg-[#FFE3A3] p-5 text-[#4A2A00] no-underline"
     >
       <span className="min-w-0 flex-1">
-        <span className="block font-display text-[22px] font-extrabold leading-tight">
+        <span className="block font-display text-[1.375rem] font-extrabold leading-tight">
           {t(isEmergency ? 'profile.ready.emergency' : 'profile.ready.title')}
         </span>
-        <span className="mt-1 block text-[15px] font-semibold leading-snug">
+        <span className="mt-1 block text-[0.9375rem] font-semibold leading-snug">
           {t('profile.ready.bag', { count: packed.length, total: GO_BAG_ITEMS.length })}
         </span>
         {isEmergency ? null : <PawPrints />}
@@ -120,14 +120,14 @@ function KeepReportsCard() {
   return (
     <section className="rounded-3xl bg-surface-100 p-5 text-surface-900">
       <h2 className={TITLE_CLASS}>{t('profile.keep.title')}</h2>
-      <p className="m-0 mt-1 text-[15px] leading-snug">{t('profile.keep.body')}</p>
+      <p className="m-0 mt-1 text-[0.9375rem] leading-snug">{t('profile.keep.body')}</p>
       <Link to="/register" className="btn btn--primary btn--full mt-4 no-underline">
         <UserPlus size={20} aria-hidden="true" />
         {t('profile.pitch.cta')}
       </Link>
       <Link
         to="/login"
-        className="mt-1 flex min-h-11 items-center justify-center text-center text-[15px] font-bold text-brand-600 no-underline"
+        className="mt-1 flex min-h-11 items-center justify-center text-center text-[0.9375rem] font-bold text-brand-600 no-underline"
       >
         {t('profile.signIn')}
       </Link>

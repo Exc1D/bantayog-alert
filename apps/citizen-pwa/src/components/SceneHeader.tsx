@@ -64,11 +64,11 @@ export function SceneHeader({
       ) : null}
       <div className={isCompact ? 'flex items-end gap-1' : ''}>
         <div
-          className={`rounded-[26px] bg-white px-5 pb-4 pt-3 text-[15px] leading-snug text-surface-900 [&_p]:m-0 ${
+          className={`rounded-[26px] bg-white px-[20px] pb-4 pt-3 text-[0.9375rem] leading-snug text-surface-900 [&_p]:m-0 ${
             isCompact ? 'mb-5 min-w-0 flex-1' : ''
           }`}
         >
-          <h1 className="m-0 text-balance font-display text-[27px] font-extrabold leading-[1.1]">
+          <h1 className="m-0 text-balance font-display text-[min(1.6875rem,8vw)] font-extrabold leading-[1.1]">
             {title}
           </h1>
           {children}

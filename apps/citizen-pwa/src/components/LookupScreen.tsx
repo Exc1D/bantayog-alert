@@ -96,10 +96,10 @@ function FoundReportCard({ report }: { report: FoundReport }) {
       <h2 className="m-0 mt-1 font-display text-2xl font-extrabold leading-tight">
         {t(status.labelKey)}
       </h2>
-      <p className="m-0 mt-2 text-[15px] leading-snug">
+      <p className="m-0 mt-2 text-[0.9375rem] leading-snug">
         {report.municipalityLabel} · {report.publicRef}
       </p>
-      <p className="m-0 text-[15px] leading-snug">
+      <p className="m-0 text-[0.9375rem] leading-snug">
         {t('lookup.foundUpdated', { time: FOUND_DATE.format(new Date(report.lastStatusAt)) })}
       </p>
     </section>

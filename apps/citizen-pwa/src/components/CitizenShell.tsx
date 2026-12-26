@@ -228,7 +228,7 @@ export function CitizenShell({ children }: { children: ReactNode }) {
                 <Bantay mood="alarm" className="mx-auto block h-32 w-auto" />
                 <h2
                   id="foreground-alert-title"
-                  className="m-0 mt-2 text-balance font-display text-[27px] font-extrabold leading-tight"
+                  className="m-0 mt-2 text-balance font-display text-[1.6875rem] font-extrabold leading-tight"
                 >
                   {modalAlert.title}
                 </h2>
@@ -268,7 +268,7 @@ export function CitizenShell({ children }: { children: ReactNode }) {
                 lang={language}
               >
                 <WifiOff size={18} aria-hidden="true" className="shrink-0" />
-                <span className="text-[15px] font-bold leading-snug">
+                <span className="text-[0.9375rem] font-bold leading-snug">
                   {queueCount > 0
                     ? t(queueCount === 1 ? 'shell.offline.queuedOne' : 'shell.offline.queuedMany', {
                         count: queueCount,
@@ -294,7 +294,7 @@ export function CitizenShell({ children }: { children: ReactNode }) {
               >
                 <FileText size={20} className="shrink-0" aria-hidden="true" />
                 <div className="flex-1 min-w-0">
-                  <p className="m-0 text-[15px] font-bold leading-snug">
+                  <p className="m-0 text-[0.9375rem] font-bold leading-snug">
                     {t(
                       isConfirmingDiscard ? 'shell.draft.discardTitle' : 'shell.draft.resumeTitle',
                     )}
@@ -310,14 +310,14 @@ export function CitizenShell({ children }: { children: ReactNode }) {
                       onClick={() => {
                         setIsConfirmingDiscard(false)
                       }}
-                      className="min-h-11 border-0 bg-transparent px-3 text-[15px] font-bold"
+                      className="min-h-11 border-0 bg-transparent px-3 text-[0.9375rem] font-bold"
                     >
                       {t('shell.draft.keep')}
                     </button>
                     <button
                       type="button"
                       onClick={handleDiscardDraft}
-                      className="min-h-11 rounded-full border-0 bg-danger-600 px-4 text-[15px] font-bold text-white"
+                      className="min-h-11 rounded-full border-0 bg-danger-600 px-4 text-[0.9375rem] font-bold text-white"
                     >
                       {t('shell.draft.discardReport')}
                     </button>
@@ -327,7 +327,7 @@ export function CitizenShell({ children }: { children: ReactNode }) {
                     <button
                       type="button"
                       onClick={handleResumeDraft}
-                      className="min-h-11 rounded-full border-0 bg-surface-900 px-4 text-[15px] font-bold text-white"
+                      className="min-h-11 rounded-full border-0 bg-surface-900 px-4 text-[0.9375rem] font-bold text-white"
                     >
                       {t('shell.draft.resume')}
                     </button>
@@ -336,7 +336,7 @@ export function CitizenShell({ children }: { children: ReactNode }) {
                       onClick={() => {
                         setIsConfirmingDiscard(true)
                       }}
-                      className="min-h-11 border-0 bg-transparent px-1 text-[15px] font-bold"
+                      className="min-h-11 border-0 bg-transparent px-1 text-[0.9375rem] font-bold"
                       aria-label={t('shell.draft.discardLabel')}
                     >
                       {t('shell.draft.discard')}
@@ -415,7 +415,7 @@ export function CitizenShell({ children }: { children: ReactNode }) {
                           <Icon size={22} strokeWidth={2.5} className="text-white" />
                         </motion.span>
                       </span>
-                      <span className="whitespace-nowrap text-[13px] font-bold leading-none text-danger-600">
+                      <span className="whitespace-nowrap text-[min(0.8125rem,4vw)] font-bold leading-none text-danger-600">
                         {label}
                       </span>
                     </motion.button>
@@ -443,7 +443,7 @@ export function CitizenShell({ children }: { children: ReactNode }) {
                       />
                     </motion.div>
                     <span
-                      className={`text-[13px] font-semibold leading-none ${isActive ? 'text-brand-600' : 'text-surface-600'}`}
+                      className={`text-[min(0.8125rem,4vw)] font-semibold leading-none ${isActive ? 'text-brand-600' : 'text-surface-600'}`}
                     >
                       {label}
                     </span>

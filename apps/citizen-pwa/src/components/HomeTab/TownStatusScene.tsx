@@ -63,7 +63,7 @@ function Eyebrow({ status, now }: { status: TownStatus; now: number }) {
   const severity = getSeverityPresentation(status.alert.severity)
   const ago = compactTimeKey(status.alert.publishedAt, now)
   return (
-    <p className="m-0 flex items-start gap-1.5 text-sm font-bold leading-snug text-danger-600 short:text-[13px]">
+    <p className="m-0 flex items-start gap-1.5 text-sm font-bold leading-snug text-danger-600 short:text-[0.8125rem]">
       <severity.icon size={17} className="mt-px shrink-0" />
       <span>
         {t('home.now.officialAlert')}, {t(ago.key, { count: ago.count })}
@@ -73,7 +73,7 @@ function Eyebrow({ status, now }: { status: TownStatus; now: number }) {
 }
 
 const ACTION_CLASS =
-  'chunky mt-3 flex min-h-12 items-center justify-center rounded-2xl px-4 text-base font-bold text-white no-underline'
+  'chunky mt-3 flex min-h-12 items-center justify-center rounded-2xl px-4 py-2 text-center text-base font-bold text-white no-underline'
 
 /** The one thing worth tapping for this status. */
 function StatusAction({
@@ -102,7 +102,7 @@ function StatusAction({
       return (
         <>
           {status.isEmergency && hasBag ? (
-            <p className="mt-1.5 text-[15px] font-bold text-surface-900">
+            <p className="mt-1.5 text-[0.9375rem] font-bold text-surface-900">
               {t('home.now.bagReady')}
             </p>
           ) : null}
@@ -115,7 +115,7 @@ function StatusAction({
       return status.alertElsewhere ? (
         <Link
           to="/alerts"
-          className="mt-1 flex min-h-11 items-center gap-2 text-[15px] font-bold leading-tight text-danger-600"
+          className="mt-1 flex min-h-11 items-center gap-2 text-[0.9375rem] font-bold leading-tight text-danger-600"
         >
           <Siren size={20} aria-hidden="true" className="shrink-0" />
           {status.alertElsewhere.title}
@@ -148,11 +148,11 @@ function StatusBubble({
       className="relative mx-4 mt-3 rounded-[26px] bg-white px-5 pb-4 pt-3.5"
     >
       <Eyebrow status={status} now={now} />
-      <h1 className="m-0 font-display text-[27px] font-extrabold leading-[1.08] text-surface-900 short:text-[24px]">
+      <h1 className="m-0 font-display text-[min(1.6875rem,8vw)] font-extrabold leading-[1.08] text-surface-900 short:text-[min(1.5rem,8vw)]">
         {title}
       </h1>
       {body ? (
-        <p className="mt-1.5 line-clamp-4 text-[15px] leading-snug text-surface-700 short:line-clamp-3">
+        <p className="mt-1.5 line-clamp-4 text-[0.9375rem] leading-snug text-surface-700 short:line-clamp-3">
           {body}
         </p>
       ) : null}

@@ -56,7 +56,7 @@ export function FeedCard({
             >
               {t(condition.labelKey)}
             </h2>
-            <span className="rounded-full bg-[#D5DEDD] px-2.5 py-0.5 text-[13px] font-bold">
+            <span className="rounded-full bg-[#D5DEDD] px-2.5 py-0.5 text-[0.8125rem] font-bold">
               {t('feed.card.unverified')}
             </span>
           </div>

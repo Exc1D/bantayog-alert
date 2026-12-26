@@ -192,7 +192,7 @@ export function SettingsPage() {
               isOn={autoLocation}
               onChange={handleAutoLocationToggle}
             />
-            <p className="m-0 py-3.5 text-[15px] leading-snug text-surface-700">
+            <p className="m-0 py-3.5 text-[0.9375rem] leading-snug text-surface-700">
               {t('settings.offlineNote')}
             </p>
             {window.deferredInstallPrompt ? (

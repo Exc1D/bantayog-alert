@@ -72,7 +72,7 @@ function BagSummary({ packed, isEmergency }: { packed: GoBag['packed']; isEmerge
   )
 }
 
-const TITLE_CLASS = 'm-0 font-display text-[22px] font-extrabold leading-tight text-[#4A2A00]'
+const TITLE_CLASS = 'm-0 font-display text-[1.375rem] font-extrabold leading-tight text-[#4A2A00]'
 
 export function GoBagCard({ bag, isEmergency }: { bag: GoBag; isEmergency: boolean }) {
   const { t } = useLanguage()
@@ -113,7 +113,7 @@ export function GoBagCard({ bag, isEmergency }: { bag: GoBag; isEmergency: boole
                   toggle(item)
                   haptics.light()
                 }}
-                className="flex w-full flex-col items-center gap-1.5 border-0 bg-transparent p-0 text-[13px] font-semibold leading-tight text-[#4A2A00]"
+                className="flex w-full flex-col items-center gap-1.5 border-0 bg-transparent p-0 text-[0.8125rem] font-semibold leading-tight text-[#4A2A00]"
               >
                 <span
                   className={`chunky relative flex h-14 w-14 items-center justify-center rounded-2xl pb-1 ${

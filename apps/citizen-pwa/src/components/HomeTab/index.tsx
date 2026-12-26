@@ -52,10 +52,10 @@ function EarlierAlertLink({ alert, now }: { alert: AlertDoc; now: number }) {
     >
       <Siren size={22} aria-hidden="true" className="shrink-0 text-danger-600" />
       <span className="min-w-0 flex-1">
-        <span className="block text-[13px] text-surface-700">
+        <span className="block text-[0.8125rem] text-surface-700">
           {t('home.now.earlierAlert', { time: t(ago.key, { count: ago.count }) })}
         </span>
-        <span className="block truncate text-[15px] font-bold">{alert.title}</span>
+        <span className="block truncate text-[0.9375rem] font-bold">{alert.title}</span>
       </span>
       <ChevronRight size={20} aria-hidden="true" className="shrink-0" />
     </Link>

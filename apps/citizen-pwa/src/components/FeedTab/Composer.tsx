@@ -267,7 +267,7 @@ export function Composer({
       className="rounded-3xl bg-surface-100 p-4"
     >
       <div className="flex items-start justify-between gap-3">
-        <h2 className="m-0 font-display text-[22px] font-extrabold leading-tight text-surface-900">
+        <h2 className="m-0 font-display text-[1.375rem] font-extrabold leading-tight text-surface-900">
           {t('feed.composer.title')}
         </h2>
         {onClose ? (

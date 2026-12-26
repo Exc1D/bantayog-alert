@@ -33,7 +33,7 @@ const EVENT_DATE = new Intl.DateTimeFormat(undefined, {
   timeStyle: 'short',
 })
 
-const TITLE_CLASS = 'm-0 font-display text-[22px] font-extrabold leading-tight'
+const TITLE_CLASS = 'm-0 font-display text-[1.375rem] font-extrabold leading-tight'
 
 const STATE_LABELS: Record<TrackingStage['state'], MessageKey> = {
   reached: 'track.stateReached',
@@ -173,7 +173,7 @@ function DatedUpdates({ events }: { events: TrackingNarrativeEvent[] }) {
               {EVENT_DATE.format(new Date(event.at))}
             </time>
             <h3 className="m-0 text-base font-bold leading-snug">{t(event.title)}</h3>
-            <p className="m-0 text-[15px] leading-snug">{t(event.detail)}</p>
+            <p className="m-0 text-[0.9375rem] leading-snug">{t(event.detail)}</p>
           </li>
         ))}
       </ol>

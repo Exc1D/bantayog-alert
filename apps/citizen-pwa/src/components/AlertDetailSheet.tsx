@@ -96,7 +96,7 @@ export function AlertDetailSheet({
           </div>
 
           {/* Title */}
-          <h2 className="mb-3 mt-0 font-display text-[26px] font-extrabold leading-[1.1] text-surface-900">
+          <h2 className="mb-3 mt-0 font-display text-[1.625rem] font-extrabold leading-[1.1] text-surface-900">
             {alert.title}
           </h2>
 
@@ -124,7 +124,7 @@ export function AlertDetailSheet({
 
           {/* Body */}
           <div>
-            <p className="m-0 whitespace-pre-wrap text-[17px] leading-relaxed text-surface-900">
+            <p className="m-0 whitespace-pre-wrap text-[1.0625rem] leading-relaxed text-surface-900">
               {alert.body}
             </p>
           </div>

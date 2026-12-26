@@ -117,7 +117,7 @@ export function PlacePicker({ place }: { place: Place }) {
             onClick={() => {
               choose(choice)
             }}
-            className={`flex min-h-16 items-center gap-3 rounded-2xl border-0 px-4 py-2 text-left text-[17px] font-bold leading-tight ${
+            className={`flex min-h-16 items-center gap-3 rounded-2xl border-0 px-4 py-2 text-left text-[1.0625rem] font-bold leading-tight ${
               isChosen
                 ? 'bg-surface-900 text-white'
                 : 'bg-surface-100 text-surface-900 active:bg-surface-200'

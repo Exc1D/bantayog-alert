@@ -94,15 +94,15 @@ export function DeleteAccountFlow({ onGoodbye }: Props) {
           >
             {t('account.deleteTitle')}
           </h2>
-          <p className="text-[15px] leading-snug text-surface-900 mb-2">
+          <p className="text-[0.9375rem] leading-snug text-surface-900 mb-2">
             {t('account.deleteIntro')}
           </p>
-          <ul className="text-[15px] leading-snug text-surface-900 mb-4 pl-5 space-y-1 list-disc">
+          <ul className="text-[0.9375rem] leading-snug text-surface-900 mb-4 pl-5 space-y-1 list-disc">
             <li>{t('account.deleteRemovesContact')}</li>
             <li>{t('account.deleteAnonymizes')}</li>
             <li>{t('account.deleteSignsOut')}</li>
           </ul>
-          <p className="text-[15px] leading-snug text-surface-900 mb-6">
+          <p className="text-[0.9375rem] leading-snug text-surface-900 mb-6">
             {t('account.deleteFinal')}
           </p>
           <div className="flex flex-col gap-2">
@@ -160,7 +160,7 @@ export function DeleteAccountFlow({ onGoodbye }: Props) {
             className="min-h-[52px] w-full rounded-2xl border-2 border-surface-200 px-4 text-base font-mono focus:border-danger-500 focus:outline-none mb-4 disabled:opacity-50 disabled:cursor-not-allowed"
           />
           {error && (
-            <p role="alert" className="mb-4 text-[15px] font-bold text-danger-600">
+            <p role="alert" className="mb-4 text-[0.9375rem] font-bold text-danger-600">
               {error}
             </p>
           )}

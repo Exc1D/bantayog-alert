@@ -29,7 +29,7 @@ export function SignalGuide() {
     <section aria-labelledby="signal-guide-title" className="px-4 pt-7">
       <h2
         id="signal-guide-title"
-        className="m-0 font-display text-[22px] font-extrabold leading-tight text-surface-900"
+        className="m-0 font-display text-[1.375rem] font-extrabold leading-tight text-surface-900"
       >
         {t('signals.title')}
       </h2>
@@ -38,11 +38,11 @@ export function SignalGuide() {
           <li key={level} className="flex items-center gap-3 text-surface-900">
             <span
               aria-hidden="true"
-              className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl font-display text-[28px] font-extrabold ${tile}`}
+              className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl font-display text-[1.75rem] font-extrabold ${tile}`}
             >
               {level}
             </span>
-            <span className="min-w-0 text-[15px] leading-snug">
+            <span className="min-w-0 text-[0.9375rem] leading-snug">
               <span className="sr-only">{t('signals.name', { level })}: </span>
               <span className="block font-bold">{t(threatKey)}</span>
               <span className="block text-surface-700">{t('signals.wind', { wind, hours })}</span>
@@ -50,7 +50,7 @@ export function SignalGuide() {
           </li>
         ))}
       </ul>
-      <p className="m-0 mt-3 text-[13px] text-surface-700">{t('signals.source')}</p>
+      <p className="m-0 mt-3 text-[0.8125rem] text-surface-700">{t('signals.source')}</p>
     </section>
   )
 }

@@ -22,7 +22,7 @@ function CallLink({
     <a
       href={`tel:${hotline.replace(/[^\d+]/g, '')}`}
       aria-label={label}
-      className="flex min-h-12 items-center justify-center gap-2 rounded-2xl border-2 border-surface-200 px-3 py-1.5 text-center text-[15px] font-bold leading-tight text-surface-900 no-underline active:bg-surface-100"
+      className="flex min-h-12 items-center justify-center gap-2 rounded-2xl border-2 border-surface-200 px-3 py-1.5 text-center text-[0.9375rem] font-bold leading-tight text-surface-900 no-underline active:bg-surface-100"
     >
       <Phone size={18} aria-hidden="true" className="shrink-0 text-danger-600" />
       {shortLabel}
@@ -71,7 +71,7 @@ export function QuickReport({
     <section aria-labelledby="quick-report-title" className="px-4 pb-7 pt-5 short:pt-3">
       <h2
         id="quick-report-title"
-        className={`m-0 font-display text-[26px] font-extrabold leading-none text-surface-900 short:text-[22px] ${
+        className={`m-0 font-display text-[1.625rem] font-extrabold leading-none text-surface-900 short:text-[1.375rem] ${
           // Small phone, big storm: the room goes to the 911 button.
           isEmergency ? 'short:sr-only' : ''
         }`}

@@ -75,14 +75,14 @@ export function TownBubble({
         data-status={status.kind}
         className="relative rounded-[26px] bg-white px-5 pb-4 pt-3 text-surface-900 shadow-lg"
       >
-        <h1 className="m-0 font-display text-[22px] font-extrabold leading-tight">{title}</h1>
+        <h1 className="m-0 font-display text-[1.375rem] font-extrabold leading-tight">{title}</h1>
         {body && !isObvious ? (
-          <p className="m-0 mt-0.5 line-clamp-2 text-[15px] leading-snug">{body}</p>
+          <p className="m-0 mt-0.5 line-clamp-2 text-[0.9375rem] leading-snug">{body}</p>
         ) : null}
         {status.kind === 'alert' ? (
           <Link
             to="/alerts"
-            className="chunky mt-3 flex min-h-12 items-center justify-center rounded-2xl bg-surface-900 px-4 pb-1 text-base font-bold text-white no-underline"
+            className="chunky mt-3 flex min-h-12 items-center justify-center rounded-2xl bg-surface-900 px-4 pb-3 pt-2 text-center text-base leading-tight font-bold text-white no-underline"
           >
             {t('home.now.viewAlert')}
           </Link>

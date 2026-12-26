@@ -29,7 +29,7 @@ function InstallCard() {
       <h2 className="m-0 font-display text-xl font-extrabold leading-tight">
         {t(isIos ? 'onboarding.install.iosTitle' : 'onboarding.install.title')}
       </h2>
-      <p className="m-0 mt-1 text-[15px] leading-snug">
+      <p className="m-0 mt-1 text-[0.9375rem] leading-snug">
         {t(isIos ? 'onboarding.install.iosBody' : 'onboarding.install.body')}
       </p>
       <div className="mt-3 flex gap-2">

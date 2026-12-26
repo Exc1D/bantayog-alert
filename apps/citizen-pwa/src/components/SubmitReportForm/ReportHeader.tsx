@@ -40,7 +40,7 @@ export function ReportHeader({
           </button>
           {step ? (
             <>
-              <p className="m-0 mr-auto flex min-h-11 items-center rounded-full bg-white px-4 text-sm font-bold text-surface-900">
+              <p className="m-0 mr-auto flex min-h-11 items-center whitespace-nowrap rounded-full bg-white px-4 text-sm font-bold text-surface-900">
                 <span className="sr-only">{t('wizard.stepOf', { step })}</span>
                 <span aria-hidden="true">{t('wizard.stepShort', { step })}</span>
               </p>
@@ -63,7 +63,7 @@ export function ReportHeader({
 }
 
 export const QUESTION_CLASS =
-  'm-0 p-0 font-display text-[22px] font-extrabold leading-tight text-surface-900'
+  'm-0 p-0 font-display text-[1.375rem] font-extrabold leading-tight text-surface-900'
 
 /** A choice that can be tapped on and off. Red ones mean someone needs rescue. */
 export function Choice({

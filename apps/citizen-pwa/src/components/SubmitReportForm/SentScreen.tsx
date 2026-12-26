@@ -294,7 +294,9 @@ function WhatHappensNext() {
             </span>
             <span>
               <span className="block text-base font-bold leading-tight">{t(title)}</span>
-              <span className="block text-[15px] leading-snug text-surface-700">{t(body)}</span>
+              <span className="block text-[0.9375rem] leading-snug text-surface-700">
+                {t(body)}
+              </span>
             </span>
           </li>
         ))}

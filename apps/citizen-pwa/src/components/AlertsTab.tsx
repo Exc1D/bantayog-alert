@@ -38,7 +38,7 @@ function AlertFacts({
   const towns = townNames(alert)
   return (
     <span className="block min-w-0 flex-1">
-      <span className="flex flex-wrap items-center gap-2 text-[13px] text-surface-700">
+      <span className="flex flex-wrap items-center gap-2 text-[0.8125rem] text-surface-700">
         <span
           className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold"
           style={{ backgroundColor: severity.bg, color: severity.fg }}
@@ -54,15 +54,15 @@ function AlertFacts({
         ) : null}
       </span>
       <span
-        className={`mt-2 block text-balance font-display font-extrabold leading-[1.15] ${isWhole ? 'text-2xl' : 'text-[21px]'}`}
+        className={`mt-2 block text-balance font-display font-extrabold leading-[1.15] ${isWhole ? 'text-2xl' : 'text-[1.3125rem]'}`}
       >
         {alert.title}
       </span>
       <span
         className={
           isWhole
-            ? 'mt-1.5 block whitespace-pre-wrap text-[17px] leading-normal text-surface-900'
-            : 'mt-1 line-clamp-3 text-[15px] leading-snug text-surface-700'
+            ? 'mt-1.5 block whitespace-pre-wrap text-[1.0625rem] leading-normal text-surface-900'
+            : 'mt-1 line-clamp-3 text-[0.9375rem] leading-snug text-surface-700'
         }
       >
         {alert.body}
@@ -233,7 +233,7 @@ export function AlertsTab() {
         {groups.map(({ titleKey, list, isCurrent }) =>
           list.length > 0 ? (
             <section key={titleKey} className="px-4 pt-5">
-              <h2 className="m-0 mb-3 font-display text-[22px] font-extrabold leading-tight text-surface-900">
+              <h2 className="m-0 mb-3 font-display text-[1.375rem] font-extrabold leading-tight text-surface-900">
                 {t(titleKey)}
               </h2>
               <div className="grid grid-cols-1 gap-3">
