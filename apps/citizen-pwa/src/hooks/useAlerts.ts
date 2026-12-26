@@ -20,6 +20,7 @@ export function useAlerts(): { alerts: AlertDoc[]; loading: boolean; error: Erro
       db(),
       (docs) => {
         setAlerts(docs)
+        setError(null)
         setLoading(false)
       },
       (err) => {

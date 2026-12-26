@@ -198,7 +198,7 @@ export function NearbyCard({ error, incidents, loading, onRetry, userLocation }:
   const { t } = useLanguage()
   if (loading) return <CardSkeleton label="Nearby" minHeight="min-h-28" />
 
-  if (error) {
+  if (error && incidents.length === 0) {
     return (
       <section data-home-slot="Nearby" className="min-h-28 border-b border-surface-200 px-5 py-5">
         <p className="m-0 text-xs font-bold uppercase tracking-[0.08em] text-surface-600">

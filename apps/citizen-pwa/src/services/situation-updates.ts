@@ -1,6 +1,7 @@
-import { addDoc, collection, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore'
+import { addDoc, collection, limit, orderBy, query, where } from 'firebase/firestore'
 import type { QueryDocumentSnapshot, Unsubscribe } from 'firebase/firestore'
 import { httpsCallable } from 'firebase/functions'
+import { onConfirmedSnapshot } from './confirmed-snapshot.js'
 import { db, ensureSignedIn, fns } from './firebase.js'
 
 const COLLECTION = 'situation_updates'
@@ -142,7 +143,7 @@ export function subscribeSituationUpdates(
     orderBy('createdAt', 'desc'),
     limit(FEED_LIMIT),
   )
-  return onSnapshot(
+  return onConfirmedSnapshot(
     q,
     (snap) => {
       const updates: SituationUpdate[] = []

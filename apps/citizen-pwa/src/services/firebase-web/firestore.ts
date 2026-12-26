@@ -1,7 +1,6 @@
 import {
   collection,
   getFirestore,
-  onSnapshot,
   query,
   where,
   orderBy,
@@ -10,6 +9,7 @@ import {
 } from 'firebase/firestore'
 import type { FirebaseApp } from 'firebase/app'
 import type { AlertDoc } from '@bantayog/shared-types'
+import { onConfirmedSnapshot } from '../confirmed-snapshot.js'
 
 const HAZARD_TITLE: Record<string, string> = {
   flood: 'Flood Alert',
@@ -71,7 +71,7 @@ export function subscribeAlerts(
   callback: (value: AlertDoc[]) => void,
   onError?: (error: Error) => void,
 ): () => void {
-  return onSnapshot(
+  return onConfirmedSnapshot(
     query(
       collection(db, 'alerts'),
       where('visibility', '==', 'public'),

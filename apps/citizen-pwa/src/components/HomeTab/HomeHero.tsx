@@ -291,9 +291,10 @@ export function HomeHero({
   if (alert) return <AlertHero alert={alert} />
 
   if (reportsLoading || incidentsLoading) return <BriefStatusHero state="loading" />
+  // Danger already known stays on screen even if the refresh failed.
+  if (hasKnownLocation && incidents.length > 0) return <IncidentHero incidents={incidents} />
   if (reportsError || incidentsError) return <BriefStatusHero state="error" />
   if (!hasKnownLocation) return <BriefStatusHero state="unknownArea" />
-  if (incidents.length > 0) return <IncidentHero incidents={incidents} />
 
   return <CalmHero {...(locationLabel ? { locationLabel } : {})} updatedAt={updatedAt} />
 }

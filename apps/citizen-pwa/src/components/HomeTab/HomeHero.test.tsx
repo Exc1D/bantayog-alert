@@ -111,6 +111,15 @@ describe('HomeHero', () => {
     expect(screen.getByText(/couldn't refresh your local brief/i)).toBeInTheDocument()
   })
 
+  it('keeps showing known incidents when the refresh fails', () => {
+    renderHome({ incidentResult: { incidents: [nearbyIncident], error: new Error('offline') } })
+
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
+      '1 incident reported nearby',
+    )
+    expect(screen.getByTestId('home-motion-nearby')).toHaveTextContent('Fire')
+  })
+
   it('renders an official alert as the dominant bounded hero without removing the secondary stack', () => {
     renderHome({ homeData: { alerts: [alert] }, incidentResult: { incidents: [nearbyIncident] } })
 

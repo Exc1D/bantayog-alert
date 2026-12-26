@@ -756,7 +756,7 @@ export function FeedTab() {
             <SkeletonCard />
             <SkeletonCard />
           </div>
-        ) : error ? (
+        ) : error && visibleUpdates.length === 0 ? (
           <div
             role="alert"
             className="mx-3 mt-2 p-4 rounded-xl bg-red-100 text-red-800 text-center text-sm"

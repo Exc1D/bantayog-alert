@@ -194,7 +194,7 @@ export function AlertsTab() {
             <SkeletonCard />
             <SkeletonCard />
           </div>
-        ) : error ? (
+        ) : error && sorted.length === 0 ? (
           <div
             role="alert"
             aria-live="assertive"

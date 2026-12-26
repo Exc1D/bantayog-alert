@@ -28,8 +28,9 @@ describe('subscribeAlerts', () => {
     mockLimit.mockReturnValue({ _tag: 'limit' })
     mockWhere.mockReturnValue({ _tag: 'whereVisibility' })
     mockQuery.mockReturnValue({ _tag: 'query' })
-    mockOnSnapshot.mockImplementation((_query, onNext) => {
+    mockOnSnapshot.mockImplementation((_query, _options, onNext) => {
       onNext({
+        metadata: { fromCache: false },
         docs: [
           {
             data: () => ({
@@ -77,8 +78,9 @@ describe('subscribeAlerts', () => {
     mockLimit.mockReturnValue({ _tag: 'limit' })
     mockWhere.mockReturnValue({ _tag: 'whereVisibility' })
     mockQuery.mockReturnValue({ _tag: 'query' })
-    mockOnSnapshot.mockImplementation((_query, onNext) => {
+    mockOnSnapshot.mockImplementation((_query, _options, onNext) => {
       onNext({
+        metadata: { fromCache: false },
         docs: [
           {
             id: 'alert-doc-1',
