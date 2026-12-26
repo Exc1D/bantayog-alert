@@ -20,21 +20,20 @@ function englishTitles(events: TrackingNarrativeEvent[]) {
 
 describe('buildTrackingTimeline', () => {
   it.each([
-    ['queued', 'saved', []],
-    ['draft_inbox', 'saved', []],
-    ['new', 'received', ['saved']],
-    ['awaiting_verify', 'being_reviewed', ['saved', 'received']],
-    ['verified', 'being_reviewed', ['saved', 'received']],
-    ['reopened', 'being_reviewed', ['saved', 'received']],
-    ['assigned', 'response_coordinated', ['saved', 'received', 'being_reviewed']],
-    ['acknowledged', 'response_coordinated', ['saved', 'received', 'being_reviewed']],
-    ['en_route', 'response_coordinated', ['saved', 'received', 'being_reviewed']],
-    ['on_scene', 'response_coordinated', ['saved', 'received', 'being_reviewed']],
-    ['resolved', 'addressed', ['saved', 'received', 'being_reviewed', 'response_coordinated']],
-    ['closed', 'addressed', ['saved', 'received', 'being_reviewed', 'response_coordinated']],
-    ['cancelled', 'addressed', ['saved', 'received']],
-    ['cancelled_false_report', 'addressed', ['saved', 'received']],
-    ['merged_as_duplicate', 'addressed', ['saved', 'received', 'being_reviewed']],
+    ['draft_inbox', 'received', []],
+    ['new', 'received', []],
+    ['awaiting_verify', 'being_reviewed', ['received']],
+    ['verified', 'being_reviewed', ['received']],
+    ['reopened', 'being_reviewed', ['received']],
+    ['assigned', 'response_coordinated', ['received', 'being_reviewed']],
+    ['acknowledged', 'response_coordinated', ['received', 'being_reviewed']],
+    ['en_route', 'response_coordinated', ['received', 'being_reviewed']],
+    ['on_scene', 'response_coordinated', ['received', 'being_reviewed']],
+    ['resolved', 'addressed', ['received', 'being_reviewed', 'response_coordinated']],
+    ['closed', 'addressed', ['received', 'being_reviewed', 'response_coordinated']],
+    ['cancelled', 'addressed', ['received']],
+    ['cancelled_false_report', 'addressed', ['received']],
+    ['merged_as_duplicate', 'addressed', ['received', 'being_reviewed']],
   ] as const)(
     'maps %s to %s without marking a later stage reached',
     (status, currentStage, reachedStages) => {
@@ -58,7 +57,6 @@ describe('buildTrackingTimeline', () => {
 
     expect(timeline.currentStage).toBe('not_accepted')
     expect(timeline.stages.map((stage) => stage.id)).toEqual([
-      'saved',
       'received',
       'being_reviewed',
       'not_accepted',

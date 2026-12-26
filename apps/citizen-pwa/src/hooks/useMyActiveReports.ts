@@ -25,6 +25,7 @@ type MyActiveReportsStatus = 'loading' | 'ready' | 'error'
 
 const REPORT_LOAD_ERROR = "We can't load your reports right now"
 
+/** A report is only stored here once the server took it, so "received" is true from the start. */
 function baseFromStored(entry: StoredReport): MyReport {
   return {
     publicRef: entry.publicRef,
@@ -33,7 +34,7 @@ function baseFromStored(entry: StoredReport): MyReport {
     lat: entry.lat,
     lng: entry.lng,
     submittedAt: entry.submittedAt,
-    status: 'queued',
+    status: 'new',
     ...(entry.municipalityLabel ? { municipalityLabel: entry.municipalityLabel } : {}),
     ...(entry.reportId ? { id: entry.reportId } : {}),
   }
@@ -98,7 +99,7 @@ export function useMyActiveReports(): {
     if (!storedLoaded) return
 
     // Derived state from the stored list — must be set synchronously so the
-    // map/profile/pill render the seeded queued state on the same frame the
+    // map/profile/pill render the stored reports on the same frame the
     // stored list resolves; deferring to a microtask flickers an empty UI.
     if (stored.length === 0) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -188,7 +189,7 @@ export function useMyActiveReports(): {
         doc(db(), 'report_lookup', entry.publicRef),
         (snap) => {
           if (!snap.exists()) {
-            // Backend hasn't materialised yet; keep status='queued'.
+            // Backend hasn't materialised yet; keep it as received.
             if (!firstEmitted) {
               firstEmitted = true
               markEntryResolved()

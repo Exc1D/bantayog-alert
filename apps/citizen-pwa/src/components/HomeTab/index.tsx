@@ -1,21 +1,28 @@
-import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronRight, Siren } from 'lucide-react'
 import type { AlertDoc } from '@bantayog/shared-types'
 import { useHomeTown } from '../../hooks/useHomeTown.js'
+import { useNow } from '../../hooks/useNow.js'
 import { useLanguage } from '../../hooks/useLanguage.js'
 import { useMunicipalityContact } from '../../hooks/useMunicipalityContact.js'
+import { useShareLiveReports } from '../../hooks/useLiveReports.js'
 import { usePublicIncidents } from '../../hooks/usePublicIncidents.js'
 import { relativeTimeKey } from '../../lib/time-ago.js'
 import { MUNI_LABELS_SORTED, MUNICIPALITY_LABELS } from '../SubmitReportForm/location-constants.js'
 import { earnedGifts } from './daily-questions.js'
 import { DailyQuestionCard, useDailyQuestion } from './DailyQuestionCard.js'
-import { useGoBag } from './go-bag.js'
+import { useGoBag, type GoBag } from './go-bag.js'
 import { GoBagCard } from './GoBagCard.js'
-import { HappeningList } from './HappeningList.js'
+import { DoneThisWeek, HappeningNow } from './HappeningList.js'
 import { useHomeData } from './HomeDataContext.js'
 import { QuickReport } from './QuickReport.js'
-import { earlierAlert, getTownStatus } from './town-status.js'
+import {
+  earlierAlert,
+  getTownStatus,
+  hasSeriousTrouble,
+  nearbyAlert,
+  type TownStatus,
+} from './town-status.js'
 import { TownStatusScene } from './TownStatusScene.js'
 import { YourReportCard } from './YourReportCard.js'
 
@@ -31,19 +38,6 @@ const NOT_ASKED: IncidentResult = {
   checkedAt: null,
   loading: false,
   error: null,
-}
-
-function useNow(): number {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      setNow(Date.now())
-    }, 60_000)
-    return () => {
-      window.clearInterval(timer)
-    }
-  }, [])
-  return now
 }
 
 /** The town picked on this phone, or else where the person last reported from. */
@@ -65,13 +59,39 @@ function EarlierAlertLink({ alert, now }: { alert: AlertDoc; now: number }) {
     >
       <Siren size={22} aria-hidden="true" className="shrink-0 text-danger-600" />
       <span className="min-w-0 flex-1">
-        <span className="block text-[13px] text-surface-700">
+        <span className="block text-[0.8125rem] text-surface-700">
           {t('home.now.earlierAlert', { time: t(ago.key, { count: ago.count }) })}
         </span>
-        <span className="block truncate text-[15px] font-bold">{alert.title}</span>
+        <span className="block truncate text-[0.9375rem] font-bold">{alert.title}</span>
       </span>
       <ChevronRight size={20} aria-hidden="true" className="shrink-0" />
     </Link>
+  )
+}
+
+function liveCountOf(status: TownStatus): number {
+  return status.kind === 'active' ? status.incidents.length : 0
+}
+
+function townLabel(townId = ''): string {
+  return MUNICIPALITY_LABELS[townId] ?? ''
+}
+
+/** Nothing playful beside danger: no question, and the go-bag is a plain list again. */
+function EverydayCards({
+  bag,
+  daily,
+  isPlayful,
+}: {
+  bag: GoBag
+  daily: ReturnType<typeof useDailyQuestion>
+  isPlayful: boolean
+}) {
+  return (
+    <>
+      {isPlayful ? <DailyQuestionCard daily={daily} /> : null}
+      <GoBagCard bag={bag} isEmergency={!isPlayful} />
+    </>
   )
 }
 
@@ -97,10 +117,13 @@ function HomeScreen({
     now,
     townId,
   })
+  useShareLiveReports(townId, liveCountOf(status))
   const bag = useGoBag()
   const daily = useDailyQuestion(now)
   const earlier = earlierAlert(alerts, townId, now)
   const isEmergency = status.kind === 'alert' && status.isEmergency
+  const isPlayful = !hasSeriousTrouble(status) && nearbyAlert({ alerts, now, townId }) === null
+  const place = townLabel(townId)
 
   return (
     <div data-testid="home-tab" lang={language} className="h-full overflow-y-auto bg-white">
@@ -120,21 +143,13 @@ function HomeScreen({
             <YourReportCard reports={reports} />
           </div>
         ) : null}
-        <QuickReport contact={contact} townId={townId} isEmergency={isEmergency} />
+        <QuickReport contact={contact} townId={townId} isEmergency={isEmergency}>
+          <HappeningNow incidents={incidentResult.incidents} now={now} place={place} />
+        </QuickReport>
         <div className="grid grid-cols-1 gap-5 px-4">
           {isEmergency ? <GoBagCard bag={bag} isEmergency /> : null}
-          <HappeningList
-            incidents={incidentResult.incidents}
-            now={now}
-            place={townId ? (MUNICIPALITY_LABELS[townId] ?? '') : ''}
-          />
-          {/* Nothing playful while an official emergency is on. */}
-          {isEmergency ? null : (
-            <>
-              <DailyQuestionCard daily={daily} />
-              <GoBagCard bag={bag} isEmergency={false} />
-            </>
-          )}
+          <DoneThisWeek incidents={incidentResult.incidents} now={now} place={place} />
+          {isEmergency ? null : <EverydayCards bag={bag} daily={daily} isPlayful={isPlayful} />}
         </div>
       </div>
     </div>

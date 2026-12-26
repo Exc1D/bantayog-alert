@@ -100,7 +100,8 @@ function normalizeTriage(triage: DraftTriage): DraftTriage {
 }
 
 function randomPublicRef(): string {
-  const chars = 'abcdefghijklmnopqrstuvwxyz0123456789'
+  // No l, o, 0 or 1: people read this number out loud and write it down.
+  const chars = 'abcdefghijkmnpqrstuvwxyz23456789'
   const buf = new Uint8Array(8)
   crypto.getRandomValues(buf)
   return Array.from(buf)

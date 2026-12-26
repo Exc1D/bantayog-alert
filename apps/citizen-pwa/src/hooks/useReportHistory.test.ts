@@ -63,8 +63,9 @@ describe('useReportHistory', () => {
     })
   })
 
-  it('does not ask the server about a report still saved on this phone', () => {
-    renderHook(() => useReportHistory('ABC123DE', 'queued'))
+  it('does not ask the server before there is a status with history', () => {
+    renderHook(() => useReportHistory('ABC123DE', undefined))
+    renderHook(() => useReportHistory('ABC123DE', 'draft_inbox'))
     expect(mockLoadReports).not.toHaveBeenCalled()
   })
 

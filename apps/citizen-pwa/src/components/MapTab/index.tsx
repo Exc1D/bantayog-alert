@@ -1,324 +1,527 @@
 import 'leaflet/dist/leaflet.css'
-import { useEffect, useRef } from 'react'
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { Crosshair } from 'lucide-react'
-import { PeekSheet } from './PeekSheet.js'
-import { DetailSheet } from './DetailSheet.js'
-import { DeleteSheet } from '../DeleteSheet.js'
-import { FilterBar } from './FilterBar.js'
-import { IncidentLayer } from './IncidentLayer.js'
-import { MyReportLayer } from './MyReportLayer.js'
-import { WITHDRAWABLE_STATUSES } from '../ProfileTab.js'
-import { useMapTab } from './useMapTab.js'
-import { useAlerts } from '../../hooks/useAlerts.js'
-import type { PublicIncident, MyReport } from './types.js'
-import { useLanguage } from '../../hooks/useLanguage.js'
-import { buildSituationalHeadline } from './situational-headline.js'
 import {
-  getHazardTypePresentation,
-  getOperationalStagePresentation,
-  getSeverityPresentation,
-} from '../../utils/status-registry.js'
-import { buildTrackingTimeline } from '../../utils/tracking-timeline.js'
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+  type RefObject,
+} from 'react'
+import type { Map as LeafletMap } from 'leaflet'
+import { useSearchParams } from 'react-router-dom'
+import { Crosshair, List, Map as MapIcon } from 'lucide-react'
+import { useAlerts } from '../../hooks/useAlerts.js'
+import { useHomeTown } from '../../hooks/useHomeTown.js'
+import { useLanguage } from '../../hooks/useLanguage.js'
+import { usePageTitle } from '../../hooks/usePageTitle.js'
+import { useMyActiveReports } from '../../hooks/useMyActiveReports.js'
+import { useNow } from '../../hooks/useNow.js'
+import { usePublicIncidents } from '../../hooks/usePublicIncidents.js'
+import { useReducedMotion } from '../../hooks/useReducedMotion.js'
+import { useWithdrawReport } from '../../hooks/useWithdrawReport.js'
+import { DeleteSheet } from '../DeleteSheet.js'
+import { DoneThisWeek, HappeningNow, byNews } from '../HomeTab/HappeningList.js'
+import { getTownStatus, isActiveIncident } from '../HomeTab/town-status.js'
+import { MUNI_LABELS_SORTED, MUNICIPALITY_LABELS } from '../SubmitReportForm/location-constants.js'
+import { TownSelect } from '../TownSelect.js'
+import { IncidentPins, MyReportPins } from './MapPin.js'
+import { IncidentCard, MyReportCard } from './PinCard.js'
+import type { MyReport, PublicIncident } from './types.js'
+import { TownBubble } from './TownBubble.js'
+import { isValidCoordinate } from './coordinates.js'
+import { NO_NUDGE, nudgePins } from './nudge-pins.js'
+import { centerPin, showTown, useLeafletMap, useZoom } from './useLeafletMap.js'
+import { canWithdraw } from './withdrawable.js'
 
-type Translate = ReturnType<typeof useLanguage>['t']
+type SelectedPin = { type: 'incident' | 'myReport'; id: string } | null
 
-interface LookupNavigationState {
-  selectedReportPublicRef?: unknown
-}
+type OpenPin = { incident: PublicIncident } | { report: MyReport }
 
-function buildIncidentPin(
-  incident: PublicIncident,
-  t: Translate,
-): {
-  id: string
-  type: 'incident'
-  label: string
-  severity: 'high' | 'medium' | 'low'
-} {
-  const hazard = getHazardTypePresentation(incident.reportType)
-  const severity = getSeverityPresentation(incident.severity)
-  return {
-    id: incident.id,
-    type: 'incident',
-    severity: incident.severity,
-    label: `${t(hazard.labelKey)} · ${t(severity.labelKey)} · ${incident.barangayId}, ${incident.municipalityLabel}`,
+/** The tapped pin, unless it has left the map since. */
+function findPin(
+  selected: SelectedPin,
+  incidents: PublicIncident[],
+  reports: MyReport[],
+): OpenPin | null {
+  if (selected?.type === 'incident') {
+    const incident = incidents.find(({ id }) => id === selected.id)
+    if (incident) return { incident }
+    // A link from Home can point at my own report, which has its own pin.
+    const mine = reports.find(({ id }) => id === selected.id)
+    return mine ? { report: mine } : null
   }
+  const report = reports.find(({ publicRef }) => publicRef === selected?.id)
+  return report ? { report } : null
 }
 
-function buildMyReportPin(
-  report: MyReport,
-  t: Translate,
-): { id: string; type: 'myReport'; label: string } {
-  const hazard = getHazardTypePresentation(report.reportType)
-  const stage = getOperationalStagePresentation(buildTrackingTimeline(report).currentStage)
-  return {
-    id: report.publicRef,
-    type: 'myReport',
-    label: t('map.pin.myReport', { hazard: t(hazard.labelKey), stage: t(stage.labelKey) }),
+type PinId = Exclude<SelectedPin, null>
+
+interface PinOnMap {
+  id: PinId
+  spot: [lat: number, lng: number]
+  open: OpenPin
+}
+
+function keyOf(open: OpenPin): string {
+  return 'incident' in open ? open.incident.id : open.report.publicRef
+}
+
+/** The open pin and its place in the walk through them; -1 when it is not on it. */
+function whereIs(
+  selected: SelectedPin,
+  incidents: PublicIncident[],
+  reports: MyReport[],
+  pins: readonly PinOnMap[],
+): { openPin: OpenPin | null; openId: string | null; position: number } {
+  const openPin = findPin(selected, incidents, reports)
+  const openId = openPin && keyOf(openPin)
+  return { openPin, openId, position: pins.findIndex(({ open }) => keyOf(open) === openId) }
+}
+
+function spotFor(open: OpenPin): PinOnMap['spot'] {
+  if ('report' in open) return [open.report.lat, open.report.lng]
+  // Old documents can lack a location, whatever the type says.
+  const location = open.incident.publicLocation as { lat: number; lng: number } | null | undefined
+  return [location?.lat ?? NaN, location?.lng ?? NaN]
+}
+
+/** Every pin in the order the card walks through them: what is happening now first. */
+function listPins(incidents: PublicIncident[], reports: MyReport[]): PinOnMap[] {
+  const sorted = [...incidents].sort(byNews)
+  const pins = [
+    ...reports.map(
+      (report): PinOnMap => ({
+        id: { type: 'myReport', id: report.publicRef },
+        spot: spotFor({ report }),
+        open: { report },
+      }),
+    ),
+    ...sorted.map(
+      (incident): PinOnMap => ({
+        id: { type: 'incident', id: incident.id },
+        spot: spotFor({ incident }),
+        open: { incident },
+      }),
+    ),
+  ]
+  return pins.filter(({ spot }) => isValidCoordinate(...spot))
+}
+
+/** OpenStreetMap asks to be named on every map. */
+function MapCredit() {
+  return (
+    <a
+      href="https://www.openstreetmap.org/copyright"
+      target="_blank"
+      rel="noopener noreferrer"
+      className="pointer-events-auto mb-2 inline-block rounded-full bg-white/90 px-2.5 py-1 text-[min(0.6875rem,3.2vw)] leading-none text-surface-900 no-underline"
+    >
+      © OpenStreetMap contributors
+    </a>
+  )
+}
+
+function Pins({
+  map,
+  incidents,
+  reports,
+  selectedId,
+  onSelect,
+}: {
+  map: LeafletMap
+  incidents: PublicIncident[]
+  reports: MyReport[]
+  selectedId: string | null
+  onSelect: (pin: SelectedPin) => void
+}) {
+  // Two reports from one street would cover each other: nudge the later one aside.
+  const zoom = useZoom(map)
+  const pins = listPins(incidents, reports)
+  const nudges = nudgePins(
+    pins.map(({ spot }) => {
+      const { x, y } = map.project(spot, zoom)
+      return [x, y]
+    }),
+  )
+  const nudgeById = new Map(pins.map(({ open }, index) => [keyOf(open), nudges[index] ?? NO_NUDGE]))
+  return (
+    <>
+      <IncidentPins
+        map={map}
+        incidents={incidents}
+        nudgeById={nudgeById}
+        selectedId={selectedId}
+        onTap={({ id }) => {
+          onSelect({ type: 'incident', id })
+        }}
+      />
+      <MyReportPins
+        map={map}
+        reports={reports}
+        nudgeById={nudgeById}
+        selectedId={selectedId}
+        onTap={({ publicRef }) => {
+          onSelect({ type: 'myReport', id: publicRef })
+        }}
+      />
+    </>
+  )
+}
+
+/** Pins are small and close together: this walks through them without aiming. */
+function NextPinButton({
+  position,
+  count,
+  onTap,
+}: {
+  position: number
+  count: number
+  onTap: () => void
+}) {
+  const { t } = useLanguage()
+  // Position 0: a pin from another town, which is not on this walk.
+  if (count < 2 || position === 0) return null
+  return (
+    <button type="button" onClick={onTap} className="btn btn--primary btn--full mt-3">
+      {position === count ? t('map.first') : t('map.next', { position, count })}
+    </button>
+  )
+}
+
+function PinCard({
+  pin,
+  next,
+  onClose,
+  onWithdraw,
+}: {
+  pin: OpenPin
+  next: ReactNode
+  onClose: () => void
+  onWithdraw: (report: MyReport) => void
+}) {
+  if ('incident' in pin) {
+    return <IncidentCard incident={pin.incident} next={next} onClose={onClose} />
   }
+  const { report } = pin
+  return (
+    <MyReportCard
+      report={report}
+      next={next}
+      onClose={onClose}
+      onWithdraw={
+        canWithdraw(report)
+          ? () => {
+              onWithdraw(report)
+            }
+          : null
+      }
+    />
+  )
 }
 
-export function MapTab() {
-  const mapElRef = useRef<HTMLDivElement | null>(null)
-  const appliedMunicipalityRef = useRef<string | null>(null)
+/** The town in the link that opened the map, or else the one this phone watches. */
+function useMapTown(): [string, (townId: string) => void] {
   const [searchParams] = useSearchParams()
-  const location = useLocation()
-  const navigate = useNavigate()
+  const homeTown = useHomeTown()
+  const linkedLabel = searchParams.get('municipality')?.trim()
+  const linkedTown = MUNI_LABELS_SORTED.find(({ label }) => label === linkedLabel)?.id
+  const [picked, setPicked] = useState<string | null>(null)
+  return [picked ?? linkedTown ?? homeTown ?? '', setPicked]
+}
 
-  const lookupState =
-    location.state && typeof location.state === 'object'
-      ? (location.state as LookupNavigationState)
-      : null
-  const lookupReportRefFromState =
-    typeof lookupState?.selectedReportPublicRef === 'string'
-      ? lookupState.selectedReportPublicRef
-      : null
-  const lookupReportRefFromUrl = searchParams.get('reportId')
-  const lookupReportRef = lookupReportRefFromState ?? lookupReportRefFromUrl ?? null
-  const municipalityFocus = searchParams.get('municipality')?.trim() ?? ''
+/** Every pin for the chosen town, and what Bantay says about them. */
+function useTownReports(townId: string): {
+  incidents: PublicIncident[]
+  reports: MyReport[]
+  pins: PinOnMap[]
+  isLoading: boolean
+  summary: Pick<
+    ComponentProps<typeof TownBubble>,
+    'status' | 'now' | 'place' | 'checkedAt' | 'hasDonePins'
+  >
+} {
+  const { t } = useLanguage()
+  const now = useNow()
+  const town = MUNICIPALITY_LABELS[townId] ?? ''
+  const nearby = usePublicIncidents({ municipality: town })
+  const { reports } = useMyActiveReports()
+  const { alerts, error: alertsError, loading: alertsLoading } = useAlerts()
 
-  // Translated here, not carried in route state: a link from a notification
-  // has no state, and the language can change after the lookup.
-  const { language, t } = useLanguage()
-  const lookupMessage = t('lookup.found')
+  // My own report has its own pin; do not draw it twice.
+  const myIds = new Set(reports.map((report) => report.id))
+  const incidents = nearby.incidents.filter(({ id }) => !myIds.has(id))
+  const status = getTownStatus({
+    alerts,
+    alertsError,
+    alertsLoading,
+    incidents: nearby.incidents,
+    incidentsComplete: nearby.isComplete,
+    incidentsError: nearby.error,
+    incidentsLoading: nearby.loading,
+    now,
+    townId: townId || undefined,
+    isEveryTown: townId === '',
+  })
+  return {
+    incidents,
+    reports,
+    pins: listPins(
+      incidents,
+      reports.filter(({ municipalityLabel }) => !town || municipalityLabel === town),
+    ),
+    isLoading: nearby.loading,
+    summary: {
+      status,
+      now,
+      place: town || t('town.province'),
+      checkedAt: nearby.checkedAt,
+      hasDonePins: incidents.some((incident) => !isActiveIncident(incident)),
+    },
+  }
+}
 
-  const {
-    mapInstance,
-    isOffline,
-    filters,
-    setFilters,
-    selectedPin,
-    sheetPhase,
-    deleteSheetOpen,
-    visibleIncidents,
-    myReports,
-    selectedIncident,
-    selectedMyReport,
-    incidentsLoading,
-    incidentsError,
-    myReportsLoading,
-    myReportsError,
-    showEmpty,
-    showFilterHint,
-    handleRecenter,
-    handleDismiss,
-    handleExpand,
-    handleCollapse,
-    handleNavigateToReport,
-    handleDeleteRequest,
-    handleDeleteConfirm,
-    handleDeleteCancel,
-    setSelectedPin,
-    setSheetPhase,
-  } = useMapTab(mapElRef)
-  const { alerts, loading: alertsLoading, error: alertsError } = useAlerts()
+/** Keeps the chosen town, with all its pins, in view. */
+function useTownView(
+  map: LeafletMap | null,
+  townId: string,
+  pins: readonly PinOnMap[],
+  isLoading: boolean,
+  openPin: OpenPin | null,
+  cardRef: RefObject<HTMLDivElement | null>,
+): () => void {
+  const canGlide = !useReducedMotion()
+  const hasShownTown = useRef(false)
 
-  useEffect(() => {
-    if (municipalityFocus === '' || appliedMunicipalityRef.current === municipalityFocus) return
-    appliedMunicipalityRef.current = municipalityFocus
-    // URL focus initializes the existing filter; later chip selections remain user-controlled.
-    setFilters({ municipality: municipalityFocus })
-  }, [municipalityFocus, setFilters])
-
-  const lookupMatchedReport = lookupReportRef
-    ? (myReports.find((entry) => entry.publicRef === lookupReportRef) ?? null)
-    : null
-
-  // Show banner as soon as we know a report was looked up or opened from a
-  // notification tap, even if it is not yet in the local cache.
-  const lookupSuccessMessage = lookupReportRef ? lookupMessage : null
-  const trimmedFilterMunicipality = filters.municipality.trim()
-  const headlinePlace =
-    trimmedFilterMunicipality.length > 0
-      ? trimmedFilterMunicipality
-      : (selectedIncident?.municipalityLabel ?? selectedMyReport?.municipalityLabel ?? 'Daet')
-  const headline =
-    isOffline ||
-    alertsLoading ||
-    alertsError ||
-    incidentsLoading ||
-    incidentsError ||
-    myReportsLoading ||
-    myReportsError
-      ? null
-      : buildSituationalHeadline({
-          alertCount: alerts.length,
-          incidentCount: visibleIncidents.length + myReports.length,
-          municipalityLabel: headlinePlace,
-        })
-  const situationalHeadline = headline ? t(headline.key, headline.vars) : null
-  const headlineTopClass = lookupSuccessMessage ? 'top-[8.25rem]' : 'top-[4.75rem]'
-
-  // Auto-select and expand the looked-up report when it appears in myReports.
-  useEffect(() => {
-    if (!lookupMatchedReport) return undefined
-    const selectTimeout = window.setTimeout(() => {
-      setSelectedPin(buildMyReportPin(lookupMatchedReport, t))
-      setSheetPhase('expanded')
-    }, 0)
-    const clearStateTimeout = window.setTimeout(() => {
-      // Clear router state when we arrived via LookupScreen navigation.
-      if (lookupReportRefFromState) {
-        void navigate('/', { replace: true, state: null })
-      }
-      // Clear URL param when we arrived via SW notificationclick.
-      if (lookupReportRefFromUrl) {
-        const url = new URL(window.location.href)
-        url.searchParams.delete('reportId')
-        window.history.replaceState(null, '', url.toString())
-      }
-    }, 3000)
-    return () => {
-      window.clearTimeout(selectTimeout)
-      window.clearTimeout(clearStateTimeout)
-    }
-  }, [
-    lookupMatchedReport,
-    lookupReportRefFromState,
-    lookupReportRefFromUrl,
-    navigate,
-    setSelectedPin,
-    setSheetPhase,
-    t,
-  ])
-
-  const handleIncidentTap = (incident: PublicIncident) => {
-    setSelectedPin(buildIncidentPin(incident, t))
-    setSheetPhase('peek')
+  function fitTown(): void {
+    if (!map) return
+    const spots = isLoading ? [] : pins.map(({ spot }) => spot)
+    // The first view appears in place; later moves glide.
+    showTown(map, townId, spots, hasShownTown.current && canGlide && !openPin)
+    hasShownTown.current = true
   }
 
-  const handleMyReportTap = (report: MyReport) => {
-    setSelectedPin(buildMyReportPin(report, t))
-    setSheetPhase('peek')
+  useEffect(() => {
+    fitTown()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new pin must not move the map under a finger
+  }, [map, townId, isLoading])
+
+  const openId = openPin && keyOf(openPin)
+  useEffect(() => {
+    if (!map || !openPin) return
+    const spot = spotFor(openPin)
+    if (!isValidCoordinate(...spot)) return
+    centerPin(map, spot, cardRef.current?.offsetHeight ?? 0, canGlide)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per opened pin, not on every refresh of it
+  }, [map, openId, isLoading])
+
+  return fitTown
+}
+
+/** The same pins as rows, for anyone who would rather read than aim. */
+function PinList({
+  incidents,
+  now,
+  place,
+}: {
+  incidents: PublicIncident[]
+  now: number
+  place: string
+}) {
+  const { t } = useLanguage()
+  return (
+    <div
+      data-testid="map-list"
+      className="absolute inset-0 z-[700] grid grid-cols-1 content-start gap-6 overflow-y-auto bg-white px-4 pb-8 pt-20"
+    >
+      {incidents.length > 0 ? null : (
+        <p className="m-0 text-base text-surface-900">{t('map.noPins')}</p>
+      )}
+      <HappeningNow incidents={incidents} now={now} place={place} isWhole />
+      <DoneThisWeek incidents={incidents} now={now} place={place} isWhole />
+    </div>
+  )
+}
+
+function TopBar({
+  townId,
+  onTown,
+  isList,
+  onToggleList,
+  onRecenter,
+}: {
+  townId: string
+  onTown: (townId: string) => void
+  isList: boolean
+  onToggleList: () => void
+  onRecenter: () => void
+}) {
+  const { t } = useLanguage()
+  return (
+    <div
+      className="pointer-events-none absolute inset-x-0 top-0 z-[800] flex items-start gap-2 px-4 large:flex-wrap large:[&>label]:w-full [&>*]:pointer-events-auto [&>*]:shadow-lg"
+      style={{ paddingTop: 'max(12px, env(safe-area-inset-top, 0px))' }}
+    >
+      <TownSelect
+        townId={townId}
+        onChange={onTown}
+        label={t('map.filter.byMunicipality')}
+        allLabel={t('town.all')}
+      />
+      <button
+        type="button"
+        aria-pressed={isList}
+        onClick={onToggleList}
+        className="ml-auto flex min-h-11 shrink-0 items-center gap-2 rounded-full border-0 bg-white px-4 narrow:px-3 text-base font-bold text-surface-900"
+      >
+        {isList ? <MapIcon size={20} aria-hidden="true" /> : <List size={20} aria-hidden="true" />}
+        <span className="large:sr-only narrow:sr-only">
+          {t(isList ? 'shell.tab.map' : 'map.list')}
+        </span>
+      </button>
+      <button
+        type="button"
+        onClick={onRecenter}
+        aria-label={t('map.recenter')}
+        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-0 bg-white text-surface-900"
+      >
+        <Crosshair size={22} aria-hidden="true" />
+      </button>
+    </div>
+  )
+}
+
+/** The open pin, or what Bantay says about the town. */
+function BottomCard({
+  openPin,
+  position,
+  pins,
+  summary,
+  onOpen,
+  onClose,
+  onWithdraw,
+}: {
+  openPin: OpenPin | null
+  position: number
+  pins: readonly PinOnMap[]
+  summary: ReturnType<typeof useTownReports>['summary']
+  onOpen: (index: number) => void
+  onClose: () => void
+  onWithdraw: (report: MyReport) => void
+}) {
+  if (!openPin) {
+    return (
+      <TownBubble
+        {...summary}
+        pinCount={pins.length}
+        onShowPins={() => {
+          onOpen(0)
+        }}
+        credit={<MapCredit />}
+      />
+    )
+  }
+  return (
+    <>
+      <MapCredit />
+      <PinCard
+        pin={openPin}
+        next={
+          <NextPinButton
+            position={position + 1}
+            count={pins.length}
+            onTap={() => {
+              onOpen((position + 1) % pins.length)
+            }}
+          />
+        }
+        onClose={onClose}
+        onWithdraw={onWithdraw}
+      />
+    </>
+  )
+}
+
+/** A new link opens its own pin, wherever the map was before. */
+export function MapTab() {
+  const [searchParams] = useSearchParams()
+  return <MapScreen key={searchParams.toString()} linkedPinId={searchParams.get('pin')} />
+}
+
+function MapScreen({ linkedPinId }: { linkedPinId: string | null }) {
+  const { language, t } = useLanguage()
+  usePageTitle(t('shell.tab.map'))
+  const mapElementRef = useRef<HTMLDivElement | null>(null)
+  const [townId, setTownId] = useMapTown()
+  const [selected, setSelected] = useState<SelectedPin>(
+    linkedPinId ? { type: 'incident', id: linkedPinId } : null,
+  )
+  const [isList, setIsList] = useState(false)
+  const withdrawal = useWithdrawReport()
+  const closeCard = useCallback(() => {
+    setSelected(null)
+  }, [])
+  const map = useLeafletMap(mapElementRef, closeCard)
+
+  const { incidents, reports, pins, isLoading, summary } = useTownReports(townId)
+  const { openPin, openId, position } = whereIs(selected, incidents, reports, pins)
+  const cardRef = useRef<HTMLDivElement | null>(null)
+  const fitTown = useTownView(map, townId, pins, isLoading, openPin, cardRef)
+
+  function openPinAt(index: number): void {
+    setSelected(pins[index]?.id ?? null)
   }
 
   return (
     <div lang={language} className="absolute inset-0 isolate">
-      <div ref={mapElRef} className="w-full h-full" />
-
-      {lookupSuccessMessage ? (
-        <div
-          role="status"
-          aria-live="polite"
-          className="absolute left-3 right-3 top-[4.5rem] z-[850] rounded-xl border border-success-500/20 bg-white px-4 py-3 text-sm font-semibold text-success-600 shadow-lg"
-        >
-          {lookupSuccessMessage}
-        </div>
+      <div ref={mapElementRef} className="h-full w-full" />
+      {map ? (
+        <Pins
+          map={map}
+          incidents={incidents}
+          reports={reports}
+          selectedId={openId}
+          onSelect={setSelected}
+        />
       ) : null}
 
-      {situationalHeadline ? (
-        <div
-          role="status"
-          aria-live="polite"
-          className={`pointer-events-none absolute left-4 right-4 ${headlineTopClass} z-[830] text-sm font-bold text-surface-900 [text-shadow:0_1px_0_rgba(255,255,255,0.9)]`}
-        >
-          {alerts.length > 0 ? (
-            <button
-              type="button"
-              onClick={() => void navigate('/alerts')}
-              className="pointer-events-auto text-left underline decoration-surface-900/40 decoration-2 underline-offset-4"
-            >
-              {situationalHeadline}
-            </button>
-          ) : (
-            <span>{situationalHeadline}</span>
-          )}
-        </div>
-      ) : null}
+      <TopBar
+        townId={townId}
+        onTown={(nextTownId) => {
+          setTownId(nextTownId)
+          setSelected(null)
+        }}
+        isList={isList}
+        onToggleList={() => {
+          setSelected(null)
+          setIsList(!isList)
+        }}
+        onRecenter={() => {
+          setSelected(null)
+          setIsList(false)
+          fitTown()
+        }}
+      />
+      {isList ? <PinList incidents={incidents} now={summary.now} place={summary.place} /> : null}
 
-      <div className="absolute top-0 left-0 right-0 z-[800] px-3 pt-3 pointer-events-none">
-        <div className="pointer-events-auto">
-          <FilterBar filters={filters} onChange={setFilters} disabled={isOffline} />
+      <div
+        hidden={isList}
+        className="pointer-events-none absolute inset-x-0 bottom-3 z-[1001] mx-auto max-w-lg px-3"
+      >
+        <div ref={cardRef} className="[&_section]:pointer-events-auto">
+          <BottomCard
+            openPin={openPin}
+            position={position}
+            pins={pins}
+            summary={summary}
+            onOpen={openPinAt}
+            onClose={closeCard}
+            onWithdraw={withdrawal.ask}
+          />
         </div>
       </div>
 
-      {mapInstance ? (
-        <>
-          <IncidentLayer
-            map={mapInstance}
-            incidents={visibleIncidents}
-            suppressedIds={new Set(myReports.flatMap((r) => (r.id ? [r.id] : [])))}
-            onPinTap={handleIncidentTap}
-          />
-          <MyReportLayer map={mapInstance} reports={myReports} onPinTap={handleMyReportTap} />
-        </>
-      ) : null}
-
-      {/* Location FAB — shifts up when sheet is visible to avoid overlap */}
-      <button
-        type="button"
-        onClick={handleRecenter}
-        className={`absolute z-[800] w-11 h-11 rounded-full bg-white shadow-lg flex items-center justify-center text-surface-900 active:scale-95 transition-transform ${sheetPhase === 'hidden' ? 'bottom-4 right-3' : 'bottom-[10rem] right-3'}`}
-        aria-label={t('map.recenter')}
-      >
-        <Crosshair size={20} />
-      </button>
-
-      {showEmpty || showFilterHint ? (
-        <div
-          role="status"
-          className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-[800] max-w-[280px] px-6 py-5 rounded-xl bg-surface-100 shadow-lg text-center"
-        >
-          <p className="m-0 text-surface-600 text-sm">
-            {filters.municipality
-              ? t('map.emptyIn', { place: filters.municipality })
-              : t('map.empty')}
-          </p>
-        </div>
-      ) : null}
-
-      {isOffline ? (
-        <div
-          role="alert"
-          className="absolute left-0 right-0 bottom-0 z-[800] px-4 py-2 bg-surface-900/90 text-white text-center text-[0.8rem]"
-        >
-          {t('map.offline')}
-        </div>
-      ) : null}
-
-      <PeekSheet
-        sheetPhase={sheetPhase}
-        pin={selectedPin}
-        onExpand={handleExpand}
-        onDismiss={handleDismiss}
-        {...(selectedPin?.type === 'myReport' &&
-        selectedMyReport &&
-        WITHDRAWABLE_STATUSES.has(selectedMyReport.status)
-          ? { onDelete: handleDeleteRequest }
-          : {})}
-      />
-
-      {sheetPhase === 'expanded' && selectedIncident ? (
-        <DetailSheet
-          mode="public"
-          incident={selectedIncident}
-          sheetPhase={sheetPhase}
-          onClose={handleDismiss}
-          onCollapse={handleCollapse}
-          onReportSimilar={handleNavigateToReport}
-        />
-      ) : null}
-
-      {sheetPhase === 'expanded' && selectedMyReport ? (
-        <DetailSheet
-          mode="myReport"
-          report={selectedMyReport}
-          sheetPhase={sheetPhase}
-          onClose={handleDismiss}
-          onCollapse={handleCollapse}
-        />
-      ) : null}
-
-      <DeleteSheet
-        open={deleteSheetOpen}
-        publicRef={selectedMyReport?.publicRef ?? ''}
-        reportType={
-          selectedMyReport ? t(getHazardTypePresentation(selectedMyReport.reportType).labelKey) : ''
-        }
-        onConfirm={handleDeleteConfirm}
-        onCancel={handleDeleteCancel}
-      />
+      <DeleteSheet withdrawal={withdrawal} />
     </div>
   )
 }

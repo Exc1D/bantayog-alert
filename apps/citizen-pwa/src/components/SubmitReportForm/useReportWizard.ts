@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { startTransition, useEffect, useRef, useState } from 'react'
 import type { ReportType } from '@bantayog/shared-types'
 import { normalizeMsisdn } from '@bantayog/shared-validators'
 import { compressImage } from '@bantayog/shared-ui/image-compress'
@@ -7,6 +7,9 @@ import type { Draft, LocationConfidence } from '../../services/draft-store.js'
 import { deriveReportSeverity } from '../../services/report-severity.js'
 import { createDraft, type CreateDraftInput } from '../../services/submit-report.js'
 import { pickRescueDetails, type RescueDetails } from '../../services/rescue-details.js'
+import { choiceOf, isWithThem } from './place.js'
+import { useReportScreens, type FastReportPreset, type WizardStep } from './useReportScreens.js'
+import { forgetReportAnswers } from '../../lib/visit-store.js'
 import { wizardSnapshot, type WizardSnapshot } from '../../services/wizard-snapshot.js'
 
 export interface Step1Data {
@@ -14,6 +17,8 @@ export interface Step1Data {
   description: string
   peopleInjured: boolean
   peopleTrapped: boolean
+  /** False both ways can mean "nobody" or "not asked yet". Only this tells them apart. */
+  hasAnsweredPeople?: boolean
   urgencyReason?: string
   rescue?: RescueDetails
   photoFile: File | null
@@ -21,7 +26,6 @@ export interface Step1Data {
 
 export interface Step2Data {
   location: { lat: number; lng: number }
-  reporterName: string
   reporterMsisdn: string
   locationMethod: 'gps' | 'manual'
   locationConfidence: LocationConfidence
@@ -35,29 +39,6 @@ interface FormData {
   step1: Step1Data | null
   step2: Step2Data | null
 }
-
-interface ReviewReportData {
-  reportType: string
-  description: string
-  peopleInjured: boolean
-  peopleTrapped: boolean
-  locationConfidence: LocationConfidence
-  urgencyReason?: string
-  rescue?: RescueDetails
-  location: { lat: number; lng: number }
-  reporterName: string
-  reporterMsisdn: string
-  locationMethod: 'gps' | 'manual'
-  photoAttached: boolean
-  municipalityLabel?: string
-  barangayId?: string
-  nearestLandmark?: string
-}
-
-type WizardStep = 1 | 2 | 3
-
-/** The answer tapped on the "Someone trapped or hurt?" card that opened the fast report. */
-export type FastReportPreset = 'trapped' | 'injured'
 
 type ValidReportType =
   | 'flood'
@@ -88,10 +69,6 @@ export interface UseReportWizardOptions {
   linkedType?: string | null
 }
 
-function readLinkedNeed(value: string | null): FastReportPreset | null {
-  return value === 'trapped' || value === 'injured' ? value : null
-}
-
 /**
  * The link says what the person needs now, so its type wins over a saved
  * draft's. The words they already wrote are kept, on step 1 where they show.
@@ -111,7 +88,6 @@ export const EMPTY_STEP1_DATA: Step1Data = {
   description: '',
   peopleInjured: false,
   peopleTrapped: false,
-  urgencyReason: '',
   photoFile: null,
 }
 
@@ -120,18 +96,19 @@ export function useReportWizard({
   linkedNeed = null,
   linkedType = null,
 }: UseReportWizardOptions) {
+  const screens = useReportScreens(linkedNeed)
+  const { step } = screens
   const [hasLoadedSnapshot, setHasLoadedSnapshot] = useState(false)
-  const [step, setStep] = useState<WizardStep>(1)
   const [formData, setFormData] = useState<FormData>({ step1: null, step2: null })
   const [draft, setDraft] = useState<Draft | null>(null)
   const [secret, setSecret] = useState<string | null>(null)
   const [isCreatingDraft, setIsCreatingDraft] = useState(false)
-  const [draftError, setDraftError] = useState<string | null>(null)
-  // Not persisted in the wizard snapshot: the fast report is one short screen,
-  // and a refresh lands back on step 1 where the card is the first thing seen.
-  const [fastReportPreset, setFastReportPreset] = useState<FastReportPreset | null>(() =>
-    readLinkedNeed(linkedNeed),
-  )
+  const [hasDraftError, setHasDraftError] = useState(false)
+  // A double tap lands before the disabled button re-renders; two drafts would
+  // be two reports in the queue. Re-armed only when saving fails.
+  const isSavingRef = useRef(false)
+  // Answers are remembered through a reload, not beyond the report itself.
+  useEffect(() => forgetReportAnswers, [])
 
   // Resume an in-progress wizard from a prior session (refresh, accidental close).
   // photoFile is intentionally not persisted; the user re-attaches if needed.
@@ -139,15 +116,23 @@ export function useReportWizard({
     let cancelled = false
     void wizardSnapshot
       .load()
-      .then((snap) => {
+      .then(async (snap) => {
         if (cancelled) return
         const saved = snap
           ? hydrateWizardSnapshot(snap)
           : { step: 1 as const, formData: { step1: null, step2: null } }
         const opening = applyLinkedType(saved, linkedType)
-        setStep(opening.step)
         setFormData(opening.formData)
-        setHasLoadedSnapshot(true)
+        // Picked up again later: Back should still go through each question.
+        if (!screens.hasHistory && !screens.fastPreset) {
+          if (opening.step > 1) await screens.open({ step: 2 })
+          if (opening.step > 2) await screens.open({ step: 3 })
+        }
+        // The router changes screens in a transition. Joining it keeps the first
+        // question from flashing by before the saved one opens.
+        startTransition(() => {
+          setHasLoadedSnapshot(true)
+        })
       })
       .catch(() => {
         if (!cancelled) setHasLoadedSnapshot(true)
@@ -171,6 +156,7 @@ export function useReportWizard({
             description: formData.step1.description,
             peopleInjured: formData.step1.peopleInjured,
             peopleTrapped: formData.step1.peopleTrapped,
+            hasAnsweredPeople: formData.step1.hasAnsweredPeople ?? false,
             ...(formData.step1.urgencyReason
               ? { urgencyReason: formData.step1.urgencyReason }
               : {}),
@@ -181,31 +167,29 @@ export function useReportWizard({
     })
   }, [hasLoadedSnapshot, step, formData])
 
+  const handleStep1Change = (data: Step1Data) => {
+    setFormData((prev) => ({ ...prev, step1: data }))
+  }
+
   const handleStep1Next = (data: Step1Data) => {
     setFormData((prev) => ({ ...prev, step1: data }))
-    setStep(2)
+    if (screens.editing) screens.goBack()
+    else screens.goToStep(2)
   }
 
   const handleStep2Next = (data: Step2Data) => {
     setFormData((prev) => ({ ...prev, step2: data }))
-    setStep(3)
-  }
-
-  const handleStep2Back = () => {
-    setStep(1)
-  }
-
-  const handleStep3Back = () => {
-    setStep(2)
+    if (screens.editing) screens.goBack()
+    else screens.goToStep(3)
   }
 
   // One path from wizard data to a saved draft, shared by the full and fast
   // reports, so both get the same outbox, retries and SMS fallback.
   const submitDraft = async (step1: Step1Data, step2: Step2Data) => {
-    if (isCreatingDraft) return
-
+    if (isSavingRef.current) return
+    isSavingRef.current = true
     setIsCreatingDraft(true)
-    setDraftError(null)
+    setHasDraftError(false)
 
     try {
       const photo = await resolveDraftPhoto(step1.photoFile)
@@ -214,36 +198,42 @@ export function useReportWizard({
 
       setDraft(created)
       setSecret(draftSecret)
+      screens.goToStart()
+      forgetReportAnswers()
       // Prevent stale snapshot from causing a second draft on refresh.
       await wizardSnapshot.clear()
     } catch (err: unknown) {
-      setDraftError(err instanceof Error ? err.message : 'Failed to create draft')
+      console.error('[useReportWizard] could not save the report', err)
+      isSavingRef.current = false
+      setHasDraftError(true)
     } finally {
       setIsCreatingDraft(false)
     }
   }
 
   const handleStep3Submit = async () => {
-    if (!formData.step1 || !formData.step2) return
-    await submitDraft(formData.step1, formData.step2)
+    const { step1, step2 } = formData
+    if (!step1 || !step2) return
+    await submitDraft(withReporterPlace(step1, step2), step2)
   }
 
   const startFastReport = (preset: FastReportPreset) => {
-    setDraftError(null)
-    setFastReportPreset(preset)
+    setHasDraftError(false)
+    void screens.open({ fast: preset })
   }
 
   const handleFastBack = () => {
-    setDraftError(null)
-    setFastReportPreset(null)
+    setHasDraftError(false)
+    if (screens.isFirst) onNavigateHome()
+    else screens.goBack()
   }
 
   const handleFastSubmit = (step1: Step1Data, step2: Step2Data) => submitDraft(step1, step2)
 
   const handleStep1Back = () => {
-    // User abandoned the wizard from Step 1: drop the snapshot so a fresh
-    // /report visit starts clean rather than resuming the old draft.
-    void wizardSnapshot.clear()
+    // Words are kept: the app offers to finish or discard them. A type that was
+    // only tapped is not worth coming back to.
+    if (!formData.step1?.description) void wizardSnapshot.clear()
     onNavigateHome()
   }
 
@@ -260,13 +250,15 @@ export function useReportWizard({
     draft,
     secret,
     isCreatingDraft,
-    draftError,
-    fastReportPreset,
-    reviewReportData: buildReviewReportData(formData),
+    hasDraftError,
+    fastReportPreset: screens.fastPreset,
+    editing: screens.editing,
+    goToStep: screens.goToStep,
+    editStep: (editing: 1 | 2) => void screens.open({ edit: editing }),
+    leaveEdit: screens.goBack,
+    handleStep1Change,
     handleStep1Next,
     handleStep2Next,
-    handleStep2Back,
-    handleStep3Back,
     handleStep3Submit,
     handleStep1Back,
     handleSubmissionSuccess,
@@ -279,7 +271,7 @@ export function useReportWizard({
 function hydrateWizardSnapshot(snapshot: WizardSnapshot): { step: WizardStep; formData: FormData } {
   const legacyPatientCount = readLegacyPatientCount(snapshot.step2)
   const step1 = snapshot.step1
-    ? buildStep1DataFromSnapshot(snapshot.step1, legacyPatientCount)
+    ? buildStep1DataFromSnapshot(snapshot.step1, legacyPatientCount, snapshot.step > 1)
     : null
   const step2 = snapshot.step2 && step1 ? buildStep2DataFromSnapshot(snapshot.step2) : null
 
@@ -298,28 +290,43 @@ function clampRestoredStep(
   step2: Step2Data | null,
 ): WizardStep {
   const restoredStep = snapshotStep === 3 ? 3 : snapshotStep === 2 ? 2 : 1
-  const maxRestorableStep = step1 && step2 ? 3 : step1 ? 2 : 1
+  const maxRestorableStep = step1?.description ? (step2 ? 3 : 2) : 1
   return Math.min(restoredStep, maxRestorableStep) as WizardStep
+}
+
+function readPeople(
+  step1: NonNullable<WizardSnapshot['step1']>,
+  legacyPatientCount: number,
+  hasPassedStep1: boolean,
+): Pick<Step1Data, 'peopleInjured' | 'peopleTrapped' | 'hasAnsweredPeople'> {
+  const peopleInjured = readSnapshotBoolean(step1.peopleInjured) ?? legacyPatientCount > 0
+  const peopleTrapped = readSnapshotBoolean(step1.peopleTrapped) ?? false
+  return {
+    peopleInjured,
+    peopleTrapped,
+    hasAnsweredPeople:
+      hasPassedStep1 || step1.hasAnsweredPeople === true || peopleInjured || peopleTrapped,
+  }
 }
 
 function buildStep1DataFromSnapshot(
   step1: NonNullable<WizardSnapshot['step1']>,
   legacyPatientCount: number,
+  hasPassedStep1: boolean,
 ): Step1Data | null {
   const reportType = readNonEmptyString(step1.reportType)
-  const description = readNonEmptyString(step1.description)
+  const description = readNonEmptyString(step1.description) ?? ''
   const urgencyReason = readNonEmptyString(step1.urgencyReason)
   const rescue = pickRescueDetails(step1.rescue)
 
-  if (!reportType || !description || !isValidReportType(reportType)) {
+  if (!reportType || !isValidReportType(reportType)) {
     return null
   }
 
   return {
     reportType,
     description,
-    peopleInjured: readSnapshotBoolean(step1.peopleInjured) ?? legacyPatientCount > 0,
-    peopleTrapped: readSnapshotBoolean(step1.peopleTrapped) ?? false,
+    ...readPeople(step1, legacyPatientCount, hasPassedStep1),
     ...(urgencyReason ? { urgencyReason } : {}),
     ...(Object.keys(rescue).length > 0 ? { rescue } : {}),
     photoFile: null,
@@ -328,20 +335,18 @@ function buildStep1DataFromSnapshot(
 
 function buildStep2DataFromSnapshot(step2: NonNullable<WizardSnapshot['step2']>): Step2Data | null {
   const location = readSnapshotLocation(step2.location)
-  const reporterName = readNonEmptyString(step2.reporterName)
   const reporterMsisdn = readNonEmptyString(step2.reporterMsisdn)
   const municipalityId = readNonEmptyString(step2.municipalityId)
   const municipalityLabel = readNonEmptyString(step2.municipalityLabel)
   const barangayId = readNonEmptyString(step2.barangayId)
   const nearestLandmark = readNonEmptyString(step2.nearestLandmark)
 
-  if (!location || !reporterName || !reporterMsisdn) {
+  if (!location || !reporterMsisdn) {
     return null
   }
 
   return {
     location,
-    reporterName,
     reporterMsisdn,
     locationMethod: readLocationMethod(step2.locationMethod),
     locationConfidence: readLocationConfidence(step2.locationConfidence),
@@ -350,6 +355,16 @@ function buildStep2DataFromSnapshot(step2: NonNullable<WizardSnapshot['step2']>)
     ...(barangayId ? { barangayId } : {}),
     ...(nearestLandmark ? { nearestLandmark } : {}),
   }
+}
+
+/**
+ * "Where is it?" also says whether the reporter is with the people who need
+ * help. Without anyone hurt or trapped there is nobody to be with.
+ */
+function withReporterPlace(step1: Step1Data, step2: Step2Data): Step1Data {
+  const { rescue: answered, ...rest } = step1
+  if (!step1.peopleInjured && !step1.peopleTrapped) return rest
+  return { ...rest, rescue: { ...answered, ...isWithThem(choiceOf(step2)) } }
 }
 
 async function resolveDraftPhoto(photoFile: File | null): Promise<Blob | undefined> {
@@ -389,8 +404,8 @@ function buildCreateDraftInput(
   }
 }
 
-// The Step 3 consent covers sharing this number with responders, and the
-// success screen promises "We'll text you", hence smsConsent: true.
+// The consent before sending covers sharing this number with responders,
+// hence smsConsent: true. No texts are sent yet, and none are promised.
 // A number restored from an old snapshot may be unnormalized; drop it if invalid.
 function buildContact(reporterMsisdn: string): Pick<CreateDraftInput, 'contact'> {
   try {
@@ -475,27 +490,4 @@ function readLegacyPatientCount(step2: unknown): number {
   }
   const { patientCount } = step2 as { patientCount?: unknown }
   return typeof patientCount === 'number' ? patientCount : 0
-}
-
-function buildReviewReportData(formData: FormData): ReviewReportData | null {
-  if (!formData.step1 || !formData.step2) return null
-  return {
-    reportType: formData.step1.reportType,
-    description: formData.step1.description,
-    peopleInjured: formData.step1.peopleInjured,
-    peopleTrapped: formData.step1.peopleTrapped,
-    locationConfidence: formData.step2.locationConfidence,
-    ...(formData.step1.urgencyReason ? { urgencyReason: formData.step1.urgencyReason } : {}),
-    ...(formData.step1.rescue ? { rescue: formData.step1.rescue } : {}),
-    location: formData.step2.location,
-    reporterName: formData.step2.reporterName,
-    reporterMsisdn: formData.step2.reporterMsisdn,
-    locationMethod: formData.step2.locationMethod,
-    photoAttached: Boolean(formData.step1.photoFile),
-    ...(formData.step2.municipalityLabel
-      ? { municipalityLabel: formData.step2.municipalityLabel }
-      : {}),
-    ...(formData.step2.barangayId ? { barangayId: formData.step2.barangayId } : {}),
-    ...(formData.step2.nearestLandmark ? { nearestLandmark: formData.step2.nearestLandmark } : {}),
-  }
 }

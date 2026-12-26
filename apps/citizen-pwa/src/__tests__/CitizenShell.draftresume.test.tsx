@@ -40,10 +40,6 @@ vi.mock('../hooks/useReducedMotion', () => ({
   useReducedMotion: () => false,
 }))
 
-vi.mock('../components/ReportStatusPill', () => ({
-  ReportStatusPill: () => null,
-}))
-
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual('react-router-dom')
   return {
@@ -94,7 +90,7 @@ describe('CitizenShell — draft resume prompt', () => {
     await waitFor(() => {
       expect(screen.getByText(/unfinished report/i)).toBeInTheDocument()
     })
-    expect(screen.getByText(/hindi pa natapos/i)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Finish it' })).toBeInTheDocument()
   })
 
   it('does NOT show banner when no snapshot exists', async () => {

@@ -8,10 +8,13 @@ import { compactTimeKey } from '../lib/time-ago.js'
 import { getSeverityPresentation } from '../utils/status-registry.js'
 import { AlertDetailSheet } from './AlertDetailSheet.js'
 import { EmergencyCalls } from './EmergencyCalls.js'
-import { Bantay, type BantayMood } from './HomeTab/Bantay.js'
+import type { BantayMood } from './HomeTab/Bantay.js'
 import { byUrgency, isCurrentAlert, isEmergencyAlert } from './HomeTab/town-status.js'
-import { skyForHour, TownScene, type Sky } from './HomeTab/TownScene.js'
-import { SignalGuide } from './SignalGuide.js'
+import { BackButton } from './BackButton.js'
+import { SceneHeader } from './SceneHeader.js'
+import { skyForHour, type Sky } from './HomeTab/TownScene.js'
+import { SignalGuide, SignalNote } from './SignalGuide.js'
+import { signalOf } from '../lib/wind-signal.js'
 import { MUNICIPALITY_LABELS } from './SubmitReportForm/location-constants.js'
 
 type ListedAlert = AlertDoc & { issuedBy?: string }
@@ -36,7 +39,7 @@ function AlertFacts({
   const towns = townNames(alert)
   return (
     <span className="block min-w-0 flex-1">
-      <span className="flex flex-wrap items-center gap-2 text-[13px] text-surface-700">
+      <span className="flex flex-wrap items-center gap-2 text-[0.8125rem] text-surface-700">
         <span
           className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold"
           style={{ backgroundColor: severity.bg, color: severity.fg }}
@@ -52,15 +55,15 @@ function AlertFacts({
         ) : null}
       </span>
       <span
-        className={`mt-2 block text-balance font-display font-extrabold leading-[1.15] ${isWhole ? 'text-2xl' : 'text-[21px]'}`}
+        className={`mt-2 block text-balance font-display font-extrabold leading-[1.15] ${isWhole ? 'text-2xl' : 'text-[1.3125rem]'}`}
       >
         {alert.title}
       </span>
       <span
         className={
           isWhole
-            ? 'mt-1.5 block whitespace-pre-wrap text-[17px] leading-normal text-surface-900'
-            : 'mt-1 line-clamp-3 text-[15px] leading-snug text-surface-700'
+            ? 'mt-1.5 block whitespace-pre-wrap text-[1.0625rem] leading-normal text-surface-900'
+            : 'mt-1 line-clamp-3 text-[0.9375rem] leading-snug text-surface-700'
         }
       >
         {alert.body}
@@ -107,6 +110,36 @@ function AlertCard({
   )
 }
 
+const STORM_STEPS = ['alerts.do.listen', 'alerts.do.away', 'alerts.do.ready'] as const
+
+/** The alert says what is coming. This says what to do, in three lines. */
+function WhatToDo({ isStorm }: { isStorm: boolean }) {
+  const { t } = useLanguage()
+  return (
+    <section aria-labelledby="alert-do-title" className="mt-4 text-surface-900">
+      <h3 id="alert-do-title" className="m-0 font-display text-xl font-extrabold leading-tight">
+        {t('alerts.do.title')}
+      </h3>
+      <ol className="m-0 mt-2 grid list-none grid-cols-1 gap-2 p-0">
+        {STORM_STEPS.slice(0, isStorm ? undefined : 1).map((step, index) => (
+          <li
+            key={step}
+            className="flex items-baseline gap-2.5 text-base font-semibold leading-snug"
+          >
+            <span
+              aria-hidden="true"
+              className="w-4 shrink-0 text-center font-display text-xl font-extrabold leading-none"
+            >
+              {index + 1}
+            </span>
+            {t(step)}
+          </li>
+        ))}
+      </ol>
+    </section>
+  )
+}
+
 /** With one alert in effect there is nothing to choose: show all of it, and who to call. */
 function OnlyAlert({ alert }: { alert: ListedAlert }) {
   const { isUnread, markAsRead } = useAlertReadState()
@@ -117,6 +150,8 @@ function OnlyAlert({ alert }: { alert: ListedAlert }) {
   return (
     <article className="rounded-3xl bg-[#FFE9E3] p-4 text-surface-900">
       <AlertFacts alert={alert} isUnread={false} isWhole />
+      <SignalNote alert={alert} />
+      {isEmergencyAlert(alert) ? <WhatToDo isStorm={signalOf(alert) !== null} /> : null}
       <EmergencyCalls />
     </article>
   )
@@ -178,13 +213,10 @@ function WatchMessage({
   }
   return (
     <div role="status">
-      <p className={`font-bold ${watch === 'emergency' ? 'text-danger-600' : ''}`}>
-        {watch === 'emergency'
-          ? t('alerts.emergencyStrip')
-          : t(currentCount === 1 ? 'alerts.currentOne' : 'alerts.currentMany', {
-              count: currentCount,
-            })}
-      </p>
+      {/* One alert is right below, under "In effect now". */}
+      {currentCount > 1 ? (
+        <p className="font-bold">{t('alerts.currentMany', { count: currentCount })}</p>
+      ) : null}
       {isStale ? <p>{t('home.now.stale')}</p> : null}
     </div>
   )
@@ -202,9 +234,9 @@ export function AlertsTab() {
     .filter((alert) => !isCurrentAlert(alert, openedAt))
     .sort((a, b) => b.publishedAt - a.publishedAt)
   const watch = watchFor(current, loading, Boolean(error))
-  const sky = skyFor(watch, openedAt)
   const onlyAlert = current.length === 1 ? current[0] : undefined
   const isQuiet = current.length === 0
+  const signal = current.map(signalOf).find((level) => level !== null) ?? null
   const groups = [
     { titleKey: 'alerts.currentTitle', list: current, isCurrent: true },
     { titleKey: 'alerts.earlierTitle', list: earlier, isCurrent: false },
@@ -213,47 +245,27 @@ export function AlertsTab() {
   return (
     <div lang={language} className="h-full overflow-y-auto bg-white">
       <div className="mx-auto w-full max-w-lg pb-10">
-        <header
-          data-calm={watch === 'quiet'}
-          className={`relative isolate overflow-hidden px-4 ${
-            // In an emergency the warning comes before the picture.
-            isQuiet ? '' : 'flex items-end gap-1'
-          }`}
-          style={{ paddingTop: 'max(16px, env(safe-area-inset-top, 0px))' }}
+        <SceneHeader
+          title={t('alerts.title')}
+          sky={skyFor(watch, openedAt)}
+          mood={MOOD[watch]}
+          // In an emergency the warning comes before the picture.
+          isCompact={!isQuiet}
+          isAlertNamed={isQuiet}
+          controls={<BackButton />}
         >
-          <div className="absolute inset-0 -z-10">
-            <TownScene sky={sky} gifts={[]} />
-          </div>
-          <div
-            className={`rounded-[26px] bg-white px-5 pb-4 pt-3 text-[15px] leading-snug text-surface-900 [&_p]:m-0 ${
-              isQuiet ? '' : 'mb-5 min-w-0 flex-1'
-            }`}
-          >
-            <h1 className="m-0 font-display text-[27px] font-extrabold leading-[1.1]">
-              {t('alerts.title')}
-            </h1>
-            <WatchMessage
-              watch={watch}
-              currentCount={current.length}
-              isStale={Boolean(error)}
-              checkedAt={checkedAt}
-            />
-          </div>
-          <Bantay
-            mood={MOOD[watch]}
-            isNight={sky === 'night'}
-            className={
-              isQuiet
-                ? 'ml-auto mt-3 block h-[150px] w-auto short:h-24'
-                : 'block h-[124px] w-auto shrink-0'
-            }
+          <WatchMessage
+            watch={watch}
+            currentCount={current.length}
+            isStale={Boolean(error)}
+            checkedAt={checkedAt}
           />
-        </header>
+        </SceneHeader>
 
         {groups.map(({ titleKey, list, isCurrent }) =>
           list.length > 0 ? (
             <section key={titleKey} className="px-4 pt-5">
-              <h2 className="m-0 mb-3 font-display text-[22px] font-extrabold leading-tight text-surface-900">
+              <h2 className="m-0 mb-3 font-display text-[1.375rem] font-extrabold leading-tight text-surface-900">
                 {t(titleKey)}
               </h2>
               <div className="grid grid-cols-1 gap-3">
@@ -274,7 +286,12 @@ export function AlertsTab() {
             </section>
           ) : null,
         )}
-        <SignalGuide />
+        {watch === 'emergency' && !onlyAlert ? (
+          <div className="px-4 pt-3">
+            <WhatToDo isStorm={signal !== null} />
+          </div>
+        ) : null}
+        <SignalGuide inEffect={signal} />
       </div>
 
       <AlertDetailSheet

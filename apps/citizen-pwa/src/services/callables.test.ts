@@ -2,6 +2,7 @@ import '@testing-library/jest-dom/vitest'
 import { describe, it, expect, vi } from 'vitest'
 
 const mockHttpsCallable = vi.fn()
+const mockGetIdToken = vi.fn()
 
 vi.mock('firebase/functions', () => ({
   httpsCallable: (...args: unknown[]) => mockHttpsCallable(...args),
@@ -9,6 +10,7 @@ vi.mock('firebase/functions', () => ({
 
 vi.mock('./firebase.js', () => ({
   fns: () => 'mocked-functions',
+  auth: () => ({ currentUser: { getIdToken: mockGetIdToken } }),
 }))
 
 import { requestDataExport, registerCitizen, submitCitizenReport } from './callables'
@@ -55,6 +57,29 @@ describe('registerCitizen', () => {
     const result = await registerCitizen()
     expect(mockHttpsCallable).toHaveBeenCalledWith('mocked-functions', 'registerCitizen')
     expect(result).toEqual({ uid: 'user-1', role: 'citizen', accountStatus: 'active' })
+  })
+
+  it('refreshes the sign-in token, so the new account counts right away', async () => {
+    mockGetIdToken.mockReset().mockResolvedValue('new-token')
+    mockHttpsCallable.mockReturnValue(
+      vi.fn().mockResolvedValue({
+        data: { uid: 'user-1', role: 'citizen', accountStatus: 'active' },
+      }),
+    )
+    await registerCitizen()
+    expect(mockGetIdToken).toHaveBeenCalledWith(true)
+  })
+
+  it('still counts as registered when the token refresh fails', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    mockGetIdToken.mockReset().mockRejectedValue(new Error('offline'))
+    mockHttpsCallable.mockReturnValue(
+      vi.fn().mockResolvedValue({
+        data: { uid: 'user-1', role: 'citizen', accountStatus: 'active' },
+      }),
+    )
+    await expect(registerCitizen()).resolves.toMatchObject({ accountStatus: 'active' })
+    warn.mockRestore()
   })
 
   it('throws on invalid server response (missing fields)', async () => {

@@ -103,7 +103,7 @@ describe('useMyActiveReports', () => {
     expect(result.current.reports).toEqual([])
   })
 
-  it('returns queued local reports when firebase is not configured', async () => {
+  it('calls a saved report received when firebase is not configured: it was only saved after the server took it', async () => {
     mockHasFirebaseConfig.mockReturnValue(false)
     mockLoadReports.mockResolvedValue([
       {
@@ -124,13 +124,13 @@ describe('useMyActiveReports', () => {
     expect(result.current.reports).toEqual([
       expect.objectContaining({
         publicRef: 'local-1',
-        status: 'queued',
+        status: 'new',
       }),
     ])
     expect(mockOnSnapshot).not.toHaveBeenCalled()
   })
 
-  it('seeds queued status while waiting for backend confirmation', async () => {
+  it('calls a saved report received while its live status loads', async () => {
     mockLoadReports.mockResolvedValue([
       {
         publicRef: 'pending1',
@@ -150,7 +150,7 @@ describe('useMyActiveReports', () => {
     })
 
     expect(result.current.reports).toEqual([
-      expect.objectContaining({ publicRef: 'pending1', status: 'queued' }),
+      expect.objectContaining({ publicRef: 'pending1', status: 'new' }),
     ])
 
     // Lookup doc not yet materialised → emit non-existent snap; loading flips
@@ -325,7 +325,7 @@ describe('useMyActiveReports', () => {
       expect(result.current.error).toBe("We can't load your reports right now")
       expect(result.current.loading).toBe(false)
       expect(result.current.reports).toEqual([
-        expect.objectContaining({ publicRef: 'denied02', status: 'queued' }),
+        expect.objectContaining({ publicRef: 'denied02', status: 'new' }),
       ])
       expect(consoleError).toHaveBeenCalledWith('[useMyActiveReports] callable fallback failed', {
         code: 'unavailable',

@@ -2,6 +2,7 @@ import {
   Banknote,
   BatteryCharging,
   Check,
+  ChevronDown,
   Cookie,
   Droplets,
   FileText,
@@ -14,6 +15,8 @@ import {
   SprayCan,
   type LucideIcon,
 } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage.js'
 import { useHaptics } from '../../lib/haptics.js'
 import { Backpack } from './Backpack.js'
@@ -70,12 +73,53 @@ function BagSummary({ packed, isEmergency }: { packed: GoBag['packed']; isEmerge
   )
 }
 
-const TITLE_CLASS = 'm-0 font-display text-[22px] font-extrabold leading-tight text-[#4A2A00]'
+const TITLE_CLASS = 'm-0 font-display text-[1.375rem] font-extrabold leading-tight text-[#4A2A00]'
+
+/** One row in an emergency: the list opens on a tap, so the news stays near the top. */
+function FoldedBag({ packed, onOpen }: { packed: GoBag['packed']; onOpen: () => void }) {
+  const { t } = useLanguage()
+  return (
+    <button
+      type="button"
+      id={GO_BAG_SECTION_ID}
+      aria-expanded={false}
+      onClick={onOpen}
+      className="flex min-h-[72px] w-full items-center gap-3 rounded-[28px] border-0 bg-[#FFE3A3] px-4 py-2 text-left text-[#4A2A00]"
+    >
+      <Backpack packed={packed} className="h-14 w-auto shrink-0" />
+      <span className="min-w-0 flex-1">
+        <span className="block font-display text-xl font-extrabold leading-tight">
+          {t('home.bag.goTitle')}
+        </span>
+        <span className="block text-sm font-semibold">{t('home.bag.open')}</span>
+      </span>
+      <ChevronDown size={24} aria-hidden="true" className="shrink-0" />
+    </button>
+  )
+}
 
 export function GoBagCard({ bag, isEmergency }: { bag: GoBag; isEmergency: boolean }) {
   const { t } = useLanguage()
   const haptics = useHaptics()
   const { packed, toggle } = bag
+  const { hash } = useLocation()
+  useEffect(() => {
+    if (hash === `#${GO_BAG_SECTION_ID}`) {
+      document.getElementById(GO_BAG_SECTION_ID)?.scrollIntoView({ block: 'start' })
+    }
+  }, [hash])
+  // A link to the bag asks for the list itself.
+  const [isOpen, setIsOpen] = useState(hash === `#${GO_BAG_SECTION_ID}`)
+  if (isEmergency && !isOpen) {
+    return (
+      <FoldedBag
+        packed={packed}
+        onOpen={() => {
+          setIsOpen(true)
+        }}
+      />
+    )
+  }
   return (
     <section
       id={GO_BAG_SECTION_ID}
@@ -105,7 +149,7 @@ export function GoBagCard({ bag, isEmergency }: { bag: GoBag; isEmergency: boole
                   toggle(item)
                   haptics.light()
                 }}
-                className="flex w-full flex-col items-center gap-1.5 border-0 bg-transparent p-0 text-[13px] font-semibold leading-tight text-[#4A2A00]"
+                className="flex w-full flex-col items-center gap-1.5 border-0 bg-transparent p-0 text-[0.8125rem] font-semibold leading-tight text-[#4A2A00]"
               >
                 <span
                   className={`chunky relative flex h-14 w-14 items-center justify-center rounded-2xl pb-1 ${

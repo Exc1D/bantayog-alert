@@ -21,7 +21,7 @@ export interface MyReport {
   lng: number
   submittedAt: number
   id?: string
-  status: ReportStatus | 'queued'
+  status: ReportStatus
   municipalityLabel?: string
   lastStatusAt?: number
 }

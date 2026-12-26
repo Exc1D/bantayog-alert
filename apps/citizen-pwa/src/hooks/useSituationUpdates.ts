@@ -1,12 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { readFromPhone, saveToPhone } from '../lib/phone-store.js'
 import { hasFirebaseConfig } from '../services/firebase.js'
-import { subscribeSituationUpdates, type SituationUpdate } from '../services/situation-updates.js'
+import {
+  parseSituationUpdate,
+  subscribeSituationUpdates,
+  type SituationUpdate,
+} from '../services/situation-updates.js'
 
-export interface SituationUpdateFilters {
-  municipality: string
+const SAVED_KEY = 'bantayog_feed_posts'
+
+/** What this phone last loaded, so the feed is not blank without signal. */
+function savedPosts(): SituationUpdate[] {
+  const saved = readFromPhone(SAVED_KEY)
+  if (!Array.isArray(saved)) return []
+  return saved.flatMap((post: { id?: unknown } | null) => {
+    const update = parseSituationUpdate(post?.id, post)
+    return update ? [update] : []
+  })
 }
 
-export function useSituationUpdates(filters: SituationUpdateFilters): {
+/** The latest posts of the whole province. Pick a town on the phone: another query costs reads. */
+export function useSituationUpdates(): {
   updates: SituationUpdate[]
   loading: boolean
   error: unknown
@@ -14,7 +28,7 @@ export function useSituationUpdates(filters: SituationUpdateFilters): {
   retry: () => void
 } {
   const firebaseConfigured = hasFirebaseConfig()
-  const [updates, setUpdates] = useState<SituationUpdate[]>([])
+  const [updates, setUpdates] = useState(() => (navigator.onLine ? [] : savedPosts()))
   const [loading, setLoading] = useState(firebaseConfigured)
   const [error, setError] = useState<unknown>(null)
   const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null)
@@ -41,10 +55,8 @@ export function useSituationUpdates(filters: SituationUpdateFilters): {
     const unsubscribe = subscribeSituationUpdates(
       (allUpdates) => {
         if (versionRef.current !== currentVersion) return
-        const filtered = filters.municipality
-          ? allUpdates.filter((update) => update.municipalityLabel === filters.municipality)
-          : allUpdates
-        setUpdates(filtered)
+        setUpdates(allUpdates)
+        saveToPhone(SAVED_KEY, allUpdates)
         setError(null)
         setLastUpdatedAt(Date.now())
         setLoading(false)
@@ -52,13 +64,14 @@ export function useSituationUpdates(filters: SituationUpdateFilters): {
       (err) => {
         if (versionRef.current !== currentVersion) return
         setError(err)
+        setUpdates((shown) => (shown.length > 0 ? shown : savedPosts()))
         setLoading(false)
       },
     )
     return () => {
       unsubscribe()
     }
-  }, [firebaseConfigured, filters.municipality, retryToken])
+  }, [firebaseConfigured, retryToken])
 
   return { updates, loading, error, lastUpdatedAt, retry }
 }

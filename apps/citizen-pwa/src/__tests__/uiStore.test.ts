@@ -79,13 +79,13 @@ describe('useUIStore', () => {
 
   describe('toast management', () => {
     it('setToast sets the toast object', () => {
-      const toast = { id: 't1', message: 'Saved!', type: 'success' as const }
+      const toast = { message: 'Saved!', type: 'success' as const }
       useUIStore.getState().setToast(toast)
       expect(useUIStore.getState().toast).toEqual(toast)
     })
 
     it('clearToast sets toast to null', () => {
-      useUIStore.getState().setToast({ id: 't1', message: 'Saved!', type: 'success' })
+      useUIStore.getState().setToast({ message: 'Saved!', type: 'success' })
       useUIStore.getState().clearToast()
       expect(useUIStore.getState().toast).toBeNull()
     })

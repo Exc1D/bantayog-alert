@@ -12,7 +12,7 @@ export function EmergencyCalls() {
     <div className="mt-4 grid grid-cols-1 gap-3">
       <a
         href="tel:911"
-        className="chunky flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-danger-600 px-4 pb-2.5 pt-1.5 text-center text-[17px] font-bold leading-tight text-white no-underline"
+        className="chunky flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-danger-600 px-4 pb-2.5 pt-1.5 text-center text-[1.0625rem] font-bold leading-tight text-white no-underline"
       >
         <Phone size={20} aria-hidden="true" className="shrink-0" />
         {t('fast.call911')}
@@ -20,7 +20,7 @@ export function EmergencyCalls() {
       {hasOwnHotline(contact, townId) ? (
         <a
           href={`tel:${contact.hotline.replace(/[^\d+]/g, '')}`}
-          className="flex min-h-14 items-center justify-center gap-2 rounded-2xl border-2 border-surface-300 bg-white px-4 py-1.5 text-center text-[17px] font-bold leading-tight text-surface-900 no-underline active:bg-surface-100"
+          className="flex min-h-14 items-center justify-center gap-2 rounded-2xl border-2 border-surface-300 bg-white px-4 py-1.5 text-center text-[1.0625rem] font-bold leading-tight text-surface-900 no-underline active:bg-surface-100"
         >
           <Phone size={20} aria-hidden="true" className="shrink-0 text-danger-600" />
           {t('home.contacts.callLabel', { label: contact.label })}

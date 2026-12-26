@@ -1,3 +1,7 @@
+import type { ReactElement } from 'react'
+import { levelOfSky } from '../../lib/wind-signal.js'
+import type { Sky } from './TownScene.js'
+
 // Bantay, the dog who watches over the town. Each mood has its own pose, so he
 // reads at arm's length. He is a second way to see the status, never the only
 // one: the text beside him always says it in words.
@@ -208,8 +212,11 @@ function StandingBody({ isBraced, hasBag }: { isBraced: boolean; hasBag: boolean
   )
 }
 
-function Head({ mood }: { mood: BantayMood }) {
-  const [leftTilt, rightTilt] = EAR_TILT[mood]
+/** Both ears blown the same way, away from the wind. */
+const EARS_IN_WIND = [24, -20] as const
+
+function Head({ mood, isWindy = false }: { mood: BantayMood; isWindy?: boolean }) {
+  const [leftTilt, rightTilt] = isWindy ? EARS_IN_WIND : EAR_TILT[mood]
   const earsUp = mood === 'alert' || mood === 'alarm'
   return (
     <g className="bantay-head">
@@ -292,6 +299,77 @@ function Lantern() {
   )
 }
 
+/** Hot chocolate before the day starts. */
+function Mug() {
+  return (
+    <g>
+      <path
+        className="scene-bob"
+        d="M20 172 q-5 -7 0 -13 q5 -6 0 -12 M31 172 q-5 -7 0 -13 q5 -6 0 -12"
+        fill="none"
+        stroke="#fff"
+        strokeWidth="3"
+        strokeLinecap="round"
+        opacity=".85"
+      />
+      <path d="M40 186 q13 0 11 11 q-2 8 -13 8" fill="none" stroke="#C9302C" strokeWidth="5" />
+      <path d="M9 178 H42 L39 210 Q38 214 33 214 H18 Q13 214 12 210Z" fill="#E8503A" />
+      <ellipse cx="25.5" cy="178" rx="16.5" ry="4.5" fill="#6B3F1E" />
+      <path d="M11 192 H41 L40.4 199 H11.7Z" fill="#FFF1D6" />
+    </g>
+  )
+}
+
+/** A rattan sipa ball, for the hours when everyone is outside. */
+function SipaBall() {
+  return (
+    <g>
+      <circle cx="26" cy="194" r="20" fill="#E9B44C" />
+      <path
+        d="M8 186 Q26 176 44 186 M7 198 Q26 208 45 198 M17 177 Q10 194 19 212 M35 177 Q42 194 33 212"
+        fill="none"
+        stroke="#A86B1F"
+        strokeWidth="4"
+      />
+      <path
+        d="M14 183 Q20 177 27 177"
+        fill="none"
+        stroke="#FFF1D6"
+        strokeWidth="3"
+        strokeLinecap="round"
+      />
+    </g>
+  )
+}
+
+/** Somebody at home is looking for this slipper. */
+function StolenSlipper() {
+  return (
+    <g transform="rotate(-12 26 200)">
+      <path
+        d="M2 204 Q2 194 14 194 Q24 196 34 193 Q50 191 51 202 Q51 212 38 212 Q26 210 14 213 Q2 213 2 204Z"
+        fill="#2F7DE1"
+      />
+      <path d="M4 210 Q14 216 26 213 Q40 215 49 208" fill="none" stroke="#1C57A5" strokeWidth="3" />
+      <path
+        d="M44 201 Q32 186 20 196 M44 201 Q34 206 22 210"
+        fill="none"
+        stroke="#FFC93C"
+        strokeWidth="4.5"
+        strokeLinecap="round"
+      />
+    </g>
+  )
+}
+
+/** What he has beside him on an ordinary day. He has a life of his own up there. */
+const COMPANIONS: Partial<Record<Sky, () => ReactElement>> = {
+  morning: Mug,
+  day: SipaBall,
+  sunset: StolenSlipper,
+  night: Lantern,
+}
+
 function SittingBantay({ mood }: { mood: BantayMood }) {
   return (
     <>
@@ -326,14 +404,49 @@ function SittingBantay({ mood }: { mood: BantayMood }) {
   )
 }
 
-function StandingBantay({ mood, hasBag }: { mood: BantayMood; hasBag: boolean }) {
+/** A concrete room with the light on, which is where No. 3 and up should find everyone. */
+function Shelter() {
+  return (
+    <g>
+      <path d="M10 20 H196 V216 H10Z" fill="#FFE3A3" />
+      <path d="M10 196 H196 V216 H10Z" fill="#C9A66B" />
+      {/* The side walls, one in shade, and the door left half open. */}
+      <path d="M8 20 H24 V216 H8Z" fill="#A9B2B4" />
+      <path d="M182 20 H198 V216 H182Z" fill="#7E898C" />
+      <path d="M24 44 L46 54 V216 H24Z" fill="#8A5A33" />
+      <path d="M24 44 L46 54 V60 L24 50Z" fill="#A8713F" />
+      <circle cx="40" cy="138" r="3.4" fill="#FFD54A" />
+      <path d="M0 2 H206 V24 H0Z" fill="#8D989B" />
+      <path d="M0 18 H206 V24 H0Z" fill="#667174" />
+    </g>
+  )
+}
+
+function StandingBantay({
+  mood,
+  hasBag,
+  wind,
+}: {
+  mood: BantayMood
+  hasBag: boolean
+  wind: number
+}) {
+  const isInside = wind >= 3
+  const isWindy = wind === 2
   const isBraced = mood === 'alarm'
   return (
     <>
+      {isInside ? <Shelter /> : null}
       <StandingBody isBraced={isBraced} hasBag={hasBag} />
       <g transform={isBraced ? 'translate(-20 10)' : 'translate(-20 0) rotate(-5 100 124)'}>
+        {isWindy ? (
+          <path
+            d="M128 128 Q152 112 172 124 Q188 133 206 118 L203 140 Q184 150 166 141 Q150 134 132 146Z"
+            fill="#0D7377"
+          />
+        ) : null}
         <Bandana />
-        <Head mood={mood} />
+        <Head mood={mood} isWindy={isWindy} />
       </g>
       {isBraced ? (
         <path
@@ -350,29 +463,32 @@ function StandingBantay({ mood, hasBag }: { mood: BantayMood; hasBag: boolean })
 export function Bantay({
   mood,
   className = '',
-  isNight = false,
+  sky,
   hasBag = false,
 }: {
   mood: BantayMood
   className?: string
-  isNight?: boolean
+  /** The time of day, which says what he has beside him. */
+  sky?: Sky
   /** Shown on his back when he is standing. */
   hasBag?: boolean
 }) {
+  // He puts everything down when he is on duty, except the lantern he sees by.
+  const Companion = sky && (mood === 'happy' || sky === 'night') ? COMPANIONS[sky] : undefined
   return (
     <svg
       viewBox="0 2 206 214"
       aria-hidden="true"
       data-mood={mood}
-      className={`bantay bantay-${mood} ${isNight ? 'bantay-night' : ''} ${className}`}
+      className={`bantay bantay-${mood} ${sky === 'night' ? 'bantay-night' : ''} ${className}`}
     >
       {mood === 'happy' || mood === 'lost' ? (
         <>
           <SittingBantay mood={mood} />
-          {isNight ? <Lantern /> : null}
+          {Companion ? <Companion /> : null}
         </>
       ) : (
-        <StandingBantay mood={mood} hasBag={hasBag} />
+        <StandingBantay mood={mood} hasBag={hasBag} wind={levelOfSky(sky ?? '') ?? 0} />
       )}
     </svg>
   )

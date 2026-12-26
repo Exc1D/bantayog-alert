@@ -4,8 +4,6 @@ import { fns, hasFirebaseConfig } from '../services/firebase.js'
 import { loadReports } from '../services/localForageReports.js'
 import type { StatusHistoryEntry } from '../utils/tracking-timeline.js'
 
-// Never ask the server about a report that has not reached it yet.
-const LOCAL_ONLY_STATUSES = new Set(['queued', 'draft_inbox'])
 // The largest time a JS Date can hold; anything beyond renders "Invalid Date".
 const MAX_DATE_MS = 8.64e15
 
@@ -38,7 +36,7 @@ export function useReportHistory(
   const [loaded, setLoaded] = useState<{ publicRef: string; history: StatusHistoryEntry[] }>()
 
   useEffect(() => {
-    if (!publicRef || !status || LOCAL_ONLY_STATUSES.has(status) || !hasFirebaseConfig()) return
+    if (!publicRef || !status || status === 'draft_inbox' || !hasFirebaseConfig()) return
     let cancelled = false
     async function fetchHistory(ref: string): Promise<void> {
       const stored = (await loadReports()).find((report) => report.publicRef === ref)

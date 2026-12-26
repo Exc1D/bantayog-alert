@@ -5,7 +5,6 @@ import {
   Car,
   CheckCircle2,
   CircleX,
-  CloudUpload,
   Flame,
   HeartPulse,
   HelpCircle,
@@ -85,7 +84,6 @@ const severity: Record<string, SeverityEntry> = {
 }
 
 const operationalStage: Record<string, StatusEntry> = {
-  saved: { colorToken: 'var(--surface-600)', icon: CloudUpload, labelKey: 'stage.saved' },
   received: { colorToken: 'var(--brand-600)', icon: Radio, labelKey: 'stage.received' },
   being_reviewed: {
     colorToken: 'var(--warning-500)',

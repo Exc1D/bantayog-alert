@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
+import { setHomeTown } from '../hooks/useHomeTown.js'
 import { setLanguage } from '../hooks/useLanguage.js'
 
 const navigateSpy = vi.hoisted(() => vi.fn())
@@ -40,80 +41,54 @@ async function renderOnboarding() {
   )
 }
 
+beforeEach(() => {
+  vi.clearAllMocks()
+  promptInstallSpy.mockResolvedValue(undefined)
+  setHomeTown(undefined)
+})
+
+afterEach(() => {
+  setLanguage('en')
+})
+
 describe('Onboarding', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    promptInstallSpy.mockResolvedValue(undefined)
-  })
-
-  it('renders step 0 — Welcome', async () => {
-    await renderOnboarding()
-    expect(screen.getByText(/welcome to bantayog/i)).toBeInTheDocument()
-  })
-
-  it('gives each step a main landmark, one h1 and a full-size Skip', async () => {
+  it('says hello on one screen and asks which town to watch', async () => {
     await renderOnboarding()
     expect(screen.getByRole('main')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/welcome to bantayog/i)
-    expect(screen.getByRole('button', { name: 'Skip' })).toHaveClass('min-h-11')
-  })
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent("Hi! I'm Bantay.")
 
-  it('completes onboarding and navigates to /', async () => {
-    await renderOnboarding()
-    // Step 0 → 1
-    fireEvent.click(screen.getByRole('button', { name: /get started/i }))
-    expect(screen.getByText(/three steps/i)).toBeInTheDocument()
-    // Step 1 → done
-    fireEvent.click(screen.getByRole('button', { name: /start reporting/i }))
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'labo' } })
+    fireEvent.click(screen.getByRole('button', { name: "Let's go" }))
+    expect(localStorage.getItem('bantayog_home_town')).toBe('labo')
     expect(setDoneSpy).toHaveBeenCalledWith(true)
     expect(navigateSpy).toHaveBeenCalledWith('/', { replace: true })
   })
 
-  it('renders install prompt panel on step 1 and buttons call handlers', async () => {
+  it('lets someone in without choosing a town', async () => {
     await renderOnboarding()
+    fireEvent.click(screen.getByRole('button', { name: 'Choose a town later' }))
+    expect(setDoneSpy).toHaveBeenCalledWith(true)
+  })
 
-    // Advance to step 1
-    fireEvent.click(screen.getByRole('button', { name: /get started/i }))
+  it('offers 911 and a report from the first second', async () => {
+    await renderOnboarding()
+    expect(screen.getByRole('link', { name: '911' })).toHaveAttribute('href', 'tel:911')
+    expect(screen.getByRole('link', { name: 'Report now' })).toHaveAttribute('href', '/report')
+  })
 
-    // Install panel should be visible
-    expect(screen.getByText(/install bantayog for faster access/i)).toBeInTheDocument()
-
-    // Click Install button
+  it('offers to install the app, or not', async () => {
+    await renderOnboarding()
     fireEvent.click(screen.getByRole('button', { name: /install/i }))
     expect(promptInstallSpy).toHaveBeenCalledOnce()
-
-    // Click Not now button
     fireEvent.click(screen.getByRole('button', { name: /not now/i }))
     expect(dismissInstallPromptSpy).toHaveBeenCalledOnce()
   })
-})
 
-describe('Onboarding language choice', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-  })
-
-  afterEach(() => {
-    setLanguage('en')
-  })
-
-  it('lets a new citizen pick Filipino on the first screen', async () => {
-    setLanguage('en')
+  it('switches to Filipino on the spot', async () => {
     await renderOnboarding()
-
     fireEvent.click(screen.getByRole('radio', { name: 'Filipino' }))
-
     expect(screen.getByRole('main')).toHaveAttribute('lang', 'fil')
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
-      'Maligayang pagdating sa Bantayog',
-    )
-    expect(screen.getByRole('button', { name: 'Laktawan' })).toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Magsimula' }))
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
-      'Tatlong hakbang para tumulong sa komunidad',
-    )
-    expect(screen.getByRole('button', { name: 'I-install ang Bantayog app' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Simulan ang Pag-uulat' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Kumusta! Ako si Bantay.')
+    expect(screen.getByRole('link', { name: 'Mag-ulat na' })).toBeInTheDocument()
   })
 })

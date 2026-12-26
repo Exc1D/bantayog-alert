@@ -1,42 +1,46 @@
-import { useEffect, useRef, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
-import type { Draft } from '../../services/draft-store.js'
-import { useSubmissionMachine } from '../../hooks/useSubmissionMachine.js'
-import { buildSmsReportBody } from '../../services/sms-report-body.js'
-import { Step1Evidence } from './Step1Evidence.js'
-import { Step2WhoWhere } from './Step2WhoWhere.js'
-import { Step3Review } from './Step3Review.js'
-import { FastReport } from './FastReport.js'
-import { RevealSheet } from '../RevealSheet/index.js'
-import { OfflineBanner } from './OfflineBanner.js'
-import { StaleDraftBanner } from './StaleDraftBanner.js'
-import { EMPTY_STEP1_DATA, useReportWizard } from './useReportWizard.js'
+import { useEffect, useRef } from 'react'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage.js'
+import { useSubmissionMachine } from '../../hooks/useSubmissionMachine.js'
+import type { Draft } from '../../services/draft-store.js'
+import { CheckStep } from './CheckStep.js'
+import { FastReport } from './FastReport.js'
+import { SendingScreen, SentScreen } from './SentScreen.js'
+import {
+  EMPTY_STEP1_DATA,
+  useReportWizard,
+  type Step1Data,
+  type Step2Data,
+} from './useReportWizard.js'
+import { WhatStep } from './WhatStep.js'
+import { WhereStep } from './WhereStep.js'
 
-type ReportWizard = ReturnType<typeof useReportWizard>
+type Wizard = ReturnType<typeof useReportWizard>
 
 export function SubmitReportForm() {
-  return <WizardContainer />
-}
-
-function WizardContainer() {
-  const nav = useNavigate()
+  const navigate = useNavigate()
+  const { t } = useLanguage()
   const [searchParams] = useSearchParams()
+  const { key } = useLocation()
   const wizard = useReportWizard({
     linkedNeed: searchParams.get('need'),
     linkedType: searchParams.get('type'),
     onNavigateHome: () => {
-      void nav('/')
+      // "default" is the first page of the visit: there is nothing behind it.
+      if (key === 'default') void navigate('/')
+      else void navigate(-1)
     },
   })
 
   if (!wizard.hasLoadedSnapshot) {
-    return <LoadingWizard />
+    return (
+      <div role="status" aria-label={t('wizard.loading')} className="min-h-[100dvh] bg-white" />
+    )
   }
 
   if (wizard.draft) {
     return (
-      <SubmissionPanel
+      <Submission
         draft={wizard.draft}
         secret={wizard.secret}
         onSuccess={wizard.handleSubmissionSuccess}
@@ -44,195 +48,113 @@ function WizardContainer() {
     )
   }
 
-  return <WizardStepPanel wizard={wizard} />
-}
-
-function LoadingWizard() {
-  const { t } = useLanguage()
-  return (
-    <div
-      role="status"
-      aria-label={t('wizard.loading')}
-      className="min-h-[100dvh] bg-surface-100 flex items-center justify-center"
-    >
-      <div className="h-8 w-8 animate-spin rounded-full border-4 border-surface-300 border-t-brand-600" />
-    </div>
-  )
-}
-
-function WizardStepPanel({ wizard }: { wizard: ReportWizard }) {
   if (wizard.fastReportPreset) {
     return (
       <FastReport
         preset={wizard.fastReportPreset}
         onBack={wizard.handleFastBack}
-        onSubmit={(step1, step2) => void wizard.handleFastSubmit(step1, step2)}
+        onSubmit={(what, where) => void wizard.handleFastSubmit(what, where)}
         isSubmitting={wizard.isCreatingDraft}
-        error={wizard.draftError}
+        hasError={wizard.hasDraftError}
       />
     )
   }
 
-  if (wizard.step === 1) {
-    return <Step1Panel wizard={wizard} />
-  }
-
-  if (wizard.step === 2) {
-    return <Step2Panel wizard={wizard} />
-  }
-
-  return <ReviewStepPanel wizard={wizard} />
+  return <Questions wizard={wizard} />
 }
 
-function Step1Panel({ wizard }: { wizard: ReportWizard }) {
-  const step1 = wizard.formData.step1 ?? EMPTY_STEP1_DATA
-  return (
-    <Step1Evidence
-      onNext={wizard.handleStep1Next}
-      onBack={wizard.handleStep1Back}
-      isSubmitting={wizard.isCreatingDraft}
-      onStartFastReport={wizard.startFastReport}
-      initialReportType={step1.reportType}
-      initialDescription={step1.description}
-      initialPeopleInjured={step1.peopleInjured}
-      initialPeopleTrapped={step1.peopleTrapped}
-      initialUrgencyReason={step1.urgencyReason ?? ''}
-      {...(step1.rescue ? { initialRescue: step1.rescue } : {})}
-    />
-  )
-}
-
-function Step2Panel({ wizard }: { wizard: ReportWizard }) {
-  return (
-    <Step2WhoWhere
-      onNext={wizard.handleStep2Next}
-      onBack={wizard.handleStep2Back}
-      isSubmitting={wizard.isCreatingDraft}
-      {...(wizard.formData.step2 ? { initialValues: wizard.formData.step2 } : {})}
-    />
-  )
-}
-
-function ReviewStepPanel({ wizard }: { wizard: ReportWizard }) {
-  if (!wizard.reviewReportData) {
-    return null
-  }
-
-  return (
-    <>
-      <Step3Review
-        onBack={wizard.handleStep3Back}
-        onSubmit={() => void wizard.handleStep3Submit()}
-        reportData={wizard.reviewReportData}
-        isSubmitting={wizard.isCreatingDraft}
+/** The three questions of the full report, one screen each. */
+function Questions({ wizard }: { wizard: Wizard }) {
+  const { step1, step2 } = wizard.formData
+  if (wizard.step === 1 || !step1) {
+    return (
+      <WhatStep
+        initial={step1 ?? EMPTY_STEP1_DATA}
+        onChange={wizard.handleStep1Change}
+        onNext={wizard.handleStep1Next}
+        onBack={wizard.handleStep1Back}
+        onStartFastReport={wizard.startFastReport}
       />
-      {wizard.draftError && <p role="alert">{wizard.draftError}</p>}
-    </>
+    )
+  }
+
+  if (wizard.step === 2 || !step2) {
+    return (
+      <WhereStep
+        {...(step2 ? { initial: step2 } : {})}
+        onNext={wizard.handleStep2Next}
+        onBack={() => {
+          wizard.goToStep(1)
+        }}
+      />
+    )
+  }
+
+  if (wizard.editing) return <EditScreen wizard={wizard} what={step1} where={step2} />
+
+  return (
+    <CheckStep
+      what={step1}
+      where={step2}
+      onEdit={wizard.editStep}
+      onBack={() => {
+        wizard.goToStep(2)
+      }}
+      onSubmit={() => void wizard.handleStep3Submit()}
+      isSubmitting={wizard.isCreatingDraft}
+      hasError={wizard.hasDraftError}
+    />
   )
 }
 
-function SubmissionPanel({
+/**
+ * Only the answer the person asked to change, then straight back to the check
+ * page. Leaving with Back keeps the old answer.
+ */
+function EditScreen({
+  wizard,
+  what,
+  where,
+}: {
+  wizard: Wizard
+  what: Step1Data
+  where: Step2Data
+}) {
+  if (wizard.editing === 1) {
+    return <WhatStep initial={what} onNext={wizard.handleStep1Next} onBack={wizard.leaveEdit} />
+  }
+  return <WhereStep initial={where} onNext={wizard.handleStep2Next} onBack={wizard.leaveEdit} />
+}
+
+function Submission({
   draft,
   secret,
   onSuccess,
 }: {
   draft: Draft
   secret: string | null
-  onSuccess: (publicRef: string) => void
+  onSuccess: () => void
 }) {
-  const nav = useNavigate()
-  const { t } = useLanguage()
-  const [now] = useState(() => Date.now())
-  const hasAutoSubmittedRef = useRef(false)
   const machine = useSubmissionMachine({
     draft,
     onSuccess,
     onTerminal: () => {
-      console.warn('[SubmissionPanel] Submission failed after max retries')
+      console.warn('[Submission] gave up after the last retry')
     },
   })
 
-  // Auto-start: wizard captured consent in Step3, no second confirm needed.
-  // Ref guard prevents double-invocation under React Strict Mode.
+  // The person already agreed and tapped Send. The ref stops a second send
+  // under React Strict Mode.
+  const hasStartedRef = useRef(false)
   useEffect(() => {
-    if (hasAutoSubmittedRef.current) return
-    hasAutoSubmittedRef.current = true
+    if (hasStartedRef.current) return
+    hasStartedRef.current = true
     void machine.submit()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  if (machine.state === 'server_confirmed') {
-    return (
-      <RevealSheet
-        state="success"
-        referenceCode={draft.publicRef}
-        {...(draft.municipalityId ? { municipalityId: draft.municipalityId } : {})}
-        {...(secret ? { secretCode: secret } : {})}
-        onClose={() => {
-          void nav('/')
-        }}
-      />
-    )
-  }
-
-  if (machine.state === 'queued') {
-    return (
-      <div aria-label={t('submission.status')}>
-        <RevealSheet
-          state="queued"
-          referenceCode={draft.publicRef}
-          smsBody={buildSmsReportBody(draft)}
-          {...(draft.municipalityId ? { municipalityId: draft.municipalityId } : {})}
-          onPrimaryAction={machine.retryNow}
-          onClose={() => {
-            void nav('/')
-          }}
-        />
-      </div>
-    )
-  }
-
-  if (machine.state === 'failed_retryable') {
-    return (
-      <div aria-label={t('submission.status')}>
-        <RevealSheet
-          state="failed_retryable"
-          referenceCode={draft.publicRef}
-          smsBody={buildSmsReportBody(draft)}
-          {...(draft.municipalityId ? { municipalityId: draft.municipalityId } : {})}
-          onPrimaryAction={machine.retryNow}
-          onClose={() => {
-            void nav('/')
-          }}
-        />
-      </div>
-    )
-  }
-
-  if (machine.state === 'failed_terminal') {
-    return (
-      <RevealSheet
-        state="failed_terminal"
-        referenceCode={draft.publicRef}
-        smsBody={buildSmsReportBody(draft)}
-        {...(draft.municipalityId ? { municipalityId: draft.municipalityId } : {})}
-        onClose={() => {
-          void nav('/')
-        }}
-      />
-    )
-  }
-
+  if (machine.state === 'idle' || machine.state === 'submitting') return <SendingScreen />
   return (
-    <div aria-label={t('submission.status')}>
-      <StaleDraftBanner updatedAt={draft.updatedAt} now={now} />
-      <OfflineBanner state={machine.state} retryCount={machine.retryCount} />
-
-      {machine.state === 'idle' && (
-        <button type="button" onClick={() => void machine.submit()}>
-          {t('step3.submit')}
-        </button>
-      )}
-    </div>
+    <SentScreen outcome={machine.state} draft={draft} secret={secret} onRetry={machine.retryNow} />
   )
 }

@@ -128,10 +128,7 @@ async function dismissResponderPrivacyNoticeIfPresent(page: Page): Promise<void>
   await expect(agreeButton).toBeHidden({ timeout: 10_000 })
 }
 
-async function createCitizenReport(
-  page: Page,
-  testRunId: string,
-): Promise<{
+async function createCitizenReport(page: Page): Promise<{
   publicRef: string
   secret: string
 }> {
@@ -139,28 +136,26 @@ async function createCitizenReport(
     localStorage.setItem('bantayog_location_auto', 'false')
   })
   await page.goto('/report', { waitUntil: 'domcontentloaded' })
-  await expect(page.locator('.z-splash')).toBeHidden({ timeout: 10_000 })
-  await page.getByRole('button', { name: /flood/i }).click()
+  await page.getByRole('button', { name: 'Flood', exact: true }).click()
+  await page.getByRole('button', { name: 'No one', exact: true }).click()
   await page.locator('#report-description').fill('Water is entering homes near the creek.')
   await page.getByRole('button', { name: /continue/i }).click()
-  await page.getByRole('button', { name: /pick my municipality manually/i }).click()
-  const municipality = page.getByLabel('Municipality')
+  await page.getByRole('button', { name: 'Somewhere else' }).click()
+  const municipality = page.getByLabel('Town')
   await municipality.selectOption({ label: 'Daet' })
   await expect(municipality).toHaveValue('daet')
-  await page.locator('#reporter-name').fill(`Reliability Spine ${testRunId}`)
   await page.locator('#reporter-msisdn').fill('+639123456789')
-  await page.getByRole('button', { name: /review report/i }).click()
+  await page.getByRole('button', { name: /continue/i }).click()
   await page.getByRole('checkbox', { name: /i confirm this report is accurate/i }).check()
-  await page.getByRole('checkbox', { name: /yes, this is a real emergency/i }).check()
-  await page.getByRole('button', { name: /submit report/i }).click()
+  await page.getByRole('button', { name: 'Send to MDRRMO' }).click()
 
-  await expect(page.getByText(/we heard you\. we are here\./i)).toBeVisible({ timeout: 20_000 })
-  await expect(
-    page.getByText('Create an account to get notified when help is on the way'),
-  ).toBeVisible({ timeout: 20_000 })
-  const publicRef = (await page.locator('.reveal-ref-code').textContent())?.trim() ?? ''
+  await expect(page.getByRole('heading', { name: 'Thank you. We got it.' })).toBeVisible({
+    timeout: 20_000,
+  })
+  const trackingLink = page.getByRole('link', { name: 'Follow my report' })
+  const publicRef = (await trackingLink.getAttribute('href'))?.split('/').pop() ?? ''
   expect(publicRef).toMatch(/^[a-z0-9]{8}$/)
-  await expect(page.getByRole('button', { name: /copy secret code/i })).toBeVisible({
+  await expect(page.getByRole('button', { name: 'Keep a copy' })).toBeVisible({
     timeout: 20_000,
   })
   const secret = (await page.locator('code').first().textContent())?.trim() ?? ''
@@ -314,7 +309,7 @@ test.describe('reliability spine', () => {
       })
 
       currentCheckpoint = 'C01'
-      citizenReport = await createCitizenReport(citizenPage, ledger.testRunId)
+      citizenReport = await createCitizenReport(citizenPage)
       ledger.publicRef = citizenReport.publicRef
       const lookup = await waitForDoc(db.collection('report_lookup').doc(ledger.publicRef), 30_000)
       ledger.reportId = String(lookup.data()?.reportId ?? '')
@@ -329,9 +324,9 @@ test.describe('reliability spine', () => {
       await citizenPage.goto(`${env.citizenBaseUrl}/lookup`, { waitUntil: 'domcontentloaded' })
       await citizenPage.getByPlaceholder('Your secret code').fill(citizenReport.secret)
       await citizenPage.getByRole('button', { name: /find my report/i }).click()
-      await expect(citizenPage.getByText('Report found — tracking enabled')).toBeVisible({
-        timeout: 15_000,
-      })
+      // This phone sent the report, so its code opens the tracking page.
+      await citizenPage.waitForURL(`**/track/${citizenReport.publicRef}`, { timeout: 15_000 })
+      await expect(citizenPage.getByText(citizenReport.publicRef)).toBeVisible({ timeout: 15_000 })
       logCheckpoint({
         testRunId: ledger.testRunId,
         checkpoint: 'C01',

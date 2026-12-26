@@ -22,7 +22,7 @@ describe('NotFoundPage', () => {
     renderNotFound()
     expect(screen.getByRole('main')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Go to Home' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Go to Home' })).toBeInTheDocument()
   })
 
   it('says it in Filipino', () => {
@@ -30,6 +30,6 @@ describe('NotFoundPage', () => {
     renderNotFound()
     expect(screen.getByRole('main')).toHaveAttribute('lang', 'fil')
     expect(screen.getByRole('heading', { name: 'Hindi makita ang page' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Bumalik sa Home' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Bumalik sa Home' })).toBeInTheDocument()
   })
 })

@@ -1,15 +1,16 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 
 // fallow-ignore-file security-sink
-import { ArrowLeft, AlertTriangle } from 'lucide-react'
 import { onAuthStateChanged, signOut } from 'firebase/auth'
 import type { User } from 'firebase/auth'
+import { BackButton } from '../components/BackButton.js'
+import { skyForHour } from '../components/HomeTab/TownScene.js'
+import { SceneHeader } from '../components/SceneHeader.js'
 import { Toggle } from '../components/Toggle.js'
 import { DeleteAccountFlow } from '../components/DeleteAccountFlow.js'
 import { useToast } from '../hooks/useToast.js'
 import { useFcmToken } from '../hooks/useFcmToken.js'
-import { Toast } from '../components/Toast.js'
 import { useLanguage } from '../hooks/useLanguage.js'
 import { LanguagePicker } from '../components/LanguagePicker.js'
 import { auth, hasFirebaseConfig } from '../services/firebase.js'
@@ -17,25 +18,77 @@ import { requestAnonymousDeletion, requestDataExport } from '../services/callabl
 import {
   getAlertSoundsEnabled,
   getAutoLocationEnabled,
-  getOfflineModeEnabled,
   SETTINGS_KEYS,
 } from '../lib/userSettings.js'
 
-// Kept as data, not a sentence, so it reads in whichever language is chosen
-// after the estimate came back.
-type StorageInfo =
-  | { kind: 'loading' }
-  | { kind: 'unavailable' }
-  | { kind: 'usage'; used: string; total: string }
+const ROW_CLASS =
+  'block min-h-14 w-full border-0 bg-transparent px-0 py-3.5 text-left text-base font-bold leading-snug text-surface-900 no-underline'
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section>
+      <h2 className="m-0 font-display text-xl font-extrabold leading-tight text-surface-900">
+        {title}
+      </h2>
+      <div className="divide-y divide-surface-200">{children}</div>
+    </section>
+  )
+}
+
+function SwitchRow({
+  label,
+  isOn,
+  onChange,
+}: {
+  label: string
+  isOn: boolean
+  onChange: (next: boolean) => void
+}) {
+  return (
+    <div className="flex min-h-14 items-center justify-between gap-3 py-1">
+      <span className="text-base font-bold leading-snug text-surface-900">{label}</span>
+      <Toggle checked={isOn} onChange={onChange} label={label} />
+    </div>
+  )
+}
+
+const UNBLOCK_STEPS = ['settings.pushStep1', 'settings.pushStep2', 'settings.pushStep3'] as const
+
+/** The app cannot ask again once the phone says no: only the person can undo it. */
+function BlockedAlerts() {
+  const { t } = useLanguage()
+  return (
+    <div className="py-3 text-surface-900">
+      <p className="m-0 text-base font-bold leading-snug">{t('settings.push')}</p>
+      <p className="m-0 text-[0.9375rem] leading-snug">{t('settings.pushBlocked')}</p>
+      <details className="group mt-2">
+        <summary className="btn btn--secondary btn--full list-none [&::-webkit-details-marker]:hidden">
+          {t('settings.pushHow')}
+        </summary>
+        <ol className="m-0 mt-3 grid list-none grid-cols-1 gap-3 p-0">
+          {UNBLOCK_STEPS.map((step, index) => (
+            <li key={step} className="flex items-center gap-3 text-base leading-snug">
+              <span
+                aria-hidden="true"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FFC93C] font-display text-lg font-extrabold"
+              >
+                {index + 1}
+              </span>
+              {t(step)}
+            </li>
+          ))}
+        </ol>
+      </details>
+    </div>
+  )
+}
 
 export function SettingsPage() {
   const navigate = useNavigate()
-  const { show, message, type, toast } = useToast()
+  const { toast } = useToast()
   const { language, t } = useLanguage()
   const { enabled, requestPermission, disable } = useFcmToken()
   const [user, setUser] = useState<User | null>(null)
-  const [offlineMode, setOfflineMode] = useState(getOfflineModeEnabled)
-  const [storageInfo, setStorageInfo] = useState<StorageInfo>({ kind: 'loading' })
   const [alertSounds, setAlertSounds] = useState(getAlertSoundsEnabled)
   const [autoLocation, setAutoLocation] = useState(getAutoLocationEnabled)
 
@@ -45,39 +98,6 @@ export function SettingsPage() {
       setUser(u)
     })
   }, [])
-
-  useEffect(() => {
-    const hasStorage =
-      typeof (navigator as { storage?: { estimate?: unknown } }).storage?.estimate === 'function'
-    if (!hasStorage) {
-      queueMicrotask(() => {
-        setStorageInfo({ kind: 'unavailable' })
-      })
-      return
-    }
-    void navigator.storage
-      .estimate()
-      .then(({ usage, quota }) => {
-        setStorageInfo({
-          kind: 'usage',
-          used: ((usage ?? 0) / (1024 * 1024)).toFixed(1),
-          total: ((quota ?? 0) / (1024 * 1024)).toFixed(0),
-        })
-      })
-      .catch(() => {
-        setStorageInfo({ kind: 'unavailable' })
-      })
-  }, [])
-
-  const handleOfflineToggle = (v: boolean) => {
-    setOfflineMode(v)
-    try {
-      localStorage.setItem(SETTINGS_KEYS.offlineMode, String(v))
-    } catch (e) {
-      console.error('Failed to set bantayog_offline_mode:', v, e)
-      setOfflineMode((prev) => !prev)
-    }
-  }
 
   const handleAlertSoundsToggle = (next: boolean) => {
     setAlertSounds(next)
@@ -144,197 +164,122 @@ export function SettingsPage() {
     }
   }, [navigate, t, toast, user])
 
+  const isRegistered = user !== null && !user.isAnonymous
+  const isBlocked = typeof Notification !== 'undefined' && Notification.permission === 'denied'
+
+  const handlePushToggle = async (next: boolean) => {
+    if (!next) {
+      await disable()
+      return
+    }
+    const isAllowed = await requestPermission()
+    if (!isAllowed) toast(t('settings.pushFailed'), 'error')
+  }
+
   return (
-    <main id="main-content" lang={language} className="min-h-[100dvh] bg-[#f0f4f4]">
-      {/* Back header */}
-      <div className="flex items-center gap-3 px-4 py-4 border-b bg-white border-[#d5dedd]">
-        <button
-          type="button"
-          onClick={() => {
-            void navigate(-1)
-          }}
-          className="min-h-11 min-w-11 flex items-center justify-center border-none bg-transparent cursor-pointer"
-          aria-label={t('common.back')}
-        >
-          <ArrowLeft size={20} className="text-[#25292a]" />
-        </button>
-        <h1 className="m-0 font-semibold text-lg text-[#25292a]">{t('settings.title')}</h1>
-      </div>
+    <main id="main-content" lang={language} className="min-h-[100dvh] bg-white">
+      <div className="mx-auto max-w-lg pb-12">
+        <SceneHeader
+          title={t('settings.title')}
+          sky={skyForHour(new Date().getHours())}
+          mood="happy"
+          isCompact
+          controls={<BackButton />}
+        />
 
-      <LanguagePicker />
+        <div className="grid grid-cols-1 gap-7 px-4 pt-5">
+          <Section title={t('language.heading')}>
+            <div className="py-3">
+              <LanguagePicker />
+            </div>
+          </Section>
 
-      {/* Notifications section */}
-      <p className="text-xs font-semibold uppercase tracking-wider px-4 pt-6 pb-2 text-surface-600">
-        {t('settings.notifications')}
-      </p>
-      <div className="bg-white divide-y divide-[#f0f4f4]">
-        <div className="px-4 py-1">
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-medium text-[#25292a]">{t('settings.push')}</span>
-            <Toggle
-              checked={enabled}
-              onChange={(next) => {
-                void (async () => {
-                  if (next) {
-                    const success = await requestPermission()
-                    if (!success) {
-                      toast(t('settings.pushFailed'), 'error')
-                    }
-                  } else {
-                    await disable()
-                  }
-                })()
-              }}
-              label={t('settings.push')}
-              disabled={typeof Notification !== 'undefined' && Notification.permission === 'denied'}
+          <Section title={t('settings.notifications')}>
+            {isBlocked ? (
+              <BlockedAlerts />
+            ) : (
+              <SwitchRow
+                label={t('settings.push')}
+                isOn={enabled}
+                onChange={(next) => {
+                  void handlePushToggle(next)
+                }}
+              />
+            )}
+            <SwitchRow
+              label={t('settings.alertSounds')}
+              isOn={alertSounds}
+              onChange={handleAlertSoundsToggle}
             />
-          </div>
-          {typeof Notification !== 'undefined' && Notification.permission === 'denied' && (
-            <p className="text-xs text-surface-500 pb-2">{t('settings.pushBlocked')}</p>
-          )}
-        </div>
-        <div className="flex items-center justify-between px-4 py-1">
-          <span className="text-sm font-medium text-[#25292a]">{t('settings.alertSounds')}</span>
-          <Toggle
-            checked={alertSounds}
-            onChange={handleAlertSoundsToggle}
-            label={t('settings.alertSounds')}
-          />
-        </div>
-      </div>
+          </Section>
 
-      {/* Location section */}
-      <p className="text-xs font-semibold uppercase tracking-wider px-4 pt-6 pb-2 text-surface-600">
-        {t('settings.location')}
-      </p>
-      <div className="bg-white">
-        <div className="flex items-center justify-between px-4 py-1">
-          <span className="text-sm font-medium text-[#25292a]">{t('settings.autoLocation')}</span>
-          <Toggle
-            checked={autoLocation}
-            onChange={handleAutoLocationToggle}
-            label={t('settings.autoLocation')}
-          />
-        </div>
-      </div>
+          <Section title={t('settings.phone')}>
+            <SwitchRow
+              label={t('settings.autoLocation')}
+              isOn={autoLocation}
+              onChange={handleAutoLocationToggle}
+            />
+            <p className="m-0 py-3.5 text-[0.9375rem] leading-snug text-surface-700">
+              {t('settings.offlineNote')}
+            </p>
+            {window.deferredInstallPrompt ? (
+              <button
+                type="button"
+                className={ROW_CLASS}
+                onClick={() => {
+                  void window.deferredInstallPrompt?.prompt()
+                }}
+              >
+                {t('settings.install')}
+              </button>
+            ) : null}
+          </Section>
 
-      {/* Offline Mode section */}
-      <p className="text-xs font-semibold uppercase tracking-wider px-4 pt-6 pb-2 text-surface-600">
-        {t('settings.offline')}
-      </p>
-      <div className="bg-white">
-        <div className="flex items-center justify-between px-4 py-1">
-          <span className="text-sm font-medium text-[#25292a]">{t('settings.offlineCache')}</span>
-          <Toggle
-            checked={offlineMode}
-            onChange={handleOfflineToggle}
-            label={t('settings.offlineCache')}
-          />
-        </div>
-      </div>
-
-      {/* Storage section */}
-      <p className="text-xs font-semibold uppercase tracking-wider px-4 pt-6 pb-2 text-surface-600">
-        {t('settings.storage')}
-      </p>
-      <div className="bg-white">
-        <div className="flex items-center justify-between px-4 py-4">
-          <span className="text-sm font-medium text-[#25292a]">
-            {storageInfo.kind === 'usage'
-              ? t('settings.storageUsage', { used: storageInfo.used, total: storageInfo.total })
-              : t(
-                  storageInfo.kind === 'loading'
-                    ? 'settings.storageLoading'
-                    : 'settings.storageUnavailable',
-                )}
-          </span>
-        </div>
-      </div>
-
-      {/* Account section */}
-      <p className="text-xs font-semibold uppercase tracking-wider px-4 pt-6 pb-2 text-surface-600">
-        {t('settings.account')}
-      </p>
-      <div className="bg-white divide-y divide-[#f0f4f4]">
-        {user && !user.isAnonymous && (
-          <div className="flex flex-col gap-1 px-4 pt-1 pb-3">
-            <button
-              type="button"
-              onClick={() => void handleDataExport()}
-              className="w-full min-h-11 flex items-center text-sm font-medium bg-transparent border-none p-0 cursor-pointer text-left text-[#25292a]"
+          <Section title={t('settings.account')}>
+            {isRegistered ? (
+              <button type="button" className={ROW_CLASS} onClick={() => void handleDataExport()}>
+                {t('settings.export')}
+                <span className="block text-sm font-normal text-surface-700">
+                  {t('settings.exportHint')}
+                </span>
+              </button>
+            ) : null}
+            <a
+              href="https://bantayog.alert/privacy"
+              target="_blank"
+              rel="noopener noreferrer"
+              className={ROW_CLASS}
             >
-              {t('settings.export')}
-            </button>
-            <span className="text-xs text-surface-500">{t('settings.exportHint')}</span>
-          </div>
-        )}
-        {window.deferredInstallPrompt && (
-          <div className="flex items-center justify-between px-4 py-1">
-            <button
-              type="button"
-              onClick={() => {
-                void window.deferredInstallPrompt?.prompt()
-              }}
-              className="w-full min-h-11 flex items-center text-sm font-medium bg-transparent border-none p-0 cursor-pointer text-left text-[#25292a]"
-            >
-              {t('settings.install')}
-            </button>
-          </div>
-        )}
-        <div className="flex items-center justify-between px-4 py-1">
-          <a
-            href="https://bantayog.alert/privacy"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="w-full min-h-11 flex items-center text-sm font-medium no-underline text-[#25292a]"
-          >
-            {t('settings.privacyPolicy')}
-          </a>
-        </div>
-        {user && (
-          <div className="flex items-center justify-between px-4 py-1">
-            <button
-              type="button"
-              onClick={() => {
-                void auth()
-                  .signOut()
-                  .then(() => void navigate('/'))
-              }}
-              className="w-full min-h-11 flex items-center text-sm font-medium bg-transparent border-none p-0 cursor-pointer text-left text-[#25292a]"
-            >
-              {t('settings.signOut')}
-            </button>
-          </div>
-        )}
-        {user?.isAnonymous && (
-          <div className="flex items-center justify-between px-4 py-1">
-            <button
-              type="button"
-              onClick={() => {
-                void handleDeleteSessionData()
-              }}
-              className="w-full min-h-11 flex items-center text-sm font-medium bg-transparent border-none p-0 cursor-pointer text-left text-danger-500"
-            >
-              {t('settings.deleteSession')}
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* Danger Zone section */}
-      <p className="text-xs font-semibold uppercase tracking-wider px-4 pt-6 pb-2 text-surface-600">
-        {t('settings.dangerZone')}
-      </p>
-      <div className="bg-white divide-y divide-[#f0f4f4]">
-        <div className="flex items-center gap-2 px-4 py-1">
-          <AlertTriangle size={16} className="text-[#dc2626]" />
-          <DeleteAccountFlow onGoodbye={() => void navigate('/goodbye')} />
+              {t('settings.privacyPolicy')}
+            </a>
+            {isRegistered ? (
+              <button
+                type="button"
+                className={ROW_CLASS}
+                onClick={() => {
+                  void signOut(auth()).then(() => void navigate('/'))
+                }}
+              >
+                {t('settings.signOut')}
+              </button>
+            ) : null}
+            {user?.isAnonymous ? (
+              <button
+                type="button"
+                className={`${ROW_CLASS} text-danger-600`}
+                onClick={() => {
+                  void handleDeleteSessionData()
+                }}
+              >
+                {t('settings.deleteSession')}
+              </button>
+            ) : null}
+            {isRegistered ? (
+              <DeleteAccountFlow onGoodbye={() => void navigate('/goodbye')} />
+            ) : null}
+          </Section>
         </div>
       </div>
-
-      <div className="pb-8" />
-
-      <Toast show={show} message={message} type={type} />
     </main>
   )
 }

@@ -7,6 +7,10 @@ import { vi } from 'vitest'
 const defaultFetch = vi.fn(() => Promise.resolve(new Response('ok')))
 vi.stubGlobal('fetch', defaultFetch)
 
+// jsdom draws nothing, so it has neither of these.
+Element.prototype.scrollIntoView = vi.fn()
+Element.prototype.animate = vi.fn()
+
 const ANIMATION_PROPS = new Set([
   'initial',
   'animate',

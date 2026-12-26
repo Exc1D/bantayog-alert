@@ -10,7 +10,6 @@ import {
 describe('status registry', () => {
   it('provides an icon and label for every operational stage', () => {
     for (const stage of [
-      'saved',
       'received',
       'being_reviewed',
       'response_coordinated',
@@ -27,14 +26,14 @@ describe('status registry', () => {
   it('preserves the existing high severity presentation', () => {
     const presentation = getSeverityPresentation('high')
 
-    expect(presentation.label).toBe('HIGH')
+    expect(presentation.label).toBe('High danger')
     expect(presentation.icon).toBe(AlertTriangle)
   })
 
   it('keeps critical severity out of the unknown fallback', () => {
     const presentation = getSeverityPresentation('critical')
 
-    expect(presentation.label).toBe('CRITICAL')
+    expect(presentation.label).toBe('Critical danger')
     expect(presentation.icon).toBe(ShieldAlert)
     expect(presentation.fg).toBe('var(--color-severity-critical-fg)')
   })
@@ -67,7 +66,7 @@ describe('status registry', () => {
 
   it('returns a defined fallback for unknown values', () => {
     expect(() => getSeverityPresentation('unexpected')).not.toThrow()
-    expect(getSeverityPresentation('unexpected').label).toBe('INFO')
+    expect(getSeverityPresentation('unexpected').label).toBe('For your information')
     expect(getOperationalStagePresentation('unexpected').label).toBe('Status unavailable')
   })
 })

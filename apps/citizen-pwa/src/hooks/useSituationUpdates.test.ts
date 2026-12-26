@@ -14,7 +14,8 @@ vi.mock('../services/firebase.js', () => ({
   hasFirebaseConfig: () => mockHasFirebaseConfig(),
 }))
 
-vi.mock('../services/situation-updates.js', () => ({
+vi.mock('../services/situation-updates.js', async (importActual) => ({
+  ...(await importActual<typeof import('../services/situation-updates.js')>()),
   subscribeSituationUpdates: (...args: unknown[]) => mockSubscribeSituationUpdates(...args),
 }))
 
@@ -51,6 +52,7 @@ const laboUpdate: SituationUpdate = {
 describe('useSituationUpdates', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    localStorage.clear()
     mockHasFirebaseConfig.mockReturnValue(true)
     mockSubscribeSituationUpdates.mockImplementation(
       (onNext: (updates: SituationUpdate[]) => void) => {
@@ -60,18 +62,18 @@ describe('useSituationUpdates', () => {
     )
   })
 
-  it('filters updates by municipality', async () => {
-    const { result } = renderHook(() => useSituationUpdates({ municipality: 'Daet' }))
+  it('returns the posts of every town', async () => {
+    const { result } = renderHook(() => useSituationUpdates())
 
     await waitFor(() => {
       expect(result.current.loading).toBe(false)
     })
-    expect(result.current.updates).toEqual([daetUpdate])
+    expect(result.current.updates).toEqual([daetUpdate, laboUpdate])
   })
 
   it('records when updates last arrived', async () => {
     const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(12_345)
-    const { result } = renderHook(() => useSituationUpdates({ municipality: '' }))
+    const { result } = renderHook(() => useSituationUpdates())
 
     await waitFor(() => {
       expect(result.current.loading).toBe(false)
@@ -88,7 +90,7 @@ describe('useSituationUpdates', () => {
         return unsubscribe
       },
     )
-    const { result } = renderHook(() => useSituationUpdates({ municipality: '' }))
+    const { result } = renderHook(() => useSituationUpdates())
 
     await waitFor(() => {
       expect(result.current.error).toBeInstanceOf(Error)
@@ -101,9 +103,24 @@ describe('useSituationUpdates', () => {
     expect(unsubscribe).toHaveBeenCalledOnce()
   })
 
+  it('keeps the last posts on the phone for when there is no signal', async () => {
+    renderHook(() => useSituationUpdates()).unmount()
+    mockSubscribeSituationUpdates.mockImplementation(
+      (_onNext: unknown, onError: (err: unknown) => void) => {
+        onError(new Error('offline'))
+        return mockUnsubscribe
+      },
+    )
+    const { result } = renderHook(() => useSituationUpdates())
+    await waitFor(() => {
+      expect(result.current.updates).toEqual([daetUpdate, laboUpdate])
+    })
+    expect(result.current.error).toBeInstanceOf(Error)
+  })
+
   it('returns empty state without subscribing when Firebase is not configured', async () => {
     mockHasFirebaseConfig.mockReturnValue(false)
-    const { result } = renderHook(() => useSituationUpdates({ municipality: '' }))
+    const { result } = renderHook(() => useSituationUpdates())
 
     await waitFor(() => {
       expect(result.current.loading).toBe(false)
@@ -113,7 +130,7 @@ describe('useSituationUpdates', () => {
   })
 
   it('unsubscribes on unmount', () => {
-    const { unmount } = renderHook(() => useSituationUpdates({ municipality: '' }))
+    const { unmount } = renderHook(() => useSituationUpdates())
 
     act(() => {
       unmount()

@@ -2,9 +2,9 @@ import { useRef } from 'react'
 import { Building2, Clock, MapPin, X } from 'lucide-react'
 import type { AlertDoc } from '@bantayog/shared-types'
 import { useFocusTrap } from '../hooks/useFocusTrap.js'
-import { severityMeta } from '../utils/alertUtils.js'
 import { useLanguage } from '../hooks/useLanguage.js'
 import { EmergencyCalls } from './EmergencyCalls.js'
+import { SignalNote } from './SignalGuide.js'
 import { getSeverityPresentation } from '../utils/status-registry.js'
 import type { Language } from '../utils/translations.js'
 
@@ -38,7 +38,7 @@ export function AlertDetailSheet({
 
   if (!open || !alert) return null
 
-  const { bg, color } = severityMeta(alert.severity)
+  const { bg, fg: color } = getSeverityPresentation(alert.severity)
   const label = t(getSeverityPresentation(alert.severity).labelKey)
 
   return (
@@ -96,7 +96,7 @@ export function AlertDetailSheet({
           </div>
 
           {/* Title */}
-          <h2 className="mb-3 mt-0 font-display text-[26px] font-extrabold leading-[1.1] text-surface-900">
+          <h2 className="mb-3 mt-0 font-display text-[1.625rem] font-extrabold leading-[1.1] text-surface-900">
             {alert.title}
           </h2>
 
@@ -124,11 +124,16 @@ export function AlertDetailSheet({
 
           {/* Body */}
           <div>
-            <p className="m-0 whitespace-pre-wrap text-[17px] leading-relaxed text-surface-900">
+            <p className="m-0 whitespace-pre-wrap text-[1.0625rem] leading-relaxed text-surface-900">
               {alert.body}
             </p>
           </div>
-          {isCurrent ? <EmergencyCalls /> : null}
+          {isCurrent ? (
+            <>
+              <SignalNote alert={alert} />
+              <EmergencyCalls />
+            </>
+          ) : null}
         </div>
       </div>
     </div>

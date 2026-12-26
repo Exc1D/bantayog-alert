@@ -1,0 +1,28 @@
+import { useState } from 'react'
+import { isEmergencyAlert, leadingAlert, nearbyAlert } from '../components/HomeTab/town-status.js'
+import { signalOf, type SignalLevel } from '../lib/wind-signal.js'
+import { useAlerts } from './useAlerts.js'
+
+export interface TownWatch {
+  /** `signal`: a wind signal is up here, in an alert not marked as an emergency. */
+  level: 'emergency' | 'signal' | 'nearby' | 'calm'
+  /** What the alert says, here or in the nearby town. */
+  title?: string
+  /** The PAGASA wind signal in effect here. Never the next town's. */
+  signal?: SignalLevel
+}
+
+/** What officials say about this town, or else about towns nearby. */
+export function useTownWatch(townId: string | undefined): TownWatch {
+  const { alerts } = useAlerts()
+  // A minute-old clock is fine here: alerts end on the hour, not the second.
+  const [now] = useState(() => Date.now())
+  const alert = leadingAlert({ alerts, now, townId })
+  const signal = alert ? signalOf(alert) : null
+  if (alert && signal) {
+    return { level: isEmergencyAlert(alert) ? 'emergency' : 'signal', title: alert.title, signal }
+  }
+  if (alert && isEmergencyAlert(alert)) return { level: 'emergency', title: alert.title }
+  const nearby = nearbyAlert({ alerts, now, townId })
+  return nearby ? { level: 'nearby', title: nearby.title } : { level: 'calm' }
+}

@@ -7,13 +7,13 @@ interface SerializableStep1 {
   description: string
   peopleInjured: boolean
   peopleTrapped: boolean
+  hasAnsweredPeople?: boolean
   urgencyReason?: string
   rescue?: RescueDetails
 }
 
 interface SerializableStep2 {
   location: { lat: number; lng: number }
-  reporterName: string
   reporterMsisdn: string
   locationMethod: 'gps' | 'manual'
   locationConfidence: LocationConfidence

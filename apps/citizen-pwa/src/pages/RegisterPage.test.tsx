@@ -10,6 +10,7 @@ const { mockToast, mockLinkWithPhoneNumber } = vi.hoisted(() => ({
   mockLinkWithPhoneNumber: vi.fn(),
 }))
 
+vi.mock('../hooks/useTownWatch.js', () => ({ useTownWatch: () => ({ level: 'calm' }) }))
 vi.mock('firebase/auth', () => ({
   linkWithPhoneNumber: (...args: unknown[]) => mockLinkWithPhoneNumber(...args),
   // A function, not an arrow: the page constructs it with `new`.
@@ -31,10 +32,6 @@ vi.mock('../hooks/useToast.js', () => ({
   useToast: () => ({ show: false, message: '', type: 'info', toast: mockToast }),
 }))
 
-vi.mock('../components/Toast.js', () => ({
-  Toast: () => null,
-}))
-
 describe('RegisterPage', () => {
   it('renders Step 1 phone input', () => {
     render(
@@ -42,17 +39,17 @@ describe('RegisterPage', () => {
         <RegisterPage />
       </MemoryRouter>,
     )
-    expect(screen.getByPlaceholderText('+63XXXXXXXXXX')).toBeInTheDocument()
-    expect(screen.getByText('Send verification code')).toBeInTheDocument()
+    expect(screen.getByPlaceholderText('0917 123 4567')).toBeInTheDocument()
+    expect(screen.getByText('Text me a code')).toBeInTheDocument()
   })
 
-  it('shows navy header with Register title', () => {
+  it('says what the screen is for', () => {
     render(
       <MemoryRouter>
         <RegisterPage />
       </MemoryRouter>,
     )
-    expect(screen.getByText('Register')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Create account' })).toBeInTheDocument()
   })
 
   it('explains a failed code send instead of showing the raw Firebase error', async () => {
@@ -66,18 +63,17 @@ describe('RegisterPage', () => {
         <RegisterPage />
       </MemoryRouter>,
     )
-    fireEvent.change(screen.getByPlaceholderText('+63XXXXXXXXXX'), {
-      target: { value: '+639171234567' },
+    fireEvent.change(screen.getByPlaceholderText('0917 123 4567'), {
+      target: { value: '0917 123 4567' },
     })
-    fireEvent.click(screen.getByText('Send verification code'))
+    fireEvent.click(screen.getByText('Text me a code'))
 
     await waitFor(() => {
-      expect(mockToast).toHaveBeenCalledWith(
+      expect(screen.getByRole('alert')).toHaveTextContent(
         'This number is already linked to another account. Sign in instead.',
-        'error',
       )
     })
-    expect(mockToast).not.toHaveBeenCalledWith(expect.stringContaining('Firebase'), 'error')
+    expect(screen.getByRole('alert')).not.toHaveTextContent('Firebase')
   })
 })
 
@@ -94,10 +90,8 @@ describe('RegisterPage in Filipino', () => {
       </MemoryRouter>,
     )
     expect(container.querySelector('[lang="fil"]')).not.toBeNull()
-    expect(screen.getByRole('heading', { name: 'Magparehistro' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Gumawa ng account' })).toBeInTheDocument()
     expect(screen.getByLabelText('Ilagay ang iyong numero ng telepono')).toBeInTheDocument()
-    expect(
-      screen.getByRole('button', { name: 'Ipadala ang verification code' }),
-    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'I-text ang code' })).toBeInTheDocument()
   })
 })

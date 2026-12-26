@@ -32,8 +32,14 @@ module.exports = {
           50: '#F8FAFA',
         },
       },
-      // Small phones: art gives way so the report buttons stay on screen.
-      screens: { short: { raw: '(max-height: 700px)' } },
+      // Small phones and large phone text: art gives way so the words and the
+      // report buttons stay on screen. Here a rem is the text size the person chose.
+      screens: {
+        short: { raw: '(max-height: 700px)' },
+        large: { raw: '(max-width: 19.5rem)' },
+        // The small phones most people here have.
+        narrow: { raw: '(max-width: 379px)' },
+      },
       fontFamily: {
         sans: ['-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'system-ui', 'sans-serif'],
         display: ['"Baloo 2"', 'Inter', 'system-ui', 'sans-serif'],

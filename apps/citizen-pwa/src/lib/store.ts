@@ -1,9 +1,14 @@
 import { create } from 'zustand'
 
+export interface ToastMessage {
+  message: string
+  type: 'success' | 'error' | 'info'
+}
+
 interface UIState {
   bottomNavHidden: boolean
   currentSheet: 'none' | 'submit-reveal'
-  toast: { id: string; message: string; type: 'success' | 'error' | 'info' } | null
+  toast: ToastMessage | null
   navDirection: 'forward' | 'backward'
   hasCompletedOnboarding: boolean
   hideBottomNav: () => void

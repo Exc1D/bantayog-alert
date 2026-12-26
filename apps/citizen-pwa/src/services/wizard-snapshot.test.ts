@@ -88,7 +88,6 @@ describe('wizardSnapshot.save', () => {
       },
       step2: {
         location: { lat: 14.1, lng: 122.9 },
-        reporterName: 'Juan',
         reporterMsisdn: '+639171234567',
         locationConfidence: 'exact',
         locationMethod: 'gps',
@@ -97,7 +96,7 @@ describe('wizardSnapshot.save', () => {
     const stored = mockInstance._store.get(STORAGE_KEY) as WizardSnapshot
     expect(stored.step).toBe(3)
     expect(stored.step1?.description).toBe('Flood water is entering homes.')
-    expect(stored.step2?.reporterName).toBe('Juan')
+    expect(stored.step2?.reporterMsisdn).toBe('+639171234567')
     expect(stored.step2?.locationConfidence).toBe('exact')
     expect(stored.updatedAt).toBeGreaterThanOrEqual(before)
   })

@@ -1,4 +1,5 @@
 import { ACTIVE_REPORT_STATUSES, type AlertDoc } from '@bantayog/shared-types'
+import { signalOf, type SignalLevel } from '../../lib/wind-signal.js'
 import type { PublicIncident } from '../MapTab/types.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -29,6 +30,8 @@ export interface TownStatusInput {
   incidentsLoading: boolean
   now: number
   townId: string | undefined
+  /** The whole province at once, as the Map can show. */
+  isEveryTown?: boolean
 }
 
 export type TownStatus =
@@ -37,8 +40,14 @@ export type TownStatus =
   | { kind: 'unknown' }
   /** `alertElsewhere`: calm here, but another town has an official emergency. */
   | { kind: 'quiet'; alertElsewhere: AlertDoc | null }
-  | { kind: 'active'; incidents: PublicIncident[]; isStale: boolean }
-  | { kind: 'alert'; alert: AlertDoc; isEmergency: boolean }
+  | {
+      kind: 'active'
+      incidents: PublicIncident[]
+      isStale: boolean
+      alertElsewhere: AlertDoc | null
+    }
+  /** `signal`: the PAGASA wind signal this alert names, if it names one. */
+  | { kind: 'alert'; alert: AlertDoc; isEmergency: boolean; signal: SignalLevel | null }
 
 /** Alerts are never taken down, so one without an end time stops leading after a day. */
 export function isCurrentAlert(alert: AlertDoc, now: number): boolean {
@@ -58,10 +67,30 @@ export function byUrgency(a: AlertDoc, b: AlertDoc): number {
   return SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] || b.publishedAt - a.publishedAt
 }
 
-function leadingAlert({ alerts, now, townId }: TownStatusInput): AlertDoc | undefined {
+export function leadingAlert({
+  alerts,
+  now,
+  townId,
+}: Pick<TownStatusInput, 'alerts' | 'now' | 'townId'>): AlertDoc | undefined {
   return alerts
     .filter((alert) => isCurrentAlert(alert, now) && coversTown(alert, townId))
     .sort(byUrgency)[0]
+}
+
+/** An official emergency for other towns only. Storms do not stop at the town line. */
+export function nearbyAlert({
+  alerts,
+  now,
+  townId,
+}: Pick<TownStatusInput, 'alerts' | 'now' | 'townId'>): AlertDoc | null {
+  return (
+    alerts
+      .filter(
+        (alert) =>
+          isEmergencyAlert(alert) && isCurrentAlert(alert, now) && !coversTown(alert, townId),
+      )
+      .sort(byUrgency)[0] ?? null
+  )
 }
 
 /** The newest alert for this town from the past week that no longer leads Home. */
@@ -95,27 +124,33 @@ export function getTownStatus(input: TownStatusInput): TownStatus {
       kind: 'alert',
       alert,
       isEmergency: isEmergencyAlert(alert),
+      signal: signalOf(alert),
     }
   }
-  if (!input.townId) return { kind: 'choose' }
+  if (!input.townId && !input.isEveryTown) return { kind: 'choose' }
 
+  const alertElsewhere = nearbyAlert(input)
   const active = input.incidents
     .filter(isActiveIncident)
     .sort((a, b) => b.submittedAt - a.submittedAt)
   if (active.length > 0) {
-    return { kind: 'active', incidents: active, isStale: Boolean(input.incidentsError) }
+    return {
+      kind: 'active',
+      incidents: active,
+      isStale: Boolean(input.incidentsError),
+      alertElsewhere,
+    }
   }
 
   if (input.alertsLoading || input.incidentsLoading) return { kind: 'checking' }
   if (input.alertsError || input.incidentsError || !input.incidentsComplete) {
     return { kind: 'unknown' }
   }
-  // An alert that covered this town would have led above, so any left is elsewhere.
-  return {
-    kind: 'quiet',
-    alertElsewhere:
-      input.alerts
-        .filter((other) => isEmergencyAlert(other) && isCurrentAlert(other, input.now))
-        .sort(byUrgency)[0] ?? null,
-  }
+  return { kind: 'quiet', alertElsewhere }
+}
+
+/** Something is going on that could hurt people, whether or not an alert is out. */
+export function hasSeriousTrouble(status: TownStatus): boolean {
+  if (status.kind === 'alert') return true
+  return status.kind === 'active' && status.incidents.some(({ severity }) => severity === 'high')
 }
