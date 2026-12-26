@@ -188,21 +188,21 @@ These accounts are created by `scripts/seed-demo-accounts.ts` during `pnpm dev:a
 
 ### Step-by-step
 
-| Step | Actor     | Action                                                                                                                  | Expected State                                                                                                                  |
-| ---- | --------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| 1    | Citizen   | Open http://localhost:5173, tap **Report**, choose **Flood**, fill description, pick Daet, submit.                      | Citizen sees confirmation with tracking ref. `report_lookup/{ref}` and `reports/{id}` created with status `new`.                |
-| 2    | Admin     | Open http://localhost:5175, sign in as `daet-admin-test-01`. Navigate to **/triage**. Find the new report.              | Report visible in triage queue with status `new`.                                                                               |
-| 3    | Admin     | Select report, tap **Verify** (twice: new → awaiting_verify → verified).                                                | Report status becomes `verified`. `report_events` has two status events.                                                        |
-| 4    | Admin     | On the map or dispatch queue, select the verified report, pick responder `bfp-responder-test-01`, hold to **Dispatch**. | `dispatches/{reportId}_{responderUid}` created with status `pending`. Report status becomes `assigned`.                         |
-| 5    | Responder | Open http://localhost:5174, sign in as `bfp-responder-test-01`. Tap **Dispatches**, open the new dispatch.              | Dispatch detail shows status `pending` with Accept button.                                                                      |
-| 6    | Responder | Tap **Accept**.                                                                                                         | Dispatch status → `accepted`. Report status mirrors → `acknowledged`.                                                           |
-| 7    | Responder | Tap **Acknowledged** → **En Route** → **On Scene**.                                                                     | Each advance writes `dispatch_events` and mirrors to `report_events`. Report follows: `acknowledged` → `en_route` → `on_scene`. |
-| 8    | Responder | Tap **Resolve**, enter summary: _"Flooding contained, no injuries. Area secured."_                                      | Dispatch status → `resolved`. Report status → `resolved`. `resolutionSummary` and `resolvedAt` stored on dispatch.              |
-| 9    | Citizen   | Return to PWA, enter tracking ref, view report.                                                                         | Citizen sees tracking timeline ending in "Resolved". No responder names, admin notes, or dispatch IDs visible.                  |
+| Step | Actor     | Action                                                                                                                                 | Expected State                                                                                                                  |
+| ---- | --------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | Citizen   | Open http://localhost:5173, tap **Report**, choose **Flood**, fill description, pick Daet, submit.                                     | Citizen sees confirmation with tracking ref. `report_lookup/{ref}` and `reports/{id}` created with status `new`.                |
+| 2    | Admin     | Open http://localhost:5175, sign in as `daet-admin-test-01`. The new report is on the first screen, under **Needs checking**. Open it. | The report shows what the citizen wrote, who is at risk, and who can go.                                                        |
+| 3    | Admin     | Check who is ticked (`bfp-responder-test-01`), then tap **It is real. Send …**.                                                        | One tap confirms and sends. Report goes `new` → `verified` → `assigned`, with `report_events` for each step.                    |
+| 4    | Admin     | Watch the same screen.                                                                                                                 | The team shows **Waiting for an answer** with a countdown. `dispatches/{reportId}_{responderUid}` is `pending`.                 |
+| 5    | Responder | Open http://localhost:5174, sign in as `bfp-responder-test-01`. Tap **Dispatches**, open the new dispatch.                             | Dispatch detail shows status `pending` with Accept button.                                                                      |
+| 6    | Responder | Tap **Accept**.                                                                                                                        | Dispatch status → `accepted`. Report status mirrors → `acknowledged`.                                                           |
+| 7    | Responder | Tap **Acknowledged** → **En Route** → **On Scene**.                                                                                    | Each advance writes `dispatch_events` and mirrors to `report_events`. Report follows: `acknowledged` → `en_route` → `on_scene`. |
+| 8    | Responder | Tap **Resolve**, enter summary: _"Flooding contained, no injuries. Area secured."_                                                     | Dispatch status → `resolved`. Report status → `resolved`. `resolutionSummary` and `resolvedAt` stored on dispatch.              |
+| 9    | Citizen   | Return to PWA, enter tracking ref, view report.                                                                                        | Citizen sees tracking timeline ending in "Resolved". No responder names, admin notes, or dispatch IDs visible.                  |
 
 ### Expected final state
 
-- **Admin view:** `/triage` no longer shows the report (resolved reports leave the triage queue). `/dispatches` shows dispatch as `resolved`.
+- **Admin view:** the incident is under **Ready to close**. **Close this incident** moves it to **Show finished incidents**.
 - **Responder view:** Dispatch detail shows final status `resolved` with resolution summary.
 - **Citizen view:** Tracking page shows timeline through New → Verified → Dispatched → Resolved. No privileged fields.
 - **Firestore:**
@@ -286,7 +286,7 @@ pnpm demo:reset
 
 ### Data & Export
 
-- **No BigQuery or audit-grade export.** CSV export is frontend-only from the triage table; no backend compliance pipeline exists.
+- **No BigQuery or audit-grade export.** The spreadsheet under **Show finished incidents** is made in the browser; no backend compliance pipeline exists.
 
 ## 10. Related Runbooks
 

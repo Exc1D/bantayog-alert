@@ -33,6 +33,10 @@ export const callables = {
     { uid: string; idempotencyKey: IdempotencyKey },
     { uid: string; status: 'revoked' }
   >('revokeResponder'),
+  reinstateResponder: callable<
+    { uid: string; idempotencyKey: IdempotencyKey },
+    { uid: string; status: 'active' }
+  >('reinstateResponder'),
   bulkAvailabilityOverride: callable<
     { uids: string[]; status: AvailabilityStatus; idempotencyKey: IdempotencyKey },
     { updated: number; skipped: number; skippedUids: string[] }
@@ -93,9 +97,23 @@ export const callables = {
     { surface: 'feed' | 'alerts'; contentId: string; visibility: 'public' | 'internal' }
   >('setCitizenContentVisibility'),
   dispatchResponder: callable<
-    { reportId: string; responderUid: string; idempotencyKey: IdempotencyKey },
+    {
+      reportId: string
+      responderUid: string
+      /** An agency may only send people when a town asked for them. */
+      requestId?: string
+      idempotencyKey: IdempotencyKey
+    },
     { dispatchId: string; status: DispatchStatus; reportId: string }
   >('dispatchResponder'),
+  requestAgencyHelp: callable<
+    { reportId: string; agencyId: string; message?: string; idempotencyKey: IdempotencyKey },
+    { requestId: string }
+  >('requestAgencyHelp'),
+  declineAgencyHelp: callable<
+    { requestId: string; reason: string; idempotencyKey: IdempotencyKey },
+    { requestId: string }
+  >('declineAgencyHelp'),
   cancelDispatch: callable<
     { dispatchId: string; reason: CancelDispatchReason; idempotencyKey: IdempotencyKey },
     { dispatchId: string; status: DispatchStatus }
@@ -130,15 +148,6 @@ export const callables = {
     },
     { uid: string }
   >('createResponder'),
-  redispatchReport: callable<
-    {
-      oldDispatchId: string
-      newResponderUid: string
-      reason: string
-      idempotencyKey: IdempotencyKey
-    },
-    { newDispatchId: string; status: DispatchStatus; reportId: string }
-  >('redispatchReport'),
   escalateDispatch: callable<
     {
       dispatchId: string
@@ -148,22 +157,4 @@ export const callables = {
     },
     { dispatchId: string; status: DispatchStatus; reportId: string; fcmResult: string }
   >('escalateDispatch'),
-  getOpsMetrics: callable<
-    { timeRange: '1h' | '24h' | '7d' },
-    {
-      timeRange: string
-      scope: { type: string; id: string }
-      metrics: {
-        totalDispatches: number
-        acceptedCount: number
-        declinedCount: number
-        escalatedCount: number
-        needsAdminCount: number
-        fcmSuccessCount: number
-        fcmFailureCount: number
-        avgAcceptSeconds: number | null
-        fcmSuccessRate: number
-      }
-    }
-  >('getOpsMetrics'),
 }

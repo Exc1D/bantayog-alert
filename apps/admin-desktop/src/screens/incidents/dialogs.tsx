@@ -1,0 +1,313 @@
+import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import {
+  askAgency,
+  closeIncident,
+  joinReports,
+  markNotReal,
+  reopenIncident,
+  type NotRealReason,
+} from '../../data/actions'
+import { useLive } from '../../data/LiveData'
+import { useNow } from '../../data/useNow'
+import {
+  agencyCode,
+  bestAgencies,
+  isWorking,
+  kmBetween,
+  likelySame,
+  reportToKeep,
+  type Incident,
+} from '../../lib/incidents'
+import { ago, distance, peopleAtRisk, typeName } from '../../lib/words'
+import { Button, Dialog, DialogButtons, Select, TextArea, Tick } from '../../ui/ui'
+import { useAction } from '../../ui/Notices'
+
+interface Props {
+  incident: Incident
+  onClose: () => void
+}
+
+function Options<T extends string>({
+  name,
+  options,
+  value,
+  onChange,
+}: {
+  name: string
+  options: { value: T; label: string; hint?: string }[]
+  value: T | undefined
+  onChange: (value: T) => void
+}) {
+  return (
+    <fieldset className="space-y-2">
+      <legend className="mb-2 text-soft">{name}</legend>
+      {options.map((option) => (
+        <label
+          key={option.value}
+          className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 ${option.value === value ? 'border-info bg-info/10' : 'border-line hover:bg-raised'}`}
+        >
+          <Tick
+            type="radio"
+            name={name}
+            checked={option.value === value}
+            onChange={() => {
+              onChange(option.value)
+            }}
+          />
+          <span>
+            <span className="block font-semibold">{option.label}</span>
+            {option.hint && <span className="block text-[14px] text-soft">{option.hint}</span>}
+          </span>
+        </label>
+      ))}
+    </fieldset>
+  )
+}
+
+const NOT_REAL: { value: NotRealReason; label: string }[] = [
+  { value: 'obviously_false', label: 'It did not happen' },
+  { value: 'insufficient_detail', label: 'Too little detail, and the caller cannot be reached' },
+  { value: 'test_submission', label: 'It was only a test' },
+]
+
+export function NotRealDialog({ incident, onClose }: Props) {
+  const [reason, setReason] = useState<NotRealReason>()
+  const [busy, run] = useAction()
+  return (
+    <Dialog title="Mark this report as not real?" onClose={onClose}>
+      <Options name="Why?" options={NOT_REAL} value={reason} onChange={setReason} />
+      <p className="mt-3 text-[14px] text-warn">
+        This cannot be undone. The citizen will see that the report was not confirmed.
+      </p>
+      <DialogButtons>
+        <Button onClick={onClose}>Go back</Button>
+        <Button
+          look="stop"
+          busy={busy}
+          disabled={!reason}
+          onClick={() => {
+            if (!reason) return
+            void run(() => markNotReal(incident.id, reason), 'Marked as not real.').then((ok) => {
+              if (ok) onClose()
+            })
+          }}
+        >
+          Mark as not real
+        </Button>
+      </DialogButtons>
+    </Dialog>
+  )
+}
+
+export function JoinDialog({ incident, onClose }: Props) {
+  const { incidents, teamsOn } = useLive()
+  const now = useNow()
+  const navigate = useNavigate()
+  const [busy, run] = useAction()
+  const likely = likelySame(incident, incidents).map((other) => other.id)
+  const others = incidents
+    .filter((other) => other.id !== incident.id && other.townId === incident.townId)
+    .map((other) => ({
+      other,
+      km: incident.place && other.place ? kmBetween(incident.place, other.place) : undefined,
+      likely: likely.includes(other.id),
+    }))
+    .sort((a, b) => Number(b.likely) - Number(a.likely) || (a.km ?? 99) - (b.km ?? 99))
+  const [chosen, setChosen] = useState<string | undefined>(likely[0])
+  const other = incidents.find(({ id }) => id === chosen)
+  const keep = other && reportToKeep(incident, other, teamsOn)
+  const describe = (one: Incident) =>
+    [typeName(one.type), one.barangay, peopleAtRisk(one.lifeSafety)?.toLowerCase()]
+      .filter(Boolean)
+      .join(', ')
+  return (
+    <Dialog title="Which report is the same?" onClose={onClose}>
+      {others.length === 0 ? (
+        <p className="text-soft">There is no other open report in this town.</p>
+      ) : (
+        <Options
+          name="Choose the other report about this."
+          value={chosen}
+          onChange={setChosen}
+          options={others.slice(0, 8).map(({ other: one, km }) => ({
+            value: one.id,
+            label: describe(one),
+            hint: [
+              km !== undefined && `${distance(km)} away`,
+              ago(one.reportedAt, now),
+              one.description && `“${one.description}”`,
+            ]
+              .filter(Boolean)
+              .join(' · '),
+          }))}
+        />
+      )}
+      {keep && (
+        <p className="mt-3 text-[15px]">
+          They become one incident: <strong>{describe(keep)}</strong>
+          {keep.id === incident.id ? ' (this one).' : ' (the other one).'}
+        </p>
+      )}
+      <DialogButtons>
+        <Button onClick={onClose}>Go back</Button>
+        <Button
+          look="act"
+          busy={busy}
+          disabled={!keep}
+          onClick={() => {
+            if (!keep) return
+            const gone = keep.id === other.id ? incident.id : other.id
+            void run(() => joinReports(keep.id, [gone]), 'Joined into one incident.').then((ok) => {
+              if (!ok) return
+              onClose()
+              void navigate(`/incidents/${keep.id}`)
+            })
+          }}
+        >
+          Join them
+        </Button>
+      </DialogButtons>
+    </Dialog>
+  )
+}
+
+export function AskAgencyDialog({ incident, onClose }: Props) {
+  const { agencies, requests } = useLive()
+  const now = useNow()
+  const waiting = requests
+    .filter((r) => r.incidentId === incident.id && r.status === 'pending' && r.expiresAt > now)
+    .map((r) => r.agencyId)
+  const best = bestAgencies(incident.type)
+  const rank = (id: string) => {
+    const at = best.indexOf(agencyCode(agencies.get(id), id))
+    return at === -1 ? best.length : at
+  }
+  const options = [...agencies.values()]
+    .filter((agency) => !agency.id.includes('mdrrmo') && !waiting.includes(agency.id))
+    .sort((a, b) => rank(a.id) - rank(b.id) || a.name.localeCompare(b.name))
+    .map((agency) => ({ value: agency.id, label: agency.name }))
+  const [chosen, setChosen] = useState<string>()
+  const [message, setMessage] = useState('')
+  const [busy, run] = useAction()
+  const agencyId = chosen ?? options[0]?.value
+  const name = agencyId ? (agencies.get(agencyId)?.name ?? agencyId) : ''
+  return (
+    <Dialog title="Ask an agency to send its own team" onClose={onClose}>
+      {options.length === 0 ? (
+        <p className="text-soft">Every agency was already asked. Wait for their answer.</p>
+      ) : (
+        <div className="space-y-4">
+          <Select label="Agency" value={agencyId ?? ''} onChange={setChosen} options={options} />
+          <TextArea
+            label="What do you need? (optional)"
+            placeholder="One fire truck. The road from the plaza is open."
+            maxLength={500}
+            value={message}
+            onChange={(e) => {
+              setMessage(e.target.value)
+            }}
+          />
+          <p className="text-[14px] text-soft">
+            They see the place and what happened, not the caller’s phone number. They choose who
+            goes.
+          </p>
+        </div>
+      )}
+      <DialogButtons>
+        <Button onClick={onClose}>Go back</Button>
+        <Button
+          look="act"
+          busy={busy}
+          disabled={!agencyId}
+          onClick={() => {
+            if (!agencyId) return
+            void run(() => askAgency(incident.id, agencyId, message), `Asked ${name}.`).then(
+              (ok) => {
+                if (ok) onClose()
+              },
+            )
+          }}
+        >
+          Ask {name}
+        </Button>
+      </DialogButtons>
+    </Dialog>
+  )
+}
+
+export function CloseDialog({ incident, onClose }: Props) {
+  const { teamsOn } = useLive()
+  const [note, setNote] = useState('')
+  const [busy, run] = useAction()
+  const finished = incident.status === 'resolved'
+  const working = teamsOn(incident.id).filter(isWorking).length
+  return (
+    <Dialog title="Close this incident?" onClose={onClose}>
+      <TextArea
+        label={finished ? 'Note for the record (optional)' : 'Why is it over?'}
+        placeholder={finished ? 'Fire out. Nobody hurt.' : 'Team called in: fire out, nobody hurt.'}
+        maxLength={500}
+        value={note}
+        onChange={(e) => {
+          setNote(e.target.value)
+        }}
+      />
+      {working > 0 && (
+        <p className="mt-3 text-[14px] text-warn">Everyone still on it will be called back.</p>
+      )}
+      <p className="mt-2 text-[14px] text-soft">You can open it again later.</p>
+      <DialogButtons>
+        <Button onClick={onClose}>Keep open</Button>
+        <Button
+          look="act"
+          busy={busy}
+          disabled={!finished && note.trim() === ''}
+          onClick={() => {
+            void run(() => closeIncident(incident.id, note), 'Closed.').then((ok) => {
+              if (ok) onClose()
+            })
+          }}
+        >
+          Close incident
+        </Button>
+      </DialogButtons>
+    </Dialog>
+  )
+}
+
+export function ReopenDialog({ incident, onClose }: Props) {
+  const [reason, setReason] = useState('')
+  const [busy, run] = useAction()
+  return (
+    <Dialog title="Open this incident again?" onClose={onClose}>
+      <TextArea
+        label="Why?"
+        placeholder="The fire started again."
+        maxLength={300}
+        value={reason}
+        onChange={(e) => {
+          setReason(e.target.value)
+        }}
+      />
+      <DialogButtons>
+        <Button onClick={onClose}>Go back</Button>
+        <Button
+          look="act"
+          busy={busy}
+          disabled={reason.trim() === ''}
+          onClick={() => {
+            void run(
+              () => reopenIncident(incident.id, reason.trim()),
+              'Open again. It needs a team.',
+            ).then((ok) => {
+              if (ok) onClose()
+            })
+          }}
+        >
+          Open again
+        </Button>
+      </DialogButtons>
+    </Dialog>
+  )
+}

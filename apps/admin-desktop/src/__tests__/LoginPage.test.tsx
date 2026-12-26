@@ -201,7 +201,7 @@ describe('LoginPage', () => {
     })
   })
 
-  it('navigates to dashboard ONLY after auth state propagates (not from submit)', async () => {
+  it('opens the app ONLY after auth state propagates (not from submit)', async () => {
     const user = userEvent.setup()
     mockSignInWithEmailAndPassword.mockResolvedValue(mockUserWithRole('provincial_superadmin'))
 
@@ -233,7 +233,7 @@ describe('LoginPage', () => {
     )
 
     await waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith('/dashboard', { replace: true })
+      expect(mockNavigate).toHaveBeenCalledWith('/', { replace: true })
     })
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })

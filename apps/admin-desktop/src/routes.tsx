@@ -1,74 +1,74 @@
-import { useState, useEffect } from 'react'
-import { createBrowserRouter, Navigate } from 'react-router-dom'
+import { lazy, Suspense, useMemo } from 'react'
+import { createBrowserRouter, Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '@bantayog/shared-ui'
-import DashboardPage from './pages/DashboardPage'
-import MapPage from './pages/MapPage'
-import FeedPage from './pages/FeedPage'
-import TriagePage from './pages/TriagePage'
-import { DispatchMonitorPage } from './pages/DispatchMonitorPage'
-import MobileGate from './pages/MobileGate'
+import { LiveData, useLive } from './data/LiveData'
 import { LoginPage } from './pages/LoginPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
-import { WindowSyncProvider } from './providers/WindowSyncProvider'
 import { ErrorBoundary } from './providers/ErrorBoundary'
-import { useOnboarding } from './hooks/useOnboarding'
-import { OnboardingTour } from './components/OnboardingTour'
-import { NewReportSignalProvider } from './hooks/useNewReportSignal'
-import { AdminShell } from './components/AdminShell'
+import { scopeFrom } from './lib/scope'
+import { NAV, Shell } from './screens/Shell'
+import { NoticesProvider } from './ui/Notices'
+import { Button, Empty } from './ui/ui'
 
-function useIsMobile(): boolean {
-  const [isMobile, setIsMobile] = useState(
-    () => typeof window !== 'undefined' && window.innerWidth < 1024,
+const IncidentsScreen = lazy(() => import('./screens/incidents/IncidentsScreen'))
+const RespondersScreen = lazy(() => import('./screens/RespondersScreen'))
+const PublicScreen = lazy(() => import('./screens/PublicScreen'))
+const TownsScreen = lazy(() => import('./screens/TownsScreen'))
+
+function NoAccess() {
+  const { signOut } = useAuth()
+  return (
+    <main id="main-content" className="grid h-dvh place-items-center p-6">
+      <Empty title="This account has no admin area.">
+        <p className="mb-4">Ask your provincial super admin to set your town or agency.</p>
+        <Button onClick={() => void signOut()}>Sign out</Button>
+      </Empty>
+    </main>
   )
-
-  useEffect(() => {
-    const handleResize = () => {
-      setIsMobile(window.innerWidth < 1024)
-    }
-    window.addEventListener('resize', handleResize)
-    return () => {
-      window.removeEventListener('resize', handleResize)
-    }
-  }, [])
-
-  return isMobile
 }
 
-function IndexRedirect() {
-  const isMobile = useIsMobile()
-  if (isMobile) return <MobileGate />
-  return <Navigate to="/dashboard" replace />
-}
-
-function AuthLayout() {
-  const { user, loading } = useAuth()
-  const onboarding = useOnboarding()
-
+function SignedIn() {
+  const { user, claims, loading } = useAuth()
+  const scope = useMemo(() => (user ? scopeFrom(user.uid, claims) : null), [user, claims])
   if (loading) {
     return (
-      <div className="flex h-screen items-center justify-center bg-[var(--color-surface)]">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-white/20 border-t-white" />
-      </div>
+      <main id="main-content" className="grid h-dvh place-items-center text-soft">
+        <p role="status">Opening…</p>
+      </main>
     )
   }
-
   if (!user) return <Navigate to="/login" replace />
-
+  if (!scope) return <NoAccess />
   return (
-    <WindowSyncProvider>
-      <ErrorBoundary>
-        <NewReportSignalProvider>
-          <AdminShell />
-          <OnboardingTour
-            state={onboarding}
-            onNext={onboarding.nextStep}
-            onPrev={onboarding.prevStep}
-            onSkip={onboarding.skipTour}
-            onGoToStep={onboarding.goToStep}
-          />
-        </NewReportSignalProvider>
-      </ErrorBoundary>
-    </WindowSyncProvider>
+    <ErrorBoundary>
+      <NoticesProvider>
+        <LiveData scope={scope}>
+          <Shell />
+        </LiveData>
+      </NoticesProvider>
+    </ErrorBoundary>
+  )
+}
+
+/** Shows a page only to the levels that have it in their menu. */
+function Allowed() {
+  const { scope } = useLive()
+  const { pathname } = useLocation()
+  const home = NAV[scope.level][0]?.to ?? '/incidents'
+  if (!NAV[scope.level].some(({ to }) => pathname.startsWith(to)))
+    return <Navigate to={home} replace />
+  return (
+    <Suspense
+      fallback={
+        <main id="main-content" className="flex-1">
+          <p role="status" className="sr-only">
+            Opening…
+          </p>
+        </main>
+      }
+    >
+      <Outlet />
+    </Suspense>
   )
 }
 
@@ -76,18 +76,23 @@ export const router = createBrowserRouter([
   { path: '/login', element: <LoginPage /> },
   { path: '/reset-password', element: <ResetPasswordPage /> },
   {
-    element: <AuthLayout />,
+    element: <SignedIn />,
     children: [
+      // Bookmarks from the old app.
+      { path: '/triage', element: <Navigate to="/incidents" replace /> },
+      { path: '/map', element: <Navigate to="/incidents" replace /> },
+      { path: '/dispatches', element: <Navigate to="/incidents" replace /> },
+      { path: '/feed', element: <Navigate to="/public" replace /> },
       {
-        path: '/',
-        element: <IndexRedirect />,
+        element: <Allowed />,
+        children: [
+          { path: '/incidents/:id?', element: <IncidentsScreen /> },
+          { path: '/responders', element: <RespondersScreen /> },
+          { path: '/public', element: <PublicScreen /> },
+          { path: '/towns', element: <TownsScreen /> },
+          { path: '*', element: <Navigate to="/" replace /> },
+        ],
       },
-      { path: '/dashboard', element: <DashboardPage /> },
-      { path: '/triage', element: <TriagePage /> },
-      { path: '/map', element: <MapPage /> },
-      { path: '/feed', element: <FeedPage /> },
-      { path: '/dispatches', element: <DispatchMonitorPage /> },
-      { path: '*', element: <Navigate to="/dashboard" replace /> },
     ],
   },
 ])

@@ -99,8 +99,7 @@ async function signInAdmin(page: Page, baseUrl: string): Promise<void> {
   await page.getByLabel(/email/i).fill(ADMIN_EMAIL)
   await page.locator('#password').fill(ADMIN_PASSWORD)
   await page.getByRole('button', { name: /sign in/i }).click()
-  await page.waitForURL(/\/dashboard(?:\?.*)?$/, { timeout: 15_000 })
-  await dismissAdminTourIfPresent(page)
+  await page.waitForURL(/\/incidents$/, { timeout: 15_000 })
 }
 
 async function signInResponder(page: Page, baseUrl: string): Promise<void> {
@@ -110,14 +109,6 @@ async function signInResponder(page: Page, baseUrl: string): Promise<void> {
   await page.getByRole('button', { name: /sign in/i }).click()
   await page.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 15_000 })
   await dismissResponderPrivacyNoticeIfPresent(page)
-}
-
-async function dismissAdminTourIfPresent(page: Page): Promise<void> {
-  const skipButton = page.getByRole('button', { name: /skip tour/i })
-  if (!(await skipButton.isVisible({ timeout: 2_000 }).catch(() => false))) return
-
-  await skipButton.click()
-  await expect(skipButton).toBeHidden({ timeout: 10_000 })
 }
 
 async function dismissResponderPrivacyNoticeIfPresent(page: Page): Promise<void> {
@@ -163,58 +154,15 @@ async function createCitizenReport(page: Page): Promise<{
   return { publicRef, secret }
 }
 
-async function openExactReportOnMap(page: Page, reportId: string): Promise<void> {
-  const incident = page.locator(`[data-report-id="${reportId}"]`)
-  await expect(incident).toBeAttached({ timeout: 20_000 })
-  await dismissAdminTourIfPresent(page)
-  await incident.focus()
-  await incident.click()
-  await expect(
-    page
-      .getByRole('dialog', { name: /report detail/i })
-      .getByText(new RegExp(`Report #${reportId.slice(0, 8)}`)),
-  ).toBeVisible({ timeout: 10_000 })
-}
-
-async function chooseResponderAndDispatch(page: Page, responderUid: string): Promise<void> {
-  await page.getByRole('button', { name: /advance to review/i }).click()
-  await confirmReportVerification(page)
-  await expect(page.getByRole('button', { name: /^verify$/i })).toBeVisible({ timeout: 10_000 })
-  await page.getByRole('button', { name: /^verify$/i }).click()
-  await confirmReportVerification(page)
-  await expect(page.getByRole('button', { name: /dispatch responder/i })).toBeVisible({
-    timeout: 10_000,
-  })
-  await page.getByRole('button', { name: /dispatch responder/i }).click()
-  await page.getByLabel(/select agency/i).selectOption('bfp-daet')
-  await page.getByLabel(/select responder/i).selectOption(responderUid)
-  const holdButton = page.getByRole('button', { name: /hold to dispatch responder/i })
-  await holdButton.focus()
-  await page.keyboard.down('Space')
-  await page.waitForTimeout(1200)
-  await page.keyboard.up('Space')
-}
-
-async function confirmReportVerification(page: Page): Promise<void> {
-  const confirmation = page.getByRole('dialog', { name: /verify report/i })
-  await expect(confirmation).toBeVisible({ timeout: 10_000 })
-  await confirmation.getByRole('button', { name: /^verify$/i }).click()
-  await expect(confirmation).toBeHidden({ timeout: 10_000 })
-}
-
-async function declareAlert(page: Page, testRunId: string): Promise<void> {
-  await page.getByRole('button', { name: /declare alert/i }).click({ force: true })
-  const modal = page.getByRole('dialog', { name: /declare alert/i })
-  await expect(modal).toBeVisible({ timeout: 10_000 })
-  await modal.getByLabel(/alert type/i).selectOption('flood_advisory')
-  await modal.getByRole('checkbox', { name: /daet/i }).check()
-  await modal.getByLabel(/message/i).fill(`[TEST:${testRunId}] Flood proof alert`)
-  await modal.getByRole('button', { name: /^review declaration$/i }).click()
+async function warnThePublic(page: Page, testRunId: string): Promise<void> {
+  await page.getByRole('button', { name: 'Warn the public', exact: true }).click()
+  const form = page.getByRole('dialog', { name: 'Warn the public' })
+  await form.getByLabel('What is it about?').selectOption('flood_advisory')
+  await form.getByLabel('Message').fill(`[TEST:${testRunId}] Flood proof alert`)
+  await form.getByRole('button', { name: 'Next: read it once more' }).click()
   await page
-    .getByRole('alertdialog', { name: /declare public alert/i })
-    .getByRole('button', {
-      name: /^declare public alert$/i,
-    })
+    .getByRole('dialog', { name: 'Read it once more' })
+    .getByRole('button', { name: 'Send the warning now' })
     .click()
 }
 
@@ -318,7 +266,7 @@ test.describe('reliability spine', () => {
       await waitForDoc(db.collection('report_ops').doc(ledger.reportId), 30_000)
       await waitForDoc(db.collection('report_private').doc(ledger.reportId), 30_000)
       await expect(adminPage).toHaveTitle(/\(1\) Bantayog Command/)
-      await expect(adminPage.getByRole('button', { name: '1 notifications' })).toBeVisible({
+      await expect(adminPage.getByRole('link', { name: 'Incidents 1 waiting' })).toBeVisible({
         timeout: 15_000,
       })
       await citizenPage.goto(`${env.citizenBaseUrl}/lookup`, { waitUntil: 'domcontentloaded' })
@@ -362,10 +310,13 @@ test.describe('reliability spine', () => {
       })
 
       currentCheckpoint = 'C03'
-      await adminPage.goto(`${env.adminBaseUrl}/map`, { waitUntil: 'domcontentloaded' })
-      await openExactReportOnMap(adminPage, ledger.reportId)
-      const reportPanel = adminPage.getByRole('dialog', { name: /report detail/i })
-      await expect(reportPanel).toContainText(new RegExp(`Report #${ledger.reportId.slice(0, 8)}`))
+      const incident = adminPage.locator(`a[href="/incidents/${ledger.reportId}"]`)
+      await expect(incident).toBeVisible({ timeout: 20_000 })
+      await incident.click()
+      await expect(adminPage.getByText('Water is entering homes near the creek.')).toBeVisible()
+      await expect(adminPage.getByRole('link', { name: /call the citizen/i })).toBeVisible({
+        timeout: 10_000,
+      })
       citizenGuard.assertHealthy('C03')
       adminGuard.assertHealthy('C03')
       logCheckpoint({
@@ -373,15 +324,16 @@ test.describe('reliability spine', () => {
         checkpoint: 'C03',
         status: 'passed',
         target: ledger.target,
-        expected: 'Admin map listener surfaces the exact report row/card for the proof run',
+        expected:
+          'The admin list shows the exact report, and opening it shows what the citizen wrote',
         observed: {
           reportId: ledger.reportId,
-          panelVisible: true,
+          detailVisible: true,
         },
       })
 
       currentCheckpoint = 'C04'
-      await declareAlert(adminPage, ledger.testRunId)
+      await warnThePublic(adminPage, ledger.testRunId)
       const alertDoc = await waitForQueryExactlyOne(
         () =>
           db
@@ -428,7 +380,8 @@ test.describe('reliability spine', () => {
       })
 
       currentCheckpoint = 'C06'
-      await chooseResponderAndDispatch(adminPage, ledger.responderUid ?? '')
+      // One tap confirms the report and sends the person already ticked.
+      await adminPage.getByRole('button', { name: /^it is real\. send/i }).click()
       const dispatchDoc = await waitForQueryExactlyOne(
         () =>
           db
@@ -457,8 +410,9 @@ test.describe('reliability spine', () => {
       })
 
       currentCheckpoint = 'C07'
-      await adminPage.goto(`${env.adminBaseUrl}/dispatches`, { waitUntil: 'domcontentloaded' })
-      await expect(adminPage.getByText(/SLA \d+m left/i)).toBeVisible({ timeout: 15_000 })
+      await expect(adminPage.getByText(/waiting for an answer \d+:\d\d/i)).toBeVisible({
+        timeout: 15_000,
+      })
       await signInResponder(responderPage, env.responderBaseUrl)
       await expect(responderPage.getByRole('alert')).toContainText(
         /dispatch push notifications are not enabled/i,
@@ -578,18 +532,17 @@ test.describe('reliability spine', () => {
       currentCheckpoint = 'C09'
       const alertId = ledger.alertId
       if (!alertId) throw new Error('Missing alertId before feed moderation')
-      await adminPage.goto(`${env.adminBaseUrl}/feed`, { waitUntil: 'domcontentloaded' })
-      const retireAlertButton = adminPage.getByRole('button', { name: `Retire alert ${alertId}` })
-      await expect(retireAlertButton).toBeVisible({ timeout: 15_000 })
-      await retireAlertButton.click()
+      // The admin watched the responder arrive without touching anything.
+      await expect(adminPage.getByText('At the scene', { exact: true }).last()).toBeVisible()
+      await adminPage.getByRole('link', { name: 'Public info' }).click()
+      const about = `Flood proof alert`
+      await adminPage
+        .getByRole('button', { name: new RegExp(`^Hide from citizens: .*${about}`) })
+        .click()
       await expect
         .poll(async () => (await db.collection('alerts').doc(alertId).get()).data()?.visibility)
         .toBe('internal')
-      const restoreAlertButton = adminPage.getByRole('button', {
-        name: `Restore retired alert ${alertId}`,
-      })
-      await expect(restoreAlertButton).toBeVisible({ timeout: 15_000 })
-      await restoreAlertButton.click()
+      await adminPage.getByRole('button', { name: new RegExp(`^Show again: .*${about}`) }).click()
       await expect
         .poll(async () => (await db.collection('alerts').doc(alertId).get()).data()?.visibility)
         .toBe('public')
@@ -598,7 +551,7 @@ test.describe('reliability spine', () => {
         checkpoint: 'C09',
         status: 'passed',
         target: ledger.target,
-        expected: 'Admin feed regulation hides and restores the exact official alert',
+        expected: 'The admin hides the exact official alert from citizens and shows it again',
         observed: { alertId, finalVisibility: 'public' },
       })
 
