@@ -8,7 +8,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./theme.css": "./src/theme.css",
-    "./image-compress": "./src/image-compress.ts"
+    "./image-compress": "./src/image-compress.ts",
+    "./map-tiles": "./src/map-tiles.ts"
   },
   "scripts": {
     "lint": "eslint src",
