@@ -60,13 +60,13 @@ export function AlertDetailSheet({ alert, open, onClose }: AlertDetailSheetProps
           <button
             type="button"
             onClick={onClose}
-            className="p-2.5 rounded-full hover:bg-surface-200 transition-colors"
+            className="flex h-11 w-11 items-center justify-center rounded-full border-0 bg-surface-100 hover:bg-surface-200 transition-colors"
             aria-label={t('common.close')}
           >
             <X size={20} className="text-surface-600" />
           </button>
         </div>
-        <div className="p-6">
+        <div className="px-2 pb-6">
           {/* Severity badge */}
           <div className="mb-4">
             <span
@@ -86,7 +86,9 @@ export function AlertDetailSheet({ alert, open, onClose }: AlertDetailSheetProps
           </div>
 
           {/* Title */}
-          <h2 className="text-xl font-bold text-surface-900 mb-4">{alert.title}</h2>
+          <h2 className="mb-3 mt-0 font-display text-[26px] font-extrabold leading-[1.1] text-surface-900">
+            {alert.title}
+          </h2>
 
           {/* Metadata */}
           <div className="space-y-2 text-sm text-surface-600 mb-6">
@@ -105,8 +107,10 @@ export function AlertDetailSheet({ alert, open, onClose }: AlertDetailSheetProps
           </div>
 
           {/* Body */}
-          <div className="prose prose-sm text-surface-700">
-            <p className="whitespace-pre-wrap leading-relaxed">{alert.body}</p>
+          <div>
+            <p className="m-0 whitespace-pre-wrap text-[17px] leading-relaxed text-surface-900">
+              {alert.body}
+            </p>
           </div>
         </div>
         <div className="pointer-events-none absolute bottom-0 inset-x-0 h-8 bg-gradient-to-t from-white to-transparent" />

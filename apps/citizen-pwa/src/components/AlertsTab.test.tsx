@@ -81,7 +81,7 @@ describe('AlertsTab', () => {
     render(<AlertsTab />)
     expect(screen.getByText('Could not load alerts')).toBeInTheDocument()
     // Raw Firestore messages are English-only and meaningless to residents.
-    expect(screen.getByText('Please try again later.')).toBeInTheDocument()
+    expect(screen.getByText(/does not mean it is safe/)).toBeInTheDocument()
     expect(screen.queryByText('Network failure')).not.toBeInTheDocument()
   })
 
@@ -100,6 +100,43 @@ describe('AlertsTab', () => {
     })
     render(<AlertsTab />)
     expect(screen.getByText('Active emergency alert in effect')).toBeInTheDocument()
+  })
+
+  it('files an old critical alert under Earlier and calls nothing active', () => {
+    mockAlerts.mockReturnValue({
+      alerts: [
+        {
+          id: 'old',
+          title: 'Last week',
+          body: 'body',
+          severity: 'critical',
+          publishedAt: Date.now() - 7 * 24 * 3_600_000,
+        },
+      ],
+      loading: false,
+    })
+    render(<AlertsTab />)
+    expect(screen.queryByText('Active emergency alert in effect')).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Earlier' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'In effect now' })).not.toBeInTheDocument()
+  })
+
+  it('names the towns an alert covers', () => {
+    mockAlerts.mockReturnValue({
+      alerts: [
+        {
+          id: 'a1',
+          title: 'Flood',
+          body: 'body',
+          severity: 'high',
+          publishedAt: Date.now(),
+          municipalityIds: ['daet', 'basud'],
+        },
+      ],
+      loading: false,
+    })
+    render(<AlertsTab />)
+    expect(screen.getByText('Daet, Basud')).toBeInTheDocument()
   })
 
   it('shows unread count in header', () => {
@@ -193,6 +230,6 @@ describe('AlertsTab in Filipino', () => {
     mockAlerts.mockReturnValue({ alerts: [], loading: false, error: new Error('offline') })
     render(<AlertsTab />)
     expect(screen.getByRole('alert')).toHaveTextContent('Hindi makuha ang mga alerto')
-    expect(screen.getByRole('alert')).toHaveTextContent('Pakisubukang muli mamaya.')
+    expect(screen.getByRole('alert')).toHaveTextContent('Hindi ibig sabihin nito na ligtas na.')
   })
 })

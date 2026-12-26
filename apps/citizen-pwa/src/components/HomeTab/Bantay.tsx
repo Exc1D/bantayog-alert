@@ -9,7 +9,7 @@ const FUR = 'var(--fur, #E39A4C)'
 const FUR_DARK = 'var(--fur-dark, #C27A33)'
 const CREAM = 'var(--cream, #FFF1D6)'
 const INK = '#2B1D14'
-const TONGUE = '#F0718A'
+const TONGUE = 'var(--tongue, #F0718A)'
 const SUN_RAYS = [0, 45, 90, 135, 180, 225, 270, 315]
 
 const EAR_TILT: Record<BantayMood, readonly [left: number, right: number]> = {
@@ -224,7 +224,7 @@ function Head({ mood }: { mood: BantayMood }) {
         fill={CREAM}
       />
       {mood === 'happy' ? (
-        <g fill="#F2A07B" opacity=".7">
+        <g fill="var(--blush, #F2A07B)" opacity=".7">
           <ellipse cx="60" cy="101" rx="8" ry="5" />
           <ellipse cx="140" cy="101" rx="8" ry="5" />
         </g>
@@ -241,26 +241,66 @@ function Head({ mood }: { mood: BantayMood }) {
   )
 }
 
-/** Paw over the brow, looking for a town he cannot see. */
+/** Paw over one eye, looking for a town he cannot see. */
 function SearchingPaw() {
   return (
     <>
       <path
-        d="M142 168 C176 154 178 96 146 66"
+        d="M140 146 Q166 134 158 104"
         fill="none"
-        stroke={FUR}
-        strokeWidth="20"
+        stroke={FUR_DARK}
+        strokeWidth="21"
         strokeLinecap="round"
       />
       <path
-        d="M152 72 C140 58 118 56 108 62"
+        d="M140 146 Q166 134 158 104"
         fill="none"
-        stroke={CREAM}
+        stroke={FUR}
         strokeWidth="17"
         strokeLinecap="round"
       />
-      <path d="M113 55 v8 M121 54 v8" stroke={FUR_DARK} strokeWidth="2.4" strokeLinecap="round" />
+      <path
+        d="M158 100 Q150 72 122 65"
+        fill="none"
+        stroke={FUR_DARK}
+        strokeWidth="22"
+        strokeLinecap="round"
+      />
+      <path
+        d="M158 100 Q150 72 122 65"
+        fill="none"
+        stroke={CREAM}
+        strokeWidth="18"
+        strokeLinecap="round"
+      />
+      <path
+        d="M118 59 l-1 9 M126 58 l-1 10"
+        stroke={FUR_DARK}
+        strokeWidth="2.4"
+        strokeLinecap="round"
+      />
     </>
+  )
+}
+
+/** Keeps him company at night, and lights his chest. */
+function Lantern() {
+  return (
+    <g>
+      <circle cx="26" cy="190" r="26" fill="#FFE27A" opacity=".22" />
+      <circle cx="26" cy="190" r="17" fill="#FFE27A" opacity=".3" />
+      <path
+        d="M17 178 Q17 166 26 166 Q35 166 35 178"
+        fill="none"
+        stroke="#6B4A1E"
+        strokeWidth="3"
+      />
+      <rect x="14" y="176" width="24" height="6" rx="3" fill="#6B4A1E" />
+      <rect x="16" y="182" width="20" height="24" rx="3" fill="#FFE27A" />
+      <path d="M26 187 q7 8 0 15 q-7 -7 0 -15Z" fill="#F2793D" />
+      <rect x="13" y="205" width="26" height="8" rx="3" fill="#6B4A1E" />
+      <path d="M60 140 Q50 176 58 208 Q80 190 88 160Z" fill="#FFE27A" opacity=".2" />
+    </g>
   )
 }
 
@@ -338,7 +378,10 @@ export function Bantay({
       className={`bantay bantay-${mood} ${isNight ? 'bantay-night' : ''} ${className}`}
     >
       {mood === 'happy' || mood === 'lost' ? (
-        <SittingBantay mood={mood} />
+        <>
+          <SittingBantay mood={mood} />
+          {isNight ? <Lantern /> : null}
+        </>
       ) : (
         <StandingBantay mood={mood} hasBag={hasBag} />
       )}

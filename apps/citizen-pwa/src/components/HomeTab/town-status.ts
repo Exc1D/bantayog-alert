@@ -36,7 +36,7 @@ export type TownStatus =
   | { kind: 'checking' }
   | { kind: 'unknown' }
   /** `alertElsewhere`: calm here, but another town has an official emergency. */
-  | { kind: 'quiet'; alertElsewhere: boolean }
+  | { kind: 'quiet'; alertElsewhere: AlertDoc | null }
   | { kind: 'active'; incidents: PublicIncident[]; isStale: boolean }
   | { kind: 'alert'; alert: AlertDoc; isEmergency: boolean }
 
@@ -49,17 +49,19 @@ function coversTown(alert: AlertDoc, townId: string | undefined): boolean {
   return !townId || !alert.municipalityIds || alert.municipalityIds.includes(townId)
 }
 
-function isEmergencyAlert(alert: AlertDoc): boolean {
+export function isEmergencyAlert(alert: AlertDoc): boolean {
   return alert.severity === 'critical' || alert.severity === 'high'
+}
+
+/** Most serious first, then newest. */
+export function byUrgency(a: AlertDoc, b: AlertDoc): number {
+  return SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] || b.publishedAt - a.publishedAt
 }
 
 function leadingAlert({ alerts, now, townId }: TownStatusInput): AlertDoc | undefined {
   return alerts
     .filter((alert) => isCurrentAlert(alert, now) && coversTown(alert, townId))
-    .sort(
-      (a, b) =>
-        SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] || b.publishedAt - a.publishedAt,
-    )[0]
+    .sort(byUrgency)[0]
 }
 
 /** The newest alert for this town from the past week that no longer leads Home. */
@@ -111,8 +113,9 @@ export function getTownStatus(input: TownStatusInput): TownStatus {
   // An alert that covered this town would have led above, so any left is elsewhere.
   return {
     kind: 'quiet',
-    alertElsewhere: input.alerts.some(
-      (other) => isEmergencyAlert(other) && isCurrentAlert(other, input.now),
-    ),
+    alertElsewhere:
+      input.alerts
+        .filter((other) => isEmergencyAlert(other) && isCurrentAlert(other, input.now))
+        .sort(byUrgency)[0] ?? null,
   }
 }

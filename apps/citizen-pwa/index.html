@@ -34,12 +34,15 @@
         padding: 24px;
         margin: 0;
         text-align: center;
-        background: #f0f4f4;
+        background: #8fd6f5;
         color: #25292a;
         font-family: -apple-system, system-ui, sans-serif;
       }
       .boot p {
         margin: 0;
+      }
+      .boot-dog {
+        border-radius: 32px;
       }
       .boot-name {
         font-size: 1.25rem;
@@ -58,7 +61,7 @@
       }
       .boot-tl {
         font-size: 0.875rem;
-        color: #414849;
+        color: #25292a;
       }
     </style>
   </head>
@@ -67,6 +70,7 @@
          arrives the screen is not blank, and the 911 call already works. -->
     <div id="root">
       <main class="boot">
+        <img src="/icons/icon-192.png" alt="" width="112" height="112" class="boot-dog" />
         <p class="boot-name">Bantayog Alert</p>
         <p role="status">Loading… · Naglo-load…</p>
         <a class="boot-call" href="tel:911">Life in danger? Call 911</a>

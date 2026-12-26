@@ -1478,9 +1478,11 @@ body {
 }
 
 .bantay-night {
-  --fur: #a97143;
-  --fur-dark: #80522c;
-  --cream: #c9bfb4;
+  --fur: #b87b43;
+  --fur-dark: #8a5a32;
+  --cream: #e2cba6;
+  --tongue: #b85a72;
+  --blush: #b86f52;
 }
 
 .bantay-tail,

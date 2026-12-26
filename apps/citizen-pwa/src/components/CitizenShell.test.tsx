@@ -132,6 +132,7 @@ function renderShell(
           { index: true, element: home ? <HomeTab /> : <div>Map content</div> },
           { path: 'report', element: <div>Report content</div> },
           { path: 'feed', element: <div>Feed content</div> },
+          { path: 'alerts', element: <div>Alerts content</div> },
         ],
       },
     ],
@@ -284,6 +285,7 @@ describe('CitizenShell', () => {
     ['already read', '/feed', floodAlert, 0],
     ['two days old', '/feed', { ...floodAlert, publishedAt: Date.now() - 48 * 3_600_000 }, 1],
     ['received while writing a report', '/report', floodAlert, 1],
+    ['already on screen in Alerts', '/alerts', floodAlert, 1],
   ])('does not interrupt with an alert that is %s', (_, pathname, alert, unreadAlerts) => {
     renderShell(pathname, { alerts: [alert], unreadAlerts })
 

@@ -120,7 +120,7 @@ function HomeScreen({
             <YourReportCard reports={reports} />
           </div>
         ) : null}
-        <QuickReport contact={contact} townId={townId} />
+        <QuickReport contact={contact} townId={townId} isEmergency={isEmergency} />
         <div className="grid grid-cols-1 gap-5 px-4">
           {isEmergency ? <GoBagCard bag={bag} isEmergency /> : null}
           <HappeningList

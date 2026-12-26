@@ -174,14 +174,12 @@ function Bangka() {
 }
 
 const FLOWERS: readonly [x: number, y: number, color: string][] = [
-  [12, 280, '#FF7A9A'],
-  [32, 291, '#FFC93C'],
-  [58, 293, '#FFFFFF'],
-  [112, 284, '#FF7A9A'],
-  [128, 293, '#FFC93C'],
-  [148, 285, '#FFFFFF'],
+  [10, 282, '#FF7A9A'],
+  [30, 291, '#FFC93C'],
+  [118, 291, '#FFFFFF'],
+  [134, 281, '#FF7A9A'],
+  [204, 288, '#FFC93C'],
 ]
-
 function Flowers() {
   return (
     <g>
@@ -215,7 +213,7 @@ function NeighborBoat() {
 
 function Carabao() {
   return (
-    <g transform="translate(48 262) scale(.95)">
+    <g transform="translate(50 262) scale(.95)">
       <path
         d="M52 14 q8 2 6 16"
         fill="none"
@@ -243,7 +241,7 @@ function Carabao() {
 function Kite() {
   return (
     <g>
-      <path d="M111 236 Q150 190 162 132" fill="none" stroke="#fff" strokeWidth="1.4" />
+      <path d="M23 226 Q96 214 162 146" fill="none" stroke="#fff" strokeWidth="1.4" />
       <g className="scene-bob">
         <path d="M162 104 L176 122 L162 146 L148 122 Z" fill="#E8503A" />
         <path d="M162 104 L176 122 H148 Z" fill="#FFC93C" />

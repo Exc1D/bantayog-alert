@@ -4,7 +4,7 @@ import { Bell, ChevronDown, MapPin, Siren } from 'lucide-react'
 import { setHomeTown } from '../../hooks/useHomeTown.js'
 import { useLanguage } from '../../hooks/useLanguage.js'
 import { useHaptics } from '../../lib/haptics.js'
-import { relativeTimeKey } from '../../lib/time-ago.js'
+import { compactTimeKey, relativeTimeKey } from '../../lib/time-ago.js'
 import { getHazardTypePresentation, getSeverityPresentation } from '../../utils/status-registry.js'
 import type { MessageKey } from '../../utils/translations.js'
 import { MUNI_LABELS_SORTED } from '../SubmitReportForm/location-constants.js'
@@ -159,13 +159,14 @@ function statusMessage(
 function Eyebrow({ status, now }: { status: TownStatus; now: number }) {
   const { t } = useLanguage()
   if (status.kind === 'quiet') {
+    if (status.alertElsewhere) return null
     return <p className="m-0 text-sm font-bold text-brand-600">{t(greetingKey(now))}!</p>
   }
   if (status.kind !== 'alert') return null
   const severity = getSeverityPresentation(status.alert.severity)
-  const ago = relativeTimeKey(status.alert.publishedAt, now)
+  const ago = compactTimeKey(status.alert.publishedAt, now)
   return (
-    <p className="m-0 flex items-start gap-1.5 text-sm font-bold leading-snug text-danger-600">
+    <p className="m-0 flex items-start gap-1.5 text-sm font-bold leading-snug text-danger-600 short:text-[13px]">
       <severity.icon size={17} className="mt-px shrink-0" />
       <span>
         {t('home.now.officialAlert')}, {t(ago.key, { count: ago.count })}
@@ -220,7 +221,7 @@ function StatusAction({
           className="mt-1 flex min-h-11 items-center gap-2 text-[15px] font-bold leading-tight text-danger-600"
         >
           <Siren size={20} aria-hidden="true" className="shrink-0" />
-          {t('home.now.alertElsewhere')}
+          {status.alertElsewhere.title}
         </Link>
       ) : null
     default:
@@ -379,7 +380,7 @@ export function TownStatusScene({
         <AlertsBell unreadCount={unreadAlertCount} />
       </div>
       <StatusBubble status={status} place={place} now={now} checkedAt={checkedAt} hasBag={hasBag} />
-      <div className="mt-3 flex items-end justify-end pr-4">
+      <div className="mt-3 flex items-end justify-end pr-4 short:mt-1">
         {isCalm && hasBag ? <BagOnTheHill packed={packed} /> : null}
         <PettableBantay
           mood={moodFor(status)}

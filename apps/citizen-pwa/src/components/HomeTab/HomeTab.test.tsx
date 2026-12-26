@@ -145,7 +145,7 @@ describe('Home', () => {
     renderHome({ alerts: [{ ...stormAlert, municipalityIds: ['basud'] }], unreadAlertCount: 1 })
 
     expect(headline()).toHaveTextContent('No active reports in Daet')
-    expect(screen.getByRole('link', { name: /official alert in another town/ })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Signal No. 3 over Daet' })).toHaveAttribute(
       'href',
       '/alerts',
     )

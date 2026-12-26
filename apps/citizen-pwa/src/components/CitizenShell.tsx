@@ -134,10 +134,10 @@ export function CitizenShell({ children }: { children: ReactNode }) {
     }),
     [alerts, alertsLoading, alertsError, reports, reportsLoading, reportsError, unreadAlertCount],
   )
-  // Never over Home, which leads with the alert itself, nor over someone in
-  // the middle of a report. Elsewhere once per alert: without the read check,
+  // Never over Home or Alerts, which lead with the alert itself, nor over
+  // someone in the middle of a report. Elsewhere once per alert: without the read check,
   // the same old alert covered the screen on every visit.
-  const canInterrupt = pathname !== '/' && !pathname.startsWith('/report')
+  const canInterrupt = !['/', '/alerts'].includes(pathname) && !pathname.startsWith('/report')
   const modalAlert =
     canInterrupt && newestAlert && isUnread(newestAlert.id) && isCurrentAlert(newestAlert, openedAt)
       ? newestAlert
@@ -421,27 +421,29 @@ export function CitizenShell({ children }: { children: ReactNode }) {
 
                 if (isCenter) {
                   return (
-                    <div key={path} className="relative h-16 w-16 flex items-center justify-center">
-                      <motion.button
-                        type="button"
-                        aria-label={label}
-                        onClick={() => {
-                          handleNav(path)
-                        }}
-                        className="chunky absolute top-1 flex h-9 w-16 items-center justify-center rounded-2xl border-0 pb-0.5 before:absolute before:-bottom-6 before:-top-1 before:left-0 before:right-0 bg-danger-600 focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-danger-600"
-                        {...reportFabGestureProps(prefersReducedMotion)}
-                      >
-                        <motion.div
+                    <motion.button
+                      key={path}
+                      type="button"
+                      aria-label={label}
+                      onClick={() => {
+                        handleNav(path)
+                      }}
+                      className="flex h-16 w-16 flex-col items-center justify-center gap-1 border-0 bg-transparent p-0"
+                      {...reportFabGestureProps(prefersReducedMotion)}
+                    >
+                      <span className="chunky -mt-1 flex h-8 w-16 items-center justify-center rounded-2xl bg-danger-600 pb-1">
+                        <motion.span
+                          className="block"
                           variants={REPORT_ICON_VARIANTS}
                           transition={{ type: 'spring', stiffness: 400, damping: 15 }}
                         >
-                          <Icon size={24} strokeWidth={2.5} className="text-white" />
-                        </motion.div>
-                      </motion.button>
-                      <span className="pointer-events-none absolute bottom-[9px] whitespace-nowrap text-[13px] font-bold leading-none text-danger-600">
+                          <Icon size={22} strokeWidth={2.5} className="text-white" />
+                        </motion.span>
+                      </span>
+                      <span className="whitespace-nowrap text-[13px] font-bold leading-none text-danger-600">
                         {label}
                       </span>
-                    </div>
+                    </motion.button>
                   )
                 }
 

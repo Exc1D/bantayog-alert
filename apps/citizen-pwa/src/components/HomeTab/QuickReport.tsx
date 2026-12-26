@@ -9,14 +9,23 @@ const URGENT = [
   { need: 'injured', labelKey: 'fast.injured', Icon: HeartPulse },
 ] as const
 
-function CallLink({ hotline, label }: { hotline: string; label: string }) {
+function CallLink({
+  hotline,
+  label,
+  shortLabel,
+}: {
+  hotline: string
+  label: string
+  shortLabel: string
+}) {
   return (
     <a
       href={`tel:${hotline.replace(/[^\d+]/g, '')}`}
+      aria-label={label}
       className="flex min-h-12 items-center justify-center gap-2 rounded-2xl border-2 border-surface-200 px-3 py-1.5 text-center text-[15px] font-bold leading-tight text-surface-900 no-underline active:bg-surface-100"
     >
       <Phone size={18} aria-hidden="true" className="shrink-0 text-danger-600" />
-      {label}
+      {shortLabel}
     </a>
   )
 }
@@ -33,11 +42,16 @@ function CallRow({
   const hasLocalHotline = contact !== DEFAULT_CONTACT || townId === 'daet'
   return (
     <div className={`mt-3 grid gap-3 ${hasLocalHotline ? 'grid-cols-2' : 'grid-cols-1'}`}>
-      <CallLink hotline="911" label={t('fast.call911')} />
+      <CallLink
+        hotline="911"
+        label={t('fast.call911')}
+        shortLabel={hasLocalHotline ? '911' : t('fast.call911')}
+      />
       {hasLocalHotline ? (
         <CallLink
           hotline={contact.hotline}
           label={t('home.contacts.callLabel', { label: contact.label })}
+          shortLabel={contact.label}
         />
       ) : null}
     </div>
@@ -47,16 +61,21 @@ function CallRow({
 export function QuickReport({
   contact,
   townId,
+  isEmergency,
 }: {
   contact: MunicipalityContact
   townId: string | undefined
+  isEmergency: boolean
 }) {
   const { t } = useLanguage()
   return (
     <section aria-labelledby="quick-report-title" className="px-4 pb-7 pt-5 short:pt-3">
       <h2
         id="quick-report-title"
-        className="m-0 font-display text-[26px] font-extrabold leading-none text-surface-900 short:text-[22px]"
+        className={`m-0 font-display text-[26px] font-extrabold leading-none text-surface-900 short:text-[22px] ${
+          // Small phone, big storm: the room goes to the 911 button.
+          isEmergency ? 'short:sr-only' : ''
+        }`}
       >
         {t('home.quick.title')}
       </h2>
@@ -66,9 +85,9 @@ export function QuickReport({
           <Link
             key={need}
             to={`/report?need=${need}`}
-            className="chunky flex min-h-16 items-center gap-2.5 rounded-2xl bg-danger-600 px-3.5 pb-2.5 pt-1.5 text-base font-bold leading-tight text-white no-underline"
+            className="chunky flex min-h-16 min-w-0 items-center gap-2 rounded-2xl bg-danger-600 px-3 pb-2.5 pt-1.5 text-base font-bold leading-tight text-white no-underline"
           >
-            <Icon size={26} aria-hidden="true" className="shrink-0" />
+            <Icon size={24} aria-hidden="true" className="shrink-0" />
             {t(labelKey)}
           </Link>
         ))}
