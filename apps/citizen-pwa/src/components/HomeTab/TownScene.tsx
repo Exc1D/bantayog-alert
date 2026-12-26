@@ -273,12 +273,14 @@ function Flowers() {
 }
 
 function NeighborBoat() {
-  // On a town's own shore the boat keeps clear of the pier.
+  // The bobbing would undo a transform on its own element.
   const hasShore = Boolean(TOWN_VIEWS[useHomeTown() ?? '']?.Shore)
   return (
-    <g className="scene-bob" transform={hasShore ? 'translate(-104 48)' : 'translate(-36 0)'}>
-      <path d="M196 200 V180 L180 198 Z" fill="#6A4FD0" />
-      <path d="M178 201 H212 Q208 209 195 209 Q182 209 178 201Z" fill="#FFF1D6" />
+    <g transform={hasShore ? 'translate(-108 42)' : undefined}>
+      <g className="scene-bob">
+        <path d="M196 200 V180 L180 198 Z" fill="#6A4FD0" />
+        <path d="M178 201 H212 Q208 209 195 209 Q182 209 178 201Z" fill="#FFF1D6" />
+      </g>
     </g>
   )
 }
