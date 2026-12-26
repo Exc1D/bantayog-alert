@@ -10,10 +10,11 @@ resource "google_logging_metric" "audit_export_failure_count" {
   }
 }
 
+# Fired by hand with `gcloud logging write`, which logs under the "global" resource.
 resource "google_logging_metric" "test_alert_trigger" {
   project = var.project_id
   name    = "bantayog/test_alert_trigger"
-  filter  = "resource.type=\"cloud_function\" jsonPayload.event=\"SYNTHETIC_ALERT_TEST\""
+  filter  = "resource.type=\"global\" jsonPayload.event=\"SYNTHETIC_ALERT_TEST\""
 
   metric_descriptor {
     metric_kind = "DELTA"
