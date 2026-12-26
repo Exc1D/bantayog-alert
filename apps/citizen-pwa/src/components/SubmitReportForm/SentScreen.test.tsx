@@ -218,6 +218,6 @@ describe('SentScreen', () => {
   it('reads in Filipino', () => {
     setLanguage('fil')
     renderSent('queued')
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Wala pang signal')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Wala pang internet')
   })
 })

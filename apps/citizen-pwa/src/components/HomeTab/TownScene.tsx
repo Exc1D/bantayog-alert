@@ -8,7 +8,18 @@ import {
   type SignalLevel,
   type StormSky as StormSkyName,
 } from '../../lib/wind-signal.js'
-import { StormFront, StormHouse, StormPalm, StormSea, StormSky, STORMS } from './storm-art.js'
+import {
+  PowerPole,
+  StormFront,
+  StormGround,
+  StormHouse,
+  StormPalm,
+  StormSea,
+  StormSky,
+  StormSpray,
+  stormFor,
+  type Storm,
+} from './storm-art.js'
 
 // The view from Bantay's hill. The sky follows the clock on ordinary days and
 // the status when something is happening, so the screen changes before a word
@@ -139,7 +150,7 @@ const PALETTES: Record<Sky, Palette> = {
   },
   storm2: {
     sky: '#7C8C8C',
-    glow: '#F2D66A',
+    glow: '#BFAA58',
     orb: '#56707C',
     cloud: '#3C5461',
     far: '#4B6A6A',
@@ -230,21 +241,21 @@ export function TownLandmark({ sky, isSmall = false }: { sky: Sky; isSmall?: boo
 
 function SeaView({
   palette: p,
-  level,
+  storm,
   isPierSea = false,
   children,
 }: {
   palette: Palette
-  level?: SignalLevel | undefined
+  storm?: Storm | undefined
   /** No ripples where they would show through the pier's rail. */
   isPierSea?: boolean
   children?: ReactNode
 }) {
-  if (level) {
+  if (storm) {
     return (
       <g>
         <rect y="182" width="390" height="120" fill={p.sea} />
-        <StormSea level={level} palette={p} />
+        <StormSea storm={storm} palette={p} />
       </g>
     )
   }
@@ -446,6 +457,12 @@ const GIFT_ART: Record<TownGift, () => ReactElement> = {
   kite: Kite,
 }
 
+interface LayerProps {
+  sky: Sky
+  storm: Storm | undefined
+  hasLandmark: boolean
+}
+
 function FarPeaks({ color }: { color: string }) {
   return <path d="M0 184 L52 140 L96 176 L150 132 L214 184 L262 156 L310 184 Z" fill={color} />
 }
@@ -453,26 +470,25 @@ function FarPeaks({ color }: { color: string }) {
 function Water({
   view,
   palette,
-  level,
+  storm,
 }: {
   view: TownView
   palette: Palette
-  level: SignalLevel | undefined
+  storm: Storm | undefined
 }) {
   if (view.isInland) return <RiverView palette={palette} />
-  return <SeaView palette={palette} level={level} isPierSea={view.stands === 'pier'} />
+  return <SeaView palette={palette} storm={storm} isPierSea={view.stands === 'pier'} />
 }
 
 /** What lies between the sky and the hill. A town nobody has picked yet gets a plain sea. */
-function Distance({ sky, hasLandmark }: { sky: Sky; hasLandmark: boolean }) {
+function Distance({ sky, storm, hasLandmark }: LayerProps) {
   const p = PALETTES[sky]
-  const level = levelOfSky(sky)
-  const view = useTownView(level)
+  const view = useTownView(storm)
   if (!view) {
     return (
       <>
         <FarPeaks color={p.far} />
-        <SeaView palette={p} level={level}>
+        <SeaView palette={p} storm={storm}>
           <Bangka />
         </SeaView>
       </>
@@ -482,39 +498,43 @@ function Distance({ sky, hasLandmark }: { sky: Sky; hasLandmark: boolean }) {
   return (
     <>
       {view.Shore ? null : <FarPeaks color={p.far} />}
-      <Water view={view} palette={p} level={level} />
+      <Water view={view} palette={p} storm={storm} />
       {view.stands === 'horizon' ? landmark : null}
       <view.Backdrop
         palette={p}
         hasPeople={hasLandmark && BRIGHT.includes(sky)}
-        isStorm={level !== undefined}
+        isStorm={storm !== undefined}
       />
       {view.stands === 'horizon' ? null : landmark}
     </>
   )
 }
 
-/** The home town's view, with its boats ashore while a storm signal is up. */
-function useTownView(level: SignalLevel | undefined): TownView | undefined {
+/** The home town's view while a wind signal is up: boats ashore, and roofs off when the wind can do that. */
+function useTownView(storm: Storm | undefined): TownView | undefined {
   const view = TOWN_VIEWS[useHomeTown() ?? '']
-  if (!level || view?.inStorm !== 'ashore') return view
-  const { stands: _afloat, ...ashore } = view
-  return ashore
+  if (!storm || !view) return view
+  if (view.Ashore) {
+    const { stands: _afloat, ...ashore } = view
+    return { ...ashore, Landmark: view.Ashore }
+  }
+  // Both houses have lost their roofs: No. 4 and 5, where the picture shows damage.
+  const isBroken = Math.min(...storm.houses) >= 2
+  return isBroken && view.Damaged ? { ...view, Landmark: view.Damaged } : view
 }
 
 /** The town's landmark, or the watchtower where there is none or no room for one. */
-function OnTheHill({ sky, hasLandmark }: { sky: Sky; hasLandmark: boolean }) {
-  const level = levelOfSky(sky)
-  const view = useTownView(level)
+function OnTheHill({ sky, storm, hasLandmark }: LayerProps) {
+  const view = useTownView(storm)
   if (!view) {
     return (
       <>
-        {level ? null : <PalmTree />}
+        {storm ? null : <PalmTree />}
         <Watchtower lamp={PALETTES[sky].lamp} />
       </>
     )
   }
-  if (level && view.inStorm === 'palms') return hasLandmark ? <StormGrove level={level} /> : null
+  if (storm && view.isPackedInStorm) return hasLandmark ? <StormGrove storm={storm} /> : null
   return hasLandmark && !view.stands ? <PlacedLandmark view={view} sky={sky} /> : null
 }
 
@@ -526,16 +546,15 @@ const SMALL_PHONE: Record<NonNullable<TownView['stands']> | 'hill', string> = {
   pier: 'short:scale-x-[.8] short:scale-y-[.62]',
 }
 
-/** Three palms in place of a landmark that would not be out in this wind. */
-function StormGrove({ level }: { level: SignalLevel }) {
-  const [first, second] = STORMS[level].palms
+/** Palms in place of a landmark that would not be out in this wind. */
+function StormGrove({ storm }: { storm: Storm }) {
   return (
     <g>
-      <g transform="translate(72 256) scale(1.25)">
-        <StormPalm level={level} state={second} />
+      <g transform="translate(66 250) scale(1.05)">
+        <StormPalm storm={storm} />
       </g>
-      <g transform="translate(20 262) scale(1.1)">
-        <StormPalm level={level} state={first} />
+      <g transform="translate(16 264) scale(1.2)">
+        <StormPalm storm={storm} />
       </g>
     </g>
   )
@@ -554,11 +573,10 @@ function PlacedLandmark({ view, sky }: { view: TownView; sky: Sky }) {
   )
 }
 
-/** The two houses on the hill. In a storm they are nearer, with two palms beside them. */
-function Houses({ sky }: { sky: Sky }) {
+/** The two houses on the hill. In a storm they are nearer, with a palm and a power pole. */
+function Houses({ sky, storm }: { sky: Sky; storm: Storm | undefined }) {
   const { lamp } = PALETTES[sky]
-  const level = levelOfSky(sky)
-  if (!level) {
+  if (!storm) {
     return (
       <g style={{ filter: DIMMED[sky] }}>
         <House x={160} y={238} roof="#2F7DE1" lamp={lamp} />
@@ -566,43 +584,41 @@ function Houses({ sky }: { sky: Sky }) {
       </g>
     )
   }
-  const { houses, palms } = STORMS[level]
+  const [first, second] = storm.houses
   return (
     <g style={{ filter: DIMMED[sky] }}>
-      <g transform="translate(134 262) scale(1.2)">
-        <StormPalm level={level} state={palms[0]} />
+      <g transform="translate(185 264) scale(1.08)">
+        <PowerPole storm={storm} />
       </g>
-      {palms[1] === 'down' ? null : (
-        <g transform="translate(182 254) scale(1.2)">
-          <StormPalm level={level} state={palms[1]} />
-        </g>
-      )}
+      <g transform="translate(124 264) scale(1.1)">
+        <StormPalm storm={storm} />
+      </g>
       <g transform="scale(1.35)">
-        <StormHouse x={101} y={169} roof="#2F7DE1" lamp={lamp} damage={houses[0]} />
-        <StormHouse x={138} y={167} roof="#F2793D" lamp={lamp} damage={houses[1]} />
+        <StormHouse x={101} y={169} roof="#2F7DE1" lamp={lamp} damage={first} />
+        <StormHouse x={138} y={167} roof="#F2793D" lamp={lamp} damage={second} />
       </g>
-      {palms[1] === 'down' ? (
-        <g transform="translate(128 288) scale(1.2)">
-          <StormPalm level={level} state="down" />
-        </g>
-      ) : null}
+      <g transform="translate(128 288) scale(1.2)">
+        <StormGround storm={storm} />
+      </g>
     </g>
   )
 }
 
 /** What Bantay stands on: his hill with two houses, or the town's own shore. */
-function Ground({ sky, hasLandmark }: { sky: Sky; hasLandmark: boolean }) {
+function Ground({ sky, storm, hasLandmark }: LayerProps) {
   const p = PALETTES[sky]
-  const level = levelOfSky(sky)
   const Shore = TOWN_VIEWS[useHomeTown() ?? '']?.Shore
   if (Shore && hasLandmark) {
     return (
       <g style={{ filter: DIMMED[sky] }}>
         <Shore palette={p} />
-        {level ? (
-          <g transform="translate(20 296) scale(.92)">
-            <StormPalm level={level} state={STORMS[level].palms[0]} />
-          </g>
+        {storm ? (
+          <>
+            {storm.level >= 3 ? <StormSpray storm={storm} /> : null}
+            <g transform="translate(20 296) scale(.92)">
+              <StormPalm storm={storm} />
+            </g>
+          </>
         ) : null}
       </g>
     )
@@ -611,7 +627,7 @@ function Ground({ sky, hasLandmark }: { sky: Sky; hasLandmark: boolean }) {
     <>
       <path d="M0 232 Q70 206 150 226 Q250 250 390 214 V300 H0 Z" fill={p.hill} />
       <path d="M0 268 Q120 240 240 262 Q320 274 390 256 V300 H0 Z" fill={p.hillShade} />
-      <Houses sky={sky} />
+      <Houses sky={sky} storm={storm} />
     </>
   )
 }
@@ -682,14 +698,18 @@ export function TownScene({
   gifts,
   hasLandmark = true,
   isFlooded = false,
+  showsDamage = false,
 }: {
   sky: Sky
   gifts: readonly TownGift[]
   hasLandmark?: boolean
   /** Staff have confirmed a flood in town: the picture shows it too. */
   isFlooded?: boolean
+  /** Only where words beside the picture say that this is what the wind can do. */
+  showsDamage?: boolean
 }) {
-  const level = levelOfSky(sky)
+  const storm = stormFor(sky, showsDamage)
+  const layer = { sky, storm, hasLandmark }
   return (
     <svg
       viewBox="0 0 390 300"
@@ -698,12 +718,12 @@ export function TownScene({
       data-flooded={isFlooded || undefined}
       className="absolute bottom-0 left-0 w-full overflow-visible"
     >
-      {level ? <StormSkyAbove level={level} /> : <CalmSky sky={sky} />}
-      <Distance sky={sky} hasLandmark={hasLandmark} />
-      <Ground sky={sky} hasLandmark={hasLandmark} />
-      <OnTheHill sky={sky} hasLandmark={hasLandmark} />
+      {storm ? <StormSkyAbove level={storm.level} /> : <CalmSky sky={sky} />}
+      <Distance {...layer} />
+      <Ground {...layer} />
+      <OnTheHill {...layer} />
       {isFlooded ? <FloodWater /> : null}
-      {level ? <StormFront level={level} /> : null}
+      {storm ? <StormFront storm={storm} /> : null}
       {gifts.map((gift) => {
         const Gift = GIFT_ART[gift]
         return <Gift key={gift} />

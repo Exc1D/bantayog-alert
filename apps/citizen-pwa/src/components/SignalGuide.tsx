@@ -1,56 +1,108 @@
+import { useState } from 'react'
 import type { AlertDoc } from '@bantayog/shared-types'
 import { ChevronRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useLanguage } from '../hooks/useLanguage.js'
-import { signalOf, stormSky, type SignalLevel } from '../lib/wind-signal.js'
-import type { TownGift } from './HomeTab/daily-questions.js'
+import type { WindNote } from '../lib/town-card.js'
+import { SIGNAL_LEVELS, signalOf, stormSky, type SignalLevel } from '../lib/wind-signal.js'
 import type { MessageKey } from '../utils/translations.js'
+import { Bantay } from './HomeTab/Bantay.js'
+import type { TownGift } from './HomeTab/daily-questions.js'
 import { TownScene } from './HomeTab/TownScene.js'
 
 const NO_GIFTS: readonly TownGift[] = []
 
-const TILES: Record<SignalLevel, string> = {
-  1: 'bg-[#8FD6F5] text-surface-900',
-  2: 'bg-[#FFE27A] text-surface-900',
-  3: 'bg-[#F9A03F] text-surface-900',
-  4: 'bg-danger-600 text-white',
-  5: 'bg-[#6B2FA0] text-white',
+interface Signal {
+  color: string
+  ink: string
+  canKey: MessageKey
+  doKey: MessageKey
+  wind: string
+  hours: number
+  threatKey: MessageKey
 }
 
-// PAGASA's Tropical Cyclone Wind Signals, as revised on 23 March 2022:
+const INK = '#25292A'
+
+// Speeds, hours and threat levels: PAGASA's Tropical Cyclone Wind Signals, as
+// revised on 23 March 2022:
 // https://bagong.pagasa.dost.gov.ph/learning-tools/tropical-cyclone-wind-signal
-const WIND_CAN = {
-  1: 'signals.can1',
-  2: 'signals.can2',
-  3: 'signals.can3',
-  4: 'signals.can4',
-  5: 'signals.can5',
-} as const satisfies Record<SignalLevel, MessageKey>
+// What the wind can do: the Beaufort forces PAGASA gives for each signal.
+const SIGNALS: Record<SignalLevel, Signal> = {
+  1: {
+    color: '#8FD6F5',
+    ink: INK,
+    canKey: 'signals.can1',
+    doKey: 'signals.do1',
+    wind: '39–61',
+    hours: 36,
+    threatKey: 'signals.threat1',
+  },
+  2: {
+    color: '#FFE27A',
+    ink: INK,
+    canKey: 'signals.can2',
+    doKey: 'signals.do2',
+    wind: '62–88',
+    hours: 24,
+    threatKey: 'signals.threat2',
+  },
+  3: {
+    color: '#F9A03F',
+    ink: INK,
+    canKey: 'signals.can3',
+    doKey: 'signals.do3',
+    wind: '89–117',
+    hours: 18,
+    threatKey: 'signals.threat3',
+  },
+  4: {
+    color: '#C21F1F',
+    ink: '#FFFFFF',
+    canKey: 'signals.can4',
+    doKey: 'signals.do4',
+    wind: '118–184',
+    hours: 12,
+    threatKey: 'signals.threat4',
+  },
+  5: {
+    color: '#7A36B5',
+    ink: '#FFFFFF',
+    canKey: 'signals.can5',
+    doKey: 'signals.do5',
+    wind: '185+',
+    hours: 12,
+    threatKey: 'signals.threat5',
+  },
+}
 
-const SIGNALS = [
-  { level: 1, wind: '39–61', hours: 36, threatKey: 'signals.threat1' },
-  { level: 2, wind: '62–88', hours: 24, threatKey: 'signals.threat2' },
-  { level: 3, wind: '89–117', hours: 18, threatKey: 'signals.threat3' },
-  { level: 4, wind: '118–184', hours: 12, threatKey: 'signals.threat4' },
-  { level: 5, wind: '185+', hours: 12, threatKey: 'signals.threat5' },
-] as const
+type Translate = ReturnType<typeof useLanguage>['t']
 
-/** The signal's number in its colour, and what that wind can do. */
+/** The same words for the picture that people send to family. */
+export function windNote(level: SignalLevel, t: Translate): WindNote {
+  const { color, ink, canKey } = SIGNALS[level]
+  return { level, color, ink, title: t('signals.windCan', { level }), text: t(canKey) }
+}
+
+/** The signal's number in its colour, what that wind can do, and what to do about it. */
 function SignalFacts({ level }: { level: SignalLevel }) {
   const { t } = useLanguage()
+  const { color, ink, canKey, doKey } = SIGNALS[level]
   return (
     <>
       <span
         aria-hidden="true"
-        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl font-display text-2xl font-extrabold short:h-9 short:w-9 short:text-xl ${TILES[level]}`}
+        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl font-display text-2xl font-extrabold short:h-9 short:w-9 short:text-xl"
+        style={{ backgroundColor: color, color: ink }}
       >
         {level}
       </span>
       <span className="min-w-0 flex-1 text-[0.9375rem] leading-snug short:text-[0.8125rem]">
-        <span className="block text-[0.8125rem] font-semibold short:sr-only">
+        <span className="block text-[0.8125rem] font-semibold short:text-xs">
           {t('signals.windCan', { level })}
         </span>
-        <span className="block font-bold">{t(WIND_CAN[level])}</span>
+        <span className="block font-bold">{t(canKey)}</span>
+        <span className="mt-0.5 block font-bold text-[#FFD54A]">{t(doKey)}</span>
       </span>
     </>
   )
@@ -80,68 +132,97 @@ export function SignalNote({ alert }: { alert: Pick<AlertDoc, 'title' | 'body'> 
   )
 }
 
-function SignalRow({
+/** Five big numbers to tap, or to slide a finger across. */
+function SignalSlider({
   level,
-  wind,
-  hours,
-  threatKey,
-  isInEffect,
-}: (typeof SIGNALS)[number] & { isInEffect: boolean }) {
+  onChange,
+}: {
+  level: SignalLevel
+  onChange: (level: SignalLevel) => void
+}) {
   const { t } = useLanguage()
   return (
-    <li
-      aria-current={isInEffect ? 'true' : undefined}
-      className={`overflow-hidden rounded-3xl border-solid text-surface-900 ${
-        isInEffect ? 'border-[3px] border-surface-900' : 'border border-surface-200'
-      }`}
-    >
-      <div className="relative isolate h-[180px] overflow-hidden">
-        {/* Nearer than on Home, and without the landmark: this one is about the wind. */}
-        <div className="absolute inset-0 origin-[46%_100%] scale-[1.14]">
-          <TownScene sky={stormSky(level)} gifts={NO_GIFTS} hasLandmark={false} />
+    <div className="relative mt-3 rounded-2xl outline-offset-4 outline-surface-900 has-[:focus-visible]:outline has-[:focus-visible]:outline-[3px]">
+      <div aria-hidden="true" className="grid grid-cols-5 gap-1.5">
+        {SIGNAL_LEVELS.map((each) => (
+          <span
+            key={each}
+            className={`flex h-14 items-center justify-center rounded-2xl font-display text-[1.75rem] font-extrabold ${
+              each === level ? 'shadow-[0_0_0_3px_#fff,0_0_0_6px_#25292A]' : 'opacity-60'
+            }`}
+            style={{ backgroundColor: SIGNALS[each].color, color: SIGNALS[each].ink }}
+          >
+            {each}
+          </span>
+        ))}
+      </div>
+      <input
+        type="range"
+        min={1}
+        max={5}
+        step={1}
+        value={level}
+        aria-label={t('signals.slider')}
+        aria-valuetext={t('signals.name', { level })}
+        onChange={(event) => {
+          const next = SIGNAL_LEVELS.find((each) => String(each) === event.target.value)
+          if (next) onChange(next)
+        }}
+        className="signal-slider absolute inset-0 m-0 h-full w-full cursor-pointer opacity-0"
+      />
+    </div>
+  )
+}
+
+/** The person's own town under each signal's wind. Works with no internet, so it is always here. */
+export function SignalGuide({ inEffect }: { inEffect: SignalLevel | null }) {
+  const { t } = useLanguage()
+  const [picked, setPicked] = useState<SignalLevel | null>(null)
+  const level = picked ?? inEffect ?? 1
+  const { canKey, doKey, threatKey, wind, hours } = SIGNALS[level]
+  const sky = stormSky(level)
+  return (
+    <section aria-labelledby="signal-guide-title" className="px-4 pt-7 text-surface-900">
+      <h2
+        id="signal-guide-title"
+        className="m-0 font-display text-[1.375rem] font-extrabold leading-tight"
+      >
+        {t('signals.title')}
+      </h2>
+      <p className="m-0 mt-1 text-base leading-snug">{t('signals.slide')}</p>
+      <SignalSlider level={level} onChange={setPicked} />
+      <div
+        data-calm="false"
+        className="relative isolate mt-4 flex h-[250px] items-end justify-end overflow-hidden rounded-t-3xl pr-3"
+      >
+        <div className="absolute inset-0 -z-10">
+          <TownScene sky={sky} gifts={NO_GIFTS} showsDamage />
         </div>
-        <span
-          aria-hidden="true"
-          className={`absolute left-3 top-3 flex h-12 w-12 items-center justify-center rounded-2xl font-display text-[1.75rem] font-extrabold ${TILES[level]}`}
-        >
-          {level}
-        </span>
-        {isInEffect ? (
+        <Bantay
+          mood={level === 1 ? 'alert' : 'alarm'}
+          sky={sky}
+          className="block h-[136px] w-auto large:hidden"
+        />
+        {level === inEffect ? (
           <span className="absolute right-3 top-3 rounded-full bg-white px-3 py-1 text-sm font-bold">
             {t('alerts.currentTitle')}
           </span>
         ) : null}
       </div>
-      <div className="px-4 pb-4 pt-3 text-[0.9375rem] leading-snug">
-        <h3 className="m-0 font-display text-xl font-extrabold leading-tight">
-          {t('signals.name', { level })}
-        </h3>
-        <p className="m-0 mt-1 text-base font-semibold">{t(WIND_CAN[level])}</p>
-        <p className="m-0 mt-1.5 text-surface-700">{t('signals.wind', { wind, hours })}</p>
-        <p className="m-0 text-surface-700">{t(threatKey)}</p>
-      </div>
-    </li>
-  )
-}
-
-/** What each typhoon signal means. Works with no signal, so it is always here. */
-export function SignalGuide({ inEffect }: { inEffect: SignalLevel | null }) {
-  const { t } = useLanguage()
-  return (
-    <section aria-labelledby="signal-guide-title" className="px-4 pt-7">
-      <h2
-        id="signal-guide-title"
-        className="m-0 font-display text-[1.375rem] font-extrabold leading-tight text-surface-900"
+      <div
+        aria-live="polite"
+        className="rounded-b-3xl bg-surface-900 px-4 pb-4 pt-3 text-base leading-snug text-white"
       >
-        {t('signals.title')}
-      </h2>
-      <p className="m-0 mt-1.5 text-base leading-snug text-surface-900">{t('signals.windOnly')}</p>
-      <ul className="m-0 mt-4 grid list-none grid-cols-1 gap-4 p-0">
-        {SIGNALS.map((signal) => (
-          <SignalRow key={signal.level} {...signal} isInEffect={signal.level === inEffect} />
-        ))}
-      </ul>
-      <p className="m-0 mt-4 text-[0.8125rem] leading-snug text-surface-700">
+        <h3 className="m-0 font-display text-xl font-extrabold leading-tight">
+          {t('signals.windCan', { level })}
+        </h3>
+        <p className="m-0 mt-1 font-semibold">{t(canKey)}</p>
+        <p className="m-0 mt-1 font-bold text-[#FFD54A]">{t(doKey)}</p>
+        <p className="m-0 mt-2.5 text-[0.9375rem]">{t('signals.wind', { wind, hours })}</p>
+        <p className="m-0 text-[0.9375rem]">{t(threatKey)}</p>
+      </div>
+      <p className="m-0 mt-3 text-base leading-snug">{t('signals.windOnly')}</p>
+      <p className="m-0 mt-2 text-[0.8125rem] leading-snug text-surface-700">
         {t('signals.source')}
       </p>
     </section>

@@ -46,7 +46,7 @@ export function ComposerBar({
               onClick={() => {
                 onOpen(condition)
               }}
-              className="flex min-h-12 items-center justify-center gap-1.5 border-0 bg-transparent px-1 text-sm font-bold leading-tight text-surface-900 active:bg-surface-100"
+              className="flex min-h-12 flex-col items-center gap-1 border-0 bg-transparent px-1 pb-1 pt-2.5 text-center text-sm font-bold leading-tight text-surface-900 active:bg-surface-100"
             >
               <span className="shrink-0" style={{ color }}>
                 <Icon size={20} />

@@ -78,11 +78,11 @@ describe('ResponseThread', () => {
     expect(times).toContain(new Date(flood.submittedAt + 360_000).toISOString())
   })
 
-  it('says without signal that the status is the last one it has', () => {
+  it('says without internet that the status is the last one it has', () => {
     vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
     renderThread()
     expect(screen.getByRole('status')).toHaveTextContent(
-      'No signal. This is the last update I have',
+      'No internet. This is the last update I have',
     )
     vi.restoreAllMocks()
   })

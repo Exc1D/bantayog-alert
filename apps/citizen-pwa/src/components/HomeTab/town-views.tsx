@@ -24,8 +24,12 @@ export interface TownView {
   Lights?: () => ReactElement
   /** Instead of Bantay's usual hill and its two houses. */
   Shore?: (props: { palette: Palette }) => ReactElement
-  /** Where the landmark is in a typhoon: boats come ashore, and umbrellas are taken in. */
-  inStorm?: 'ashore' | 'palms'
+  /** A boat, once a wind signal has brought it ashore. */
+  Ashore?: () => ReactElement
+  /** What wind that breaks houses can do to it. */
+  Damaged?: () => ReactElement
+  /** Taken in before a storm, like a beach umbrella, or drawn bending with the wind instead. */
+  isPackedInStorm?: boolean
   /** Left out when the landmark stands on Bantay's hill, in front of everything. */
   stands?: 'horizon' | 'water' | 'pier'
 }
@@ -107,13 +111,17 @@ function WhiteSandIsland({ palette }: BackdropProps) {
 }
 
 /** One of the boats that leave the fish port before dawn. */
-function FishingBoat() {
+function FishingBoat({ hasFlags = true }: { hasFlags?: boolean }) {
   return (
     <g>
       <path d="M-2 -20 V-74" stroke={WOOD} strokeWidth="3.5" />
       <path d="M-2 -74 L-36 -26 M-2 -74 L34 -26" stroke={STONE} strokeWidth="1.4" />
-      <path d="M-13 -58 l7 2 -4 8Z M9 -59 l-7 2 5 8Z M-25 -42 l7 2 -4 8Z" fill={GOLD} />
-      <path d="M22 -43 l-7 2 5 8Z" fill={RED} />
+      {hasFlags ? (
+        <>
+          <path d="M-13 -58 l7 2 -4 8Z M9 -59 l-7 2 5 8Z M-25 -42 l7 2 -4 8Z" fill={GOLD} />
+          <path d="M22 -43 l-7 2 5 8Z" fill={RED} />
+        </>
+      ) : null}
       <path d="M-18 -26 V-40 H18 V-26" fill={STONE} />
       <path d="M-22 -40 H22 L18 -46 H-18Z" fill={RED} />
       <path
@@ -207,7 +215,7 @@ const PILES: readonly [x: number, foot: number][] = [
 ]
 
 /** The Boardwalk: a concrete pier with white rails and lamps, and a long blue arched roof. */
-function Boardwalk() {
+function Boardwalk({ isRoofGone = false }: { isRoofGone?: boolean }) {
   return (
     <g>
       {/* The roofed deck stands behind the rail. */}
@@ -216,15 +224,34 @@ function Boardwalk() {
         stroke={STONE}
         strokeWidth="1.3"
       />
-      <path d="M8 -38.5 H34 Q42 -38 44 -28 H14Z" fill="#2F6FC4" />
-      <path d="M17 -38.5 Q23 -36 24 -28 M26 -38.5 Q32 -36 33 -28" stroke="#5E9BE6" fill="none" />
-      <path d="M-1 -28 Q0 -38.5 8 -38.5 Q16 -38 17 -28Z" fill="#39B3E8" />
-      <path
-        d="M-1 -28 Q0 -38.5 8 -38.5 Q16 -38 17 -28Z M8 -28 V-38.5 M8 -28 L1.4 -35 M8 -28 L14.6 -35 M3.5 -28 Q4 -32.8 8 -32.8 Q12 -32.8 12.5 -28"
-        fill="none"
-        stroke="#1F4F94"
-        strokeWidth=".8"
-      />
+      {isRoofGone ? (
+        // The wind took the roof and left its ribs, with one torn sheet.
+        <>
+          <path d="M8 -38.5 H17 L15 -34 L19 -31 L17 -28 H14Z" fill="#2F6FC4" />
+          <path
+            d="M-1 -28 Q0 -38.5 8 -38.5 Q16 -38 17 -28 M8 -38.5 H34 M17 -38.5 Q23 -36 24 -28 M26 -38.5 Q32 -36 33 -28 M34 -38.5 Q42 -38 44 -28"
+            fill="none"
+            stroke="#7F93AD"
+            strokeWidth="1.2"
+          />
+        </>
+      ) : (
+        <>
+          <path d="M8 -38.5 H34 Q42 -38 44 -28 H14Z" fill="#2F6FC4" />
+          <path
+            d="M17 -38.5 Q23 -36 24 -28 M26 -38.5 Q32 -36 33 -28"
+            stroke="#5E9BE6"
+            fill="none"
+          />
+          <path d="M-1 -28 Q0 -38.5 8 -38.5 Q16 -38 17 -28Z" fill="#39B3E8" />
+          <path
+            d="M-1 -28 Q0 -38.5 8 -38.5 Q16 -38 17 -28Z M8 -28 V-38.5 M8 -28 L1.4 -35 M8 -28 L14.6 -35 M3.5 -28 Q4 -32.8 8 -32.8 Q12 -32.8 12.5 -28"
+            fill="none"
+            stroke="#1F4F94"
+            strokeWidth=".8"
+          />
+        </>
+      )}
       <path
         d={PILES.map(([x, foot]) => `M${String(x)} ${String(foot)} v3.4`).join(' ')}
         stroke="#0B3B4A"
@@ -566,7 +593,7 @@ export const TOWN_VIEWS: Record<string, TownView> = {
   basud: {
     name: { en: 'Coconut groves', fil: 'Mga niyugan' },
     Landmark: CoconutGrove,
-    inStorm: 'palms',
+    isPackedInStorm: true,
     Backdrop: Forest,
   },
   capalonga: {
@@ -581,7 +608,8 @@ export const TOWN_VIEWS: Record<string, TownView> = {
   },
   'jose-panganiban': {
     name: { en: 'The Boardwalk', fil: 'Ang Boardwalk' },
-    Landmark: Boardwalk,
+    Landmark: () => <Boardwalk />,
+    Damaged: () => <Boardwalk isRoofGone />,
     Lights: BoardwalkLights,
     Backdrop: BayHills,
     Shore: Seaside,
@@ -596,10 +624,10 @@ export const TOWN_VIEWS: Record<string, TownView> = {
   },
   mercedes: {
     name: { en: 'Boats of the fish port', fil: 'Mga bangka sa pantalan ng isda' },
-    Landmark: FishingBoat,
+    Landmark: () => <FishingBoat />,
     Backdrop: SevenIslands,
     stands: 'water',
-    inStorm: 'ashore',
+    Ashore: () => <FishingBoat hasFlags={false} />,
   },
   paracale: {
     name: { en: 'Gold in the pabirik', fil: 'Ginto sa pabirik' },
@@ -632,7 +660,7 @@ export const TOWN_VIEWS: Record<string, TownView> = {
   vinzons: {
     name: { en: 'Calaguas', fil: 'Calaguas' },
     Landmark: IslandCamp,
-    inStorm: 'palms',
+    isPackedInStorm: true,
     Backdrop: WhiteSandIsland,
   },
 }

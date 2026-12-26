@@ -326,3 +326,21 @@ textarea::placeholder {
     animation: none;
   }
 }
+
+/* The thumb is as wide as one of the five numbers, so a finger always lands on the one it touches. */
+.signal-slider {
+  appearance: none;
+}
+.signal-slider::-webkit-slider-runnable-track {
+  height: 100%;
+}
+.signal-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 20%;
+  height: 100%;
+}
+.signal-slider::-moz-range-thumb {
+  width: 20%;
+  height: 100%;
+  border: 0;
+}

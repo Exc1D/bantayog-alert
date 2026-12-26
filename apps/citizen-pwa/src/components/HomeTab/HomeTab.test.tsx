@@ -149,7 +149,9 @@ describe('Home', () => {
     renderHome({ alerts: [stormAlert] })
     expect(document.querySelector('header [data-sky]')).toHaveAttribute('data-sky', 'storm3')
     expect(
-      screen.getByRole('link', { name: /What Signal No. 3 wind can do.*Trees can fall/ }),
+      screen.getByRole('link', {
+        name: /What Signal No. 3 wind can do.*Trees can fall.*Stay indoors/,
+      }),
     ).toHaveAttribute('href', '/alerts')
   })
 

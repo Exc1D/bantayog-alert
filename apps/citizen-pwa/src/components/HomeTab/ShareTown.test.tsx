@@ -87,7 +87,12 @@ describe('ShareTown', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Share this' }))
     await waitFor(() => {
       expect(drawTownCard).toHaveBeenCalledWith(
-        expect.objectContaining({ notMap: 'A picture of what Signal No. 4 wind can do' }),
+        expect.objectContaining({
+          wind: expect.objectContaining({
+            level: 4,
+            title: 'What Signal No. 4 wind can do',
+          }) as unknown,
+        }),
       )
     })
   })

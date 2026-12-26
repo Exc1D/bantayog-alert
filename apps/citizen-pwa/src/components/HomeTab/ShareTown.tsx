@@ -7,6 +7,7 @@ import { drawTownCard } from '../../lib/town-card.js'
 import { getHazardTypePresentation } from '../../utils/status-registry.js'
 import type { MessageKey } from '../../utils/translations.js'
 import type { PublicIncident } from '../MapTab/types.js'
+import { windNote } from '../SignalGuide.js'
 import { statusMessage } from './town-message.js'
 import type { TownStatus } from './town-status.js'
 
@@ -89,8 +90,9 @@ export function ShareTown({
     warning,
     body: detailsOf(status, body, t),
     source: t(source.key, { time: WHEN.format(source.at), shared: WHEN.format(now) }),
+    notMap: t('home.scene.notMap'),
     // Broken roofs in a chat must not be read as news.
-    notMap: signal ? t('signals.picture', { level: signal }) : t('home.scene.notMap'),
+    wind: signal ? windNote(signal, t) : null,
     checkAgain: t('home.share.check'),
   }
 
@@ -102,7 +104,7 @@ export function ShareTown({
     try {
       return await drawTownCard({
         ...card,
-        notMap: signal || scene.dataset.flooded ? card.notMap : '',
+        notMap: scene.dataset.flooded ? card.notMap : '',
         scene,
         bantay,
       })
@@ -116,7 +118,8 @@ export function ShareTown({
   async function share(): Promise<void> {
     setIsDrawing(true)
     const picture = await draw()
-    const words = [card.title, card.warning, card.body, card.source, window.location.origin]
+    const wind = card.wind ? `${card.wind.title}: ${card.wind.text}` : ''
+    const words = [card.title, card.warning, card.body, wind, card.source, window.location.origin]
     const result = await shareText(words.filter(Boolean).join('\n'), picture)
     setIsDrawing(false)
     if (result === 'copied') toast(t('secret.copied'), 'success')

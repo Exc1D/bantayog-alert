@@ -10,7 +10,8 @@ afterEach(() => {
   localStorage.clear()
 })
 
-const drawing = (sky: Sky) => render(<TownScene sky={sky} gifts={[]} />).container.innerHTML
+const drawing = (sky: Sky, showsDamage = false) =>
+  render(<TownScene sky={sky} gifts={[]} showsDamage={showsDamage} />).container.innerHTML
 
 describe('the view of each town', () => {
   it('gives every town its own landmark', () => {
@@ -32,11 +33,18 @@ describe('the view of each town', () => {
     const storms = SIGNAL_LEVELS.map(stormSky)
     for (const town of Object.keys(TOWN_VIEWS)) {
       setHomeTown(town)
-      expect(new Set(storms.map(drawing)).size).toBe(storms.length)
+      expect(new Set(storms.map((sky) => drawing(sky, true))).size).toBe(storms.length)
     }
     const umbrella = 'M-44 -48 Q-20 -86 22 -57'
     setHomeTown('vinzons')
     expect(drawing('day')).toContain(umbrella)
     expect(drawing('storm1')).not.toContain(umbrella)
+  })
+
+  it('draws no broken roof or pole where no words explain the picture', () => {
+    const snappedPole = 'M0 4 V-52'
+    setHomeTown('daet')
+    expect(drawing('storm4', true)).toContain(snappedPole)
+    expect(drawing('storm4')).not.toContain(snappedPole)
   })
 })

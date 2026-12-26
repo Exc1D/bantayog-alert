@@ -168,8 +168,15 @@ describe('AlertsTab', () => {
     })
     render(<AlertsTab />, { wrapper: MemoryRouter })
     expect(screen.getByText(/Last checked 9:05/)).toBeInTheDocument()
+    expect(screen.getByText('What Signal No. 1 wind can do')).toBeInTheDocument()
+    fireEvent.change(screen.getByRole('slider', { name: 'Typhoon signal' }), {
+      target: { value: '3' },
+    })
     expect(screen.getByText('Moderate to significant threat')).toBeInTheDocument()
-    expect(screen.getByText('Winds of 89–117 km/h within 18 hours')).toBeInTheDocument()
+    expect(screen.getByText('Stay indoors, away from windows.')).toBeInTheDocument()
+    expect(
+      screen.getByText('Winds of 89–117 km/h can arrive within 18 hours of the signal going up.'),
+    ).toBeInTheDocument()
   })
 
   it('names the towns an alert covers', () => {

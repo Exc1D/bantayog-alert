@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react'
+import { levelOfSky } from '../../lib/wind-signal.js'
 import type { Sky } from './TownScene.js'
 
 // Bantay, the dog who watches over the town. Each mood has its own pose, so he
@@ -211,8 +212,11 @@ function StandingBody({ isBraced, hasBag }: { isBraced: boolean; hasBag: boolean
   )
 }
 
-function Head({ mood }: { mood: BantayMood }) {
-  const [leftTilt, rightTilt] = EAR_TILT[mood]
+/** Both ears blown the same way, away from the wind. */
+const EARS_IN_WIND = [24, -20] as const
+
+function Head({ mood, isWindy = false }: { mood: BantayMood; isWindy?: boolean }) {
+  const [leftTilt, rightTilt] = isWindy ? EARS_IN_WIND : EAR_TILT[mood]
   const earsUp = mood === 'alert' || mood === 'alarm'
   return (
     <g className="bantay-head">
@@ -400,14 +404,42 @@ function SittingBantay({ mood }: { mood: BantayMood }) {
   )
 }
 
-function StandingBantay({ mood, hasBag }: { mood: BantayMood; hasBag: boolean }) {
+/** Under a strong roof with a light on, which is where No. 4 and 5 should find everyone. */
+function Shelter() {
+  return (
+    <g>
+      <rect y="2" width="206" height="214" fill="#99A3A6" />
+      <rect x="13" y="24" width="180" height="192" fill="#FFDF97" />
+      <rect x="13" y="24" width="180" height="9" fill="#C99A45" />
+      <rect y="2" width="206" height="13" fill="#7A8589" />
+    </g>
+  )
+}
+
+function StandingBantay({
+  mood,
+  hasBag,
+  wind,
+}: {
+  mood: BantayMood
+  hasBag: boolean
+  wind: number
+}) {
+  const isWindy = wind >= 2
   const isBraced = mood === 'alarm'
   return (
     <>
+      {wind >= 4 ? <Shelter /> : null}
       <StandingBody isBraced={isBraced} hasBag={hasBag} />
       <g transform={isBraced ? 'translate(-20 10)' : 'translate(-20 0) rotate(-5 100 124)'}>
+        {isWindy ? (
+          <path
+            d="M128 128 Q152 112 172 124 Q188 133 206 118 L203 140 Q184 150 166 141 Q150 134 132 146Z"
+            fill="#0D7377"
+          />
+        ) : null}
         <Bandana />
-        <Head mood={mood} />
+        <Head mood={mood} isWindy={isWindy} />
       </g>
       {isBraced ? (
         <path
@@ -449,7 +481,7 @@ export function Bantay({
           {Companion ? <Companion /> : null}
         </>
       ) : (
-        <StandingBantay mood={mood} hasBag={hasBag} />
+        <StandingBantay mood={mood} hasBag={hasBag} wind={levelOfSky(sky ?? '') ?? 0} />
       )}
     </svg>
   )

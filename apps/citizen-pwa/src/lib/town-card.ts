@@ -3,13 +3,14 @@
 // needs no server and works without signal.
 
 const WIDTH = 1080
-const HEIGHT = 1350
 /** The scene is drawn 390 units wide, and stands on the bottom edge. */
 const SCENE_WIDTH = 390
 const SCENE_BOTTOM = 300
+const PICTURE = 1230
 /** A plain strip under the picture that says whose it is. */
 const FOOTER = 120
-const PICTURE = HEIGHT - FOOTER
+/** Another, dark, that says what the wind in the picture can do. */
+const WIND = 170
 const MARGIN = 48
 const PADDING = 56
 /** Any taller and it would cover Bantay and the landmark. */
@@ -31,6 +32,16 @@ export interface TownCard {
   notMap: string
   /** A picture in a chat cannot correct itself. */
   checkAgain: string
+  /** What the wind of a PAGASA signal can do. */
+  wind: WindNote | null
+}
+
+export interface WindNote {
+  level: number
+  color: string
+  ink: string
+  title: string
+  text: string
 }
 
 async function toImage(
@@ -186,11 +197,37 @@ function drawPill(context: CanvasRenderingContext2D, text: string): void {
   context.fillText(text, MARGIN + 24, top + 32)
 }
 
+function drawWind(context: CanvasRenderingContext2D, wind: WindNote | null): void {
+  if (!wind) return
+  context.fillStyle = INK
+  context.fillRect(0, PICTURE, WIDTH, WIND)
+  context.fillStyle = wind.color
+  context.beginPath()
+  context.roundRect(MARGIN, PICTURE + 35, 100, 100, 26)
+  context.fill()
+  context.fillStyle = wind.ink
+  context.font = '800 66px "Baloo 2", Inter, sans-serif'
+  context.textAlign = 'center'
+  context.fillText(String(wind.level), MARGIN + 50, PICTURE + 89)
+  context.textAlign = 'left'
+  const left = MARGIN + 128
+  context.fillStyle = '#fff'
+  context.font = '600 28px Inter, sans-serif'
+  context.fillText(wind.title, left, PICTURE + 38)
+  context.font = '700 34px Inter, sans-serif'
+  linesOf(context, wind.text, WIDTH - MARGIN - left)
+    .slice(0, 2)
+    .forEach((line, index) => {
+      context.fillText(line, left, PICTURE + 82 + index * 44)
+    })
+}
+
 /** Whose picture this is, and where to see if it is still true. */
 function drawFooter(context: CanvasRenderingContext2D, checkAgain: string): void {
-  const middle = PICTURE + FOOTER / 2 + 2
+  const top = context.canvas.height - FOOTER
+  const middle = top + FOOTER / 2 + 2
   context.fillStyle = '#fff'
-  context.fillRect(0, PICTURE, WIDTH, FOOTER)
+  context.fillRect(0, top, WIDTH, FOOTER)
   context.fillStyle = '#0B6468'
   context.font = '800 46px "Baloo 2", Inter, sans-serif'
   context.fillText('Bantayog Alert', MARGIN, middle)
@@ -204,7 +241,8 @@ function drawFooter(context: CanvasRenderingContext2D, checkAgain: string): void
 export async function drawTownCard(card: TownCard): Promise<File> {
   const canvas = document.createElement('canvas')
   canvas.width = WIDTH
-  canvas.height = HEIGHT
+  // The wind's words make it taller, so they never squeeze the picture.
+  canvas.height = PICTURE + (card.wind ? WIND : 0) + FOOTER
   const context = canvas.getContext('2d')
   if (!context) throw new Error('This browser cannot draw pictures')
 
@@ -222,6 +260,7 @@ export async function drawTownCard(card: TownCard): Promise<File> {
   context.drawImage(bantay, WIDTH - bantayWidth - 40, PICTURE - bantayHeight - 8)
   drawBubble(context, card)
   drawPill(context, card.notMap)
+  drawWind(context, card.wind)
   drawFooter(context, card.checkAgain)
 
   const blob = await new Promise<Blob | null>((resolve) => {

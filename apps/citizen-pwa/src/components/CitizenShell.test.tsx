@@ -212,12 +212,12 @@ describe('CitizenShell', () => {
 
   it('shows offline banner when navigatorOnline is false', () => {
     renderShell('/', { offline: true, queueCount: 3 })
-    expect(screen.getByText('No signal. 3 reports are waiting to send.')).toBeInTheDocument()
+    expect(screen.getByText('No internet. 3 reports are waiting to send.')).toBeInTheDocument()
   })
 
   it('hides offline banner when online', () => {
     renderShell('/')
-    expect(screen.queryByText(/no signal/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/no internet/i)).not.toBeInTheDocument()
   })
 
   const assignedReport = {
@@ -274,7 +274,7 @@ describe('CitizenShell', () => {
       unreadAlerts: 1,
     })
     expect(screen.getByRole('dialog')).toHaveTextContent(
-      'What Signal No. 2 wind can doBranches break. Roof sheets can come loose.',
+      'What Signal No. 2 wind can doBranches can break. Roof sheets can come loose.Tie down loose things and boats.',
     )
   })
 
@@ -317,7 +317,9 @@ describe('CitizenShell in Filipino', () => {
 
   it('shows the offline banner in Filipino', () => {
     renderShell('/', { offline: true, queueCount: 3 })
-    expect(screen.getByText('Walang signal. 3 ulat ang naghihintay maipadala.')).toBeInTheDocument()
+    expect(
+      screen.getByText('Walang internet. 3 ulat ang naghihintay maipadala.'),
+    ).toBeInTheDocument()
   })
 
   it('tells the responder notice in Filipino', () => {

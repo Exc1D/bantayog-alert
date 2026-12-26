@@ -62,7 +62,7 @@ function AlertsBell({ unreadCount }: { unreadCount: number }) {
   )
 }
 
-function Eyebrow({ status, now }: { status: TownStatus; now: number }) {
+export function Eyebrow({ status, now }: { status: TownStatus; now: number }) {
   const { t } = useLanguage()
   if (status.kind === 'quiet') {
     if (status.alertElsewhere) return null
@@ -115,7 +115,11 @@ function StatusAction({
               {t('home.now.bagReady')}
             </p>
           ) : null}
-          <Link to="/alerts" className={`${ACTION_CLASS} bg-surface-900`}>
+          {/* On a small phone the strip under the picture leads there, and help stays in reach. */}
+          <Link
+            to="/alerts"
+            className={`${ACTION_CLASS} bg-surface-900 ${status.signal ? 'short:hidden' : ''}`}
+          >
             {t('home.now.viewAlert')}
           </Link>
         </>
@@ -288,6 +292,7 @@ export function TownStatusScene({
           <TownScene
             sky={sky}
             gifts={isCalm ? gifts : []}
+            showsDamage
             isFlooded={active.some(({ reportType }) => reportType === 'flood')}
           />
         </div>

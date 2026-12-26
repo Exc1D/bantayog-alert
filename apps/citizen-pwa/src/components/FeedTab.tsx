@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { CheckCircle2, ChevronDown, ChevronRight, Siren } from 'lucide-react'
+import { CheckCircle2, ChevronDown } from 'lucide-react'
 import { useHomeTown } from '../hooks/useHomeTown.js'
 import { useNow } from '../hooks/useNow.js'
 import { useLanguage } from '../hooks/useLanguage.js'
@@ -318,24 +318,28 @@ function TownTabs({
   )
 }
 
-/** Before any post: what staff say beats what a neighbor says. */
-function FollowOfficial() {
+/** What staff say beats what a neighbor says. */
+function OfficialRow({
+  watch: { level, title },
+  town,
+  isEmpty,
+}: {
+  watch: TownWatch
+  town: string
+  isEmpty: boolean
+}) {
   const { t } = useLanguage()
+  if (!title) return null
   return (
-    <Link
-      to="/alerts"
-      className="flex min-h-12 items-center gap-2.5 bg-[#FFE9E3] px-4 py-2 text-base font-bold leading-snug text-surface-900 no-underline"
-    >
-      <Siren size={22} aria-hidden="true" className="shrink-0 text-danger-600" />
-      <span className="min-w-0 flex-1">{t('feed.followOfficial')}</span>
-      <ChevronRight size={20} aria-hidden="true" className="shrink-0" />
-    </Link>
+    <div>
+      <AlertRow title={title} place={level === 'nearby' ? undefined : town} />
+      {level === 'emergency' && !isEmpty ? (
+        <p className="m-0 bg-[#FFE9E3] px-4 pb-3 text-[0.9375rem] leading-snug text-surface-900">
+          {t('feed.followOfficial')}
+        </p>
+      ) : null}
+    </div>
   )
-}
-
-function OfficialRow({ level, title }: TownWatch) {
-  if (level === 'emergency') return <FollowOfficial />
-  return title ? <AlertRow title={title} /> : null
 }
 
 function FeedNotice({ notice }: { notice: MessageKey | null }) {
@@ -517,7 +521,7 @@ export function FeedTab() {
         <TownTabs townId={townId} homeTown={homeTown} onChange={setTownId} />
 
         <div className="grid grid-cols-1 gap-2 bg-[#DDE4E3]">
-          <OfficialRow {...watch} />
+          <OfficialRow watch={watch} town={town} isEmpty={isEmpty} />
           <FeedStatus
             isEmpty={isEmpty}
             place={place}

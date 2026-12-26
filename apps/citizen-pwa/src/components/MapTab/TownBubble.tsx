@@ -6,6 +6,7 @@ import { AlertRow } from '../HomeTab/AlertRow.js'
 import { Bantay } from '../HomeTab/Bantay.js'
 import { moodFor, statusMessage } from '../HomeTab/town-message.js'
 import type { TownStatus } from '../HomeTab/town-status.js'
+import { Eyebrow } from '../HomeTab/TownStatusScene.js'
 
 function guideKey(isActive: boolean, hasDonePins: boolean): MessageKey {
   if (isActive) return 'map.tapPin'
@@ -82,6 +83,7 @@ export function TownBubble({
         data-status={status.kind}
         className="relative rounded-[26px] bg-white px-5 pb-4 pt-3 text-surface-900 shadow-lg large:max-h-[42dvh] large:overflow-y-auto"
       >
+        {status.kind === 'alert' ? <Eyebrow status={status} now={now} /> : null}
         <h1 className="m-0 font-display text-[min(1.375rem,7.5vw)] font-extrabold leading-tight">
           {title}
         </h1>
