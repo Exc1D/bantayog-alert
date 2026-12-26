@@ -36,16 +36,17 @@ function IncidentRow({ incident, now }: { incident: PublicIncident; now: number 
           <span className="block text-sm leading-snug text-surface-700">
             {placeName(incident)}, {t(ago.key, { count: ago.count })}
           </span>
+          {isActive ? (
+            <span
+              className="mt-1 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold leading-none"
+              style={{ backgroundColor: severity.bg, color: severity.fg }}
+            >
+              <severity.icon size={14} />
+              {t(severity.labelKey)}
+            </span>
+          ) : null}
         </span>
-        {isActive ? (
-          <span
-            className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold"
-            style={{ backgroundColor: severity.bg, color: severity.fg }}
-          >
-            <severity.icon size={14} />
-            {t(severity.labelKey)}
-          </span>
-        ) : (
+        {isActive ? null : (
           <span className="inline-flex items-center gap-1 text-sm font-bold text-[#047857]">
             <CheckCircle2 size={16} aria-hidden="true" />
             {t('home.list.done')}
@@ -62,7 +63,7 @@ export function byNews(a: PublicIncident, b: PublicIncident): number {
   return Number(isActiveIncident(b)) - Number(isActiveIncident(a)) || b.submittedAt - a.submittedAt
 }
 
-export function IncidentRows({ incidents, now }: { incidents: PublicIncident[]; now: number }) {
+function IncidentRows({ incidents, now }: { incidents: PublicIncident[]; now: number }) {
   return (
     <ul className="m-0 mt-1 list-none divide-y divide-surface-200 p-0">
       {incidents.map((incident) => (
@@ -72,16 +73,16 @@ export function IncidentRows({ incidents, now }: { incidents: PublicIncident[]; 
   )
 }
 
-/** What is going on right now, straight after the calls for help. */
-export function HappeningNow({
-  incidents,
-  now,
-  place,
-}: {
+interface ListProps {
   incidents: PublicIncident[]
   now: number
   place: string
-}) {
+  /** Every row, for the list on the Map tab. Home shows only the first few. */
+  isWhole?: boolean
+}
+
+/** What is going on right now, straight after the calls for help. */
+export function HappeningNow({ incidents, now, place, isWhole = false }: ListProps) {
   const { t } = useLanguage()
   const active = incidents.filter(isActiveIncident).sort(byNews)
   if (active.length === 0) return null
@@ -90,8 +91,8 @@ export function HappeningNow({
       <h2 id="happening-now-title" className={TITLE_CLASS}>
         {t('home.list.now', { place })}
       </h2>
-      <IncidentRows incidents={active.slice(0, MAX_NOW)} now={now} />
-      {active.length > MAX_NOW ? (
+      <IncidentRows incidents={active.slice(0, isWhole ? undefined : MAX_NOW)} now={now} />
+      {active.length > MAX_NOW && !isWhole ? (
         <Link
           to={`/map?municipality=${encodeURIComponent(place)}`}
           className="btn btn--secondary btn--full mt-2 no-underline"
@@ -104,20 +105,12 @@ export function HappeningNow({
 }
 
 /** What was dealt with this week: proof that reporting works. */
-export function DoneThisWeek({
-  incidents,
-  now,
-  place,
-}: {
-  incidents: PublicIncident[]
-  now: number
-  place: string
-}) {
+export function DoneThisWeek({ incidents, now, place, isWhole = false }: ListProps) {
   const { t } = useLanguage()
   const rows = incidents
     .filter((incident) => !isActiveIncident(incident))
     .sort(byNews)
-    .slice(0, MAX_ROWS)
+    .slice(0, isWhole ? undefined : MAX_ROWS)
   if (rows.length === 0) return null
   return (
     <section aria-labelledby="happening-title">

@@ -39,7 +39,7 @@ describe('RegisterPage', () => {
         <RegisterPage />
       </MemoryRouter>,
     )
-    expect(screen.getByPlaceholderText('+63XXXXXXXXXX')).toBeInTheDocument()
+    expect(screen.getByPlaceholderText('0917 123 4567')).toBeInTheDocument()
     expect(screen.getByText('Text me a code')).toBeInTheDocument()
   })
 
@@ -63,8 +63,8 @@ describe('RegisterPage', () => {
         <RegisterPage />
       </MemoryRouter>,
     )
-    fireEvent.change(screen.getByPlaceholderText('+63XXXXXXXXXX'), {
-      target: { value: '+639171234567' },
+    fireEvent.change(screen.getByPlaceholderText('0917 123 4567'), {
+      target: { value: '0917 123 4567' },
     })
     fireEvent.click(screen.getByText('Text me a code'))
 

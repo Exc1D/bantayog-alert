@@ -205,7 +205,7 @@ describe('App routes', () => {
       await screen.findByRole('heading', { name: 'Help is on the way', level: 1 }),
     ).toBeInTheDocument()
     expect(screen.getByText('report-123')).toBeInTheDocument()
-    expect(document.querySelector('[aria-current="step"]')).toHaveTextContent('Help arranged')
+    expect(document.querySelector('[aria-current="step"]')).toHaveTextContent('Arranging help')
     expect(screen.queryByRole('navigation', { name: /main navigation/i })).not.toBeInTheDocument()
   })
 

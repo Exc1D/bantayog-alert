@@ -39,10 +39,12 @@ interface HeaderProps {
 function Backdrop({
   shown,
   isWhole,
+  isSlim = false,
   children,
 }: {
   shown: Look
   isWhole: boolean
+  isSlim?: boolean
   children: ReactNode
 }) {
   return (
@@ -51,7 +53,8 @@ function Backdrop({
       className="relative isolate overflow-hidden px-4"
       style={{ paddingTop: 'max(12px, env(safe-area-inset-top, 0px))' }}
     >
-      <div className="absolute inset-0 -z-10">
+      {/* A slim strip shows the sea and the far hills, so the sky's colour still tells the status. */}
+      <div className={`absolute inset-0 -z-10 ${isSlim ? 'translate-y-[74px]' : ''}`}>
         <TownScene sky={shown.sky} gifts={shown.gifts} hasLandmark={isWhole} />
       </div>
       {children}
@@ -98,6 +101,25 @@ function CompactHeader({
   )
 }
 
+/** One line and a small Bantay, for a page whose first screen belongs to its content. */
+function SlimHeader({ title, shown }: Pick<HeaderProps, 'title' | 'shown'>) {
+  return (
+    <Backdrop shown={shown} isWhole={false} isSlim>
+      <div className="flex items-end justify-between gap-2">
+        <h1 className="m-0 mb-3 rounded-[20px] bg-white px-4 py-2 font-display text-[min(1.375rem,7vw)] font-extrabold leading-tight text-surface-900">
+          {title}
+        </h1>
+        <Bantay
+          mood={shown.mood}
+          sky={shown.sky}
+          hasBag={false}
+          className="block h-[62px] w-auto shrink-0 large:hidden"
+        />
+      </div>
+    </Backdrop>
+  )
+}
+
 function WholeHeader({ title, shown, hasBag, controls, children }: HeaderProps) {
   return (
     <Backdrop shown={shown} isWhole>
@@ -130,6 +152,7 @@ export function SceneHeader({
   gifts = NO_GIFTS,
   hasBag = false,
   isCompact = false,
+  isSlim = false,
   controls,
   leading,
   children,
@@ -140,6 +163,7 @@ export function SceneHeader({
   gifts?: readonly TownGift[]
   hasBag?: boolean
   isCompact?: boolean
+  isSlim?: boolean
   /** Sits above the bubble, such as the town pill. */
   controls?: ReactNode
   /** Sits beside the title, so a screen for someone in danger wastes no height. */
@@ -148,6 +172,7 @@ export function SceneHeader({
 }) {
   usePageTitle(title)
   const shown = useShared({ sky, mood, gifts })
+  if (isSlim) return <SlimHeader title={title} shown={shown} />
   const props = { title, shown, hasBag, controls, children }
   return isCompact ? <CompactHeader {...props} leading={leading} /> : <WholeHeader {...props} />
 }

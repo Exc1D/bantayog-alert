@@ -82,10 +82,9 @@ describe('ResponseThread', () => {
     renderThread()
 
     const guide = screen.getByRole('region', { name: /while you wait/i })
-    const text = guide.textContent
-    expect(text).toMatch(/call 911/i)
-    expect(text).toMatch(/highest floor/i)
-    expect(text.search(/call 911/i)).toBeLessThan(text.search(/highest floor/i))
+    expect(guide).toHaveTextContent(/highest floor/i)
+    const call = screen.getByRole('link', { name: 'Call 911' })
+    expect(call.compareDocumentPosition(guide)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 
   it('keeps the advice when the report was merged into another one, which is still open', () => {
@@ -156,7 +155,8 @@ describe('ResponseThread in Filipino', () => {
     expect(screen.getByRole('heading', { name: 'Nakita na ng MDRRMO' })).toBeInTheDocument()
 
     const guide = screen.getByRole('region', { name: 'Habang naghihintay' })
-    expect(guide.textContent).toMatch(/tumawag sa 911/i)
+    expect(guide).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Tumawag sa 911' })).toBeInTheDocument()
     expect(document.querySelector('main[lang="fil"]')).not.toBeNull()
   })
 

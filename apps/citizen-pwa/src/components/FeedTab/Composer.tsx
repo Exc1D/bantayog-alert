@@ -45,13 +45,11 @@ function ConditionTiles({
             onClick={() => {
               onChoose(condition)
             }}
-            className={`group flex flex-col items-center gap-1.5 border-0 bg-transparent p-0 text-center text-sm font-bold leading-tight text-surface-900 ${
-              chosen && !isChosen ? 'opacity-55' : ''
-            }`}
+            className="group flex flex-col items-center gap-1.5 border-0 bg-transparent p-0 text-center text-sm font-bold leading-tight text-surface-900"
           >
             <span
               className={`chunky flex h-[60px] w-[60px] items-center justify-center rounded-[20px] pb-1 text-white group-active:translate-y-[3px] ${
-                isChosen ? 'ring-4 ring-surface-900 ring-offset-2' : ''
+                isChosen ? 'ring-[3px] ring-surface-900 ring-offset-[3px]' : ''
               }`}
               style={{ backgroundColor: color }}
             >

@@ -6,6 +6,7 @@ import {
   useState,
   type ComponentProps,
   type ReactNode,
+  type RefObject,
 } from 'react'
 import type { Map as LeafletMap } from 'leaflet'
 import { useSearchParams } from 'react-router-dom'
@@ -20,7 +21,7 @@ import { usePublicIncidents } from '../../hooks/usePublicIncidents.js'
 import { useReducedMotion } from '../../hooks/useReducedMotion.js'
 import { useWithdrawReport } from '../../hooks/useWithdrawReport.js'
 import { DeleteSheet } from '../DeleteSheet.js'
-import { IncidentRows, byNews } from '../HomeTab/HappeningList.js'
+import { DoneThisWeek, HappeningNow, byNews } from '../HomeTab/HappeningList.js'
 import { getTownStatus, isActiveIncident } from '../HomeTab/town-status.js'
 import { MUNI_LABELS_SORTED, MUNICIPALITY_LABELS } from '../SubmitReportForm/location-constants.js'
 import { TownSelect } from '../TownSelect.js'
@@ -30,7 +31,7 @@ import type { MyReport, PublicIncident } from './types.js'
 import { TownBubble } from './TownBubble.js'
 import { isValidCoordinate } from './coordinates.js'
 import { NO_NUDGE, nudgePins } from './nudge-pins.js'
-import { showPin, showTown, useLeafletMap, useZoom } from './useLeafletMap.js'
+import { centerPin, showTown, useLeafletMap, useZoom } from './useLeafletMap.js'
 import { canWithdraw } from './withdrawable.js'
 
 type SelectedPin = { type: 'incident' | 'myReport'; id: string } | null
@@ -78,9 +79,10 @@ function whereIs(
   return { openPin, openId, position: pins.findIndex(({ open }) => keyOf(open) === openId) }
 }
 
-function spotOf({ publicLocation }: PublicIncident): PinOnMap['spot'] {
+function spotFor(open: OpenPin): PinOnMap['spot'] {
+  if ('report' in open) return [open.report.lat, open.report.lng]
   // Old documents can lack a location, whatever the type says.
-  const location = publicLocation as PublicIncident['publicLocation'] | null | undefined
+  const location = open.incident.publicLocation as { lat: number; lng: number } | null | undefined
   return [location?.lat ?? NaN, location?.lng ?? NaN]
 }
 
@@ -91,14 +93,14 @@ function listPins(incidents: PublicIncident[], reports: MyReport[]): PinOnMap[] 
     ...reports.map(
       (report): PinOnMap => ({
         id: { type: 'myReport', id: report.publicRef },
-        spot: [report.lat, report.lng],
+        spot: spotFor({ report }),
         open: { report },
       }),
     ),
     ...sorted.map(
       (incident): PinOnMap => ({
         id: { type: 'incident', id: incident.id },
-        spot: spotOf(incident),
+        spot: spotFor({ incident }),
         open: { incident },
       }),
     ),
@@ -285,8 +287,9 @@ function useTownView(
   townId: string,
   pins: readonly PinOnMap[],
   isLoading: boolean,
-  linkedPin: PinOnMap | undefined,
-): { fitTown: () => void; moveTo: (pin: PinOnMap) => void } {
+  openPin: OpenPin | null,
+  cardRef: RefObject<HTMLDivElement | null>,
+): () => void {
   const canGlide = !useReducedMotion()
   const hasShownTown = useRef(false)
 
@@ -294,22 +297,25 @@ function useTownView(
     if (!map) return
     const spots = isLoading ? [] : pins.map(({ spot }) => spot)
     // The first view appears in place; later moves glide.
-    showTown(map, townId, spots, hasShownTown.current && canGlide && !linkedPin)
+    showTown(map, townId, spots, hasShownTown.current && canGlide && !openPin)
     hasShownTown.current = true
   }
 
   useEffect(() => {
     fitTown()
-    if (map && linkedPin) showPin(map, linkedPin.spot, false)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a new pin must not move the map under a finger
   }, [map, townId, isLoading])
 
-  return {
-    fitTown,
-    moveTo: ({ spot }) => {
-      if (map) showPin(map, spot, canGlide)
-    },
-  }
+  const openId = openPin && keyOf(openPin)
+  useEffect(() => {
+    if (!map || !openPin) return
+    const spot = spotFor(openPin)
+    if (!isValidCoordinate(...spot)) return
+    centerPin(map, spot, cardRef.current?.offsetHeight ?? 0, canGlide)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per opened pin, not on every refresh of it
+  }, [map, openId, isLoading])
+
+  return fitTown
 }
 
 /** The same pins as rows, for anyone who would rather read than aim. */
@@ -324,22 +330,16 @@ function PinList({
 }) {
   const { t } = useLanguage()
   return (
-    <section
-      aria-labelledby="map-list-title"
-      className="absolute inset-0 z-[700] overflow-y-auto bg-white px-4 pb-8 pt-20"
+    <div
+      data-testid="map-list"
+      className="absolute inset-0 z-[700] grid grid-cols-1 content-start gap-6 overflow-y-auto bg-white px-4 pb-8 pt-20"
     >
-      <h2
-        id="map-list-title"
-        className="m-0 font-display text-[1.375rem] font-extrabold leading-tight text-surface-900"
-      >
-        {t('home.list.title', { place })}
-      </h2>
-      {incidents.length > 0 ? (
-        <IncidentRows incidents={[...incidents].sort(byNews)} now={now} />
-      ) : (
-        <p className="m-0 mt-2 text-base text-surface-900">{t('map.noPins')}</p>
+      {incidents.length > 0 ? null : (
+        <p className="m-0 text-base text-surface-900">{t('map.noPins')}</p>
       )}
-    </section>
+      <HappeningNow incidents={incidents} now={now} place={place} isWhole />
+      <DoneThisWeek incidents={incidents} now={now} place={place} isWhole />
+    </div>
   )
 }
 
@@ -463,13 +463,11 @@ function MapScreen({ linkedPinId }: { linkedPinId: string | null }) {
 
   const { incidents, reports, pins, isLoading, summary } = useTownReports(townId)
   const { openPin, openId, position } = whereIs(selected, incidents, reports, pins)
-  const { fitTown, moveTo } = useTownView(map, townId, pins, isLoading, pins[position])
+  const cardRef = useRef<HTMLDivElement | null>(null)
+  const fitTown = useTownView(map, townId, pins, isLoading, openPin, cardRef)
 
   function openPinAt(index: number): void {
-    const pin = pins[index]
-    if (!pin) return
-    setSelected(pin.id)
-    moveTo(pin)
+    setSelected(pins[index]?.id ?? null)
   }
 
   return (
@@ -508,7 +506,7 @@ function MapScreen({ linkedPinId }: { linkedPinId: string | null }) {
         hidden={isList}
         className="pointer-events-none absolute inset-x-0 bottom-3 z-[1001] mx-auto max-w-lg px-3"
       >
-        <div className="[&_section]:pointer-events-auto">
+        <div ref={cardRef} className="[&_section]:pointer-events-auto">
           <BottomCard
             openPin={openPin}
             position={position}

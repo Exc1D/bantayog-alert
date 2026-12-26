@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
-import { CheckCircle2, ChevronDown } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { CheckCircle2, ChevronDown, ChevronRight, Siren } from 'lucide-react'
 import { useHomeTown } from '../hooks/useHomeTown.js'
 import { useNow } from '../hooks/useNow.js'
 import { useLanguage } from '../hooks/useLanguage.js'
@@ -14,6 +15,7 @@ import { CONDITIONS, isTrouble } from './FeedTab/conditions.js'
 import { ComposerBar } from './FeedTab/ComposerBar.js'
 import { Stories } from './FeedTab/Stories.js'
 import { FeedCard } from './FeedTab/FeedCard.js'
+import { countPeople, groupPosts } from './FeedTab/group-posts.js'
 import { ErrorNote } from './ErrorNote.js'
 import type { BantayMood } from './HomeTab/Bantay.js'
 import { skyForHour, type Sky } from './HomeTab/TownScene.js'
@@ -54,11 +56,12 @@ const SUMMARY_KEYS: readonly MessageKey[] = ['feed.summaryNone', 'feed.summaryOn
 function mainTrouble(
   updates: SituationUpdate[],
 ): { condition: SituationUpdate['condition']; count: number } | null {
-  const counts = new Map<SituationUpdate['condition'], number>()
-  for (const { condition } of updates) {
-    if (isTrouble(condition)) counts.set(condition, (counts.get(condition) ?? 0) + 1)
-  }
-  const [first] = [...counts].sort((a, b) => b[1] - a[1])
+  const conditions = new Set(updates.map(({ condition }) => condition).filter(isTrouble))
+  const counts = [...conditions].map((condition): [SituationUpdate['condition'], number] => [
+    condition,
+    countPeople(updates.filter((update) => update.condition === condition)),
+  ])
+  const [first] = counts.sort((a, b) => b[1] - a[1])
   return first ? { condition: first[0], count: first[1] } : null
 }
 
@@ -66,18 +69,14 @@ function FeedNews({ updates, place }: { updates: SituationUpdate[]; place: strin
   const { t } = useLanguage()
   const count = updates.length
   const trouble = mainTrouble(updates)
+  if (!trouble) return <p>{t(SUMMARY_KEYS[count] ?? 'feed.summaryMany', { count, place })}</p>
   return (
-    <>
-      {trouble ? (
-        <p className="font-display text-xl font-extrabold leading-tight">
-          {t(trouble.count === 1 ? 'feed.summaryTroubleOne' : 'feed.summaryTroubleMany', {
-            count: trouble.count,
-            condition: t(CONDITIONS[trouble.condition].labelKey),
-          })}
-        </p>
-      ) : null}
-      <p>{t(SUMMARY_KEYS[count] ?? 'feed.summaryMany', { count, place })}</p>
-    </>
+    <p className="font-display text-lg font-extrabold leading-tight">
+      {t(trouble.count === 1 ? 'feed.summaryTroubleOne' : 'feed.summaryTroubleMany', {
+        count: trouble.count,
+        condition: t(CONDITIONS[trouble.condition].labelKey),
+      })}
+    </p>
   )
 }
 
@@ -122,63 +121,48 @@ function FeedSummary({
   )
 }
 
-/** People, not posts: one person writing five times is still one neighbor. */
-function countSame(updates: SituationUpdate[], post: SituationUpdate): number {
-  return new Set(
-    updates
-      .filter(
-        ({ condition, municipalityId }) =>
-          condition === post.condition && municipalityId === post.municipalityId,
-      )
-      .map(({ authorUid }) => authorUid),
-  ).size
-}
-
 /**
  * In an official emergency, trouble comes first and posts that see none are
  * folded away: one person's dry street must not look like an all-clear.
  */
 function Posts({
   updates,
+  isOneTown,
   isEmergency,
   reportingId,
   onReport,
   onAgree,
 }: {
   updates: SituationUpdate[]
+  isOneTown: boolean
   isEmergency: boolean
   reportingId: string | null
-  onReport: (updateId: string) => void
+  onReport: (updateIds: string[]) => void
   onAgree: (update: SituationUpdate) => void
 }) {
   const { t } = useLanguage()
   const folded = isEmergency ? updates.filter(({ condition }) => condition === 'safe') : []
   const shown = updates.filter((update) => !folded.includes(update))
   const cards = (list: SituationUpdate[]) =>
-    list.map((update, index) => (
+    groupPosts(list).map((group, index, groups) => (
       <FeedCard
-        key={update.id}
-        update={update}
+        key={group.lead.id}
+        group={group}
+        isOneTown={isOneTown}
         isEmergency={isEmergency}
         position={index + 1}
-        setSize={list.length}
-        sameCount={countSame(updates, update)}
-        isReporting={reportingId === update.id}
+        setSize={groups.length}
+        isReporting={reportingId === group.lead.id}
         onAgree={() => {
-          onAgree(update)
+          onAgree(group.lead)
         }}
         onReport={() => {
-          onReport(update.id)
+          onReport(group.ids)
         }}
       />
     ))
   return (
     <>
-      {isEmergency ? (
-        <p className="m-0 bg-[#FFE9E3] px-4 py-3 text-base font-bold leading-snug text-surface-900">
-          {t('feed.followOfficial')}
-        </p>
-      ) : null}
       <div role="feed" aria-label={t('feed.feedAria')} className="grid grid-cols-1 gap-2">
         {cards(shown)}
       </div>
@@ -252,6 +236,21 @@ function TownTabs({
   )
 }
 
+/** Before any post: what staff say beats what a neighbor says. */
+function FollowOfficial() {
+  const { t } = useLanguage()
+  return (
+    <Link
+      to="/alerts"
+      className="flex min-h-12 items-center gap-2.5 bg-[#FFE9E3] px-4 py-2 text-base font-bold leading-snug text-surface-900 no-underline"
+    >
+      <Siren size={22} aria-hidden="true" className="shrink-0 text-danger-600" />
+      <span className="min-w-0 flex-1">{t('feed.followOfficial')}</span>
+      <ChevronRight size={20} aria-hidden="true" className="shrink-0" />
+    </Link>
+  )
+}
+
 function FeedNotice({ notice }: { notice: MessageKey | null }) {
   const { t } = useLanguage()
   if (!notice) return null
@@ -294,12 +293,12 @@ export function FeedTab() {
     composerRef.current?.scrollIntoView({ block: 'start' })
   }
 
-  async function handleReport(updateId: string): Promise<void> {
+  async function handleReport(updateIds: string[]): Promise<void> {
     if (reportingId) return
-    setReportingId(updateId)
+    setReportingId(updateIds[0] ?? null)
     try {
       // The reason is read by moderators, not the citizen: keep it in English.
-      await reportSituationUpdate(updateId, 'Needs review')
+      await Promise.all(updateIds.map((id) => reportSituationUpdate(id, 'Needs review')))
       setNotice('feed.notice.reported')
     } catch (err: unknown) {
       console.error('Failed to report situation update', err)
@@ -309,6 +308,20 @@ export function FeedTab() {
     }
   }
 
+  // Above the posts it is about, or on top when there are none.
+  const summary = (
+    <div className="bg-white px-4 py-2.5 text-base leading-snug text-surface-900 [&_p]:m-0">
+      <FeedSummary
+        updates={visible}
+        place={town || t('town.province')}
+        isLoading={loading}
+        hasFailed={Boolean(error)}
+        isOnline={navigatorOnline}
+        onRetry={retry}
+      />
+    </div>
+  )
+
   return (
     <div lang={language} className="h-full overflow-y-auto bg-[#DDE4E3]">
       <div className="mx-auto w-full max-w-lg pb-6">
@@ -316,21 +329,13 @@ export function FeedTab() {
           title={t('feed.title')}
           sky={isEmergency ? 'emergency' : skyFor(state, now)}
           mood={isEmergency ? 'alarm' : MOODS[state]}
-          isCompact
+          isSlim
         />
         <TownTabs townId={townId} homeTown={homeTown} onChange={setTownId} />
 
         <div className="grid grid-cols-1 gap-2">
-          <div className="bg-white px-4 py-3 text-base leading-snug text-surface-900 [&_p]:m-0">
-            <FeedSummary
-              updates={visible}
-              place={town || t('town.province')}
-              isLoading={loading}
-              hasFailed={Boolean(error)}
-              isOnline={navigatorOnline}
-              onRetry={retry}
-            />
-          </div>
+          {isEmergency ? <FollowOfficial /> : null}
+          {visible.length === 0 ? summary : null}
           <FeedNotice notice={notice} />
           <div ref={composerRef} className="scroll-mt-2">
             {isComposerOpen || isQuietAndEmpty ? (
@@ -362,13 +367,15 @@ export function FeedTab() {
             )}
           </div>
           <Stories key={town} town={town} now={now} />
+          {visible.length > 0 ? summary : null}
           {visible.length > 0 ? (
             <Posts
               updates={visible}
+              isOneTown={town !== ''}
               isEmergency={isEmergency}
               reportingId={reportingId}
-              onReport={(updateId) => {
-                void handleReport(updateId)
+              onReport={(updateIds) => {
+                void handleReport(updateIds)
               }}
               onAgree={({ condition }) => {
                 openComposer(condition)

@@ -364,13 +364,17 @@ function OnTheHill({ sky, hasLandmark }: { sky: Sky; hasLandmark: boolean }) {
   return view.stands ? null : <PlacedLandmark view={view} sky={sky} />
 }
 
+// A small phone leaves half the height: the wide ones give up height before width.
+const SMALL_PHONE: Record<NonNullable<TownView['stands']> | 'hill', string> = {
+  hill: 'short:scale-[.66]',
+  horizon: 'short:translate-y-[10px] short:scale-x-[.56] short:scale-y-[.46]',
+  water: 'short:-translate-y-[14px] short:scale-x-[.62] short:scale-y-[.44]',
+}
+
 function PlacedLandmark({ view, sky }: { view: TownView; sky: Sky }) {
   return (
     <g transform={PLACES[view.stands ?? 'hill']}>
-      <g
-        style={{ filter: DIMMED[sky] }}
-        className={view.stands === 'horizon' ? 'short:scale-[.4]' : 'short:scale-[.66]'}
-      >
+      <g style={{ filter: DIMMED[sky] }} className={SMALL_PHONE[view.stands ?? 'hill']}>
         <view.Landmark />
       </g>
     </g>

@@ -145,3 +145,9 @@ export function getTownStatus(input: TownStatusInput): TownStatus {
   }
   return { kind: 'quiet', alertElsewhere }
 }
+
+/** Something is going on that could hurt people, whether or not an alert is out. */
+export function hasSeriousTrouble(status: TownStatus): boolean {
+  if (status.kind === 'alert') return true
+  return status.kind === 'active' && status.incidents.some(({ severity }) => severity === 'high')
+}

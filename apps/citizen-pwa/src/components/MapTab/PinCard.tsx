@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { MapPin, ShieldCheck, X } from 'lucide-react'
 import { useLanguage } from '../../hooks/useLanguage.js'
-import { relativeTimeKey } from '../../lib/time-ago.js'
+import { compactTimeKey } from '../../lib/time-ago.js'
 import { placeName } from '../../utils/place-name.js'
 import { statusMeta } from '../../utils/incident-meta.js'
 import {
@@ -71,7 +71,7 @@ function CardShell({
 }
 
 function agoText(at: number, t: ReturnType<typeof useLanguage>['t']): string {
-  const ago = relativeTimeKey(at)
+  const ago = compactTimeKey(at)
   return t(ago.key, { count: ago.count })
 }
 
@@ -94,17 +94,17 @@ export function IncidentCard({
       time={t('map.detail.reported', { time: agoText(incident.submittedAt, t) })}
       onClose={onClose}
     >
-      <p className="m-0 mt-3 flex flex-wrap items-center gap-2 text-sm font-bold">
+      <p className="m-0 mt-3 flex flex-wrap items-center gap-1.5 text-[0.8125rem] font-bold">
         {isActiveIncident(incident) ? (
           <span
-            className="inline-flex items-center gap-1 rounded-full px-3 py-1.5"
+            className="inline-flex items-center gap-1 rounded-full px-2.5 py-1.5"
             style={{ backgroundColor: severity.bg, color: severity.fg }}
           >
             <severity.icon size={15} />
             {t(severity.labelKey)}
           </span>
         ) : null}
-        <span className="rounded-full bg-surface-100 px-3 py-1.5">
+        <span className="rounded-full bg-surface-100 px-2.5 py-1.5">
           {t(statusMeta(incident.status).labelKey)}
         </span>
       </p>

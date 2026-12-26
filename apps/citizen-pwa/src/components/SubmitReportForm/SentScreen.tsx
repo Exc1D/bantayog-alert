@@ -27,8 +27,14 @@ const TEXTS: Record<Outcome, { title: MessageKey; body: MessageKey }> = {
   failed_terminal: { title: 'sent.failed', body: 'sent.failedBody' },
 }
 
-/** Someone is trapped or hurt: a report on its own brings nobody faster. */
-const URGENT_TEXTS = { title: 'sent.urgent', body: 'sent.urgentBody' } as const
+/** Someone is trapped or hurt: a report on its own brings nobody faster, a saved one brings nobody. */
+const UNSENT_URGENT = { title: 'sent.unsentUrgent', body: 'sent.unsentUrgentBody' } as const
+const URGENT_TEXTS: typeof TEXTS = {
+  server_confirmed: { title: 'sent.urgent', body: 'sent.urgentBody' },
+  queued: UNSENT_URGENT,
+  failed_retryable: UNSENT_URGENT,
+  failed_terminal: TEXTS.failed_terminal,
+}
 
 const NEXT_STEPS: readonly { title: MessageKey; body: MessageKey }[] = [
   { title: 'sent.next.read', body: 'sent.next.readBody' },
@@ -43,7 +49,7 @@ function sceneFor(outcome: Outcome, isUrgent: boolean): { sky: Sky; mood: Bantay
     if (isUrgent) return { sky: 'emergency', mood: 'alert' }
     return { sky: skyForHour(new Date().getHours()), mood: 'happy' }
   }
-  return { sky: 'active', mood: 'alert' }
+  return isUrgent ? { sky: 'emergency', mood: 'alarm' } : { sky: 'active', mood: 'alert' }
 }
 
 export function SendingScreen() {
@@ -90,7 +96,7 @@ export function SentScreen({
   const { contact, receiver } = useOffice(draft)
   const isUrgent = needsRescue(draft)
   const hasArrived = outcome === 'server_confirmed'
-  const { title, body } = hasArrived && isUrgent ? URGENT_TEXTS : TEXTS[outcome]
+  const { title, body } = (isUrgent ? URGENT_TEXTS : TEXTS)[outcome]
   const office = hasArrived ? receiver : contact.label
 
   useEffect(() => {

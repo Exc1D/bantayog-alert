@@ -104,7 +104,7 @@ describe('LoginPage', () => {
     const continueButton = screen.getByRole('button', { name: /text me a code/i })
 
     await userEvent.clear(phoneInput)
-    await userEvent.type(phoneInput, '+639171234567')
+    await userEvent.type(phoneInput, '0917 123 4567')
     await userEvent.click(continueButton)
 
     await waitFor(() => {
@@ -135,7 +135,7 @@ describe('LoginPage', () => {
     const continueButton = screen.getByRole('button', { name: /text me a code/i })
 
     await userEvent.clear(phoneInput)
-    await userEvent.type(phoneInput, '+639171234567')
+    await userEvent.type(phoneInput, '0917 123 4567')
     await userEvent.click(continueButton)
 
     await waitFor(() => {
@@ -166,7 +166,7 @@ describe('LoginPage', () => {
     renderWithRouter()
     const phoneInput = screen.getByLabelText(/phone number/i)
     await userEvent.clear(phoneInput)
-    await userEvent.type(phoneInput, '+639171234567')
+    await userEvent.type(phoneInput, '0917 123 4567')
     await userEvent.click(screen.getByRole('button', { name: /text me a code/i }))
 
     await waitFor(() => {

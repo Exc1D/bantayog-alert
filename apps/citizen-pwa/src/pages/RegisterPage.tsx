@@ -12,6 +12,7 @@ import { SceneHeader } from '../components/SceneHeader.js'
 import { getStoredPhone, setStoredPhone } from '../services/phone-session-storage.js'
 import { useLanguage } from '../hooks/useLanguage.js'
 import { authErrorKey } from '../utils/auth-error-key.js'
+import { toSignInPhone } from '../utils/sign-in-phone.js'
 
 type Step = 'phone' | 'otp' | 'name' | 'consent'
 
@@ -25,13 +26,9 @@ export function RegisterPage() {
   const isResume = searchParams.get('resume') === 'registration'
 
   const [step, setStep] = useState<Step>(isResume ? 'consent' : 'phone')
-  // Seed from sessionStorage so users who bounce here from /login (or back)
-  // do not have to retype the +63 prefix. The resume effect below still
-  // overrides this with `currentUser.phoneNumber` when applicable.
-  const [phone, setPhone] = useState(() => {
-    if (isResume) return '+63'
-    return getStoredPhone()
-  })
+  // Kept for people who go between /login and here. The resume effect below
+  // still overrides this with `currentUser.phoneNumber` when applicable.
+  const [phone, setPhone] = useState(() => getStoredPhone())
   const [otp, setOtp] = useState('')
   const [displayName, setDisplayName] = useState('')
   const [consentGiven, setConsentGiven] = useState(false)
@@ -81,6 +78,11 @@ export function RegisterPage() {
   }, [toast, t])
 
   const handleSendOtp = useCallback(async () => {
+    const number = toSignInPhone(phone)
+    if (!number) {
+      toast(t('login.invalidPhone'), 'error')
+      return
+    }
     const signedIn = signedInUser()
     if (!signedIn) return
     const { firebaseAuth, currentUser } = signedIn
@@ -90,7 +92,7 @@ export function RegisterPage() {
         size: 'invisible',
       })
       setVerifier(recaptchaVerifier)
-      const result = await linkWithPhoneNumber(currentUser, phone, recaptchaVerifier)
+      const result = await linkWithPhoneNumber(currentUser, number, recaptchaVerifier)
       setConfirmationResult({ confirm: (code: string) => result.confirm(code) })
       setStep('otp')
     } catch (e: unknown) {
@@ -193,19 +195,11 @@ export function RegisterPage() {
                 autoComplete="tel"
                 value={phone}
                 onChange={(e) => {
-                  const raw = e.target.value
-                  // Strip non-digits except the leading +, trim whitespace,
-                  // enforce a sensible max length to avoid junk in storage.
-                  const normalized = raw
-                    .trim()
-                    .replace(/[^+\d]/g, '')
-                    .slice(0, 16)
-                  setPhone(normalized)
-                  if (normalized.length <= 16) {
-                    setStoredPhone(normalized)
-                  }
+                  setPhone(e.target.value)
+                  setStoredPhone(e.target.value)
                 }}
-                placeholder="+63XXXXXXXXXX"
+                maxLength={20}
+                placeholder="0917 123 4567"
                 className={FIELD_CLASS}
               />
               <button type="submit" disabled={loading} className="btn btn--primary btn--full mt-4">

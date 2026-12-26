@@ -15,7 +15,7 @@ import { GoBagCard } from './GoBagCard.js'
 import { DoneThisWeek, HappeningNow } from './HappeningList.js'
 import { useHomeData } from './HomeDataContext.js'
 import { QuickReport } from './QuickReport.js'
-import { earlierAlert, getTownStatus, nearbyAlert } from './town-status.js'
+import { earlierAlert, getTownStatus, hasSeriousTrouble, nearbyAlert } from './town-status.js'
 import { TownStatusScene } from './TownStatusScene.js'
 import { YourReportCard } from './YourReportCard.js'
 
@@ -66,20 +66,20 @@ function townLabel(townId = ''): string {
   return MUNICIPALITY_LABELS[townId] ?? ''
 }
 
-/** Nothing playful while an official emergency is on, here or nearby. */
+/** Nothing playful beside danger: no question, and the go-bag is a plain list again. */
 function EverydayCards({
   bag,
   daily,
-  hasQuestion,
+  isPlayful,
 }: {
   bag: GoBag
   daily: ReturnType<typeof useDailyQuestion>
-  hasQuestion: boolean
+  isPlayful: boolean
 }) {
   return (
     <>
-      {hasQuestion ? <DailyQuestionCard daily={daily} /> : null}
-      <GoBagCard bag={bag} isEmergency={false} />
+      {isPlayful ? <DailyQuestionCard daily={daily} /> : null}
+      <GoBagCard bag={bag} isEmergency={!isPlayful} />
     </>
   )
 }
@@ -110,7 +110,7 @@ function HomeScreen({
   const daily = useDailyQuestion(now)
   const earlier = earlierAlert(alerts, townId, now)
   const isEmergency = status.kind === 'alert' && status.isEmergency
-  const isStormNearby = nearbyAlert({ alerts, now, townId }) !== null
+  const isPlayful = !hasSeriousTrouble(status) && nearbyAlert({ alerts, now, townId }) === null
   const place = townLabel(townId)
 
   return (
@@ -137,9 +137,7 @@ function HomeScreen({
         <div className="grid grid-cols-1 gap-5 px-4">
           {isEmergency ? <GoBagCard bag={bag} isEmergency /> : null}
           <DoneThisWeek incidents={incidentResult.incidents} now={now} place={place} />
-          {isEmergency ? null : (
-            <EverydayCards bag={bag} daily={daily} hasQuestion={!isStormNearby} />
-          )}
+          {isEmergency ? null : <EverydayCards bag={bag} daily={daily} isPlayful={isPlayful} />}
         </div>
       </div>
     </div>

@@ -110,6 +110,19 @@ describe('SentScreen', () => {
     expect(container.querySelector('[data-sky]')).toHaveAttribute('data-sky', 'emergency')
   })
 
+  it.each(['queued', 'failed_retryable'] as const)(
+    'never lets an unsent rescue report look done: %s',
+    (outcome) => {
+      const { container } = renderSent(outcome, {
+        triage: { peopleInjured: true, peopleTrapped: false, locationConfidence: 'manual' },
+      })
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Not sent yet')
+      expect(screen.getByRole('alert')).toHaveTextContent(/^Call 911 now\./)
+      expect(screen.getAllByRole('link')[0]).toHaveAttribute('href', 'tel:911')
+      expect(container.querySelector('[data-sky]')).toHaveAttribute('data-sky', 'emergency')
+    },
+  )
+
   // No text messages are sent yet, so none may be promised.
   it('promises no text message', () => {
     const { container } = renderSent('server_confirmed')

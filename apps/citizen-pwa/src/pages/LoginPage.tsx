@@ -15,6 +15,7 @@ import { auth, hasFirebaseConfig } from '../services/firebase.js'
 import { getStoredPhone, setStoredPhone } from '../services/phone-session-storage.js'
 import { useLanguage } from '../hooks/useLanguage.js'
 import { authErrorKey } from '../utils/auth-error-key.js'
+import { toSignInPhone } from '../utils/sign-in-phone.js'
 
 export function LoginPage() {
   const navigate = useNavigate()
@@ -57,13 +58,11 @@ export function LoginPage() {
     }
   }, [])
 
-  const PH_MOBILE_REGEX = /^\+63[89]\d{9}$/
-
   const handlePhoneSubmit = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault()
 
-    const normalizedPhone = phone.replace(/\s/g, '')
-    if (!PH_MOBILE_REGEX.test(normalizedPhone)) {
+    const normalizedPhone = toSignInPhone(phone)
+    if (!normalizedPhone) {
       toast(t('login.invalidPhone'), 'error')
       return
     }
@@ -147,7 +146,7 @@ export function LoginPage() {
                   setPhone(e.target.value)
                   setStoredPhone(e.target.value)
                 }}
-                placeholder="+63 XXX XXX XXXX"
+                placeholder="0917 123 4567"
                 className={FIELD_CLASS}
                 disabled={loading}
               />

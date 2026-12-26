@@ -138,7 +138,7 @@ describe('MapTab', () => {
     tapPin('Fire')
     const card = screen.getByRole('region', { name: 'Fire' })
     expect(card).toHaveTextContent('Bagasbas, Daet')
-    expect(card).toHaveTextContent('Reported 10 minutes ago')
+    expect(card).toHaveTextContent('Reported 10m ago')
     expect(card).toHaveTextContent('Verified')
     expect(screen.getByRole('link', { name: 'Report one near me' })).toHaveAttribute(
       'href',
@@ -156,7 +156,7 @@ describe('MapTab', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'List' }))
     expect(screen.queryByRole('region', { name: 'Fire' })).not.toBeInTheDocument()
-    const list = screen.getByRole('region', { name: 'This week in Daet' })
+    const list = screen.getByRole('region', { name: 'Happening now in Daet' })
     fireEvent.click(within(list).getByRole('link', { name: /Fire/ }))
     expect(screen.getByRole('region', { name: 'Fire' })).toBeInTheDocument()
   })

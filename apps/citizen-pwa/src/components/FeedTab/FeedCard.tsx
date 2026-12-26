@@ -1,26 +1,16 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import {
-  Ellipsis,
-  Flag,
-  Globe,
-  Hand,
-  LifeBuoy,
-  Map as MapIcon,
-  Share2,
-  UserRound,
-} from 'lucide-react'
+import { Ellipsis, Flag, Hand, LifeBuoy, Map as MapIcon, Share2, UserRound } from 'lucide-react'
 import { useLanguage } from '../../hooks/useLanguage.js'
 import { useToast } from '../../hooks/useToast.js'
 import { shareText } from '../../lib/share-text.js'
 import { compactTimeKey } from '../../lib/time-ago.js'
 import type { SituationCondition, SituationUpdate } from '../../services/situation-updates.js'
-import { MESSAGES } from '../../utils/translations.js'
 import { CONDITIONS } from './conditions.js'
-import { Neighbor } from './Neighbor.js'
+import { ownWords, type PostGroup } from './group-posts.js'
 
 /** During an official alert one person's "no problem" must not look like an all-clear. */
-const ONE_VIEW = { labelKey: 'feed.card.oneView', icon: UserRound, color: '#50677A' } as const
+const ONE_VIEW = { labelKey: 'feed.card.oneView', icon: UserRound, color: '#5B6770' } as const
 
 /** Short words fill the card in big letters, on the colour of what they are about. */
 const SHORT_BODY = 110
@@ -150,7 +140,7 @@ function Actions({
   }
 
   return (
-    <div className="mt-1 flex border-t border-surface-200">
+    <div className="flex border-t border-surface-200">
       {update.condition === 'needs_help' ? (
         <Link to="/report" className={`${ACTION_CLASS} text-danger-600`}>
           <LifeBuoy size={20} aria-hidden="true" />
@@ -178,29 +168,68 @@ function Actions({
   )
 }
 
-/** The words, unless the post was one tap and they only repeat the condition. */
-function ownWords(update: SituationUpdate, labelKey: keyof (typeof MESSAGES)['en']): string {
-  const isOnlyTheCondition = Object.values(MESSAGES).some(
-    (messages) => messages[labelKey] === update.body,
+/**
+ * "No problem here" from a stranger never gets the big letters or the colour:
+ * someone could walk home on it.
+ */
+function QuietWords({ label, words }: { label: string; words: string }) {
+  const { t } = useLanguage()
+  return (
+    <div className="px-4 pb-3 pt-2 text-base leading-snug">
+      <p className="m-0 whitespace-pre-wrap break-words">{words || label}</p>
+      <p className="m-0 mt-1 font-bold">{t('feed.card.oneViewNote')}</p>
+    </div>
   )
-  return isOnlyTheCondition ? '' : update.body
+}
+
+function Words({
+  shown,
+  words,
+  isQuiet,
+}: {
+  shown: Presentation
+  words: string
+  isQuiet: boolean
+}) {
+  if (isQuiet) return <QuietWords label={shown.label} words={words} />
+  if (words.length > SHORT_BODY) return <LongWords shown={shown} words={words} />
+  return <BigWords shown={shown} words={words} />
+}
+
+function Voices({ group: { voices, barangays }, color }: { group: PostGroup; color: string }) {
+  const { t } = useLanguage()
+  if (voices < 2) return null
+  return (
+    <p className="m-0 flex items-center gap-2 px-4 py-2.5 text-sm font-semibold leading-snug">
+      <span
+        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-white"
+        style={{ backgroundColor: color }}
+      >
+        <Hand size={14} aria-hidden="true" />
+      </span>
+      {t(barangays.length > 1 ? 'feed.samePlaces' : 'feed.othersSame', {
+        count: voices,
+        places: barangays.join(', '),
+      })}
+    </p>
+  )
 }
 
 /** One neighbor's post, laid out the way people know from other apps. */
 export function FeedCard({
-  update,
+  group,
+  isOneTown,
   isEmergency,
-  sameCount,
   onAgree,
   onReport,
   isReporting,
   position,
   setSize,
 }: {
-  update: SituationUpdate
+  group: PostGroup
+  /** The tab already names the town. */
+  isOneTown: boolean
   isEmergency: boolean
-  /** How many neighbors in this town posted the same thing, this one included. */
-  sameCount: number
   onAgree: () => void
   onReport: () => void
   isReporting: boolean
@@ -208,21 +237,18 @@ export function FeedCard({
   setSize: number
 }) {
   const { t } = useLanguage()
+  const update = group.lead
   // A post written by a newer app version can carry a condition this one does not know.
   const known = (CONDITIONS as Partial<typeof CONDITIONS>)[update.condition] ?? CONDITIONS.other
-  const condition = isEmergency && update.condition === 'safe' ? ONE_VIEW : known
+  const isQuiet = update.condition === 'safe'
+  const condition = isQuiet
+    ? { ...ONE_VIEW, labelKey: isEmergency ? ONE_VIEW.labelKey : known.labelKey }
+    : known
   const shown: Presentation = { ...condition, label: t(condition.labelKey) }
   const place = [update.barangayLabel, update.municipalityLabel].filter(Boolean).join(', ')
   const heading = t('feed.card.heading', { condition: shown.label, location: place })
   const createdAgo = compactTimeKey(update.createdAt)
-  const words = ownWords(update, known.labelKey)
   const headingId = `feed-post-${update.id}`
-  const isShort = words.length <= SHORT_BODY
-  const body: ReactNode = isShort ? (
-    <BigWords shown={shown} words={words} />
-  ) : (
-    <LongWords shown={shown} words={words} />
-  )
 
   return (
     <article
@@ -232,31 +258,28 @@ export function FeedCard({
       className="bg-white pt-3 text-surface-900"
     >
       <div className="flex items-center gap-3 px-4">
-        <Neighbor badge={condition} />
+        <span
+          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-white"
+          style={{ backgroundColor: condition.color }}
+        >
+          <condition.icon size={25} />
+        </span>
         <div className="min-w-0 flex-1">
           <h2 id={headingId} aria-label={heading} className="m-0 text-base font-bold leading-tight">
-            {t('feed.neighborIn', { place })}
+            {t('feed.neighborIn', {
+              place: isOneTown && update.barangayLabel ? update.barangayLabel : place,
+            })}
           </h2>
           <p className="m-0 mt-0.5 flex flex-wrap items-center gap-x-1.5 text-sm leading-snug text-surface-700">
             {t(createdAgo.key, { count: createdAgo.count })}
-            <Globe size={14} aria-hidden="true" />
+            <span aria-hidden="true">·</span>
             <span className="font-bold">{t('feed.card.unverified')}</span>
           </p>
         </div>
         <PostMenu title={heading} isReporting={isReporting} onReport={onReport} />
       </div>
-      {body}
-      {sameCount > 1 ? (
-        <p className="m-0 flex items-center gap-2 px-4 pt-2.5 text-sm font-semibold">
-          <span
-            className="flex h-6 w-6 items-center justify-center rounded-full text-white"
-            style={{ backgroundColor: condition.color }}
-          >
-            <Hand size={14} aria-hidden="true" />
-          </span>
-          {t('feed.othersSame', { count: sameCount })}
-        </p>
-      ) : null}
+      <Words shown={shown} words={ownWords(update)} isQuiet={isQuiet} />
+      <Voices group={group} color={condition.color} />
       <Actions
         update={update}
         shareWords={t('feed.shareText', {
@@ -265,7 +288,7 @@ export function FeedCard({
           body: update.body,
           link: `${window.location.origin}/feed`,
         })}
-        canAgree={update.condition !== 'needs_help' && condition !== ONE_VIEW}
+        canAgree={update.condition !== 'needs_help' && !(isQuiet && isEmergency)}
         onAgree={onAgree}
       />
     </article>

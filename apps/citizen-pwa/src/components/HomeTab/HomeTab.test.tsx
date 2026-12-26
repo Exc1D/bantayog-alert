@@ -156,6 +156,19 @@ describe('Home', () => {
     expect(screen.queryByText("Bantay's question today")).not.toBeInTheDocument()
   })
 
+  it('stops playing when a report means high danger, even without an alert', () => {
+    answerWith({ incidents: [{ ...flood, severity: 'high' }] })
+    renderHome()
+    expect(screen.queryByText("Bantay's question today")).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Have these ready/ })).toBeInTheDocument()
+  })
+
+  it('shows every word of an official deadline', () => {
+    const body = 'Leave the coast before 6 PM. Evacuation centers are open.'
+    renderHome({ alerts: [{ ...stormAlert, body }] })
+    expect(screen.getByText(body)).not.toHaveClass('line-clamp-6')
+  })
+
   it('puts what is happening now after the calls for help, before the ordinary reports', () => {
     answerWith({ incidents: [flood] })
     renderHome({ alerts: [stormAlert] })

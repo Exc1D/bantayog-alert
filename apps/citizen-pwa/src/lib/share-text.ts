@@ -1,10 +1,12 @@
-/** The phone's share sheet, or the clipboard where there is none. */
-export async function shareText(
-  text: string,
-): Promise<'shared' | 'copied' | 'cancelled' | 'failed'> {
+type ShareResult = 'shared' | 'copied' | 'cancelled' | 'failed'
+
+/** The phone's share sheet, or the clipboard where there is none. A picture goes along where it can. */
+export async function shareText(text: string, picture?: File): Promise<ShareResult> {
   if ('share' in navigator) {
+    const files = picture ? [picture] : []
+    const canSendPicture = files.length > 0 && navigator.canShare({ files })
     try {
-      await navigator.share({ text })
+      await navigator.share(canSendPicture ? { text, files } : { text })
       return 'shared'
     } catch (err: unknown) {
       if (err instanceof DOMException && err.name === 'AbortError') return 'cancelled'

@@ -4,11 +4,10 @@
 // CSP headers (firebase.json) provide additional XSS protection.
 // Trade-off: phone number is lost on page refresh (acceptable for emergency reporting flow).
 
-const DEFAULT_PHONE = '+63'
-let storedPhone: string | null = null
+let storedPhone = ''
 
 export function getStoredPhone(): string {
-  return storedPhone ?? DEFAULT_PHONE
+  return storedPhone
 }
 
 export function setStoredPhone(phone: string): void {

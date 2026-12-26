@@ -13,6 +13,7 @@ import { TownSelect } from '../TownSelect.js'
 import { Bantay, type BantayMood } from './Bantay.js'
 import { Backpack } from './Backpack.js'
 import type { TownGift } from './daily-questions.js'
+import { ShareTown } from './ShareTown.js'
 import { LivePins } from './LivePins.js'
 import { GO_BAG_ITEMS, GO_BAG_SECTION_ID, type GoBag } from './go-bag.js'
 import type { TownStatus } from './town-status.js'
@@ -138,6 +139,9 @@ function NearbyAlertRow({ title }: { title: string }) {
   )
 }
 
+/** An official deadline is never cut off. Only a very long alert leaves its end to its own page. */
+const WHOLE_BODY = 260
+
 function StatusBubble({
   status,
   place,
@@ -164,7 +168,9 @@ function StatusBubble({
         {title}
       </h1>
       {body ? (
-        <p className="mt-1.5 line-clamp-4 text-[0.9375rem] leading-snug text-surface-700 short:line-clamp-3">
+        <p
+          className={`mt-1.5 text-[0.9375rem] leading-snug text-surface-700 ${body.length > WHOLE_BODY ? 'line-clamp-6' : ''}`}
+        >
           {body}
         </p>
       ) : null}
@@ -300,7 +306,10 @@ export function TownStatusScene({
         ) : (
           <span />
         )}
-        <AlertsBell unreadCount={unreadAlertCount} />
+        <div className="flex gap-2">
+          <ShareTown status={status} place={place} now={now} checkedAt={checkedAt} />
+          <AlertsBell unreadCount={unreadAlertCount} />
+        </div>
       </div>
       <StatusBubble status={status} place={place} now={now} checkedAt={checkedAt} hasBag={hasBag} />
       <div className="mt-3 flex min-h-[190px] items-end justify-end pr-4 short:mt-1 short:min-h-[120px] large:min-h-0 large:pt-4">

@@ -79,6 +79,19 @@ function PlainState({
   )
 }
 
+function CallForHelp() {
+  const { t } = useLanguage()
+  return (
+    <div className="text-surface-900">
+      <p className="m-0 text-base font-bold leading-snug">{t(LIFE_THREAT_LINE)}</p>
+      <a href="tel:911" className="btn btn--red btn--full mt-3 min-h-14 no-underline">
+        <Phone size={20} aria-hidden="true" />
+        {t('fast.call911')}
+      </a>
+    </div>
+  )
+}
+
 function WhileYouWait({ reportType }: { reportType: MyReport['reportType'] }) {
   const { t } = useLanguage()
   return (
@@ -89,11 +102,6 @@ function WhileYouWait({ reportType }: { reportType: MyReport['reportType'] }) {
       <h2 id="while-you-wait-heading" className={TITLE_CLASS}>
         {t('track.whileYouWait')}
       </h2>
-      <p className="m-0 mt-1.5 text-base font-bold leading-snug">{t(LIFE_THREAT_LINE)}</p>
-      <a href="tel:911" className="btn btn--red btn--full mt-3 min-h-14 no-underline">
-        <Phone size={20} aria-hidden="true" />
-        {t('fast.call911')}
-      </a>
       <ul className="m-0 mt-3 list-disc space-y-2 pl-5 text-base leading-snug">
         {WHILE_YOU_WAIT[reportType].map((tip) => (
           <li key={tip}>{t(tip)}</li>
@@ -111,7 +119,43 @@ const STAGE_TILE: Record<TrackingStage['state'], string> = {
   reached: 'bg-brand-600 text-white',
 }
 
-function Stage({ stage, since, isLast }: { stage: TrackingStage; since: number; isLast: boolean }) {
+/** Only the step it is at now needs more words: the rest is in the picture. */
+function StageNote({
+  stage: { id, state, detail },
+  since,
+  isNext,
+}: {
+  stage: TrackingStage
+  since: number
+  isNext: boolean
+}) {
+  const { t } = useLanguage()
+  if (detail) {
+    const isRepeat = t(detail) === t(getOperationalStagePresentation(id).labelKey)
+    return (
+      <span className="block text-sm leading-snug text-surface-700">
+        {isRepeat ? '' : `${t(detail)}, `}
+        {CLOCK.format(since)}
+      </span>
+    )
+  }
+  if (isNext) {
+    return <span className="block text-sm text-surface-700">{t('track.stateNext')}</span>
+  }
+  return <span className="sr-only">{t(STATE_LABELS[state])}</span>
+}
+
+function Stage({
+  stage,
+  since,
+  isNext,
+  isLast,
+}: {
+  stage: TrackingStage
+  since: number
+  isNext: boolean
+  isLast: boolean
+}) {
   const { t } = useLanguage()
   const { icon: Icon, labelKey } = getOperationalStagePresentation(stage.id)
   const isUpcoming = stage.state === 'upcoming'
@@ -141,15 +185,7 @@ function Stage({ stage, since, isLast }: { stage: TrackingStage; since: number; 
         >
           {t(labelKey)}
         </span>
-        {/* Only the step it is at now needs more words: the rest is in the picture. */}
-        {stage.detail ? (
-          <span className="block text-sm leading-snug text-surface-700">
-            {t(stage.detail) === t(labelKey) ? '' : `${t(stage.detail)}, `}
-            {CLOCK.format(since)}
-          </span>
-        ) : (
-          <span className="sr-only">{t(STATE_LABELS[stage.state])}</span>
-        )}
+        <StageNote stage={stage} since={since} isNext={isNext} />
       </span>
     </li>
   )
@@ -164,7 +200,13 @@ function Progress({ stages, since }: { stages: TrackingStage[]; since: number })
       </h2>
       <ol className="m-0 mt-3 list-none p-0">
         {stages.map((stage, index) => (
-          <Stage key={stage.id} stage={stage} since={since} isLast={index === stages.length - 1} />
+          <Stage
+            key={stage.id}
+            stage={stage}
+            since={since}
+            isNext={stage.state === 'upcoming' && stages[index - 1]?.state !== 'upcoming'}
+            isLast={index === stages.length - 1}
+          />
         ))}
       </ol>
     </section>
@@ -194,40 +236,44 @@ function DatedUpdates({ events }: { events: TrackingNarrativeEvent[] }) {
 }
 
 export function ResponseThread() {
-  const { language, t } = useLanguage()
+  const { t } = useLanguage()
   const { id = '' } = useParams()
-  const navigate = useNavigate()
   const { reports, loading, error, retry } = useMyActiveReports()
   const report = reports.find((candidate) => candidate.id === id || candidate.publicRef === id)
+
+  if (report) return <Followed report={report} />
+  if (loading) return <PlainState title={t('track.loading')} isLoading />
+  if (error) {
+    return (
+      <PlainState title={t('reports.loadError')}>
+        <button type="button" onClick={retry} className="btn btn--primary btn--full">
+          {t('common.tryAgain')}
+        </button>
+      </PlainState>
+    )
+  }
+  return (
+    <PlainState title={t('track.notFound')} body={t('track.notFoundBody')}>
+      <Link to="/lookup" className="btn btn--primary btn--full no-underline">
+        {t('profile.checkStatus')}
+      </Link>
+    </PlainState>
+  )
+}
+
+function Followed({ report }: { report: MyReport }) {
+  const { language, t } = useLanguage()
+  const navigate = useNavigate()
   // Without a time the status is only our own first guess: not worth a server call.
   const history = useReportHistory(
-    report?.publicRef,
-    report?.lastStatusAt ? report.status : undefined,
+    report.publicRef,
+    report.lastStatusAt ? report.status : undefined,
   )
   const withdrawal = useWithdrawReport(() => {
     void navigate('/profile', { replace: true })
   })
 
-  if (!report) {
-    if (loading) return <PlainState title={t('track.loading')} isLoading />
-    if (error) {
-      return (
-        <PlainState title={t('reports.loadError')}>
-          <button type="button" onClick={retry} className="btn btn--primary btn--full">
-            {t('common.tryAgain')}
-          </button>
-        </PlainState>
-      )
-    }
-    return (
-      <PlainState title={t('track.notFound')} body={t('track.notFoundBody')}>
-        <Link to="/lookup" className="btn btn--primary btn--full no-underline">
-          {t('profile.checkStatus')}
-        </Link>
-      </PlainState>
-    )
-  }
-
+  const isOver = ADVICE_ENDS.has(report.status)
   const timeline = buildTrackingTimeline(report, history)
   const hazard = t(getHazardTypePresentation(report.reportType).labelKey)
 
@@ -252,8 +298,9 @@ export function ResponseThread() {
           <p className="mt-1.5 font-bold">{t(timeline.nextStep)}</p>
         </SceneHeader>
         <div className="grid grid-cols-1 gap-7 px-4 pt-5">
-          {ADVICE_ENDS.has(report.status) ? null : <WhileYouWait reportType={report.reportType} />}
+          {isOver ? null : <CallForHelp />}
           <Progress stages={timeline.stages} since={report.lastStatusAt ?? report.submittedAt} />
+          {isOver ? null : <WhileYouWait reportType={report.reportType} />}
           <DatedUpdates events={timeline.events} />
           {canWithdraw(report) ? (
             <button

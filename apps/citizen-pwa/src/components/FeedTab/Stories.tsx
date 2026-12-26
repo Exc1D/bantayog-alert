@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { BadgeCheck, Megaphone } from 'lucide-react'
+import { BadgeCheck } from 'lucide-react'
 import { useLanguage } from '../../hooks/useLanguage.js'
 import { usePublicIncidents } from '../../hooks/usePublicIncidents.js'
 import { compactTimeKey } from '../../lib/time-ago.js'
@@ -11,15 +11,25 @@ import type { PublicIncident } from '../MapTab/types.js'
 const MAX_STORIES = 8
 
 const CARD_CLASS =
-  'relative flex h-44 w-28 short:h-36 short:w-24 shrink-0 snap-start flex-col justify-end overflow-hidden rounded-2xl p-2.5 no-underline'
+  'relative flex h-36 w-32 short:h-28 shrink-0 snap-start flex-col justify-end overflow-hidden rounded-2xl p-2.5 no-underline'
 
-function Story({ incident, now }: { incident: PublicIncident; now: number }) {
+function Story({
+  incident,
+  now,
+  isOneTown,
+}: {
+  incident: PublicIncident
+  now: number
+  isOneTown: boolean
+}) {
   const { t } = useLanguage()
   const hazard = getHazardTypePresentation(incident.reportType)
   const photo = incident.featuredMediaUrls?.[0]
   const ago = compactTimeKey(incident.submittedAt, now)
   const time = t(ago.key, { count: ago.count })
   const place = placeName(incident)
+  // The tab already says which town this is.
+  const shortPlace = isOneTown ? place.replace(`, ${incident.municipalityLabel}`, '') : place
   return (
     <li>
       <Link
@@ -36,24 +46,27 @@ function Story({ incident, now }: { incident: PublicIncident; now: number }) {
             className="absolute inset-0 h-full w-full object-cover"
           />
         ) : (
-          <hazard.icon size={104} className="absolute -right-5 top-7 opacity-25" />
+          <hazard.icon size={92} className="absolute -right-4 -top-2 opacity-30" />
         )}
         <span
           aria-hidden="true"
           className="absolute inset-0 bg-gradient-to-t from-black/75 to-black/0"
         />
-        <span
-          className="absolute left-2 top-2 flex h-10 w-10 items-center justify-center rounded-full border-[3px] border-solid border-white"
-          style={{ backgroundColor: hazard.colorToken }}
-        >
-          <hazard.icon size={20} />
-        </span>
-        <span className="relative font-display text-lg font-extrabold leading-none">
+        {photo ? (
+          <span
+            className="absolute left-2 top-2 flex h-8 w-8 items-center justify-center rounded-full"
+            style={{ backgroundColor: hazard.colorToken }}
+          >
+            <hazard.icon size={18} />
+          </span>
+        ) : null}
+        <span className="relative font-display text-base font-extrabold leading-none">
           {t(hazard.labelKey)}
         </span>
-        <span className="relative mt-1 line-clamp-2 text-[0.8125rem] font-semibold leading-tight">
-          {place}, {time}
+        <span className="relative mt-1 truncate text-[0.8125rem] font-semibold leading-tight">
+          {shortPlace}
         </span>
+        <span className="relative text-[0.8125rem] font-semibold leading-tight">{time}</span>
       </Link>
     </li>
   )
@@ -75,21 +88,8 @@ export function Stories({ town, now }: { town: string; now: number }) {
         {t('feed.checked')}
       </h2>
       <ul className="m-0 mt-2 flex snap-x list-none gap-2 overflow-x-auto scroll-px-4 px-4 py-0.5">
-        <li>
-          <Link
-            to="/report"
-            className={`${CARD_CLASS} items-center justify-center bg-[#FFE9E3] text-center text-surface-900`}
-          >
-            <span className="flex h-14 w-14 items-center justify-center rounded-full bg-danger-600 text-white">
-              <Megaphone size={26} aria-hidden="true" />
-            </span>
-            <span className="mt-3 text-[0.9375rem] font-bold leading-tight">
-              {t('feed.reportCard')}
-            </span>
-          </Link>
-        </li>
         {stories.map((incident) => (
-          <Story key={incident.id} incident={incident} now={now} />
+          <Story key={incident.id} incident={incident} now={now} isOneTown={town !== ''} />
         ))}
       </ul>
     </section>

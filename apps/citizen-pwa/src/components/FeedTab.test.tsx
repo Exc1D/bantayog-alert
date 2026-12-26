@@ -152,21 +152,21 @@ describe('FeedTab', () => {
     renderFeed()
     expect(screen.getByText('Knee-deep near the bridge.')).toBeInTheDocument()
     expect(screen.queryByText('Yesterday.')).not.toBeInTheDocument()
-    expect(screen.getByText('1 post from Daet in 24 hours.')).toBeInTheDocument()
+    expect(screen.getByText('1 neighbor says: Flooding.')).toBeInTheDocument()
     expect(screen.getByText(/Unverified/)).toBeInTheDocument()
   })
 
   it('says it is getting updates while loading', () => {
     setFeed({ loading: true, lastUpdatedAt: null })
     renderFeed()
-    expect(screen.getByRole('status')).toHaveTextContent('Getting updates')
+    expect(screen.getByRole('status')).toHaveTextContent('Getting posts')
   })
 
   it('offers to try again when the feed fails', () => {
     const retry = vi.fn()
     setFeed({ error: new Error('no network'), lastUpdatedAt: null, retry })
     renderFeed()
-    expect(screen.getByRole('alert')).toHaveTextContent("I can't get updates right now.")
+    expect(screen.getByRole('alert')).toHaveTextContent("I can't get posts right now.")
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(retry).toHaveBeenCalledOnce()
   })
@@ -230,7 +230,8 @@ describe('Posts people can act on', () => {
       ],
     })
     renderFeed()
-    expect(screen.getAllByText('2 neighbors say this')).toHaveLength(3)
+    expect(screen.getAllByRole('article')).toHaveLength(2)
+    expect(screen.getAllByText('2 neighbors say this')).toHaveLength(1)
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Same here' })[0]!)
     expect(screen.getByRole('button', { name: 'Flooding', pressed: true })).toBeInTheDocument()
@@ -398,7 +399,7 @@ describe('FeedTab in Filipino', () => {
     setFeed({ updates: [post()] })
     const { container } = renderFeed()
     expect(container.querySelector('[lang="fil"]')).toBeInTheDocument()
-    expect(screen.getByText('1 post mula sa Daet sa loob ng 24 oras.')).toBeInTheDocument()
+    expect(screen.getByText('1 kapitbahay ang nagsabi: Baha.')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Balitaan ang kapitbahay' }))
     expect(screen.getByRole('group', { name: 'Kumusta diyan?' })).toBeInTheDocument()
   })
