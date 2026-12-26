@@ -90,6 +90,8 @@ describe('subscribeAlerts', () => {
               message: '[TEST:run] Flood proof alert',
               declaredBy: 'admin-1',
               publishedAt: 1,
+              affectedMunicipalityIds: ['daet'],
+              effectiveUntil: 99,
             }),
           },
         ],
@@ -108,6 +110,8 @@ describe('subscribeAlerts', () => {
         severity: 'high',
         publishedAt: 1,
         publishedBy: 'admin-1',
+        municipalityIds: ['daet'],
+        endsAt: 99,
       },
     ])
   })

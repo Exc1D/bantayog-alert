@@ -86,7 +86,7 @@ describe('CitizenShell — draft resume prompt', () => {
   it('shows the resume banner when a valid snapshot exists', async () => {
     mockLoad.mockResolvedValue({
       step: 2,
-      step1: { reportType: 'flood' },
+      step1: { reportType: 'flood', description: 'Water is rising' },
       step2: null,
       updatedAt: Date.now(),
     })
@@ -105,10 +105,22 @@ describe('CitizenShell — draft resume prompt', () => {
     })
   })
 
+  it('does NOT nag about a type that was only tapped', async () => {
+    mockLoad.mockResolvedValue({
+      step: 1,
+      step1: { reportType: 'flood', description: '' },
+      step2: null,
+      updatedAt: Date.now(),
+    })
+    await renderShell('/')
+    expect(mockLoad).toHaveBeenCalled()
+    expect(screen.queryByText(/unfinished report/i)).not.toBeInTheDocument()
+  })
+
   it('does NOT show banner when already on /report route', async () => {
     mockLoad.mockResolvedValue({
       step: 1,
-      step1: { reportType: 'flood' },
+      step1: { reportType: 'flood', description: 'Water is rising' },
       step2: null,
       updatedAt: Date.now(),
     })
@@ -121,7 +133,7 @@ describe('CitizenShell — draft resume prompt', () => {
   it('asks for confirmation before discarding a saved report', async () => {
     mockLoad.mockResolvedValue({
       step: 1,
-      step1: { reportType: 'fire' },
+      step1: { reportType: 'fire', description: 'Smoke from the roof' },
       step2: null,
       updatedAt: Date.now(),
     })
@@ -148,7 +160,7 @@ describe('CitizenShell — draft resume prompt', () => {
   it('banner has role="status" for screen reader announcement', async () => {
     mockLoad.mockResolvedValue({
       step: 1,
-      step1: { reportType: 'flood' },
+      step1: { reportType: 'flood', description: 'Water is rising' },
       step2: null,
       updatedAt: Date.now(),
     })

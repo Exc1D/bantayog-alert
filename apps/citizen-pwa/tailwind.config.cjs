@@ -34,6 +34,7 @@ module.exports = {
       },
       fontFamily: {
         sans: ['-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'system-ui', 'sans-serif'],
+        display: ['"Baloo 2"', 'Inter', 'system-ui', 'sans-serif'],
       },
       borderRadius: {
         sm: '8px',

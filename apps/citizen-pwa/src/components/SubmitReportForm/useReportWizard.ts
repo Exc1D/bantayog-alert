@@ -82,9 +82,44 @@ const VALID_REPORT_TYPES = new Set<ValidReportType>([
 
 export interface UseReportWizardOptions {
   onNavigateHome: () => void
+  /** `need` from the link that opened the report: goes straight to the fast report. */
+  linkedNeed?: string | null
+  /** `type` from the link that opened the report: arrives with that type chosen. */
+  linkedType?: string | null
 }
 
-export function useReportWizard({ onNavigateHome }: UseReportWizardOptions) {
+function readLinkedNeed(value: string | null): FastReportPreset | null {
+  return value === 'trapped' || value === 'injured' ? value : null
+}
+
+/**
+ * The link says what the person needs now, so its type wins over a saved
+ * draft's. The words they already wrote are kept, on step 1 where they show.
+ */
+function applyLinkedType(
+  saved: { step: WizardStep; formData: FormData },
+  linkedType: string | null,
+): { step: WizardStep; formData: FormData } {
+  if (!linkedType || !isValidReportType(linkedType)) return saved
+  if (saved.formData.step1?.reportType === linkedType) return saved
+  const step1 = saved.formData.step1 ?? EMPTY_STEP1_DATA
+  return { step: 1, formData: { ...saved.formData, step1: { ...step1, reportType: linkedType } } }
+}
+
+export const EMPTY_STEP1_DATA: Step1Data = {
+  reportType: '',
+  description: '',
+  peopleInjured: false,
+  peopleTrapped: false,
+  urgencyReason: '',
+  photoFile: null,
+}
+
+export function useReportWizard({
+  onNavigateHome,
+  linkedNeed = null,
+  linkedType = null,
+}: UseReportWizardOptions) {
   const [hasLoadedSnapshot, setHasLoadedSnapshot] = useState(false)
   const [step, setStep] = useState<WizardStep>(1)
   const [formData, setFormData] = useState<FormData>({ step1: null, step2: null })
@@ -94,7 +129,9 @@ export function useReportWizard({ onNavigateHome }: UseReportWizardOptions) {
   const [draftError, setDraftError] = useState<string | null>(null)
   // Not persisted in the wizard snapshot: the fast report is one short screen,
   // and a refresh lands back on step 1 where the card is the first thing seen.
-  const [fastReportPreset, setFastReportPreset] = useState<FastReportPreset | null>(null)
+  const [fastReportPreset, setFastReportPreset] = useState<FastReportPreset | null>(() =>
+    readLinkedNeed(linkedNeed),
+  )
 
   // Resume an in-progress wizard from a prior session (refresh, accidental close).
   // photoFile is intentionally not persisted; the user re-attaches if needed.
@@ -104,11 +141,12 @@ export function useReportWizard({ onNavigateHome }: UseReportWizardOptions) {
       .load()
       .then((snap) => {
         if (cancelled) return
-        if (snap) {
-          const hydrated = hydrateWizardSnapshot(snap)
-          setStep(hydrated.step)
-          setFormData(hydrated.formData)
-        }
+        const saved = snap
+          ? hydrateWizardSnapshot(snap)
+          : { step: 1 as const, formData: { step1: null, step2: null } }
+        const opening = applyLinkedType(saved, linkedType)
+        setStep(opening.step)
+        setFormData(opening.formData)
         setHasLoadedSnapshot(true)
       })
       .catch(() => {
@@ -117,6 +155,8 @@ export function useReportWizard({ onNavigateHome }: UseReportWizardOptions) {
     return () => {
       cancelled = true
     }
+    // The link is read once, on arrival: the person may then pick another type.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // Persist after load + on every step/formData change. The gate prevents the

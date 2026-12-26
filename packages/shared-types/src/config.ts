@@ -14,6 +14,10 @@ export interface AlertDoc {
   severity: 'info' | 'low' | 'medium' | 'high' | 'critical'
   publishedAt: number
   publishedBy: string
+  /** Towns the alert covers. Absent on older alerts, which cover all of them. */
+  municipalityIds?: string[]
+  /** When the alert stops applying, if whoever issued it said so. */
+  endsAt?: number
 }
 
 export interface UpdateUrlsDoc {

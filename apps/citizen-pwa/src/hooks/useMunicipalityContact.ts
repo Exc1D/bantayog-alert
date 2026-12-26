@@ -30,8 +30,10 @@ function pickString(value: unknown): string | undefined {
 
 function toContact(data: MunicipalityDocLike | undefined): MunicipalityContact {
   if (!data) return DEFAULT_CONTACT
+  const hotline = pickString(data.mdrrmoHotline)
+  // The fallback number is Daet's: never show it under another town's name.
+  if (!hotline) return DEFAULT_CONTACT
   const label = pickString(data.mdrrmoLabel) ?? `${pickString(data.label) ?? 'MDRRMO'} MDRRMO`
-  const hotline = pickString(data.mdrrmoHotline) ?? DEFAULT_CONTACT.hotline
   return { label, hotline }
 }
 

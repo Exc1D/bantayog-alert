@@ -2,7 +2,17 @@ import type { ReactNode } from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
-import { House, Map, Rss, CirclePlus, User, WifiOff, FileText, X, Siren } from 'lucide-react'
+import {
+  House,
+  Map,
+  MessagesSquare,
+  Megaphone,
+  User,
+  WifiOff,
+  FileText,
+  X,
+  Siren,
+} from 'lucide-react'
 import { useOfflineQueueCount } from '../hooks/useOfflineQueueCount.js'
 import { ReportStatusPill } from './ReportStatusPill.js'
 import { useAlertReadState } from '../hooks/useAlertReadState.js'
@@ -11,7 +21,7 @@ import { useMyActiveReports } from '../hooks/useMyActiveReports.js'
 import { useUIStore } from '../lib/store.js'
 import { useReducedMotion } from '../hooks/useReducedMotion.js'
 import { wizardSnapshot } from '../services/wizard-snapshot.js'
-import { hasEmergencyAlert } from '../utils/emergency.js'
+import { isCurrentAlert } from './HomeTab/town-status.js'
 import { HomeDataProvider } from './HomeTab/HomeDataContext.js'
 import { useLanguage } from '../hooks/useLanguage.js'
 import type { MessageKey } from '../utils/translations.js'
@@ -28,8 +38,8 @@ const TABS: readonly {
 }[] = [
   { labelKey: 'shell.tab.home', path: '/', Icon: House, isCenter: false },
   { labelKey: 'shell.tab.map', path: '/map', Icon: Map, isCenter: false },
-  { labelKey: 'shell.tab.report', path: '/report', Icon: CirclePlus, isCenter: true },
-  { labelKey: 'shell.tab.feed', path: '/feed', Icon: Rss, isCenter: false },
+  { labelKey: 'shell.tab.report', path: '/report', Icon: Megaphone, isCenter: true },
+  { labelKey: 'shell.tab.feed', path: '/feed', Icon: MessagesSquare, isCenter: false },
   { labelKey: 'shell.tab.profile', path: '/profile', Icon: User, isCenter: false },
 ]
 
@@ -56,11 +66,6 @@ function bannerMotionProps(prefersReducedMotion: boolean) {
   }
 }
 
-function reportFabClassName(isHomeEmergency: boolean): string {
-  const ambientClass = isHomeEmergency ? '' : 'fab-breathe'
-  return `${ambientClass} absolute -top-8 flex items-center justify-center w-[64px] h-[64px] rounded-full bg-brand-600 shadow-lg active:scale-95 transition-transform focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-brand-600`
-}
-
 // The gesture lives on the <button> and the icon follows through variants.
 // framer-motion makes any element with whileTap/whileHover focusable, so a
 // gesture on the icon wrapper would add an empty Tab stop inside the FAB.
@@ -69,8 +74,8 @@ const REPORT_ICON_VARIANTS = {
   tap: { scale: 0.92 },
 }
 
-function reportFabGestureProps(prefersReducedMotion: boolean, isHomeEmergency: boolean) {
-  if (prefersReducedMotion || isHomeEmergency) return {}
+function reportFabGestureProps(prefersReducedMotion: boolean) {
+  if (prefersReducedMotion) return {}
   return { whileHover: 'hover', whileTap: 'tap' }
 }
 
@@ -81,7 +86,7 @@ export function CitizenShell({ children }: { children: ReactNode }) {
   const { isOnline, queueCount } = useOfflineQueueCount()
   const { alerts, loading: alertsLoading, error: alertsError } = useAlerts()
   const { reports, loading: reportsLoading, error: reportsError } = useMyActiveReports()
-  const { markAsRead, unreadCount } = useAlertReadState()
+  const { isUnread, markAsRead, unreadCount } = useAlertReadState()
   const navDirection = useUIStore((s) => s.navDirection)
   const setNavDirection = useUIStore((s) => s.setNavDirection)
   const showOfflineBanner = !isOnline
@@ -89,7 +94,7 @@ export function CitizenShell({ children }: { children: ReactNode }) {
   const bannerMotion = bannerMotionProps(prefersReducedMotion)
   const [hasDraft, setHasDraft] = useState(false)
   const [isConfirmingDiscard, setIsConfirmingDiscard] = useState(false)
-  const [dismissedModalAlertId, setDismissedModalAlertId] = useState<string | null>(null)
+  const [openedAt] = useState(() => Date.now())
   const modalAlertRef = useRef<HTMLDivElement | null>(null)
   const previousFocusRef = useRef<HTMLElement | null>(null)
 
@@ -100,7 +105,10 @@ export function CitizenShell({ children }: { children: ReactNode }) {
     void wizardSnapshot
       .load()
       .then((snap) => {
-        setHasDraft(snap !== null)
+        // Only picking a type is not a draft worth nagging about: Home does
+        // that in one tap.
+        const hasProgress = snap && (snap.step > 1 || snap.step1?.description.trim())
+        setHasDraft(Boolean(hasProgress))
       })
       .catch((err: unknown) => {
         console.warn('[CitizenShell] Failed to load wizard snapshot:', err)
@@ -126,8 +134,14 @@ export function CitizenShell({ children }: { children: ReactNode }) {
     }),
     [alerts, alertsLoading, alertsError, reports, reportsLoading, reportsError, unreadAlertCount],
   )
-  const modalAlert = newestAlert?.id === dismissedModalAlertId ? null : newestAlert
-  const isHomeEmergency = pathname === '/' && hasEmergencyAlert(alerts)
+  // Never over Home, which leads with the alert itself, nor over someone in
+  // the middle of a report. Elsewhere once per alert: without the read check,
+  // the same old alert covered the screen on every visit.
+  const canInterrupt = pathname !== '/' && !pathname.startsWith('/report')
+  const modalAlert =
+    canInterrupt && newestAlert && isUnread(newestAlert.id) && isCurrentAlert(newestAlert, openedAt)
+      ? newestAlert
+      : null
 
   // Focus trap + Escape handling for foreground alert modal
   useEffect(() => {
@@ -139,7 +153,6 @@ export function CitizenShell({ children }: { children: ReactNode }) {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         markAsRead(modalAlert.id)
-        setDismissedModalAlertId(modalAlert.id)
         return
       }
       if (event.key !== 'Tab') return
@@ -242,7 +255,6 @@ export function CitizenShell({ children }: { children: ReactNode }) {
                     className="rounded-full p-2 text-surface-500 active:bg-surface-100"
                     onClick={() => {
                       markAsRead(modalAlert.id)
-                      setDismissedModalAlertId(modalAlert.id)
                     }}
                   >
                     <X size={18} />
@@ -253,7 +265,6 @@ export function CitizenShell({ children }: { children: ReactNode }) {
                   className="mt-2 h-11 w-full rounded-lg border-none bg-brand-600 text-sm font-bold text-white"
                   onClick={() => {
                     markAsRead(modalAlert.id)
-                    setDismissedModalAlertId(modalAlert.id)
                     handleNav('/alerts')
                   }}
                 >
@@ -400,7 +411,7 @@ export function CitizenShell({ children }: { children: ReactNode }) {
           <nav
             aria-label={t('shell.nav')}
             lang={language}
-            className="shrink-0 z-nav bg-surface-50 border-t border-surface-200"
+            className="shrink-0 z-nav border-t border-surface-200 bg-white"
             style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
           >
             <div className="flex items-center justify-around h-16 max-w-lg mx-auto relative">
@@ -417,17 +428,17 @@ export function CitizenShell({ children }: { children: ReactNode }) {
                         onClick={() => {
                           handleNav(path)
                         }}
-                        className={reportFabClassName(isHomeEmergency)}
-                        {...reportFabGestureProps(prefersReducedMotion, isHomeEmergency)}
+                        className="chunky absolute -top-6 flex h-[60px] w-[60px] items-center justify-center rounded-[22px] border-0 bg-danger-600 [--edge:#821010] focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-danger-600"
+                        {...reportFabGestureProps(prefersReducedMotion)}
                       >
                         <motion.div
                           variants={REPORT_ICON_VARIANTS}
                           transition={{ type: 'spring', stiffness: 400, damping: 15 }}
                         >
-                          <Icon size={30} strokeWidth={1.5} className="text-white" />
+                          <Icon size={30} strokeWidth={2.25} className="text-white" />
                         </motion.div>
                       </motion.button>
-                      <span className="absolute bottom-[14px] text-[10px] font-medium leading-none text-surface-600">
+                      <span className="absolute bottom-[9px] text-[13px] font-bold leading-none text-danger-600">
                         {label}
                       </span>
                     </div>
@@ -449,20 +460,20 @@ export function CitizenShell({ children }: { children: ReactNode }) {
                       transition={{ duration: prefersReducedMotion ? 0 : 0.15 }}
                     >
                       <Icon
-                        size={22}
-                        strokeWidth={isActive ? 2.5 : 1.5}
-                        className={isActive ? 'text-brand-500' : 'text-surface-600'}
+                        size={24}
+                        strokeWidth={isActive ? 2.75 : 2}
+                        className={isActive ? 'text-brand-600' : 'text-surface-600'}
                       />
                     </motion.div>
                     <span
-                      className={`text-[10px] font-medium leading-none ${isActive ? 'text-brand-500' : 'text-surface-600'}`}
+                      className={`text-[13px] font-semibold leading-none ${isActive ? 'text-brand-600' : 'text-surface-600'}`}
                     >
                       {label}
                     </span>
                     {isActive && (
                       <motion.div
                         layoutId="navbar-indicator"
-                        className="absolute top-0 w-8 h-0.5 bg-brand-500 rounded-full"
+                        className="absolute top-0 h-1 w-9 rounded-b-full bg-brand-600"
                         transition={
                           prefersReducedMotion
                             ? { duration: 0 }

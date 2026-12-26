@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import type { Draft } from '../../services/draft-store.js'
 import { useSubmissionMachine } from '../../hooks/useSubmissionMachine.js'
 import { buildSmsReportBody } from '../../services/sms-report-body.js'
@@ -10,19 +10,10 @@ import { FastReport } from './FastReport.js'
 import { RevealSheet } from '../RevealSheet/index.js'
 import { OfflineBanner } from './OfflineBanner.js'
 import { StaleDraftBanner } from './StaleDraftBanner.js'
-import { useReportWizard, type Step1Data } from './useReportWizard.js'
+import { EMPTY_STEP1_DATA, useReportWizard } from './useReportWizard.js'
 import { useLanguage } from '../../hooks/useLanguage.js'
 
 type ReportWizard = ReturnType<typeof useReportWizard>
-
-const EMPTY_STEP1_DATA: Step1Data = {
-  reportType: '',
-  description: '',
-  peopleInjured: false,
-  peopleTrapped: false,
-  urgencyReason: '',
-  photoFile: null,
-}
 
 export function SubmitReportForm() {
   return <WizardContainer />
@@ -30,7 +21,10 @@ export function SubmitReportForm() {
 
 function WizardContainer() {
   const nav = useNavigate()
+  const [searchParams] = useSearchParams()
   const wizard = useReportWizard({
+    linkedNeed: searchParams.get('need'),
+    linkedType: searchParams.get('type'),
     onNavigateHome: () => {
       void nav('/')
     },

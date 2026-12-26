@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 
 const useMyActiveReportsMock = vi.hoisted(() => vi.fn())
 const splashShown = vi.hoisted(() => vi.fn())
+const onboarding = vi.hoisted(() => ({ isComplete: true }))
 
 vi.mock('./components/MapTab/index.js', () => ({
   MapTab: () => <div>Map tab</div>,
@@ -61,7 +62,12 @@ vi.mock('./lib/store.js', () => ({
       navDirection: string
       setNavDirection: () => void
     }) => unknown,
-  ) => sel({ hasCompletedOnboarding: true, navDirection: 'forward', setNavDirection: vi.fn() }),
+  ) =>
+    sel({
+      hasCompletedOnboarding: onboarding.isComplete,
+      navDirection: 'forward',
+      setNavDirection: vi.fn(),
+    }),
 }))
 
 vi.mock('./hooks/useOfflineQueueCount.js', () => ({
@@ -107,6 +113,7 @@ async function renderAppAt(pathname: string) {
 
 beforeEach(() => {
   window.history.pushState({}, '', '/')
+  onboarding.isComplete = true
   useMyActiveReportsMock.mockReturnValue({
     reports: [],
     loading: false,
@@ -127,10 +134,17 @@ describe('App routes', () => {
     expect(splashShown).not.toHaveBeenCalled()
   })
 
-  it('still shows the splash when the app opens at home', async () => {
+  it('shows the splash on the very first visit', async () => {
+    onboarding.isComplete = false
     await renderAppAt('/')
-    await screen.findByRole('navigation', { hidden: true })
+    expect(await screen.findByText('Onboarding')).toBeInTheDocument()
     expect(splashShown).toHaveBeenCalled()
+  })
+
+  it('opens straight on Home for someone coming back', async () => {
+    await renderAppAt('/')
+    expect(screen.getByTestId('home-tab')).toBeInTheDocument()
+    expect(splashShown).not.toHaveBeenCalled()
   })
 
   it('shows Home instead of Map at the index route', async () => {
@@ -142,7 +156,7 @@ describe('App routes', () => {
 
   it('keeps Alerts reachable from the Home header', async () => {
     await renderAppAt('/')
-    fireEvent.click(screen.getByRole('button', { name: 'Open alerts' }))
+    fireEvent.click(screen.getByRole('link', { name: 'Open alerts' }))
     expect(await screen.findByText('Alerts tab')).toBeInTheDocument()
   })
 
