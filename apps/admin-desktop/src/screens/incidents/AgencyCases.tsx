@@ -24,6 +24,7 @@ import { Button, Dialog, DialogButtons, Empty, TextArea } from '../../ui/ui'
 import { useAction } from '../../ui/Notices'
 import { useWide } from '../../ui/useWide'
 import { CallTown } from '../CallTown'
+import { Nothing } from '../Nothing'
 import { useOffice } from '../office'
 import { CallSilent } from './CallResponder'
 import { ChooseTeam, useChoices, usePicked } from './ChooseTeam'
@@ -279,9 +280,9 @@ function CaseList({ cases, selectedId }: { cases: Case[]; selectedId: string | u
     <>
       {cases.every((entry) => entry.group === 'past') && (
         <div className="mb-5">
-          <Empty title="No town needs you right now.">
+          <Nothing title="No town needs you right now.">
             When a town asks for help, it appears here and this computer rings.
-          </Empty>
+          </Nothing>
         </div>
       )}
       {LISTS.map((list) => {

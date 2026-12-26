@@ -103,6 +103,71 @@ beforeEach(() => {
 
 const button = (name: RegExp | string) => screen.findByRole('button', { name })
 
+describe('when the server is not heard', () => {
+  const dead = (heardAt = Date.now() - 10 * MIN) => ({
+    stale: true,
+    line: { heardAt, down: true },
+  })
+
+  it.each([
+    ['town', TOWN, '/incidents', 'No open incidents.'],
+    ['agency', AGENCY, '/incidents', 'No town needs you right now.'],
+    ['province', PROVINCE, '/towns', 'No town is behind'],
+  ])('never tells the %s that nothing is open', async (_, scope, path, calm) => {
+    data.live = live(scope, dead())
+    open(path)
+    expect((await screen.findAllByText(/^We cannot see/))[0]).toBeVisible()
+    expect(screen.queryByText(calm)).toBeNull()
+    expect(screen.getByText(/No connection. This may be old/)).toHaveTextContent(/last update/)
+  })
+
+  it('shows a dash, not a zero, for a town it cannot see', async () => {
+    data.live = live(PROVINCE, dead())
+    open('/towns')
+    const [town] = await screen.findAllByText('To check')
+    expect(town?.parentElement).toHaveTextContent('–')
+  })
+
+  it('says after ten seconds that the server cannot be reached', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    data.live = live(TOWN, { ready: false })
+    open('/incidents')
+    expect(await screen.findByText('Getting the latest reports…')).toBeVisible()
+    await vi.advanceTimersByTimeAsync(10_500)
+    expect(await screen.findByText('We cannot reach the server.')).toBeVisible()
+    expect(await button('Try again')).toBeVisible()
+    vi.useRealTimers()
+  })
+
+  it('does not call someone silent whose answer it cannot hear', async () => {
+    const late = team({ answerBy: Date.now() - MIN, unheard: 'lost' })
+    data.live = live(TOWN, {
+      ...dead(),
+      incidents: [incident({ status: 'assigned' })],
+      teams: [late],
+    })
+    open('/incidents/i1')
+    const said = /We do not know if Responder ana answered. Call them/
+    expect((await screen.findAllByText(said))[0]).toBeVisible()
+    expect(screen.queryByText(/did not answer/i)).toBeNull()
+    expect(screen.getAllByText(/Call Responder ana/)[0]).toBeVisible()
+  })
+
+  it('gives no danger level before it knows who is in danger', async () => {
+    const { place: _, ...half } = incident({ partial: true })
+    data.live = live(TOWN, { incidents: [half, incident({ id: 'i2' })] })
+    const { user } = open('/incidents/i1')
+    expect(await screen.findByText(/We do not know yet if people are/)).toBeVisible()
+    const row = document.querySelector('[data-incident-id="i1"]')
+    expect(row).toHaveTextContent('Getting the details…')
+    expect(row).not.toHaveTextContent(/danger/)
+    expect(screen.queryByRole('button', { name: 'Move the pin' })).toBeNull()
+    expect(await button(/^It is real\. Send/)).toBeEnabled()
+    await user.click(await button('Same as another'))
+    expect(screen.queryByRole('button', { name: 'Join them' })).toBeNull()
+  })
+})
+
 describe('town admin', () => {
   it('confirms and sends in one tap', async () => {
     data.live = live(TOWN, { incidents: [incident()] })

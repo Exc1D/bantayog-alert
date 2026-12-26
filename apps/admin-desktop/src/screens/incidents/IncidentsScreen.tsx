@@ -21,8 +21,9 @@ import { GROUPS, isSos } from '../../lib/troubles'
 import { TOWNS } from '../../lib/scope'
 import { saveFile, toSpreadsheet } from '../../lib/spreadsheet'
 import { ago, count, doneStatus, headline, teamNow } from '../../lib/words'
-import { Button, Empty, Select } from '../../ui/ui'
+import { Button, Select } from '../../ui/ui'
 import { useWide } from '../../ui/useWide'
+import { Nothing } from '../Nothing'
 import { useOffice } from '../office'
 import { AgencyCases } from './AgencyCases'
 import { Detail } from './Detail'
@@ -81,7 +82,9 @@ function OpenList({ townId, selectedId }: { townId: string | undefined; selected
   if (shown.length === 0) {
     return (
       <div className="mb-5">
-        <Empty title="No open incidents.">New reports appear here and this computer rings.</Empty>
+        <Nothing title="No open incidents.">
+          New reports appear here and this computer rings.
+        </Nothing>
       </div>
     )
   }
@@ -145,9 +148,9 @@ function OpenList({ townId, selectedId }: { townId: string | undefined; selected
 }
 
 function DoneList({ townId, selectedId }: { townId: string | undefined; selectedId?: string }) {
-  const { incidents } = useLive()
+  const { incidents, line } = useLive()
   const now = useNow(60_000)
-  const { items, ready } = useLiveQuery(
+  const { items, ready, failed } = useLiveQuery(
     `done:${townId ?? 'all'}`,
     () =>
       query(
@@ -168,8 +171,14 @@ function DoneList({ townId, selectedId }: { townId: string | undefined; selected
         .slice(0, SHOWN_DONE),
     [items],
   )
-  if (!ready) return <p className="text-center text-soft">Loading…</p>
-  if (newest.length === 0) return <Empty title="Nothing finished yet." />
+  if (!ready) {
+    return (
+      <p role="status" className="text-center text-soft">
+        {failed || line.down ? 'The finished incidents cannot be read right now.' : 'Loading…'}
+      </p>
+    )
+  }
+  if (newest.length === 0) return <Nothing title="Nothing finished yet." />
   const save = () => {
     const done = items.filter((incident) => DONE_STATUSES.includes(incident.status))
     const open = incidents.filter((incident) => !townId || incident.townId === townId)

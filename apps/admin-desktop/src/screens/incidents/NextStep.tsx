@@ -17,7 +17,14 @@ import {
   type Team,
 } from '../../lib/incidents'
 import { isNews, lookAt, lostTeams, type Look, type Trouble } from '../../lib/troubles'
-import { countdown, doneStatus, helpTitle, teamSentence, troubleText } from '../../lib/words'
+import {
+  ANSWER_UNKNOWN,
+  countdown,
+  doneStatus,
+  helpTitle,
+  teamSentence,
+  troubleText,
+} from '../../lib/words'
 import { Button, Tag, TextArea, Tick, type Tone } from '../../ui/ui'
 import { useAction } from '../../ui/Notices'
 import { CallResponder, CallSilent } from './CallResponder'
@@ -59,14 +66,17 @@ function answerOf(request: HelpRequest, teams: Team[], now: number): { tone: Ton
   const own = teams.filter((team) => team.agencyId === request.agencyId)
   const state = requestState(request, now)
   if (state === 'declined') return { tone: 'warn', text: 'Said no' }
-  if (state === 'expired') return { tone: 'warn', text: 'Did not answer' }
+  if (state === 'expired') {
+    return { tone: 'warn', text: request.unheard ? ANSWER_UNKNOWN : 'Did not answer' }
+  }
   if (state === 'pending') return { tone: 'info', text: 'Asked, waiting' }
   // An agency says yes by sending someone. It counts once that person says yes.
   const going = own.filter(isWorking)
   if (going.some((team) => !isWaitingForAnswer(team))) return { tone: 'good', text: 'Said yes' }
-  if (going.some((team) => team.answerBy >= now)) {
+  if (going.some((team) => !isLate(team, now))) {
     return { tone: 'info', text: 'Waiting for their team' }
   }
+  if (going.some((team) => team.unheard)) return { tone: 'warn', text: ANSWER_UNKNOWN }
   if (going.length > 0) return { tone: 'warn', text: 'Their team did not answer' }
   const lost = own.filter(fellThrough)
   if (lost.length === 0) return { tone: 'good', text: 'Said yes' }

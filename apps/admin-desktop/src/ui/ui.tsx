@@ -79,7 +79,8 @@ const SEVERITY = {
 }
 
 /** The danger level in words, so nobody has to tell red from amber. */
-export function DangerWord({ severity }: { severity: Severity }) {
+export function DangerWord({ severity, partial }: { severity: Severity; partial?: boolean }) {
+  if (partial) return <span className="font-semibold text-soft">Getting the details…</span>
   return <span className={`font-semibold ${SEVERITY[severity].tone}`}>{DANGER[severity]}</span>
 }
 
@@ -87,17 +88,19 @@ export function DangerWord({ severity }: { severity: Severity }) {
 export function TypeIcon({
   type,
   severity,
+  partial = false,
   size = 40,
 }: {
   type: string
   severity: Severity
+  partial?: boolean
   size?: number
 }) {
-  const { tone, shape } = SEVERITY[severity]
+  const { tone, shape } = SEVERITY[partial ? 'low' : severity]
   return (
     <span
       aria-hidden="true"
-      title={DANGER[severity]}
+      title={partial ? undefined : DANGER[severity]}
       style={{ width: size, height: size }}
       className={`grid shrink-0 place-items-center rounded-xl ${shape} ${tone}`}
     >

@@ -36,8 +36,17 @@ const TEAM_STATUS: Record<string, string> = {
 export const teamStatus = (status: string) => TEAM_STATUS[status] ?? typeName(status)
 
 /** Where a team stands now. After its time is up, "waiting" would be untrue. */
-export const teamNow = (team: Pick<Team, 'status' | 'answerBy' | 'wentSilent'>, now: number) =>
-  isLate(team, now) || team.wentSilent ? 'Did not answer' : teamStatus(team.status)
+export function teamNow(
+  team: Pick<Team, 'status' | 'answerBy' | 'wentSilent' | 'unheard'>,
+  now: number,
+): string {
+  if (isLate(team, now) && team.unheard) return ANSWER_UNKNOWN
+  return isLate(team, now) || team.wentSilent ? 'Did not answer' : teamStatus(team.status)
+}
+
+/** The time is over, and without a line nobody here can see an answer. */
+export const ANSWER_UNKNOWN = 'Answer not known'
+const notHeard = (who: string) => `We do not know if ${who} answered. Call them`
 
 /** How to call people and agencies. */
 export interface Names {
@@ -96,9 +105,16 @@ function tellText(troubles: Trouble[], names: Names): string[] {
   return [...calls].map(([news, who]) => `Tell ${listOf(who)}: ${news}`)
 }
 
+/** Nobody answered in time, or the answer could not reach us. */
+const isUnheard = ({ kind, team, request }: Trouble) =>
+  (kind === 'silent' && team?.unheard !== undefined) ||
+  (kind === 'agency_silent' && request?.unheard !== undefined)
+
 /** One thing that went wrong, in a sentence that names who. */
-export function troubleText({ kind, team, request }: Trouble, names: Names): string {
+export function troubleText(trouble: Trouble, names: Names): string {
+  const { kind, team, request } = trouble
   const who = team ? names.team(team) : request ? names.agency(request.agencyId) : ''
+  if (isUnheard(trouble)) return notHeard(who)
   return {
     sos: `${team?.sosByUid ? names.team({ ...team, responderUid: team.sosByUid }) : who} pressed SOS`,
     backup: `${who} asks for backup`,
@@ -128,16 +144,18 @@ function listOf(names: string[]): string {
  */
 export function headline(troubles: Trouble[], names: Names): string | null {
   const lost = (['could_not_finish', 'said_no', 'silent'] as const).flatMap((what) => {
-    const who = troubles.flatMap(({ kind, team }) =>
-      kind === what && team ? [names.team(team)] : [],
-    )
+    const who = troubles
+      .filter((one) => !isUnheard(one))
+      .flatMap(({ kind, team }) => (kind === what && team ? [names.team(team)] : []))
     return who.length > 0 ? [`${listOf(who)} ${LOST[what]}`] : []
   })
+  const unheard = troubles.filter(isUnheard).flatMap(({ team }) => (team ? [names.team(team)] : []))
   const said = (kinds: TroubleKind[]) =>
     troubles.filter(({ kind }) => kinds.includes(kind)).map((one) => troubleText(one, names))
   const all = [
     ...said(['sos', 'backup']),
     ...lost,
+    ...(unheard.length > 0 ? [notHeard(listOf(unheard))] : []),
     ...tellText(troubles, names),
     ...said(['agency_no', 'agency_silent', 'no_team']),
   ]
@@ -146,6 +164,8 @@ export function headline(troubles: Trouble[], names: Names): string | null {
 
 /** What to do about it: "Carlo said no. Send someone else". */
 export function helpTitle(troubles: Trouble[], names: Names): string {
+  // Someone may be on the way already. First find out.
+  if (troubles.every(isUnheard)) return headline(troubles, names) ?? ''
   const kind = troubles[0]?.kind
   const what = kind === 'sos' || kind === 'backup' ? 'Send help' : 'Send someone else'
   return `${headline(troubles, names) ?? ''}. ${what}`
@@ -195,6 +215,10 @@ export function phoneNumber(phone: string): string {
   const mobile = /^\+63(9\d{2})(\d{3})(\d{4})$/.exec(phone)
   return mobile ? `0${mobile.slice(1).join(' ')}` : phone
 }
+
+/** "2:41 PM", for something that happened just now. */
+export const clockTime = (at: number) =>
+  new Intl.DateTimeFormat('en-PH', { hour: 'numeric', minute: '2-digit' }).format(at)
 
 export function clock(at: number): string {
   return new Intl.DateTimeFormat('en-PH', {

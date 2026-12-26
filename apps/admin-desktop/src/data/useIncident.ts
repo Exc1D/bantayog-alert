@@ -1,8 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
-import { collection, doc, getDoc, onSnapshot, query, where } from 'firebase/firestore'
+import { collection, doc, onSnapshot, query, where } from 'firebase/firestore'
 import { get, ref } from 'firebase/database'
 import { db, rtdb } from '../app/firebase'
-import { toIncident, toTeam, type Incident, type Place, type Team } from '../lib/incidents'
+import {
+  isWaitingForAnswer,
+  toLiveIncident,
+  toTeam,
+  type Incident,
+  type Place,
+  type Team,
+} from '../lib/incidents'
+import { withLine } from '../lib/line'
 import { resolveReportMedia, type MediaItem } from '../utils/media-fetch'
 import { DISPATCH_FIELDS, useLive, within } from './LiveData'
 import { useLiveQuery } from './useLiveQuery'
@@ -12,7 +20,7 @@ import { useOps } from './useOps'
 export function useIncident(id: string): Incident | null | undefined {
   const { incidents, ready } = useLive()
   const open = incidents.find((incident) => incident.id === id)
-  const [other, setOther] = useState<{ id: string; incident: Incident | null }>()
+  const [other, setOther] = useState<{ id: string; data: Record<string, unknown> | null }>()
   const lookFurther = ready && !open
   // An incident that was just closed leaves the live list. Its page stays as it
   // was until the finished one is read, instead of starting over.
@@ -21,44 +29,36 @@ export function useIncident(id: string): Incident | null | undefined {
 
   useEffect(() => {
     if (!lookFurther) return
-    let current = true
-    let stop: (() => void) | undefined
-    const listen = (ops?: Record<string, unknown>) => {
-      if (!current) return
-      stop = onSnapshot(
-        doc(db, 'reports', id),
-        (snapshot) => {
-          const data = snapshot.data()
-          setOther({ id, incident: data ? toIncident(id, data, ops) : null })
-        },
-        () => {
-          setOther({ id, incident: null })
-        },
-      )
-    }
-    getDoc(doc(db, 'report_ops', id)).then(
+    return onSnapshot(
+      doc(db, 'reports', id),
+      { includeMetadataChanges: true },
       (snapshot) => {
-        listen(snapshot.data())
+        // Not found in memory does not mean that it is gone.
+        if (!snapshot.exists() && snapshot.metadata.fromCache) return
+        setOther({ id, data: snapshot.data() ?? null })
       },
       () => {
-        listen()
+        setOther({ id, data: null })
       },
     )
-    return () => {
-      current = false
-      stop?.()
-    }
   }, [id, lookFurther])
+  const found = other?.id === id ? other.data : undefined
+  const opsOf = useOps(useMemo(() => (found ? [{ id, data: found }] : []), [id, found]))
+  const ops = opsOf(id)
+  const further = useMemo(() => found && toLiveIncident(id, found, ops), [id, found, ops])
 
   if (open) return open
-  if (other?.id === id) return other.incident
-  return last?.id === id ? last : undefined
+  const before = last?.id === id ? last : undefined
+  return further?.partial ? (before ?? further) : further === undefined ? before : further
 }
 
-/** Every team ever sent to an incident, newest first. */
+/**
+ * Every team ever sent to an incident, newest first. Until they are read, the
+ * ones we know: nobody may be sent twice because the page is still loading.
+ */
 export function useTeamsSentTo(incidentId: string): Team[] {
-  const { scope } = useLive()
-  const { items } = useLiveQuery(
+  const { scope, line, teamsOn } = useLive()
+  const { items, ready } = useLiveQuery(
     `teams:${incidentId}`,
     () =>
       query(
@@ -68,7 +68,15 @@ export function useTeamsSentTo(incidentId: string): Team[] {
       ),
     toTeam,
   )
-  return useMemo(() => [...items].sort((a, b) => b.sentAt - a.sentAt), [items])
+  return useMemo(
+    () =>
+      withLine(
+        [...(ready ? items : teamsOn(incidentId))].sort((a, b) => b.sentAt - a.sentAt),
+        (team) => (isWaitingForAnswer(team) ? team.answerBy : undefined),
+        line,
+      ),
+    [items, ready, teamsOn, incidentId, line],
+  )
 }
 
 export function usePhotos(incidentId: string): { photos: MediaItem[]; failed: boolean } {
@@ -101,7 +109,7 @@ export function useJoined(incident: Pick<Incident, 'id' | 'townId'>): Incident[]
   )
   const opsOf = useOps(items)
   return useMemo(
-    () => items.map((report) => toIncident(report.id, report.data, opsOf(report.id))),
+    () => items.map((report) => toLiveIncident(report.id, report.data, opsOf(report.id))),
     [items, opsOf],
   )
 }

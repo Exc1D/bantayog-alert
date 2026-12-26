@@ -10,6 +10,8 @@ function cell(value: string): string {
   return `"${safe.replaceAll('"', '""')}"`
 }
 
+const NOT_READ = 'not loaded yet'
+
 const HEAD = [
   'Reported',
   'What',
@@ -29,8 +31,8 @@ export function toSpreadsheet(incidents: Incident[]): string {
     typeName(incident.type),
     incident.town,
     incident.barangay,
-    incident.severity,
-    peopleAtRisk(incident.lifeSafety) ?? '',
+    incident.partial ? NOT_READ : incident.severity,
+    incident.partial ? NOT_READ : (peopleAtRisk(incident.lifeSafety) ?? ''),
     doneStatus(incident.status),
     incident.description,
     incident.id,

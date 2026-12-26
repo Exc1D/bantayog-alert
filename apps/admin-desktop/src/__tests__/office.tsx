@@ -90,7 +90,18 @@ const AGENCIES = new Map<string, Agency>([
 export function live(
   scope: Scope,
   data: Partial<
-    Pick<Live, 'incidents' | 'teams' | 'responders' | 'requests' | 'sos' | 'stale' | 'townsSeen'>
+    Pick<
+      Live,
+      | 'incidents'
+      | 'teams'
+      | 'responders'
+      | 'requests'
+      | 'sos'
+      | 'stale'
+      | 'townsSeen'
+      | 'ready'
+      | 'line'
+    >
   >,
 ): Live {
   const teams = data.teams ?? []
@@ -100,6 +111,8 @@ export function live(
     scope,
     incidents: [],
     stale: false,
+    ready: true,
+    line: { heardAt: Date.now(), down: false },
     townsSeen: { daet: Date.now(), labo: Date.now() },
     ...data,
     teams,
@@ -114,7 +127,6 @@ export function live(
     teamsOn: (id) => teams.filter((one) => one.incidentId === id),
     responder: (uid) => responders.find((one) => one.uid === uid),
     agencies: AGENCIES,
-    ready: true,
   }
 }
 

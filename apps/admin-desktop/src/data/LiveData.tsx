@@ -10,9 +10,10 @@ import {
 } from 'firebase/firestore'
 import { db } from '../app/firebase'
 import {
+  isWaitingForAnswer,
   OPEN_STATUSES,
   toHelpRequest,
-  toIncident,
+  toLiveIncident,
   toResponder,
   toTeam,
   type Agency,
@@ -23,6 +24,8 @@ import {
 } from '../lib/incidents'
 import type { Around } from '../lib/troubles'
 import type { Scope } from '../lib/scope'
+import { withLine, type Line } from '../lib/line'
+import { useLine } from './useLine'
 import { useOps } from './useOps'
 import { useLiveQuery } from './useLiveQuery'
 import { useOfficeSeen } from './useOfficeSeen'
@@ -46,6 +49,7 @@ interface Live {
   ready: boolean
   /** True when something on screen may be out of date. */
   stale: boolean
+  line: Line
 }
 
 const LiveContext = createContext<Live | null>(null)
@@ -112,20 +116,20 @@ function useAgencies(): Map<string, Agency> {
   return agencies
 }
 
-function useOnline(): boolean {
-  const [online, setOnline] = useState(() => navigator.onLine)
+const answerBy = (team: Team) => (isWaitingForAnswer(team) ? team.answerBy : undefined)
+const expiresAt = (request: HelpRequest) =>
+  request.status === 'pending' ? request.expiresAt : undefined
+
+/** Asks for a sign of life the moment someone's time runs out, before anyone is called silent. */
+function useCheckAtDeadline(deadlines: (number | undefined)[], heardAt: number, check: () => void) {
+  const next = Math.min(...deadlines.map((at) => at ?? 0).filter((at) => at > heardAt))
   useEffect(() => {
-    const update = () => {
-      setOnline(navigator.onLine)
-    }
-    window.addEventListener('online', update)
-    window.addEventListener('offline', update)
+    if (next === Infinity) return
+    const timer = setTimeout(check, Math.max(0, next - Date.now()) + 300)
     return () => {
-      window.removeEventListener('online', update)
-      window.removeEventListener('offline', update)
+      clearTimeout(timer)
     }
-  }, [])
-  return online
+  }, [next, check])
 }
 
 export function LiveData({ scope, children }: { scope: Scope; children: ReactNode }) {
@@ -196,14 +200,31 @@ export function LiveData({ scope, children }: { scope: Scope; children: ReactNod
   )
 
   const agencies = useAgencies()
-  const townsSeen = useOfficeSeen(scope.level)
-  const online = useOnline()
+  const lists = [reports, teams, sos, responders, requests]
+  // One list that is refused must not hide the others. Without any, nothing is known.
+  const ready =
+    lists.every((list) => list.ready || list.failed) &&
+    [teams, responders, requests].some((list) => list.ready)
+  const { heardAt, down, check } = useLine({
+    cached: lists.some((list) => list.cached),
+    active: ready,
+  })
+  const line = useMemo(() => ({ heardAt, down }), [heardAt, down])
+  const stale = down || lists.some((list) => list.failed)
+  const townsSeen = useOfficeSeen(scope.level, down)
+  useCheckAtDeadline(
+    [...teams.items.map(answerBy), ...requests.items.map(expiresAt)],
+    heardAt,
+    check,
+  )
   const opsOf = useOps(reports.items)
 
   const incidents = useMemo(
-    () => reports.items.map(({ id, data }) => toIncident(id, data, opsOf(id))),
+    () => reports.items.map(({ id, data }) => toLiveIncident(id, data, opsOf(id))),
     [reports.items, opsOf],
   )
+  const sent = useMemo(() => withLine(teams.items, answerBy, line), [teams.items, line])
+  const asked = useMemo(() => withLine(requests.items, expiresAt, line), [requests.items, line])
   const byIncident = useMemo(() => {
     const map = new Map<string, Around>()
     const at = (id: string) => {
@@ -211,49 +232,47 @@ export function LiveData({ scope, children }: { scope: Scope; children: ReactNod
       map.set(id, found)
       return found
     }
-    for (const team of teams.items) at(team.incidentId).teams.push(team)
-    for (const request of requests.items) at(request.incidentId).requests.push(request)
+    for (const team of sent) at(team.incidentId).teams.push(team)
+    for (const request of asked) at(request.incidentId).requests.push(request)
     for (const team of sos.items) at(team.incidentId).sos.push(team)
     return map
-  }, [teams.items, requests.items, sos.items])
+  }, [sent, asked, sos.items])
   const respondersById = useMemo(
     () => new Map(responders.items.map((responder) => [responder.uid, responder])),
     [responders.items],
   )
 
-  const lists = [reports, teams, sos, responders, requests]
-  const ready = lists.every((list) => list.ready)
-  const stale = !online || lists.some((list) => list.failed)
-
   const live = useMemo<Live>(
     () => ({
       scope,
       incidents,
-      teams: teams.items,
+      teams: sent,
       teamsOn: (id) => byIncident.get(id)?.teams ?? NO_TEAMS,
       sos: sos.items,
       around: (id) => byIncident.get(id) ?? NOTHING,
       responders: responders.items,
       responder: (uid) => respondersById.get(uid),
       agencies,
-      requests: requests.items,
+      requests: asked,
       townsSeen,
       ready,
       stale,
+      line,
     }),
     [
       scope,
       incidents,
-      teams.items,
+      sent,
       sos.items,
       byIncident,
       responders.items,
       respondersById,
       agencies,
-      requests.items,
+      asked,
       townsSeen,
       ready,
       stale,
+      line,
     ],
   )
 

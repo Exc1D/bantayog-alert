@@ -76,7 +76,7 @@ export function QueueItem({ row, selected }: { row: QueueRow; selected: boolean 
         data-incident-id={row.id}
         className={`flex gap-3 rounded-xl border p-3 ${selected ? 'border-info bg-raised' : 'border-line bg-panel hover:border-quiet'}`}
       >
-        <TypeIcon type={row.type} severity={row.severity} />
+        <TypeIcon type={row.type} severity={row.severity} partial={row.partial ?? false} />
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline justify-between gap-2">
             <span className="truncate text-[16px] font-bold">
@@ -90,7 +90,7 @@ export function QueueItem({ row, selected }: { row: QueueRow; selected: boolean 
             <span className="tnum shrink-0 text-[13px] text-quiet">{row.when}</span>
           </span>
           <span className="block truncate text-[14px] text-soft">
-            <DangerWord severity={row.severity} /> · {placeLine(row)}
+            <DangerWord severity={row.severity} partial={row.partial ?? false} /> · {placeLine(row)}
           </span>
           {risk && <span className="mt-0.5 block text-[14px] font-bold text-alarm">{risk}</span>}
           {row.doubt && (

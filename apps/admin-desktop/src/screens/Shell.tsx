@@ -8,11 +8,12 @@ import { useNow } from '../data/useNow'
 import { useSeen } from '../data/useSeen'
 import { useWaiting } from '../data/useWaiting'
 import { townName } from '../lib/scope'
-import { countdown } from '../lib/words'
+import { clockTime, countdown } from '../lib/words'
 import { Button } from '../ui/ui'
 import { NoticeBar, useNotices } from '../ui/Notices'
 import { NAV, OfficeContext, type Office } from './office'
 import { SosBar, TroubleBar } from './Bars'
+import { NotLoaded } from './NotLoaded'
 import { WarnDialog } from './WarnDialog'
 
 const SearchBox = lazy(() => import('./SearchBox'))
@@ -115,13 +116,15 @@ function Tabs({ waiting, place }: { waiting: number; place: 'top' | 'bottom' }) 
 
 export function Shell() {
   const { signOut } = useAuth()
-  const { scope, stale, ready } = useLive()
+  const { scope, stale, ready, line } = useLive()
   const notices = useNotices()
   const { name, level } = useOfficeName()
   const { isSeen, markSeen } = useSeen()
   const { waiting, keys, arrivals } = useWaiting()
   const ring = keys.filter((key) => !isSeen(key))
-  const alarm = useAlarm(ring, arrivals)
+  // A line that dies rings once. After that the bar says it.
+  const lost = line.down ? [`no-line:${String(line.heardAt)}`] : []
+  const alarm = useAlarm(ring, [...arrivals, ...lost])
   const [searching, setSearching] = useState(false)
   const [warning, setWarning] = useState<{ townId?: string; incidentId?: string } | null>(null)
   const canWarn = scope.level !== 'agency'
@@ -155,13 +158,17 @@ export function Shell() {
     <OfficeContext.Provider value={office}>
       <div className="flex h-dvh flex-col overflow-clip">
         <SosBar />
-        {stale && (
+        {stale && ready && (
           <p
             role="status"
             className="flex items-center justify-center gap-2 bg-warn px-4 py-2 text-center font-semibold text-black"
           >
-            <WifiOff size={18} aria-hidden="true" /> No connection. This may be old. Use radio or
-            phone until it is back.
+            <WifiOff size={18} className="shrink-0" aria-hidden="true" />
+            <span>
+              No connection. This may be old
+              {line.down && <> (last update {clockTime(line.heardAt)})</>}. Use radio or phone until
+              it is back.
+            </span>
           </p>
         )}
         <header className="flex h-16 shrink-0 items-center gap-3 border-b border-line bg-panel px-4 lg:gap-5">
@@ -206,13 +213,7 @@ export function Shell() {
           </div>
         </header>
         <TroubleBar />
-        {ready ? (
-          <Outlet />
-        ) : (
-          <main id="main-content" className="grid flex-1 place-items-center text-soft">
-            <p role="status">Getting the latest reports…</p>
-          </main>
-        )}
+        {ready ? <Outlet /> : <NotLoaded />}
         <NoticeBar />
         <Tabs waiting={waiting} place="bottom" />
       </div>

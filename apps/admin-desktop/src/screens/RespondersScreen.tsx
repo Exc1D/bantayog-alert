@@ -9,7 +9,8 @@ import { agencyCode, isWorking, type Responder, type Team } from '../lib/inciden
 import { TOWNS, townName } from '../lib/scope'
 import { matches } from '../lib/find'
 import { teamNow } from '../lib/words'
-import { Button, Dialog, DialogButtons, Empty, Field, Page, Select, Tag } from '../ui/ui'
+import { Button, Dialog, DialogButtons, Field, Page, Select, Tag } from '../ui/ui'
+import { Nothing } from './Nothing'
 import { useAction } from '../ui/Notices'
 import { CallResponder } from './incidents/CallResponder'
 
@@ -339,9 +340,9 @@ export default function RespondersScreen() {
         )}
       </div>
       {shown.length === 0 && (
-        <Empty title={staff.length === 0 ? 'No responders yet.' : 'Nobody matches.'}>
+        <Nothing title={staff.length === 0 ? 'No responders yet.' : 'Nobody matches.'}>
           {staff.length === 0 && 'Add the first one to be able to send help.'}
-        </Empty>
+        </Nothing>
       )}
       {PLACES.map(({ id, title, hint }) => {
         const rows = shown.filter((r) => placeOf(r, teamOf.get(r.uid)) === id)

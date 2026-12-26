@@ -1,4 +1,5 @@
 import type { DispatchLifeSafety, Pin, TeamNews } from '@bantayog/shared-validators'
+import type { Unheard } from './line'
 import {
   isOnePlace,
   kmBetween,
@@ -33,6 +34,8 @@ export interface What {
   doubt?: Exclude<Pin, 'exact'>
   /** In words: "Across from the chapel". */
   landmark?: string
+  /** The report is here, but not yet who is at risk or whether the pin is right. */
+  partial?: true
 }
 
 export interface Incident extends What {
@@ -74,6 +77,7 @@ export interface Team {
   sentByProvince?: boolean
   /** What changed since they were sent, and nobody has told them yet. */
   tell?: { at: number; what: TeamNews[] }
+  unheard?: Unheard
   /** Their time ran out, and only then someone else took over. */
   wentSilent?: boolean
   /** Who they are, for a town that cannot look up staff of another town. */
@@ -120,6 +124,7 @@ export interface HelpRequest {
   expiresAt: number
   answeredAt?: number
   handledAt?: number
+  unheard?: Unheard
   incident?: What & Pick<Incident, 'description' | 'reportedAt' | 'lifeSafety'>
 }
 
@@ -130,8 +135,8 @@ export const isWorking = (team: Pick<Team, 'status'>) => WORKING.includes(team.s
 export const isWaitingForAnswer = (team: Pick<Team, 'status'>) =>
   team.status === 'pending' || team.status === 'escalated'
 /** Their time to answer is over. */
-export const isLate = (team: Pick<Team, 'status' | 'answerBy'>, now: number) =>
-  isWaitingForAnswer(team) && team.answerBy < now
+export const isLate = (team: Pick<Team, 'status' | 'answerBy' | 'unheard'>, now: number) =>
+  isWaitingForAnswer(team) && team.answerBy < now && team.unheard !== 'checking'
 export const fellThrough = (team: Pick<Team, 'status'>) => NO_ANSWER.includes(team.status)
 
 // ---------------------------------------------------------------- reading ---
@@ -217,6 +222,20 @@ export function toIncident(
     ...(lifeSafety && { lifeSafety }),
     ...(mergedInto && { mergedInto }),
   }
+}
+
+/**
+ * A report whose office record may not have been read yet. Until then it has no
+ * pin and no danger level, because both would be a guess.
+ */
+export function toLiveIncident(
+  id: string,
+  doc: Record<string, unknown>,
+  ops: Record<string, unknown> | undefined,
+): Incident {
+  if (ops) return toIncident(id, doc, ops)
+  const { place: _, ...known } = toIncident(id, doc)
+  return { ...known, partial: true }
 }
 
 /** "admin_error" is the server's word for something, not a person's. */
@@ -350,7 +369,8 @@ export function toHelpRequest(id: string, doc: Record<string, unknown>): HelpReq
 
 /** A request nobody answered in time cannot be accepted any more. */
 export function requestState(request: HelpRequest, now: number): string {
-  return request.status === 'pending' && request.expiresAt <= now ? 'expired' : request.status
+  const isOver = request.expiresAt <= now && request.unheard !== 'checking'
+  return request.status === 'pending' && isOver ? 'expired' : request.status
 }
 
 // --------------------------------------------------------------- grouping ---
@@ -384,7 +404,9 @@ export function stageOf(incident: Pick<Incident, 'status'>, teams: Team[]): Stag
   return teams.some(isWorking) ? 'moving' : 'send'
 }
 
-function dangerRank({ lifeSafety, severity }: Incident): number {
+function dangerRank({ lifeSafety, partial, severity }: Incident): number {
+  // Not known yet, so it must not sink below what is known to be small.
+  if (partial) return 6
   const lives = lifeSafety?.trapped ? 0 : lifeSafety?.injured ? 1 : 2
   return lives * 3 + { high: 0, medium: 1, low: 2 }[severity]
 }

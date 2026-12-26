@@ -20,7 +20,7 @@ interface Found {
   detail: string
   /** Everything it can be found by. */
   words: string
-  icon: LucideIcon | { type: string; severity: 'high' | 'medium' | 'low' }
+  icon: LucideIcon | { type: string; severity: 'high' | 'medium' | 'low'; partial?: boolean }
   open: () => void
 }
 
@@ -88,9 +88,13 @@ function useEverything(onSignOut: () => void): Found[] {
         key: incident.id,
         kind: 'Incidents',
         title: `${typeName(incident.type)}, ${placeLine(incident)}`,
-        detail: `${DANGER[incident.severity]} · ${group?.title ?? ''} · ${ago(incident.reportedAt, now)}`,
+        detail: `${incident.partial ? 'Getting the details…' : DANGER[incident.severity]} · ${group?.title ?? ''} · ${ago(incident.reportedAt, now)}`,
         words: `${typeName(incident.type)} ${incident.type} ${placeLine(incident)} ${incident.landmark ?? ''} ${incident.description} ${incident.id}`,
-        icon: { type: incident.type, severity: incident.severity },
+        icon: {
+          type: incident.type,
+          severity: incident.severity,
+          partial: incident.partial ?? false,
+        },
         open: go(`/incidents/${incident.id}`),
       }
     })

@@ -78,6 +78,20 @@ Three levels, each with everything its job needs and nothing it cannot use:
 - When a reply is lost, the app says it does not know and looks the dispatch up by
   its idempotency key. It never guesses.
 
+### What the screen may say without a connection
+
+- Nothing is called empty, calm or silent because data is missing. Only an answer
+  from the server itself counts. Firestore's own empty answer after ten seconds
+  without a line does not.
+- The browser's "online" flag is not trusted: a router with power and no internet
+  keeps it on. While the page is open, `useLine` asks the Firestore address for its
+  front page every 30 seconds. Any answer will do, no document is read, so it costs
+  no reads. After two misses the screen says that it may be old, and rings once.
+- Someone whose time ran out while the line was down is "We do not know if X
+  answered", never "did not answer".
+- A report whose `report_ops` record has not arrived has no danger level, no pin and
+  cannot be joined. It can be sent to.
+
 ## Consequences
 
 - One rule on the server (`functions/src/domains/dispatches/dispatch-scope.ts`)

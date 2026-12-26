@@ -13,7 +13,8 @@ import { callables } from '../services/callables'
 import { toMillis } from '../lib/incidents'
 import { TOWNS, townName } from '../lib/scope'
 import { ago, count, placeLine, typeName } from '../lib/words'
-import { Button, Dialog, DialogButtons, Empty, Field, Page, Tag } from '../ui/ui'
+import { Button, Dialog, DialogButtons, Field, Page, Tag } from '../ui/ui'
+import { Nothing } from './Nothing'
 import { useAction } from '../ui/Notices'
 import { useOffice } from './office'
 
@@ -176,7 +177,7 @@ function Warnings({ items, ready }: { items: Warning[]; ready: boolean }) {
       >
         <Megaphone size={18} aria-hidden="true" /> Warn the public
       </Button>
-      {ready && sorted.length === 0 && <Empty title="No warnings sent." />}
+      {ready && sorted.length === 0 && <Nothing title="No warnings sent." />}
       <ul className="space-y-3">
         {sorted.map((warning) => (
           <Item
@@ -218,9 +219,9 @@ function OnMap() {
   return (
     <>
       {shown.length === 0 && (
-        <Empty title="No open incident is on the citizens’ map.">
+        <Nothing title="No open incident is on the citizens’ map.">
           When you confirm a report, tick “Also show it on the citizens’ map”.
-        </Empty>
+        </Nothing>
       )}
       <ul className="space-y-3">
         {shown.map((incident) => (
@@ -286,7 +287,7 @@ function Posts() {
   }
   return (
     <>
-      {ready && sorted.length === 0 && <Empty title="No community posts yet." />}
+      {ready && sorted.length === 0 && <Nothing title="No community posts yet." />}
       <ul className="space-y-3">
         {sorted.map((post) => (
           <Item

@@ -227,7 +227,28 @@ function SameTick({
   )
 }
 
-export function JoinDialog({ incident, onClose }: Props) {
+/** Nobody can say that two reports are the same before both are read completely. */
+export function JoinDialog(props: Props) {
+  const { incidents } = useLive()
+  const { id, townId } = props.incident
+  const waiting = incidents.some((one) => one.partial && (one.id === id || one.townId === townId))
+  // A report that arrives later must not take the ticks away.
+  const [started, setStarted] = useState(!waiting)
+  if (!waiting && !started) setStarted(true)
+  if (started) return <JoinForm {...props} />
+  return (
+    <Dialog title="Which reports are the same?" onClose={props.onClose}>
+      <p role="status" className="py-4 text-[17px]">
+        Getting the details of these reports. You can join them when we know who is in danger.
+      </p>
+      <DialogButtons>
+        <Button onClick={props.onClose}>Go back</Button>
+      </DialogButtons>
+    </Dialog>
+  )
+}
+
+function JoinForm({ incident, onClose }: Props) {
   const { incidents, teamsOn } = useLive()
   const navigate = useNavigate()
   const [busy, run] = useAction()
@@ -236,7 +257,9 @@ export function JoinDialog({ incident, onClose }: Props) {
     () => new Set(safeToJoin(incident, likely).map((other) => other.id)),
   )
   const all = incidents
-    .filter((other) => other.id !== incident.id && other.townId === incident.townId)
+    .filter(
+      (other) => other.id !== incident.id && other.townId === incident.townId && !other.partial,
+    )
     .map((other) => ({ other, km: kmApart(incident, other), likely: likely.includes(other) }))
   const measured = all
     .filter(({ km }) => km !== undefined)

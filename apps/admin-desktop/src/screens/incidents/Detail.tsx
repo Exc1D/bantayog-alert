@@ -114,7 +114,12 @@ export function DetailHead({
         <ArrowLeft size={18} aria-hidden="true" /> {back}
       </Link>
       <div className="flex items-start gap-3">
-        <TypeIcon type={incident.type} severity={incident.severity} size={52} />
+        <TypeIcon
+          type={incident.type}
+          severity={incident.severity}
+          partial={incident.partial ?? false}
+          size={52}
+        />
         <div className="min-w-0">
           <h1
             ref={title}
@@ -128,7 +133,7 @@ export function DetailHead({
             <p className="text-[17px] font-semibold">Near: {incident.landmark}</p>
           )}
           <p className="text-[14px] text-quiet">
-            <DangerWord severity={incident.severity} /> · {when}
+            <DangerWord severity={incident.severity} partial={incident.partial ?? false} /> · {when}
           </p>
         </div>
       </div>
@@ -318,7 +323,9 @@ function MoreActions({ incident, teams }: { incident: Incident; teams: Team[] })
       >
         <Megaphone size={18} aria-hidden="true" /> Warn the public about this
       </Button>
-      {!incident.doubt && <SetPlace incident={incident} label="Move the pin" />}
+      {!incident.doubt && !incident.partial && (
+        <SetPlace incident={incident} label="Move the pin" />
+      )}
       <MapStatus incident={incident} />
       {stage === 'moving' && (
         <Button
@@ -381,6 +388,12 @@ export function Detail({ id }: { id: string }) {
         when={`Reported ${ago(incident.reportedAt, now)}, ${clock(incident.reportedAt)}`}
       />
       <Steps at={stepOf(incident, teams)} />
+      {incident.partial && (
+        <p role="status" className="rounded-xl border border-warn/50 bg-warn/10 px-4 py-3">
+          <strong className="text-warn">Getting the details…</strong> We do not know yet if people
+          are trapped or hurt, or if the place is sure.
+        </p>
+      )}
       <RiskBanner life={incident.lifeSafety} />
       <PlaceDoubt incident={incident} />
       <SameIncidentHint incident={incident} />

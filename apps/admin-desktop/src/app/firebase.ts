@@ -50,6 +50,10 @@ if (!useEmulator) {
 }
 
 export const db = getFirestore(firebaseApp)
+/** Answers without reading anything, so it can be asked whether the line is alive. */
+export const FIRESTORE_URL = useEmulator
+  ? 'http://127.0.0.1:8081/'
+  : 'https://firestore.googleapis.com/'
 // Keep eager SDK initialization explicit: tests that import this module must mock it.
 export const auth = getAuth(firebaseApp)
 export const functions = getFunctions(firebaseApp, 'asia-southeast1')

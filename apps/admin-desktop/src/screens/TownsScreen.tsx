@@ -29,6 +29,7 @@ function useDesk(now: number): (townId: string) => Desk {
 const isBehind = (town: Town) => town.stuck.length > 0
 
 function Numbers({ town }: { town: Town }) {
+  const { stale } = useLive()
   const cells = [
     { label: 'To check', n: town.check },
     { label: 'Need a team', n: town.send },
@@ -42,9 +43,10 @@ function Numbers({ town }: { town: Town }) {
         <div key={label} className="flex flex-col-reverse justify-end">
           <dt className="text-[13px] leading-tight text-quiet">{label}</dt>
           <dd
-            className={`tnum text-[22px] font-bold leading-tight ${low ? 'text-warn' : n === 0 ? 'text-quiet' : 'text-ink'}`}
+            className={`tnum text-[22px] font-bold leading-tight ${low && !stale ? 'text-warn' : n === 0 ? 'text-quiet' : 'text-ink'}`}
           >
-            {n}
+            {/* Without a line a zero would be a promise. */}
+            {stale && n === 0 ? '–' : n}
           </dd>
         </div>
       ))}
@@ -52,8 +54,9 @@ function Numbers({ town }: { town: Town }) {
   )
 }
 
-function statusLine(town: Town): string {
+function statusLine(town: Town, stale: boolean): string {
   if (isBehind(town)) return `${count(town.stuck.length, 'incident needs', 'incidents need')} help`
+  if (stale) return 'We cannot see this town right now'
   if (openWork(town) === 0) return 'Nothing open'
   return town.deciding > 0
     ? `${count(town.deciding, 'problem')}, the town is deciding`
@@ -110,6 +113,7 @@ function DeskLine({ desk, alone }: { desk: Desk; alone: boolean }) {
 }
 
 function TownRow({ town, desk }: { town: Town; desk: Desk }) {
+  const { stale } = useLive()
   const behind = isBehind(town)
   // An empty desk only matters where there is work on it.
   const alone = desk !== null && !desk.here && openWork(town) > 0
@@ -126,7 +130,7 @@ function TownRow({ town, desk }: { town: Town; desk: Desk }) {
             {town.label}
           </Link>
           <p className={`text-[14px] font-semibold ${behind ? 'text-warn' : 'text-quiet'}`}>
-            {statusLine(town)}
+            {statusLine(town, stale)}
           </p>
           <DeskLine desk={desk} alone={alone} />
         </div>
@@ -141,7 +145,12 @@ function TownRow({ town, desk }: { town: Town; desk: Desk }) {
 }
 
 /** Never says that all is well when nobody is there to say so. */
-function title(behind: Town[], alone: Town[], deciding: number): { title: string; hint: string } {
+function title(
+  behind: Town[],
+  alone: Town[],
+  deciding: number,
+  stale: boolean,
+): { title: string; hint: string } {
   const [first] = behind
   const [empty] = alone
   if (first) {
@@ -151,6 +160,12 @@ function title(behind: Town[], alone: Town[], deciding: number): { title: string
           ? `${first.label} needs help`
           : `${String(behind.length)} towns need help`,
       hint: 'Call the town, or open the incident and send someone yourself.',
+    }
+  }
+  if (stale) {
+    return {
+      title: 'We cannot see the towns right now',
+      hint: 'Below is what we knew before. Call the towns to be sure.',
     }
   }
   if (empty) {
@@ -176,7 +191,7 @@ function title(behind: Town[], alone: Town[], deciding: number): { title: string
 
 /** The province's first question: which town needs me? */
 export default function TownsScreen() {
-  const { incidents, teams, responders, around } = useLive()
+  const { incidents, teams, responders, around, stale } = useLive()
   const now = useNow()
   const deskOf = useDesk(now)
   const watch = useWatch(now)
@@ -192,7 +207,7 @@ export default function TownsScreen() {
   ]
   const deciding = towns.reduce((sum, town) => sum + town.deciding, 0)
   return (
-    <Page {...title(towns.filter(isBehind), alone, deciding)}>
+    <Page {...title(towns.filter(isBehind), alone, deciding, stale)}>
       <ul className="space-y-3">
         {rows.map((town) => (
           <TownRow key={town.id} town={town} desk={deskOf(town.id)} />

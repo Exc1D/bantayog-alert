@@ -8,6 +8,7 @@ import {
   distance,
   failure,
   headline,
+  helpTitle,
   peopleAtRisk,
   phoneNumber,
   placeLine,
@@ -100,5 +101,15 @@ describe('words on screen', () => {
       'Ana pressed SOS. Tell Ana: people are trapped now',
     )
     expect(headline([], names)).toBeNull()
+
+    // The answer may be there without us knowing.
+    const unheard = silent('Ben', 'Carlo').map((one) => ({
+      ...one,
+      ...(one.team && { team: { ...one.team, unheard: 'lost' as const } }),
+    }))
+    const known = 'We do not know if Ben and Carlo answered. Call them'
+    expect(headline(unheard, names)).toBe(known)
+    expect(helpTitle(unheard, names)).toBe(known)
+    expect(headline([...silent('Ana'), ...unheard], names)).toBe(`Ana did not answer. ${known}`)
   })
 })

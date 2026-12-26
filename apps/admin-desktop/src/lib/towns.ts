@@ -1,5 +1,6 @@
 import {
   byDanger,
+  isLate,
   isLifeAtRisk,
   isWaitingForAnswer,
   isWorking,
@@ -34,7 +35,7 @@ function columnOf(look: Look, { teams, requests }: Around, now: number): Count |
   if (look.stage === 'close' || look.stage === 'done') return null
   const going = teams.filter(isWorking)
   if (going.some((team) => !isWaitingForAnswer(team))) return 'working'
-  if (going.some((team) => team.answerBy >= now)) return 'waiting'
+  if (going.some((team) => !isLate(team, now))) return 'waiting'
   return requests.some((request) => requestState(request, now) === 'pending') ? 'waiting' : 'send'
 }
 
