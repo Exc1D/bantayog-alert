@@ -13,6 +13,7 @@ import { withIdempotency } from '../../idempotency/guard.js'
 import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
 import { bantayogErrorToHttps, requireAuth } from '../shared/https-error.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
+import { getAdminCallableCorsOrigins } from '../shared/callable-config.js'
 
 const reopenReportSchema = z
   .object({
@@ -38,13 +39,13 @@ interface ReopenReportCoreDeps {
 export async function reopenReportCore(
   db: Firestore,
   deps: ReopenReportCoreDeps,
-): Promise<{ reportId: string; status: 'reopened' }> {
+): Promise<{ reportId: string; status: 'reopened' | 'new' }> {
   const correlationId = crypto.randomUUID()
 
   const { now: _now, ...idempotentPayload } = deps
   const { result } = await withIdempotency<
     Omit<ReopenReportCoreDeps, 'now'>,
-    { reportId: string; status: 'reopened' }
+    { reportId: string; status: 'reopened' | 'new' }
   >(
     db,
     {
@@ -91,12 +92,13 @@ export async function reopenReportCore(
         }
 
         const from = report.status as ReportStatus
-        const to = 'reopened' as const
+        // A report wrongly marked "not real" was never checked, so it starts over.
+        const to = from === 'cancelled_false_report' ? ('new' as const) : ('reopened' as const)
 
-        if (from !== 'closed') {
+        if (from !== 'closed' && from !== 'cancelled_false_report') {
           throw new BantayogError(
             BantayogErrorCode.FAILED_PRECONDITION,
-            `reopenReport requires status closed (got: ${from})`,
+            `reopenReport requires status closed or cancelled_false_report (got: ${from})`,
           )
         }
 
@@ -171,6 +173,7 @@ export const reopenReport = onCall(
     enforceAppCheck: shouldEnforceAppCheck(),
     maxInstances: 10,
     timeoutSeconds: 10,
+    cors: getAdminCallableCorsOrigins(),
   },
   async (request: CallableRequest<unknown>) => {
     const actor = requireAuth(request, ['municipal_admin', 'provincial_superadmin'])

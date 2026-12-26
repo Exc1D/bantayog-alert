@@ -141,14 +141,15 @@ export async function dispatchResponderCore(
         const dispatchId = deps.reportId + '_' + deps.responderUid
         const dispatchRef = db.collection('dispatches').doc(dispatchId)
 
-        const { report, responder, from, otherTeams, request } = await validateDispatchTransaction({
-          tx,
-          db,
-          deps,
-          reportRef,
-          responderRef,
-          dispatchRef,
-        })
+        const { report, responder, from, otherTeams, openSos, request } =
+          await validateDispatchTransaction({
+            tx,
+            db,
+            deps,
+            reportRef,
+            responderRef,
+            dispatchRef,
+          })
 
         // Last read of the transaction: every write below must come after it.
         const brief = await readResponderBrief(tx, db, deps.reportId)
@@ -173,6 +174,7 @@ export async function dispatchResponderCore(
           brief,
           report,
           otherTeams,
+          openSos,
           request,
         })
 

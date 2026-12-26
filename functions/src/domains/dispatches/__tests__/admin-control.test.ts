@@ -1,0 +1,348 @@
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { Timestamp } from 'firebase-admin/firestore'
+
+vi.mock('firebase-admin/database', () => ({ getDatabase: vi.fn(() => ({})) }))
+vi.mock('../../ops/fcm-send.js', () => ({
+  sendFcmToResponder: vi.fn(() => Promise.resolve({ warnings: [] })),
+  sendFcmToCitizen: vi.fn(() => Promise.resolve({ warnings: [] })),
+}))
+
+import { adminTestDb } from '../../../__tests__/helpers/admin-test-db.js'
+import { answerSosCore } from '../../agency/answer-sos.js'
+import { requestBackupCore } from '../../agency/request-backup.js'
+import { triggerSosCore } from '../../agency/trigger-sos.js'
+import { officeSeenCore } from '../../ops/office-seen.js'
+import { closeReportCore } from '../../reports/close-report.js'
+import { incidentHistoryCore } from '../../reports/incident-history.js'
+import { mergeDuplicatesCore } from '../../reports/merge-duplicates.js'
+import { rejectReportCore } from '../../reports/reject-report.js'
+import { reopenReportCore } from '../../reports/reopen-report.js'
+import { separateReportCore } from '../../reports/separate-report.js'
+import { acceptDispatchCore } from '../accept-dispatch.js'
+import { declineAgencyHelpCore, requestAgencyHelpCore } from '../agency-help.js'
+import { cancelDispatchCore } from '../cancel-dispatch.js'
+import { declineDispatchCore } from '../decline-dispatch.js'
+import { dispatchResponderCore } from '../dispatch-responder.js'
+import { markHandledCore } from '../mark-handled.js'
+
+const db = adminTestDb('admin-control-test')
+const START = 1_800_000_000_000
+let tick = 0
+/** Every action happens a second after the one before. */
+const key = () => ({
+  idempotencyKey: crypto.randomUUID(),
+  now: Timestamp.fromMillis(START + ++tick * 1000),
+})
+
+const ana = { uid: 'ana', claims: { role: 'municipal_admin', municipalityId: 'daet' } }
+const labo = { uid: 'lito', claims: { role: 'municipal_admin', municipalityId: 'labo' } }
+const province = { uid: 'pia', claims: { role: 'provincial_superadmin' } }
+const fire = { uid: 'fina', claims: { role: 'agency_admin', agencyId: 'bfp' } }
+const police = { uid: 'pol', claims: { role: 'agency_admin', agencyId: 'pnp' } }
+
+const read = async (path: string) => (await db.doc(path).get()).data()
+
+async function seedReport(id: string, status: string, extra: Record<string, unknown> = {}) {
+  await db
+    .collection('reports')
+    .doc(id)
+    .set({
+      status,
+      municipalityId: 'daet',
+      municipalityLabel: 'Daet',
+      barangayId: 'Bagasbas',
+      reportType: 'fire',
+      severity: 'medium',
+      description: 'House on fire',
+      publicLocation: { lat: 14.1, lng: 122.9 },
+      submittedAt: START - 60_000,
+      ...extra,
+    })
+  await db.collection('report_ops').doc(id).set({ municipalityId: 'daet', status })
+  await db
+    .collection('report_private')
+    .doc(id)
+    .set({ municipalityId: 'daet', reporterUid: 'citizen' })
+}
+
+async function seed() {
+  await seedReport('r1', 'verified')
+  for (const [uid, name, agencyId] of [
+    ['bfp1', 'Ben Fuego', 'bfp'],
+    ['res1', 'Carlo Nieva', 'mdrrmo-daet'],
+  ] as const) {
+    await db.collection('responders').doc(uid).set({
+      displayName: name,
+      agencyId,
+      municipalityId: 'daet',
+      isActive: true,
+      accountStatus: 'active',
+      availabilityStatus: 'available',
+    })
+  }
+  for (const [uid, displayName, role] of [
+    ['ana', 'Ana Reyes', 'municipal_admin'],
+    ['fina', 'Fina Santos', 'agency_admin'],
+    ['citizen', 'Secret Citizen', 'citizen'],
+  ] as const) {
+    await db.collection('users').doc(uid).set({ displayName, role })
+  }
+  await db.doc('agencies/bfp').set({ displayName: 'BFP', shortCode: 'BFP' })
+}
+
+const send = (actor: typeof ana | typeof fire, responderUid: string, x = {}) =>
+  dispatchResponderCore(db, { reportId: 'r1', responderUid, actor, ...x, ...key() })
+const sos = (uid: string) =>
+  triggerSosCore(db, {
+    dispatchId: `r1_${uid}`,
+    actor: { uid, claims: { role: 'responder' } },
+    now: key().now,
+  })
+const onScene = (uid: string) =>
+  db
+    .collection('dispatches')
+    .doc('r1_' + uid)
+    .update({ status: 'on_scene' })
+const ask = () =>
+  requestAgencyHelpCore(db, { reportId: 'r1', agencyId: 'bfp', actor: ana, ...key() })
+
+let available = false
+beforeAll(async () => {
+  available = await fetch('http://127.0.0.1:8081').then(
+    (response) => response.ok,
+    () => false,
+  )
+})
+afterEach(async () => {
+  if (!available) return
+  for (const collection of await db.listCollections()) await db.recursiveDelete(collection)
+})
+
+const test = (name: string, run: () => Promise<void>) => {
+  it(name, async ({ skip }) => {
+    if (!available) skip()
+    await run()
+  })
+}
+
+describe('an SOS', () => {
+  const answer = (actor: typeof ana | typeof police) =>
+    answerSosCore(db, { dispatchId: 'r1_res1', outcome: 'safe', actor, ...key() })
+
+  test('stays open when the team is stopped, and when the same person is sent again', async () => {
+    await seed()
+    await send(ana, 'res1')
+    await onScene('res1')
+    await sos('res1')
+    await cancelDispatchCore(db, {
+      dispatchId: 'r1_res1',
+      reason: 'admin_error',
+      actor: ana,
+      ...key(),
+    })
+    expect(await read('dispatches/r1_res1')).toMatchObject({ status: 'cancelled', sosOpen: true })
+    await send(ana, 'res1')
+    expect(await read('dispatches/r1_res1')).toMatchObject({
+      status: 'pending',
+      sosOpen: true,
+      sosByUid: 'res1',
+    })
+  })
+
+  test('is answered once, by whoever is responsible, and can be pressed again', async () => {
+    await seed()
+    await send(ana, 'res1')
+    await onScene('res1')
+    await sos('res1')
+    await expect(sos('res1')).rejects.toMatchObject({ code: 'FAILED_PRECONDITION' })
+    await expect(answer(police)).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    await expect(answer(labo)).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    await answer(ana)
+    expect(await read('dispatches/r1_res1')).toMatchObject({
+      sosOpen: false,
+      sosAnsweredBy: 'ana',
+    })
+    await expect(answer(ana)).rejects.toMatchObject({ code: 'FAILED_PRECONDITION' })
+    await sos('res1')
+    expect(await read('dispatches/r1_res1')).toMatchObject({ sosOpen: true })
+  })
+})
+
+describe('asking an agency', () => {
+  test('gives five minutes when people are trapped or hurt, thirty when not', async () => {
+    await seed()
+    const wait = async () => {
+      const { requestId } = await ask()
+      const request = await read(`agency_assistance_requests/${requestId}`)
+      return (Number(request?.expiresAt) - Number(request?.createdAt)) / 60_000
+    }
+    expect(await wait()).toBe(30)
+    await db.recursiveDelete(db.collection('agency_assistance_requests'))
+    await db.doc('report_ops/r1').update({ triage: { peopleTrapped: false, peopleInjured: true } })
+    expect(await wait()).toBe(5)
+  })
+
+  test('an agency whose team said no may send another, or then say no itself', async () => {
+    await seed()
+    const { requestId } = await ask()
+    await send(fire, 'bfp1', { requestId })
+    const no = () =>
+      declineAgencyHelpCore(db, { requestId, reason: 'All out', actor: fire, ...key() })
+    await expect(no()).rejects.toMatchObject({ code: 'FAILED_PRECONDITION' })
+    await declineDispatchCore(db, {
+      dispatchId: 'r1_bfp1',
+      declineReason: 'Truck broken',
+      actor: { uid: 'bfp1', claims: { role: 'responder', municipalityId: 'daet' } },
+      ...key(),
+    })
+    await no()
+    expect(await read(`agency_assistance_requests/${requestId}`)).toMatchObject({
+      status: 'declined',
+      declinedReason: 'All out',
+    })
+  })
+
+  test('stops asking once the incident is closed', async () => {
+    await seed()
+    const { requestId } = await ask()
+    await closeReportCore(db, { reportId: 'r1', closureSummary: 'Out', actor: ana, ...key() })
+    expect(await read(`agency_assistance_requests/${requestId}`)).toMatchObject({
+      status: 'fulfilled',
+    })
+  })
+
+  test('the team carries the place, so the agency can see who is near', async () => {
+    await seed()
+    await send(ana, 'bfp1')
+    expect((await read('dispatches/r1_bfp1'))?.incident).toMatchObject({
+      location: { lat: 14.1, lng: 122.9 },
+    })
+  })
+
+  test('is refused for a report that was joined or marked not real', async () => {
+    await seed()
+    for (const status of ['merged_as_duplicate', 'cancelled_false_report', 'closed']) {
+      await db.doc('reports/r1').update({ status })
+      await expect(ask()).rejects.toMatchObject({ code: 'FAILED_PRECONDITION' })
+    }
+  })
+})
+
+describe('"nobody else is needed"', () => {
+  test('is for whoever runs the incident', async () => {
+    await seed()
+    await send(ana, 'res1')
+    const { requestId } = await ask()
+    const team = { kind: 'team' as const, id: 'r1_res1' }
+    const request = { kind: 'request' as const, id: requestId }
+    await expect(markHandledCore(db, { ...team, actor: labo, ...key() })).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    })
+    await expect(markHandledCore(db, { ...request, actor: fire, ...key() })).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    })
+    await markHandledCore(db, { ...team, actor: ana, ...key() })
+    await markHandledCore(db, { ...request, actor: ana, ...key() })
+    expect(await read('dispatches/r1_res1')).toMatchObject({ handledBy: 'ana', status: 'pending' })
+    expect(await read(`agency_assistance_requests/${requestId}`)).toMatchObject({
+      handledBy: 'ana',
+      status: 'pending',
+    })
+  })
+})
+
+describe('undoing a mistake', () => {
+  test('a report marked not real goes back to be checked', async () => {
+    await seedReport('r1', 'new')
+    await rejectReportCore(db, { reportId: 'r1', reason: 'obviously_false', actor: ana, ...key() })
+    const open = (actor: typeof ana) =>
+      reopenReportCore(db, { reportId: 'r1', reason: 'It was real', actor, ...key() })
+    await expect(open(labo)).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    await open(ana)
+    expect(await read('reports/r1')).toMatchObject({ status: 'new' })
+    expect(await read('report_ops/r1')).toMatchObject({ status: 'new' })
+  })
+
+  test('a joined report becomes its own incident again and takes its photos along', async () => {
+    await seedReport('r1', 'verified', { mediaRefs: ['a'] })
+    await seedReport('r2', 'new', { mediaRefs: ['b'] })
+    await mergeDuplicatesCore(
+      db,
+      { primaryReportId: 'r1', duplicateReportIds: ['r2'], idempotencyKey: crypto.randomUUID() },
+      {
+        uid: 'ana',
+        claims: { ...ana.claims, role: 'municipal_admin', active: true, auth_time: 0 },
+      },
+    )
+    expect(await read('reports/r1')).toMatchObject({ mediaRefs: ['a', 'b'] })
+    const separate = (actor: typeof ana) =>
+      separateReportCore(db, { reportId: 'r2', actor, ...key() })
+    await expect(separate(labo)).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    await separate(ana)
+    const report = await read('reports/r2')
+    expect(report).toMatchObject({ status: 'new', mediaRefs: ['b'] })
+    expect(report).not.toHaveProperty('mergedInto')
+    expect(await read('report_ops/r2')).toMatchObject({ status: 'new' })
+    expect(await read('reports/r1')).toMatchObject({ mediaRefs: ['a'] })
+    await expect(separate(ana)).rejects.toMatchObject({ code: 'FAILED_PRECONDITION' })
+  })
+})
+
+describe('the history of an incident', () => {
+  const history = async (actor: typeof ana | typeof fire) =>
+    (await incidentHistoryCore(db, { reportId: 'r1', actor, now: key().now })).lines
+
+  test('names who did what, in order, and never the citizen', async () => {
+    await seed()
+    await send(ana, 'res1')
+    const responder = { uid: 'res1', claims: { role: 'responder', municipalityId: 'daet' } }
+    await acceptDispatchCore(db, { dispatchId: 'r1_res1', actor: responder, ...key() })
+    await requestBackupCore(db, {
+      dispatchId: 'r1_res1',
+      reason: 'Need a boat',
+      actor: responder,
+      ...key(),
+    })
+    await sos('res1')
+    await answerSosCore(db, {
+      dispatchId: 'r1_res1',
+      outcome: 'safe',
+      actor: ana,
+      ...key(),
+    })
+    const { requestId } = await ask()
+    await declineAgencyHelpCore(db, { requestId, reason: 'All out', actor: fire, ...key() })
+
+    const lines = await history(ana)
+    expect(lines.map(({ what, who, team, reason }) => [what, who, team, reason])).toEqual([
+      ['report_submitted', undefined, undefined, undefined],
+      ['pending', 'Ana Reyes', 'Carlo Nieva', undefined],
+      ['accepted', 'Carlo Nieva', 'Carlo Nieva', undefined],
+      ['backup_requested', 'Carlo Nieva', 'Carlo Nieva', 'Need a boat'],
+      ['sos', 'Carlo Nieva', 'Carlo Nieva', undefined],
+      ['sos_answered', 'Ana Reyes', 'Carlo Nieva', 'safe'],
+      ['agency_asked', 'Ana Reyes', undefined, undefined],
+      ['agency_declined', 'Fina Santos', undefined, 'All out'],
+    ])
+    expect(JSON.stringify(lines)).not.toContain('Secret Citizen')
+  })
+
+  test('shows an agency only its own part, and nothing to anyone else', async () => {
+    await seed()
+    await send(ana, 'res1')
+    await expect(history(fire)).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    await expect(history(labo)).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    await ask()
+    expect((await history(fire)).map(({ what }) => what)).toEqual(['agency_asked'])
+  })
+})
+
+describe('when an office was last seen', () => {
+  test('a town leaves its own time, and only the province reads them', async () => {
+    await officeSeenCore(db, { actor: ana, now: Timestamp.fromMillis(START) })
+    const forTown = await officeSeenCore(db, { actor: labo, now: Timestamp.fromMillis(START + 5) })
+    expect(forTown.towns).toEqual({})
+    const { towns } = await officeSeenCore(db, { actor: province, now: key().now })
+    expect(towns).toEqual({ daet: START, labo: START + 5 })
+  })
+})

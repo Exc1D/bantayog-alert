@@ -120,6 +120,7 @@ export async function acceptDispatchCore(
         tx.set(evRef, {
           type: 'status_changed',
           dispatchId: deps.dispatchId,
+          reportId,
           from: 'pending',
           to: 'accepted',
           actorUid: deps.actor.uid,

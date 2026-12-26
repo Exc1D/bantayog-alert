@@ -105,10 +105,20 @@ export async function closeReportCore(
         // All reads before the first write: Firestore rejects a transaction that
         // reads after writing, which failed every close.
         const reportOpsRef = db.collection('report_ops').doc(deps.reportId)
-        const [reportOpsSnap, activeTeams] = await Promise.all([
+        const [reportOpsSnap, activeTeams, requests] = await Promise.all([
           tx.get(reportOpsRef),
           readActiveTeams(tx, db, deps.reportId),
+          tx.get(
+            db.collection('agency_assistance_requests').where('reportId', '==', deps.reportId),
+          ),
         ])
+
+        // Nobody has to answer for an incident that is over.
+        for (const request of requests.docs) {
+          if (['pending', 'accepted'].includes(String(request.data().status))) {
+            tx.update(request.ref, { status: 'fulfilled' })
+          }
+        }
 
         // Stand down every team so nobody can advance after closure.
         for (const team of activeTeams) {

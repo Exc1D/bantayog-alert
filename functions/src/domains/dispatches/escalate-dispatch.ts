@@ -168,6 +168,8 @@ export async function escalateDispatchCore(db: Firestore, deps: EscalateDispatch
         tx.set(db.collection('dispatch_events').doc(), {
           type: 'escalation_attempted',
           dispatchId: parsed.dispatchId,
+          reportId,
+          actorUid: deps.actor.uid,
           fromResponderUid: dispatch.assignedTo?.uid ?? '',
           toResponderUid: parsed.newResponderUid,
           agencyId: responder.agencyId,

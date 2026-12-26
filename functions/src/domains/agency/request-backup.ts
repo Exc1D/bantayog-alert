@@ -7,6 +7,7 @@ import { withIdempotency } from '../../idempotency/guard.js'
 import { bantayogErrorToHttps, requireAuth } from '../shared/https-error.js'
 import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
+import { writeTeamEvent } from '../dispatches/team-event.js'
 import { readActiveAssignedDispatch } from '../dispatches/assigned-dispatch.js'
 
 const requestBackupSchema = z
@@ -73,6 +74,15 @@ export async function requestBackupCore(
         tx.update(db.collection('dispatches').doc(dispatchId), {
           backupRequestedAt: nowMs,
           backupReason: reason,
+        })
+
+        writeTeamEvent(tx, db, {
+          type: 'backup_requested',
+          dispatchId,
+          dispatch,
+          actorUid: actor.uid,
+          at: nowMs,
+          reason,
         })
 
         tx.set(db.collection('admin_notifications').doc(), {

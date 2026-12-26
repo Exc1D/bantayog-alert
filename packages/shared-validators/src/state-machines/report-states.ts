@@ -54,6 +54,9 @@ export const REPORT_TRANSITIONS: readonly [ReportStatus, ReportStatus][] = [
   ['on_scene', 'closed'],
   ['closed', 'reopened'],
   ['reopened', 'assigned'],
+  // Undoing a mistake: 'not real' and 'joined' both go back to be checked again.
+  ['cancelled_false_report', 'new'],
+  ['merged_as_duplicate', 'new'],
   // Admin cancellations from any active state
   ['new', 'cancelled'],
   ['awaiting_verify', 'cancelled'],

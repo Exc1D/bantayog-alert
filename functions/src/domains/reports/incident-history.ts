@@ -1,0 +1,170 @@
+import type { DocumentData, Firestore } from 'firebase-admin/firestore'
+import { z } from 'zod'
+import { BantayogError, BantayogErrorCode } from '@bantayog/shared-validators'
+import { ADMIN_ROLES, coversTown, type AdminClaims } from '../dispatches/dispatch-scope.js'
+import { adminCallable, type AdminDeps } from '../shared/admin-callable.js'
+
+const schema = z.object({ reportId: z.string().min(1).max(128) }).strict()
+
+export interface HistoryLine {
+  at: number
+  /** What happened: a status, or the kind of event. The admin app words it. */
+  what: string
+  /** Who did it, by name. Missing for a citizen and for the system itself. */
+  who?: string
+  /** The responder it happened to. */
+  team?: string
+  agencyId?: string
+  reason?: string
+}
+
+type Entry = Omit<HistoryLine, 'who' | 'team'> & { whoUid?: string; teamUid?: string }
+
+const text = (value: unknown) => (typeof value === 'string' && value ? value : undefined)
+
+// Some writers store a Timestamp, others milliseconds.
+function millis(value: unknown): number {
+  if (typeof value === 'number') return value
+  const { toMillis } = (value ?? {}) as { toMillis?: () => number }
+  return toMillis ? toMillis.call(value) : 0
+}
+
+function entry(
+  data: DocumentData,
+  what: string,
+  extra: { whoUid?: unknown; teamUid?: unknown } = {},
+): Entry {
+  const whoUid = text(extra.whoUid)
+  const teamUid = text(extra.teamUid)
+  const joined = typeof data.mergedCount === 'number' ? String(data.mergedCount) : undefined
+  const reason = text(data.reason) ?? joined
+  const agencyId = text(data.agencyId)
+  return {
+    at: millis(data.at),
+    what,
+    ...(whoUid && { whoUid }),
+    ...(teamUid && { teamUid }),
+    ...(reason && { reason }),
+    ...(agencyId && { agencyId }),
+  }
+}
+
+// The report follows its team, so these would say everything twice.
+const FROM_THE_TEAM = ['assigned', 'acknowledged', 'en_route', 'on_scene', 'resolved']
+
+function reportEntry(data: DocumentData): Entry | null {
+  const what = text(data.eventType) ?? text(data.to)
+  if (!what || what === 'report_submitted' || FROM_THE_TEAM.includes(what)) return null
+  // Going back to 'verified' only says that the last team left.
+  if (what === 'verified' && FROM_THE_TEAM.includes(String(data.from))) return null
+  return entry(data, what, { whoUid: data.actor })
+}
+
+/** A dispatch keeps its ID when it is handed over, so its person changes on the way. */
+function teamEntries(reportId: string, events: DocumentData[]): Entry[] {
+  const holder = new Map<string, string>()
+  return events
+    .sort((a, b) => millis(a.at) - millis(b.at))
+    .flatMap((data) => {
+      const id = String(data.dispatchId)
+      const now = holder.get(id) ?? id.slice(reportId.length + 1)
+      if (data.type === 'escalation_attempted') {
+        const next = String(data.toResponderUid)
+        holder.set(id, next)
+        return [entry(data, 'handed_over', { whoUid: data.actorUid, teamUid: next })]
+      }
+      const what = data.type === 'status_changed' ? text(data.to) : text(data.type)
+      if (!what || what.startsWith('notification') || what === 'deadline_exceeded') return []
+      return [entry(data, what, { whoUid: data.actorUid, teamUid: data.responderUid ?? now })]
+    })
+}
+
+async function namesOf(db: Firestore, uids: string[]): Promise<Map<string, string>> {
+  if (uids.length === 0) return new Map()
+  const [users, responders] = await Promise.all(
+    ['users', 'responders'].map((name) =>
+      db.getAll(...uids.map((uid) => db.collection(name).doc(uid))),
+    ),
+  )
+  const names = new Map<string, string>()
+  for (const snap of [...(users ?? []), ...(responders ?? [])]) {
+    const name = text(snap.data()?.displayName)
+    // A citizen's name is never shown.
+    if (name && snap.data()?.role !== 'citizen') names.set(snap.id, name)
+  }
+  return names
+}
+
+function mayRead(claims: AdminClaims, report: DocumentData, agencyIds: unknown[]): boolean {
+  return claims.role === 'agency_admin'
+    ? Boolean(claims.agencyId) && agencyIds.includes(claims.agencyId)
+    : coversTown(claims, report.municipalityId)
+}
+
+/**
+ * Who did what and when, with names, oldest first. Read on the server because
+ * no admin may read every other admin's account, and an agency sees only what
+ * its own people did.
+ */
+export async function incidentHistoryCore(
+  db: Firestore,
+  { reportId, actor }: AdminDeps<z.infer<typeof schema>>,
+): Promise<{ lines: HistoryLine[] }> {
+  const about = (collection: string) =>
+    db.collection(collection).where('reportId', '==', reportId).get()
+  const [report, reportEvents, dispatches, requests] = await Promise.all([
+    db.collection('reports').doc(reportId).get(),
+    about('report_events'),
+    about('dispatches'),
+    about('agency_assistance_requests'),
+  ])
+  const data = report.data()
+  if (!data) throw new BantayogError(BantayogErrorCode.NOT_FOUND, 'Report not found')
+  const agencyIds = [
+    ...dispatches.docs.map(
+      (d): unknown => (d.data().assignedTo as DocumentData | undefined)?.agencyId,
+    ),
+    ...requests.docs.map((d): unknown => d.data().targetAgencyId),
+  ]
+  if (!mayRead(actor.claims, data, agencyIds)) {
+    throw new BantayogError(BantayogErrorCode.FORBIDDEN, 'Not your incident')
+  }
+
+  const ids = dispatches.docs.map((d) => d.id)
+  const teamEvents: DocumentData[] = []
+  // Firestore takes 30 values in one "in".
+  for (let i = 0; i < ids.length; i += 30) {
+    const some = ids.slice(i, i + 30)
+    const snap = await db.collection('dispatch_events').where('dispatchId', 'in', some).get()
+    teamEvents.push(...snap.docs.map((d) => d.data()))
+  }
+
+  const all = [
+    ...reportEvents.docs.flatMap((d) => reportEntry(d.data()) ?? []),
+    ...teamEntries(reportId, teamEvents),
+  ]
+  const own: Entry[] =
+    actor.claims.role === 'agency_admin'
+      ? all.filter((line) => line.agencyId === actor.claims.agencyId)
+      : [{ at: millis(data.submittedAt ?? data.createdAt), what: 'report_submitted' }, ...all]
+  const names = await namesOf(db, [
+    ...new Set(
+      own.flatMap(({ whoUid, teamUid }) => [whoUid, teamUid].filter((u) => u !== undefined)),
+    ),
+  ])
+  const lines = own
+    .sort((a, b) => a.at - b.at)
+    .map(({ whoUid, teamUid, ...line }): HistoryLine => {
+      const who = whoUid && names.get(whoUid)
+      const team = teamUid && names.get(teamUid)
+      return { ...line, ...(who && { who }), ...(team && { team }) }
+    })
+  return { lines }
+}
+
+export const incidentHistory = adminCallable({
+  name: 'incidentHistory',
+  roles: ADMIN_ROLES,
+  schema,
+  core: incidentHistoryCore,
+})

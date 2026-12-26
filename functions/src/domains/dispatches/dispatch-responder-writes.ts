@@ -22,6 +22,7 @@ interface WriteDispatchDocsArgs {
   brief: ResponderBrief
   report: Record<string, unknown>
   otherTeams: ActiveTeam[]
+  openSos: Record<string, unknown>
   request: { ref: DocumentReference; dispatchIds: string[] } | null
 }
 
@@ -42,6 +43,7 @@ export function writeDispatchDocs(args: WriteDispatchDocsArgs): void {
     brief,
     report,
     otherTeams,
+    openSos,
     request,
   } = args
   const dispatchId = dispatchRef.id
@@ -73,6 +75,7 @@ export function writeDispatchDocs(args: WriteDispatchDocsArgs): void {
     schemaVersion: 1,
     ...(brief.lifeSafety && { lifeSafety: brief.lifeSafety }),
     incident: dispatchIncident(report),
+    ...openSos,
   })
   writeDispatchContact(tx, db, {
     dispatchRef,

@@ -117,6 +117,8 @@ const dispatchIncidentSchema = z.object({
   severity: z.string(),
   municipalityLabel: z.string(),
   barangayId: z.string(),
+  /** The public pin, so the agency can see which of its people is nearest. */
+  location: z.object({ lat: z.number(), lng: z.number() }).optional(),
 })
 
 export type DispatchIncident = z.infer<typeof dispatchIncidentSchema>

@@ -79,6 +79,7 @@ export async function validateDispatchTransaction({
   responder: { agencyId: string; municipalityId: string } & Record<string, unknown>
   from: ReportStatus
   otherTeams: ActiveTeam[]
+  openSos: Record<string, unknown>
   request: Awaited<ReturnType<typeof readOpenRequestForAgency>> | null
 }> {
   const [reportSnap, responderSnap, dispatchSnap, otherTeams] = await Promise.all([
@@ -144,5 +145,13 @@ export async function validateDispatchTransaction({
     municipalityId: responder.municipalityId,
   }
 
-  return { report, responder: validatedResponder, from, otherTeams, request }
+  // Sending the same person again writes a new dispatch over the old one. An SOS
+  // nobody has answered must survive that.
+  const earlier = dispatchSnap.data()
+  const openSos =
+    earlier?.sosOpen === true
+      ? { sosOpen: true, sosTriggeredAt: earlier.sosTriggeredAt, sosByUid: earlier.sosByUid }
+      : {}
+
+  return { report, responder: validatedResponder, from, otherTeams, request, openSos }
 }

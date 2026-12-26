@@ -1,24 +1,20 @@
-import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https'
-import { Timestamp, type Firestore } from 'firebase-admin/firestore'
+import type { Firestore } from 'firebase-admin/firestore'
 import { z } from 'zod'
 import {
   agencyAssistanceRequestDocSchema,
   BantayogError,
   BantayogErrorCode,
-  isTerminalReportStatus,
   type ReportStatus,
 } from '@bantayog/shared-validators'
-import { adminDb } from '../../admin-init.js'
-import { withIdempotency } from '../../idempotency/guard.js'
-import { getAdminCallableCorsOrigins } from '../shared/callable-config.js'
-import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
-import { bantayogErrorToHttps, requireAuth } from '../shared/https-error.js'
-import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
-import { coversTown, toAdminClaims, type AdminClaims } from './dispatch-scope.js'
+import { writeReportEvent } from '../reports/report-event.js'
+import { adminCallable, onceForAdmin, type AdminDeps } from '../shared/admin-callable.js'
+import { coversTown, isActiveTeamStatus } from './dispatch-scope.js'
 import { readResponderBrief } from './responder-brief.js'
 
 /** After this the town is told nobody answered, and can ask someone else. */
 const REQUEST_LIFETIME_MS = 30 * 60 * 1000
+/** People trapped or hurt cannot wait half an hour to hear that nobody is coming. */
+const URGENT_LIFETIME_MS = 5 * 60 * 1000
 
 const REQUEST_TYPES = ['BFP', 'PNP', 'PCG', 'RED_CROSS', 'DPWH'] as const
 
@@ -39,14 +35,18 @@ const declineSchema = z
   })
   .strict()
 
-interface Actor {
-  uid: string
-  claims: AdminClaims
-}
+// Checked by the town, and not finished.
+const CAN_ASK: ReportStatus[] = [
+  'verified',
+  'reopened',
+  'assigned',
+  'acknowledged',
+  'en_route',
+  'on_scene',
+]
 
 function assertCanAskForHelp(status: ReportStatus): void {
-  const checked = !['draft_inbox', 'new', 'awaiting_verify'].includes(status)
-  if (checked && status !== 'resolved' && !isTerminalReportStatus(status)) return
+  if (CAN_ASK.includes(status)) return
   throw new BantayogError(
     BantayogErrorCode.FAILED_PRECONDITION,
     `Cannot ask for help on a ${status} report`,
@@ -79,160 +79,125 @@ function incidentCopy(
 
 export async function requestAgencyHelpCore(
   db: Firestore,
-  deps: z.infer<typeof requestSchema> & { actor: Actor; now: Timestamp },
+  deps: AdminDeps<z.infer<typeof requestSchema>>,
 ): Promise<{ requestId: string; status: 'pending' }> {
-  const { now, ...payload } = deps
-  const nowMs = now.toMillis()
-  const { result } = await withIdempotency(
-    db,
-    {
-      key: `requestAgencyHelp:${deps.actor.uid}:${deps.idempotencyKey}`,
-      payload,
-      now: () => nowMs,
-    },
-    () =>
-      db.runTransaction(async (tx) => {
-        const reportRef = db.collection('reports').doc(deps.reportId)
-        const [reportSnap, agencySnap] = await Promise.all([
-          tx.get(reportRef),
-          tx.get(db.collection('agencies').doc(deps.agencyId)),
-        ])
-        const report = reportSnap.data()
-        if (!report) throw new BantayogError(BantayogErrorCode.NOT_FOUND, 'Report not found')
-        if (!agencySnap.exists) {
-          throw new BantayogError(BantayogErrorCode.NOT_FOUND, 'Agency not found')
-        }
-        if (!coversTown(deps.actor.claims, report.municipalityId)) {
-          throw new BantayogError(BantayogErrorCode.FORBIDDEN, 'Report not in your municipality')
-        }
-        assertCanAskForHelp(report.status as ReportStatus)
+  const nowMs = deps.now.toMillis()
+  return onceForAdmin(db, 'requestAgencyHelp', deps, () =>
+    db.runTransaction(async (tx) => {
+      const reportRef = db.collection('reports').doc(deps.reportId)
+      const [reportSnap, agencySnap] = await Promise.all([
+        tx.get(reportRef),
+        tx.get(db.collection('agencies').doc(deps.agencyId)),
+      ])
+      const report = reportSnap.data()
+      if (!report) throw new BantayogError(BantayogErrorCode.NOT_FOUND, 'Report not found')
+      if (!agencySnap.exists) {
+        throw new BantayogError(BantayogErrorCode.NOT_FOUND, 'Agency not found')
+      }
+      if (!coversTown(deps.actor.claims, report.municipalityId)) {
+        throw new BantayogError(BantayogErrorCode.FORBIDDEN, 'Report not in your municipality')
+      }
+      assertCanAskForHelp(report.status as ReportStatus)
 
-        // One request per agency per incident, so a double tap cannot ask twice.
-        const requestId = deps.reportId + '_' + deps.agencyId
-        const ref = db.collection('agency_assistance_requests').doc(requestId)
-        const existing = (await tx.get(ref)).data()
-        const stillOpen =
-          existing?.status === 'accepted' ||
-          (existing?.status === 'pending' && (existing.expiresAt as number) > nowMs)
-        if (stillOpen) {
-          throw new BantayogError(BantayogErrorCode.CONFLICT, 'This agency was already asked')
-        }
-        const brief = await readResponderBrief(tx, db, deps.reportId)
-        const shortCode: unknown = agencySnap.data()?.shortCode
-        tx.set(
-          ref,
-          agencyAssistanceRequestDocSchema.parse({
-            reportId: deps.reportId,
-            requestedByMunicipalId: deps.actor.uid,
-            requestedByMunicipality: report.municipalityId as string,
-            targetAgencyId: deps.agencyId,
-            requestType: REQUEST_TYPES.find((type) => type === shortCode) ?? 'OTHER',
-            message: deps.message ?? '',
-            priority: brief.lifeSafety || report.severity === 'high' ? 'urgent' : 'normal',
-            status: 'pending',
-            fulfilledByDispatchIds: [],
-            createdAt: nowMs,
-            expiresAt: nowMs + REQUEST_LIFETIME_MS,
-            schemaVersion: 1,
-            incident: incidentCopy(report, brief.lifeSafety, nowMs),
-          }),
-        )
-        return { requestId: ref.id, status: 'pending' as const }
-      }),
+      // One request per agency per incident, so a double tap cannot ask twice.
+      const requestId = deps.reportId + '_' + deps.agencyId
+      const ref = db.collection('agency_assistance_requests').doc(requestId)
+      const existing = (await tx.get(ref)).data()
+      const stillOpen =
+        existing?.status === 'accepted' ||
+        (existing?.status === 'pending' && (existing.expiresAt as number) > nowMs)
+      if (stillOpen) {
+        throw new BantayogError(BantayogErrorCode.CONFLICT, 'This agency was already asked')
+      }
+      const brief = await readResponderBrief(tx, db, deps.reportId)
+      const atRisk = brief.lifeSafety?.trapped === true || brief.lifeSafety?.injured === true
+      const shortCode: unknown = agencySnap.data()?.shortCode
+      tx.set(
+        ref,
+        agencyAssistanceRequestDocSchema.parse({
+          reportId: deps.reportId,
+          requestedByMunicipalId: deps.actor.uid,
+          requestedByMunicipality: report.municipalityId as string,
+          targetAgencyId: deps.agencyId,
+          requestType: REQUEST_TYPES.find((type) => type === shortCode) ?? 'OTHER',
+          message: deps.message ?? '',
+          priority: brief.lifeSafety || report.severity === 'high' ? 'urgent' : 'normal',
+          status: 'pending',
+          fulfilledByDispatchIds: [],
+          createdAt: nowMs,
+          expiresAt: nowMs + (atRisk ? URGENT_LIFETIME_MS : REQUEST_LIFETIME_MS),
+          schemaVersion: 1,
+          incident: incidentCopy(report, brief.lifeSafety, nowMs),
+        }),
+      )
+      writeReportEvent(tx, db, {
+        eventType: 'agency_asked',
+        reportId: deps.reportId,
+        agencyId: deps.agencyId,
+        actor: deps.actor.uid,
+        at: nowMs,
+      })
+      return { requestId: ref.id, status: 'pending' as const }
+    }),
   )
-  return result
 }
 
 export async function declineAgencyHelpCore(
   db: Firestore,
-  deps: z.infer<typeof declineSchema> & { actor: Actor; now: Timestamp },
+  deps: AdminDeps<z.infer<typeof declineSchema>>,
 ): Promise<{ requestId: string; status: 'declined' }> {
-  const { now, ...payload } = deps
-  const { result } = await withIdempotency(
-    db,
-    {
-      key: `declineAgencyHelp:${deps.actor.uid}:${deps.idempotencyKey}`,
-      payload,
-      now: () => now.toMillis(),
-    },
-    () =>
-      db.runTransaction(async (tx) => {
-        const ref = db.collection('agency_assistance_requests').doc(deps.requestId)
-        const request = (await tx.get(ref)).data()
-        if (
-          !request ||
-          !deps.actor.claims.agencyId ||
-          request.targetAgencyId !== deps.actor.claims.agencyId
-        ) {
-          throw new BantayogError(
-            BantayogErrorCode.FORBIDDEN,
-            'This request is not for your agency',
-          )
-        }
-        if (request.status !== 'pending') {
-          throw new BantayogError(
-            BantayogErrorCode.FAILED_PRECONDITION,
-            `This request is already ${String(request.status)}`,
-          )
-        }
-        tx.update(ref, {
-          status: 'declined',
-          declinedReason: deps.reason,
-          respondedAt: now.toMillis(),
-          respondedBy: deps.actor.uid,
-        })
-        return { requestId: deps.requestId, status: 'declined' as const }
-      }),
-  )
-  return result
-}
-
-function agencyHelpCallable<T, R>(options: {
-  name: string
-  roles: readonly string[]
-  schema: z.ZodType<T>
-  core: (db: Firestore, deps: T & { actor: Actor; now: Timestamp }) => Promise<R>
-}) {
-  return onCall(
-    {
-      region: 'asia-southeast1',
-      enforceAppCheck: shouldEnforceAppCheck(),
-      maxInstances: 10,
-      cors: getAdminCallableCorsOrigins(),
-    },
-    async (request: CallableRequest<unknown>) => {
-      const { uid, claims } = requireAuth(request, options.roles)
-      const parsed = options.schema.safeParse(request.data)
-      if (!parsed.success) throw new HttpsError('invalid-argument', 'malformed payload')
-      const now = Timestamp.now()
-      try {
-        await enforceRateLimit(adminDb, {
-          key: `${options.name}:${uid}`,
-          limit: 30,
-          windowSeconds: 60,
-          now,
-        })
-        return await options.core(adminDb, {
-          ...parsed.data,
-          actor: { uid, claims: toAdminClaims(claims) },
-          now,
-        })
-      } catch (err: unknown) {
-        if (err instanceof BantayogError) throw bantayogErrorToHttps(err)
-        throw err
+  const nowMs = deps.now.toMillis()
+  return onceForAdmin(db, 'declineAgencyHelp', deps, () =>
+    db.runTransaction(async (tx) => {
+      const ref = db.collection('agency_assistance_requests').doc(deps.requestId)
+      const request = (await tx.get(ref)).data()
+      if (
+        !request ||
+        !deps.actor.claims.agencyId ||
+        request.targetAgencyId !== deps.actor.claims.agencyId
+      ) {
+        throw new BantayogError(BantayogErrorCode.FORBIDDEN, 'This request is not for your agency')
       }
-    },
+      // An agency whose team could not go may still have to say no after all.
+      const teamIds = (request.fulfilledByDispatchIds ?? []) as string[]
+      const teams = await Promise.all(
+        teamIds.map((id) => tx.get(db.collection('dispatches').doc(id))),
+      )
+      const nobodyGoing =
+        request.status === 'accepted' && !teams.some((t) => isActiveTeamStatus(t.data()?.status))
+      if (request.status !== 'pending' && !nobodyGoing) {
+        throw new BantayogError(
+          BantayogErrorCode.FAILED_PRECONDITION,
+          `This request is already ${String(request.status)}`,
+        )
+      }
+      tx.update(ref, {
+        status: 'declined',
+        declinedReason: deps.reason,
+        respondedAt: nowMs,
+        respondedBy: deps.actor.uid,
+      })
+      writeReportEvent(tx, db, {
+        eventType: 'agency_declined',
+        reportId: request.reportId as string,
+        agencyId: deps.actor.claims.agencyId,
+        actor: deps.actor.uid,
+        at: nowMs,
+        reason: deps.reason,
+      })
+      return { requestId: deps.requestId, status: 'declined' as const }
+    }),
   )
 }
 
-export const requestAgencyHelp = agencyHelpCallable({
+export const requestAgencyHelp = adminCallable({
   name: 'requestAgencyHelp',
   roles: ['municipal_admin', 'provincial_superadmin'],
   schema: requestSchema,
   core: requestAgencyHelpCore,
 })
 
-export const declineAgencyHelp = agencyHelpCallable({
+export const declineAgencyHelp = adminCallable({
   name: 'declineAgencyHelp',
   roles: ['agency_admin'],
   schema: declineSchema,
