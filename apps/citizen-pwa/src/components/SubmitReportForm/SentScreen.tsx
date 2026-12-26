@@ -3,7 +3,7 @@ import { Copy, MessageSquare, Phone } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useFcmToken } from '../../hooks/useFcmToken.js'
 import { useLanguage } from '../../hooks/useLanguage.js'
-import { useMunicipalityContact } from '../../hooks/useMunicipalityContact.js'
+import { hasOwnHotline, useMunicipalityContact } from '../../hooks/useMunicipalityContact.js'
 import type { SubmissionState } from '../../hooks/useSubmissionMachine.js'
 import { useToast } from '../../hooks/useToast.js'
 import { useHaptics } from '../../lib/haptics.js'
@@ -14,6 +14,7 @@ import type { BantayMood } from '../HomeTab/Bantay.js'
 import { skyForHour, type Sky } from '../HomeTab/TownScene.js'
 import { useAccount } from '../ProfileTab/useAccount.js'
 import { SceneHeader } from '../SceneHeader.js'
+import { nearestTown } from './place.js'
 import { QUESTION_CLASS, ReportScreen } from './ReportHeader.js'
 
 type Outcome = Exclude<SubmissionState, 'idle' | 'submitting'>
@@ -67,7 +68,12 @@ export function SentScreen({
 }) {
   const { t } = useLanguage()
   const { success } = useHaptics()
-  const contact = useMunicipalityContact(draft.municipalityId)
+  // Without a typed town the server decides whose report it is, so only the
+  // number to call is guessed here, never who received the report.
+  const townId = draft.municipalityId ?? (draft.location && nearestTown(draft.location)?.id)
+  const contact = useMunicipalityContact(townId)
+  const receiver =
+    draft.municipalityId && hasOwnHotline(contact, draft.municipalityId) ? contact.label : 'MDRRMO'
   const { peopleInjured = false, peopleTrapped = false } = draft.triage ?? {}
   const isUrgent = peopleInjured || peopleTrapped
   const hasArrived = outcome === 'server_confirmed'
@@ -82,7 +88,7 @@ export function SentScreen({
     <ReportScreen>
       <SceneHeader title={t(title)} {...sceneFor(outcome, isUrgent)} isCompact>
         <p role={hasArrived ? 'status' : 'alert'} className="mt-1">
-          {t(body, { office: contact.label })}
+          {t(body, { office: hasArrived ? receiver : contact.label })}
         </p>
       </SceneHeader>
       <div className="grid grid-cols-1 gap-7 px-4 pb-10 pt-5 text-surface-900">

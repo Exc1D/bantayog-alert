@@ -11,9 +11,16 @@ const { mockAccount, mockFcm, mockToast } = vi.hoisted(() => ({
 vi.mock('../ProfileTab/useAccount.js', () => ({ useAccount: () => mockAccount() as unknown }))
 vi.mock('../../hooks/useFcmToken.js', () => ({ useFcmToken: () => mockFcm() as unknown }))
 vi.mock('../../hooks/useToast.js', () => ({ useToast: () => ({ toast: mockToast }) }))
-vi.mock('../../hooks/useMunicipalityContact.js', () => ({
-  useMunicipalityContact: () => ({ label: 'Labo MDRRMO', hotline: '(054) 123-4567' }),
-}))
+vi.mock('../../hooks/useMunicipalityContact.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../hooks/useMunicipalityContact.js')>()
+  return {
+    ...real,
+    useMunicipalityContact: (townId: string | undefined) =>
+      townId === 'labo'
+        ? { label: 'Labo MDRRMO', hotline: '(054) 123-4567' }
+        : real.DEFAULT_CONTACT,
+  }
+})
 
 import { setLanguage } from '../../hooks/useLanguage.js'
 import { SentScreen } from './SentScreen.js'
@@ -21,6 +28,7 @@ import { SentScreen } from './SentScreen.js'
 const draft = {
   id: 'draft-1',
   publicRef: 'a1b2c3d4',
+  municipalityId: 'labo',
   reportType: 'flood',
   barangay: 'Fundado',
   description: 'Knee-deep water.',
@@ -68,6 +76,25 @@ describe('SentScreen', () => {
     )
     expect(screen.getByText('a1b2c3d4')).toBeInTheDocument()
   })
+
+  // The server decides whose report it is; a guess here named the wrong office.
+  it.each([{ location: { lat: 14.15, lng: 122.83 } }, { municipalityId: 'vinzons' }])(
+    'does not name an office it cannot be sure of: %o',
+    (where) => {
+      const { municipalityId: _town, ...rest } = draft
+      render(
+        <MemoryRouter>
+          <SentScreen
+            outcome="server_confirmed"
+            draft={{ ...rest, ...where }}
+            secret="SECRET123"
+            onRetry={vi.fn()}
+          />
+        </MemoryRouter>,
+      )
+      expect(screen.getByRole('status')).toHaveTextContent('Your report is with MDRRMO.')
+    },
+  )
 
   // No text messages are sent yet, so none may be promised.
   it('promises no text message', () => {

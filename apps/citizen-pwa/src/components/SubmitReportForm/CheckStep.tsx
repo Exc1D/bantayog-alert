@@ -25,7 +25,7 @@ function describePlace(where: Step2Data, t: Translate): string {
   if (where.locationMethod === 'manual') {
     return [where.barangayId, where.municipalityLabel].filter(Boolean).join(', ')
   }
-  const town = nearestTown(where.location) ?? t('town.province')
+  const town = nearestTown(where.location)?.label ?? t('town.province')
   return t(where.locationConfidence === 'exact' ? 'step3.here' : 'step3.near', { town })
 }
 

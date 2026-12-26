@@ -74,7 +74,7 @@ export function usePlace(initial?: ReportPlace): Place {
 
 function PlaceStatus({ place: { answer, gpsProblem, isFinding } }: { place: Place }) {
   const { t } = useLanguage()
-  const town = answer.gps && nearestTown(answer.gps)
+  const town = answer.gps && nearestTown(answer.gps)?.label
   const message = gpsProblem
     ? t(gpsProblem)
     : isFinding

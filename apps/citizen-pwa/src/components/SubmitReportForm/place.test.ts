@@ -14,7 +14,7 @@ const unanswered: PlaceAnswer = {
 
 describe('nearestTown', () => {
   it('names the closest town, and nothing outside the province', () => {
-    expect(nearestTown(DAET)).toBe('Daet')
+    expect(nearestTown(DAET)).toMatchObject({ id: 'daet', label: 'Daet' })
     expect(nearestTown(MANILA)).toBeNull()
   })
 })

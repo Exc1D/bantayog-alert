@@ -19,7 +19,8 @@ export function buildSmsReportBody(draft: Draft): string {
   const description = draft.description.trim()
   const urgencyReason = draft.triage?.urgencyReason?.trim()
   const place = [
-    draft.barangay ? `Brgy ${draft.barangay}` : '',
+    draft.barangayId ? `Brgy ${draft.barangayId}` : '',
+    draft.municipalityLabel ?? '',
     draft.nearestLandmark ? `near ${draft.nearestLandmark}` : '',
   ]
     .filter(Boolean)
@@ -35,8 +36,11 @@ export function buildSmsReportBody(draft: Draft): string {
       : description,
     urgencyReason ? `Why urgent: ${urgencyReason}` : '',
     place,
+    // A town picked by hand carries the town center, not where it is happening.
     // 5 decimals is about 1 m: precise enough, and short.
-    draft.location ? `GPS ${draft.location.lat.toFixed(5)},${draft.location.lng.toFixed(5)}` : '',
+    draft.location && draft.triage?.locationConfidence !== 'manual'
+      ? `GPS ${draft.location.lat.toFixed(5)},${draft.location.lng.toFixed(5)}`
+      : '',
     draft.contact ? `Callback ${draft.contact.phone}` : '',
   ]
     .filter(Boolean)

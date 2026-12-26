@@ -23,16 +23,21 @@ export type ReportPlace = Omit<Step2Data, 'reporterMsisdn'>
 const PROVINCE_REACH_KM = 60
 const KM_PER_DEGREE = 111
 
+interface Town {
+  id: string
+  label: string
+}
+
 /** The closest town center, or null when the phone is not in Camarines Norte. */
-export function nearestTown({ lat, lng }: LatLng): string | null {
-  let nearest: { label: string; km: number } | null = null
-  for (const { label, centroid } of CAMARINES_NORTE_MUNICIPALITIES) {
+export function nearestTown({ lat, lng }: LatLng): Town | null {
+  let nearest: (Town & { km: number }) | null = null
+  for (const { id, label, centroid } of CAMARINES_NORTE_MUNICIPALITIES) {
     const north = (centroid.lat - lat) * KM_PER_DEGREE
     const east = (centroid.lng - lng) * KM_PER_DEGREE * Math.cos((lat * Math.PI) / 180)
     const km = Math.hypot(north, east)
-    if (!nearest || km < nearest.km) nearest = { label, km }
+    if (!nearest || km < nearest.km) nearest = { id, label, km }
   }
-  return nearest && nearest.km <= PROVINCE_REACH_KM ? nearest.label : null
+  return nearest && nearest.km <= PROVINCE_REACH_KM ? nearest : null
 }
 
 export function whatPlaceNeeds({ choice, gps, townId }: PlaceAnswer): MessageKey | null {

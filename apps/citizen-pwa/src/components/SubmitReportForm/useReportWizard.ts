@@ -395,8 +395,8 @@ function buildCreateDraftInput(
   }
 }
 
-// The Step 3 consent covers sharing this number with responders, and the
-// success screen promises "We'll text you", hence smsConsent: true.
+// The consent before sending covers sharing this number with responders,
+// hence smsConsent: true. No texts are sent yet, and none are promised.
 // A number restored from an old snapshot may be unnormalized; drop it if invalid.
 function buildContact(reporterMsisdn: string): Pick<CreateDraftInput, 'contact'> {
   try {

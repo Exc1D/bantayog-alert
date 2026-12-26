@@ -162,6 +162,8 @@ describe('ProfileTab', () => {
     })
     const { container } = renderProfile()
     expect(container.querySelector('header')).toHaveAttribute('data-calm', 'false')
+    expect(screen.getByText(/Go-bag/)).toBeInTheDocument()
+    expect(screen.queryByText(/paw print/)).not.toBeInTheDocument()
   })
 
   it('copies the invitation where the phone cannot share, and says so', async () => {

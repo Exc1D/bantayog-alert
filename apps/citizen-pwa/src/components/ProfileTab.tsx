@@ -71,13 +71,31 @@ function MyReports({
   )
 }
 
-/** The go-bag and the hill so far: getting ready is what this app cheers for. */
-function ReadyCard() {
+function PawPrints() {
   const { t } = useLanguage()
-  const { packed } = useGoBag()
   const [now] = useState(() => Date.now())
   const { paws } = useDailyQuestion(now)
   const gift = nextGift(paws)
+  return (
+    <span className="mt-2 flex items-start gap-1.5 text-[15px] font-semibold leading-snug">
+      <PawPrint size={18} aria-hidden="true" className="mt-0.5 shrink-0" />
+      <span>
+        {t(paws === 1 ? 'home.daily.pawsOne' : 'home.daily.pawsMany', { count: paws })}
+        {gift
+          ? `. ${t('home.daily.giftLeft', {
+              count: gift.pawsLeft,
+              gift: t(`home.gift.${gift.gift}`),
+            })}.`
+          : '.'}
+      </span>
+    </span>
+  )
+}
+
+/** The go-bag, and the hill so far. In an emergency only the bag matters. */
+function ReadyCard({ isEmergency }: { isEmergency: boolean }) {
+  const { t } = useLanguage()
+  const { packed } = useGoBag()
   return (
     <Link
       to="/"
@@ -90,18 +108,7 @@ function ReadyCard() {
         <span className="mt-1 block text-[15px] font-semibold leading-snug">
           {t('profile.ready.bag', { count: packed.length, total: GO_BAG_ITEMS.length })}
         </span>
-        <span className="mt-2 flex items-start gap-1.5 text-[15px] font-semibold leading-snug">
-          <PawPrint size={18} aria-hidden="true" className="mt-0.5 shrink-0" />
-          <span>
-            {t(paws === 1 ? 'home.daily.pawsOne' : 'home.daily.pawsMany', { count: paws })}
-            {gift
-              ? `. ${t('home.daily.giftLeft', {
-                  count: gift.pawsLeft,
-                  gift: t(`home.gift.${gift.gift}`),
-                })}.`
-              : '.'}
-          </span>
-        </span>
+        {isEmergency ? null : <PawPrints />}
       </span>
       <Backpack packed={packed} className="h-24 w-auto shrink-0" />
     </Link>
@@ -200,9 +207,16 @@ function MoreRows({
 
 const THANKS_KEYS: readonly MessageKey[] = ['profile.thanksNone', 'profile.thanksOne']
 
-function Greeting({ name, sentCount }: { name: string; sentCount: number }) {
+function Greeting({
+  name,
+  sentCount,
+  isEmergency,
+}: {
+  name: string
+  sentCount: number
+  isEmergency: boolean
+}) {
   const { t } = useLanguage()
-  const isEmergency = useOfficialEmergency(useHomeTown())
   const [now] = useState(() => Date.now())
   const { paws } = useDailyQuestion(now)
   const { packed } = useGoBag()
@@ -230,15 +244,16 @@ export function ProfileTab() {
   const { language } = useLanguage()
   const reports = useMyActiveReports()
   const { name, isRegistered, leave } = useAccount()
+  const isEmergency = useOfficialEmergency(useHomeTown())
 
   return (
     <div lang={language} className="h-full overflow-y-auto bg-white">
       <div className="mx-auto w-full max-w-lg pb-12">
-        <Greeting name={name} sentCount={reports.reports.length} />
+        <Greeting name={name} sentCount={reports.reports.length} isEmergency={isEmergency} />
 
         <div className="grid grid-cols-1 gap-6 px-4 pt-5">
           <MyReports reports={reports} />
-          <ReadyCard />
+          <ReadyCard isEmergency={isEmergency} />
           {isRegistered ? null : <KeepReportsCard />}
           <MoreRows isRegistered={isRegistered} leave={leave} />
         </div>
