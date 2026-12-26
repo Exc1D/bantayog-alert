@@ -1,30 +1,23 @@
-import type { Ref } from 'react'
+import { useState } from 'react'
 import { normalizeMsisdn } from '@bantayog/shared-validators'
 import { useLanguage } from '../../hooks/useLanguage.js'
-import { isQuotaExceededError, isSecurityError } from '../../utils/storage-errors.js'
+import { readVisit, saveVisit } from '../../lib/visit-store.js'
+import type { MessageKey } from '../../utils/translations.js'
 import { FIELD_CLASS } from '../field-class.js'
 import { QUESTION_CLASS } from './ReportHeader.js'
 
-// For this visit only, so the next person on a shared phone does not see it.
 const SAVED_MSISDN_KEY = 'bantayog.reporter.msisdn'
 
-export function readSavedPhone(): string {
-  try {
-    return sessionStorage.getItem(SAVED_MSISDN_KEY) ?? ''
-  } catch (err: unknown) {
-    if (!isSecurityError(err)) console.warn('[PhoneField] could not read the saved number', err)
-    return ''
-  }
-}
-
-export function savePhone(phone: string): void {
-  try {
-    sessionStorage.setItem(SAVED_MSISDN_KEY, phone)
-  } catch (err: unknown) {
-    if (!isQuotaExceededError(err) && !isSecurityError(err)) {
-      console.warn('[PhoneField] could not save the number', err)
-    }
-  }
+/** The number, kept for this visit as it is typed. */
+export function usePhone(initial?: string): [string, (phone: string) => void] {
+  const [phone, setPhone] = useState(() => initial ?? readVisit(SAVED_MSISDN_KEY) ?? '')
+  return [
+    phone,
+    (next) => {
+      setPhone(next)
+      saveVisit(SAVED_MSISDN_KEY, next)
+    },
+  ]
 }
 
 /** The number as the server wants it (+63…), or null when nobody could call it. */
@@ -36,31 +29,30 @@ export function toCallablePhone(raw: string): string | null {
   }
 }
 
+export function whatPhoneNeeds(phone: string): MessageKey | null {
+  if (!phone.trim()) return 'contact.missingPhone'
+  return toCallablePhone(phone) ? null : 'contact.badPhone'
+}
+
 export function PhoneField({
   value,
   onChange,
-  inputRef,
-  hasError = false,
 }: {
   value: string
   onChange: (value: string) => void
-  inputRef?: Ref<HTMLInputElement>
-  hasError?: boolean
 }) {
   const { t } = useLanguage()
   return (
-    <div>
+    <div id="ask-phone">
       <label htmlFor="reporter-msisdn" className={`block ${QUESTION_CLASS}`}>
         {t('contact.phone')}
       </label>
       <input
-        ref={inputRef}
         id="reporter-msisdn"
         type="tel"
         inputMode="tel"
         autoComplete="tel"
         value={value}
-        aria-invalid={hasError}
         aria-describedby="reporter-msisdn-hint"
         onChange={(event) => {
           onChange(event.target.value)

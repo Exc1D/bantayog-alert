@@ -1,11 +1,19 @@
 import 'leaflet/dist/leaflet.css'
-import { useCallback, useEffect, useRef, useState, type ComponentProps } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from 'react'
 import type { Map as LeafletMap } from 'leaflet'
 import { useSearchParams } from 'react-router-dom'
 import { Crosshair } from 'lucide-react'
 import { useAlerts } from '../../hooks/useAlerts.js'
 import { useHomeTown } from '../../hooks/useHomeTown.js'
 import { useLanguage } from '../../hooks/useLanguage.js'
+import { usePageTitle } from '../../hooks/usePageTitle.js'
 import { useMyActiveReports } from '../../hooks/useMyActiveReports.js'
 import { useNow } from '../../hooks/useNow.js'
 import { usePublicIncidents } from '../../hooks/usePublicIncidents.js'
@@ -19,7 +27,8 @@ import { IncidentPins, MyReportPins } from './MapPin.js'
 import { IncidentCard, MyReportCard } from './PinCard.js'
 import type { MyReport, PublicIncident } from './types.js'
 import { TownBubble } from './TownBubble.js'
-import { showTown, useLeafletMap } from './useLeafletMap.js'
+import { isValidCoordinate } from './coordinates.js'
+import { showPin, showTown, useLeafletMap } from './useLeafletMap.js'
 import { canWithdraw } from './withdrawable.js'
 
 type SelectedPin = { type: 'incident' | 'myReport'; id: string } | null
@@ -38,6 +47,59 @@ function findPin(
   }
   const report = reports.find(({ publicRef }) => publicRef === selected?.id)
   return report ? { report } : null
+}
+
+type PinId = Exclude<SelectedPin, null>
+
+interface PinOnMap {
+  id: PinId
+  spot: [lat: number, lng: number]
+  open: OpenPin
+}
+
+function spotOf({ publicLocation }: PublicIncident): PinOnMap['spot'] {
+  // Old documents can lack a location, whatever the type says.
+  const location = publicLocation as PublicIncident['publicLocation'] | null | undefined
+  return [location?.lat ?? NaN, location?.lng ?? NaN]
+}
+
+/** Every pin in the order the card walks through them: what is happening now first. */
+function listPins(incidents: PublicIncident[], reports: MyReport[]): PinOnMap[] {
+  const sorted = [...incidents].sort(
+    (a, b) =>
+      Number(isActiveIncident(b)) - Number(isActiveIncident(a)) || b.submittedAt - a.submittedAt,
+  )
+  const pins = [
+    ...reports.map(
+      (report): PinOnMap => ({
+        id: { type: 'myReport', id: report.publicRef },
+        spot: [report.lat, report.lng],
+        open: { report },
+      }),
+    ),
+    ...sorted.map(
+      (incident): PinOnMap => ({
+        id: { type: 'incident', id: incident.id },
+        spot: spotOf(incident),
+        open: { incident },
+      }),
+    ),
+  ]
+  return pins.filter(({ spot }) => isValidCoordinate(...spot))
+}
+
+/** OpenStreetMap asks to be named on every map. */
+function MapCredit() {
+  return (
+    <a
+      href="https://www.openstreetmap.org/copyright"
+      target="_blank"
+      rel="noopener noreferrer"
+      className="pointer-events-auto mb-2 inline-block rounded-full bg-white/90 px-2.5 py-1 text-[11px] leading-none text-surface-900 no-underline"
+    >
+      © OpenStreetMap contributors
+    </a>
+  )
 }
 
 function Pins({
@@ -76,20 +138,45 @@ function Pins({
   )
 }
 
+/** Pins are small and close together: this walks through them without aiming. */
+function NextPinButton({
+  position,
+  count,
+  onTap,
+}: {
+  position: number
+  count: number
+  onTap: () => void
+}) {
+  const { t } = useLanguage()
+  // Position 0: a pin from another town, which is not on this walk.
+  if (count < 2 || position === 0) return null
+  return (
+    <button type="button" onClick={onTap} className="btn btn--secondary btn--full mt-3">
+      {t('map.next', { position, count })}
+    </button>
+  )
+}
+
 function PinCard({
   pin,
+  next,
   onClose,
   onWithdraw,
 }: {
   pin: OpenPin
+  next: ReactNode
   onClose: () => void
   onWithdraw: (report: MyReport) => void
 }) {
-  if ('incident' in pin) return <IncidentCard incident={pin.incident} onClose={onClose} />
+  if ('incident' in pin) {
+    return <IncidentCard incident={pin.incident} next={next} onClose={onClose} />
+  }
   const { report } = pin
   return (
     <MyReportCard
       report={report}
+      next={next}
       onClose={onClose}
       onWithdraw={
         canWithdraw(report)
@@ -116,7 +203,12 @@ function useMapTown(): [string, (townId: string) => void] {
 function useTownReports(townId: string): {
   incidents: PublicIncident[]
   reports: MyReport[]
-  summary: ComponentProps<typeof TownBubble>
+  pins: PinOnMap[]
+  isLoading: boolean
+  summary: Pick<
+    ComponentProps<typeof TownBubble>,
+    'status' | 'now' | 'place' | 'checkedAt' | 'hasDonePins'
+  >
 } {
   const { t } = useLanguage()
   const now = useNow()
@@ -143,6 +235,11 @@ function useTownReports(townId: string): {
   return {
     incidents,
     reports,
+    pins: listPins(
+      incidents,
+      reports.filter(({ municipalityLabel }) => !town || municipalityLabel === town),
+    ),
+    isLoading: nearby.loading,
     summary: {
       status,
       now,
@@ -153,10 +250,41 @@ function useTownReports(townId: string): {
   }
 }
 
+/** Keeps the chosen town, with all its pins, in view. */
+function useTownView(
+  map: LeafletMap | null,
+  townId: string,
+  pins: readonly PinOnMap[],
+  isLoading: boolean,
+): { fitTown: () => void; moveTo: (pin: PinOnMap) => void } {
+  const canGlide = !useReducedMotion()
+  const hasShownTown = useRef(false)
+
+  function fitTown(): void {
+    if (!map) return
+    const spots = isLoading ? [] : pins.map(({ spot }) => spot)
+    // The first view appears in place; later moves glide.
+    showTown(map, townId, spots, hasShownTown.current && canGlide)
+    hasShownTown.current = true
+  }
+
+  useEffect(() => {
+    fitTown()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new pin must not move the map under a finger
+  }, [map, townId, isLoading])
+
+  return {
+    fitTown,
+    moveTo: ({ spot }) => {
+      if (map) showPin(map, spot, canGlide)
+    },
+  }
+}
+
 export function MapTab() {
   const { language, t } = useLanguage()
+  usePageTitle(t('shell.tab.map'))
   const mapElementRef = useRef<HTMLDivElement | null>(null)
-  const prefersReducedMotion = useReducedMotion()
   const [townId, setTownId] = useMapTown()
   const [selected, setSelected] = useState<SelectedPin>(null)
   const withdrawal = useWithdrawReport()
@@ -165,21 +293,18 @@ export function MapTab() {
   }, [])
   const map = useLeafletMap(mapElementRef, closeCard)
 
-  const { incidents, reports, summary } = useTownReports(townId)
+  const { incidents, reports, pins, isLoading, summary } = useTownReports(townId)
+  const { fitTown, moveTo } = useTownView(map, townId, pins, isLoading)
 
-  useEffect(() => {
-    // The first view appears in place; later moves glide.
-    if (map) showTown(map, townId, false)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- townId moves are handled on change
-  }, [map])
-
-  const goTo = (nextTownId: string): void => {
-    setTownId(nextTownId)
-    setSelected(null)
-    if (map) showTown(map, nextTownId, !prefersReducedMotion)
+  function openPinAt(index: number): void {
+    const pin = pins[index]
+    if (!pin) return
+    setSelected(pin.id)
+    moveTo(pin)
   }
 
   const openPin = findPin(selected, incidents, reports)
+  const position = pins.findIndex(({ id }) => id.id === selected?.id)
 
   return (
     <div lang={language} className="absolute inset-0 isolate">
@@ -200,14 +325,18 @@ export function MapTab() {
       >
         <TownSelect
           townId={townId}
-          onChange={goTo}
+          onChange={(nextTownId) => {
+            setTownId(nextTownId)
+            setSelected(null)
+          }}
           label={t('map.filter.byMunicipality')}
           allLabel={t('town.all')}
         />
         <button
           type="button"
           onClick={() => {
-            goTo(townId)
+            setSelected(null)
+            fitTown()
           }}
           aria-label={t('map.recenter')}
           className="ml-2 flex h-11 w-11 items-center justify-center rounded-full border-0 bg-white text-surface-900"
@@ -219,9 +348,32 @@ export function MapTab() {
       <div className="pointer-events-none absolute inset-x-0 bottom-3 z-[1001] mx-auto max-w-lg px-3">
         <div className="[&_section]:pointer-events-auto">
           {openPin ? (
-            <PinCard pin={openPin} onClose={closeCard} onWithdraw={withdrawal.ask} />
+            <>
+              <MapCredit />
+              <PinCard
+                pin={openPin}
+                next={
+                  <NextPinButton
+                    position={position + 1}
+                    count={pins.length}
+                    onTap={() => {
+                      openPinAt((position + 1) % pins.length)
+                    }}
+                  />
+                }
+                onClose={closeCard}
+                onWithdraw={withdrawal.ask}
+              />
+            </>
           ) : (
-            <TownBubble {...summary} />
+            <TownBubble
+              {...summary}
+              pinCount={pins.length}
+              onShowPins={() => {
+                openPinAt(0)
+              }}
+              credit={<MapCredit />}
+            />
           )}
         </div>
       </div>

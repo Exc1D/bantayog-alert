@@ -12,7 +12,10 @@ export function ConsentCheck({
 }) {
   const { t } = useLanguage()
   return (
-    <label className="flex cursor-pointer items-start gap-3 rounded-3xl bg-surface-100 p-4 text-[15px] font-medium leading-snug text-surface-900">
+    <label
+      id="ask-consent"
+      className="flex cursor-pointer items-start gap-3 rounded-3xl bg-surface-100 p-4 text-[15px] font-medium leading-snug text-surface-900"
+    >
       <input
         type="checkbox"
         checked={isChecked}
@@ -23,15 +26,5 @@ export function ConsentCheck({
       />
       {t(textKey)}
     </label>
-  )
-}
-
-/** The phone could not save the report, so nothing was sent. */
-export function SaveError() {
-  const { t } = useLanguage()
-  return (
-    <p role="alert" className="m-0 mb-3 text-base font-bold leading-snug text-danger-600">
-      {t('report.saveFailed')}
-    </p>
   )
 }

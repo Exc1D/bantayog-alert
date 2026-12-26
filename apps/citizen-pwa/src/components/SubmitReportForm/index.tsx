@@ -1,27 +1,36 @@
 import { useEffect, useRef } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage.js'
 import { useSubmissionMachine } from '../../hooks/useSubmissionMachine.js'
 import type { Draft } from '../../services/draft-store.js'
 import { CheckStep } from './CheckStep.js'
 import { FastReport } from './FastReport.js'
 import { SendingScreen, SentScreen } from './SentScreen.js'
-import { EMPTY_STEP1_DATA, useReportWizard } from './useReportWizard.js'
+import {
+  EMPTY_STEP1_DATA,
+  useReportWizard,
+  type Step1Data,
+  type Step2Data,
+} from './useReportWizard.js'
 import { WhatStep } from './WhatStep.js'
 import { WhereStep } from './WhereStep.js'
+
+type Wizard = ReturnType<typeof useReportWizard>
 
 export function SubmitReportForm() {
   const navigate = useNavigate()
   const { t } = useLanguage()
   const [searchParams] = useSearchParams()
+  const { key } = useLocation()
   const wizard = useReportWizard({
     linkedNeed: searchParams.get('need'),
     linkedType: searchParams.get('type'),
     onNavigateHome: () => {
-      void navigate('/')
+      // "default" is the first page of the visit: there is nothing behind it.
+      if (key === 'default') void navigate('/')
+      else void navigate(-1)
     },
   })
-  const { step1, step2 } = wizard.formData
 
   if (!wizard.hasLoadedSnapshot) {
     return (
@@ -51,6 +60,12 @@ export function SubmitReportForm() {
     )
   }
 
+  return <Questions wizard={wizard} />
+}
+
+/** The three questions of the full report, one screen each. */
+function Questions({ wizard }: { wizard: Wizard }) {
+  const { step1, step2 } = wizard.formData
   if (wizard.step === 1 || !step1) {
     return (
       <WhatStep
@@ -75,11 +90,13 @@ export function SubmitReportForm() {
     )
   }
 
+  if (wizard.editing) return <EditScreen wizard={wizard} what={step1} where={step2} />
+
   return (
     <CheckStep
       what={step1}
       where={step2}
-      onEdit={wizard.goToStep}
+      onEdit={wizard.editStep}
       onBack={() => {
         wizard.goToStep(2)
       }}
@@ -88,6 +105,25 @@ export function SubmitReportForm() {
       hasError={wizard.hasDraftError}
     />
   )
+}
+
+/**
+ * Only the answer the person asked to change, then straight back to the check
+ * page. Leaving with Back keeps the old answer.
+ */
+function EditScreen({
+  wizard,
+  what,
+  where,
+}: {
+  wizard: Wizard
+  what: Step1Data
+  where: Step2Data
+}) {
+  if (wizard.editing === 1) {
+    return <WhatStep initial={what} onNext={wizard.handleStep1Next} onBack={wizard.leaveEdit} />
+  }
+  return <WhereStep initial={where} onNext={wizard.handleStep2Next} onBack={wizard.leaveEdit} />
 }
 
 function Submission({

@@ -13,6 +13,7 @@ const mockRecaptchaVerifier = {
 }
 
 // Mock Firebase auth (consolidated single mock)
+vi.mock('../../hooks/useOfficialEmergency.js', () => ({ useOfficialEmergency: () => false }))
 vi.mock('firebase/auth', async (importOriginal) => {
   const auth = await importOriginal<typeof import('firebase/auth')>()
   return {

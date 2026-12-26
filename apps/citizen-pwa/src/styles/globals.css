@@ -122,32 +122,44 @@ body {
   background: #0d7377;
   color: var(--color-text-inverse);
 }
-.btn--primary:hover:not(:disabled) {
-  background: #095457;
-}
 
 .btn--secondary:not(:disabled) {
   background: var(--color-surface);
   color: var(--color-primary);
-}
-.btn--secondary:hover:not(:disabled) {
-  background: var(--color-border);
 }
 
 .btn--amber:not(:disabled) {
   background: var(--color-amber-bg);
   color: var(--color-text-inverse);
 }
-.btn--amber:hover:not(:disabled) {
-  background: var(--color-queued-fg);
-}
 
 .btn--red:not(:disabled) {
   background: var(--color-danger-deep);
   color: var(--color-text-inverse);
 }
-.btn--red:hover:not(:disabled) {
-  background: var(--color-failed-fg);
+
+/* Only for a mouse: on a phone the last button tapped would stay dark. */
+@media (hover: hover) {
+  .btn--primary:hover:not(:disabled) {
+    background: #095457;
+  }
+  .btn--secondary:hover:not(:disabled) {
+    background: var(--color-border);
+  }
+  .btn--amber:hover:not(:disabled) {
+    background: var(--color-queued-fg);
+  }
+  .btn--red:hover:not(:disabled) {
+    background: var(--color-failed-fg);
+  }
+}
+
+/* Waiting for an answer: looks off, but a tap shows what is missing. */
+.btn[aria-disabled='true'],
+.btn[aria-disabled='true']:hover:not(:disabled) {
+  background: #d5dedd;
+  color: #4f5859;
+  box-shadow: none;
 }
 
 .btn--full {

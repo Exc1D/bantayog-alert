@@ -3,7 +3,8 @@ import { MapPin, Phone } from 'lucide-react'
 import { useLanguage } from '../../hooks/useLanguage.js'
 import type { RescueDetails } from '../../services/rescue-details.js'
 import { getHazardTypePresentation } from '../../utils/status-registry.js'
-import { ConsentCheck, SaveError } from './ConsentCheck.js'
+import { ErrorNote } from '../ErrorNote.js'
+import { ConsentCheck } from './ConsentCheck.js'
 import { nearestTown } from './place.js'
 import { BottomBar, ReportHeader, ReportScreen } from './ReportHeader.js'
 import type { Step1Data, Step2Data } from './useReportWizard.js'
@@ -86,7 +87,9 @@ function WhatRow({ what, onChange }: { what: Step1Data; onChange: () => void }) 
         {needs.join('. ') || t('step3.nobody')}
       </p>
       {rescue ? <p>{rescue}</p> : null}
-      {what.photoFile ? <p className="mt-1.5">{t('step3.withPhoto')}</p> : null}
+      <p className={`mt-1.5 ${what.photoFile ? '' : 'text-surface-700'}`}>
+        {t(what.photoFile ? 'step3.withPhoto' : 'step3.noPhoto')}
+      </p>
     </Row>
   )
 }
@@ -130,7 +133,9 @@ export function CheckStep({
         />
         <Row icon={MapPin} color="#0D7377" label={t('step3.place')} onChange={editWhere}>
           <p className="font-bold">{describePlace(where, t)}</p>
-          {where.nearestLandmark ? <p>{where.nearestLandmark}</p> : null}
+          <p className={where.nearestLandmark ? '' : 'text-surface-700'}>
+            {where.nearestLandmark ?? t('step3.noLandmark')}
+          </p>
         </Row>
         <Row icon={Phone} color="#25292A" label={t('contact.phone')} onChange={editWhere}>
           <p className="font-bold">{where.reporterMsisdn}</p>
@@ -141,16 +146,14 @@ export function CheckStep({
         <ConsentCheck textKey="step3.consent" isChecked={hasConsent} onChange={setHasConsent} />
         <p className="m-0 mt-2 text-sm leading-snug text-surface-700">{t('step3.falseWarning')}</p>
       </div>
-      <BottomBar hint={hasConsent ? null : t('consent.missing')}>
-        {hasError ? <SaveError /> : null}
-        <button
-          type="button"
-          onClick={onSubmit}
-          disabled={!hasConsent || isSubmitting}
-          className="btn btn--red btn--full"
-        >
-          {isSubmitting ? t('common.sending') : t('fast.send')}
-        </button>
+      <BottomBar
+        missing={hasConsent ? null : 'consent.missing'}
+        label={isSubmitting ? t('common.sending') : t('fast.send')}
+        onGo={onSubmit}
+        isRed
+        isBusy={isSubmitting}
+      >
+        {hasError ? <ErrorNote message="report.saveFailed" /> : null}
       </BottomBar>
     </ReportScreen>
   )

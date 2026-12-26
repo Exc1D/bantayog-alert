@@ -79,7 +79,7 @@ export function QuickReport({
         {t('home.quick.title')}
       </h2>
 
-      <div className="mt-4 grid grid-cols-2 gap-3 short:mt-2">
+      <div className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-3 short:mt-2">
         {URGENT.map(({ need, labelKey, Icon }) => (
           <Link
             key={need}

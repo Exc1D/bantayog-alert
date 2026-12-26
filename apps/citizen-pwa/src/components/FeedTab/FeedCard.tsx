@@ -1,17 +1,22 @@
-import { Flag, MapPin } from 'lucide-react'
+import { Flag, MapPin, UserRound } from 'lucide-react'
 import { useLanguage } from '../../hooks/useLanguage.js'
 import { compactTimeKey } from '../../lib/time-ago.js'
 import type { SituationUpdate } from '../../services/situation-updates.js'
 import { CONDITIONS } from './conditions.js'
 
+/** During an official alert one person's "no problem" must not look like an all-clear. */
+const ONE_VIEW = { labelKey: 'feed.card.oneView', icon: UserRound, color: '#50677A' } as const
+
 export function FeedCard({
   update,
+  isEmergency,
   onReport,
   isReporting,
   position,
   setSize,
 }: {
   update: SituationUpdate
+  isEmergency: boolean
   onReport: () => void
   isReporting: boolean
   position: number
@@ -19,7 +24,8 @@ export function FeedCard({
 }) {
   const { t } = useLanguage()
   // A post written by a newer app version can carry a condition this one does not know.
-  const condition = (CONDITIONS as Partial<typeof CONDITIONS>)[update.condition] ?? CONDITIONS.other
+  const known = (CONDITIONS as Partial<typeof CONDITIONS>)[update.condition] ?? CONDITIONS.other
+  const condition = isEmergency && update.condition === 'safe' ? ONE_VIEW : known
   const place = [update.barangayLabel, update.municipalityLabel].filter(Boolean).join(', ')
   const heading = t('feed.card.heading', { condition: t(condition.labelKey), location: place })
   const createdAgo = compactTimeKey(update.createdAt)
@@ -42,13 +48,18 @@ export function FeedCard({
           <condition.icon size={24} />
         </span>
         <div className="min-w-0 flex-1">
-          <h2
-            id={headingId}
-            aria-label={heading}
-            className="m-0 font-display text-xl font-extrabold leading-tight"
-          >
-            {t(condition.labelKey)}
-          </h2>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <h2
+              id={headingId}
+              aria-label={heading}
+              className="m-0 font-display text-xl font-extrabold leading-tight"
+            >
+              {t(condition.labelKey)}
+            </h2>
+            <span className="rounded-full bg-[#D5DEDD] px-2.5 py-0.5 text-[13px] font-bold">
+              {t('feed.card.unverified')}
+            </span>
+          </div>
           <p className="m-0 flex items-start gap-1 text-sm font-semibold leading-snug">
             <MapPin size={15} aria-hidden="true" className="mt-0.5 shrink-0" />
             {place}
@@ -60,7 +71,7 @@ export function FeedCard({
       </p>
       <div className="mt-1 flex items-center justify-between gap-2">
         <span className="text-sm text-surface-700">
-          {t(createdAgo.key, { count: createdAgo.count })} · {t('feed.card.unverified')}
+          {t(createdAgo.key, { count: createdAgo.count })}
         </span>
         <button
           type="button"

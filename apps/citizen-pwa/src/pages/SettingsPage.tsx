@@ -5,6 +5,8 @@ import { useNavigate } from 'react-router-dom'
 import { onAuthStateChanged, signOut } from 'firebase/auth'
 import type { User } from 'firebase/auth'
 import { BackButton } from '../components/BackButton.js'
+import { skyForHour } from '../components/HomeTab/TownScene.js'
+import { SceneHeader } from '../components/SceneHeader.js'
 import { Toggle } from '../components/Toggle.js'
 import { DeleteAccountFlow } from '../components/DeleteAccountFlow.js'
 import { useToast } from '../hooks/useToast.js'
@@ -16,7 +18,6 @@ import { requestAnonymousDeletion, requestDataExport } from '../services/callabl
 import {
   getAlertSoundsEnabled,
   getAutoLocationEnabled,
-  getOfflineModeEnabled,
   SETTINGS_KEYS,
 } from '../lib/userSettings.js'
 
@@ -26,7 +27,7 @@ const ROW_CLASS =
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section>
-      <h2 className="m-0 font-display text-xl font-extrabold leading-tight text-brand-600">
+      <h2 className="m-0 font-display text-xl font-extrabold leading-tight text-surface-900">
         {title}
       </h2>
       <div className="divide-y divide-surface-200">{children}</div>
@@ -64,7 +65,6 @@ export function SettingsPage() {
   const { language, t } = useLanguage()
   const { enabled, requestPermission, disable } = useFcmToken()
   const [user, setUser] = useState<User | null>(null)
-  const [offlineMode, setOfflineMode] = useState(getOfflineModeEnabled)
   const [alertSounds, setAlertSounds] = useState(getAlertSoundsEnabled)
   const [autoLocation, setAutoLocation] = useState(getAutoLocationEnabled)
 
@@ -74,16 +74,6 @@ export function SettingsPage() {
       setUser(u)
     })
   }, [])
-
-  const handleOfflineToggle = (v: boolean) => {
-    setOfflineMode(v)
-    try {
-      localStorage.setItem(SETTINGS_KEYS.offlineMode, String(v))
-    } catch (e) {
-      console.error('Failed to set bantayog_offline_mode:', v, e)
-      setOfflineMode((prev) => !prev)
-    }
-  }
 
   const handleAlertSoundsToggle = (next: boolean) => {
     setAlertSounds(next)
@@ -164,19 +154,15 @@ export function SettingsPage() {
   return (
     <main id="main-content" lang={language} className="min-h-[100dvh] bg-white">
       <div className="mx-auto max-w-lg pb-12">
-        <header
-          className="sticky top-0 z-nav flex items-center gap-2 bg-white px-4 pb-2"
-          style={{ paddingTop: 'max(12px, env(safe-area-inset-top, 0px))' }}
-        >
-          <span className="-ml-2">
-            <BackButton />
-          </span>
-          <h1 className="m-0 font-display text-[27px] font-extrabold leading-tight text-surface-900">
-            {t('settings.title')}
-          </h1>
-        </header>
+        <SceneHeader
+          title={t('settings.title')}
+          sky={skyForHour(new Date().getHours())}
+          mood="happy"
+          isCompact
+          controls={<BackButton />}
+        />
 
-        <div className="grid grid-cols-1 gap-7 px-4 pt-3">
+        <div className="grid grid-cols-1 gap-7 px-4 pt-5">
           <Section title={t('language.heading')}>
             <div className="py-3">
               <LanguagePicker />
@@ -206,11 +192,9 @@ export function SettingsPage() {
               isOn={autoLocation}
               onChange={handleAutoLocationToggle}
             />
-            <SwitchRow
-              label={t('settings.offlineCache')}
-              isOn={offlineMode}
-              onChange={handleOfflineToggle}
-            />
+            <p className="m-0 py-3.5 text-[15px] leading-snug text-surface-700">
+              {t('settings.offlineNote')}
+            </p>
             {window.deferredInstallPrompt ? (
               <button
                 type="button"

@@ -1,6 +1,6 @@
 import type { MessageKey } from '../../utils/translations.js'
 import { pickRescueDetails, type RescueDetails } from '../../services/rescue-details.js'
-import { toCallablePhone } from './PhoneField.js'
+import { toCallablePhone, whatPhoneNeeds } from './PhoneField.js'
 import { isWithThem, toReportPlace, whatPlaceNeeds, type PlaceAnswer } from './place.js'
 import type { Step1Data, Step2Data } from './useReportWizard.js'
 
@@ -38,10 +38,9 @@ export function describeFastReport({
 /** The one thing rescuers cannot do without that is still missing. */
 export function whatFastReportNeeds(answers: FastReportAnswers): MessageKey | null {
   if (!answers.trapped && !answers.injured) return 'fast.missingWho'
-  const placeNeeds = whatPlaceNeeds(answers.place)
-  if (placeNeeds) return placeNeeds
-  if (!answers.phone.trim()) return 'contact.missingPhone'
-  return toCallablePhone(answers.phone) ? null : 'contact.badPhone'
+  // The phone's own spot is a guess: the people may be in another town.
+  if (!answers.place.choice) return 'fast.missingWhere'
+  return whatPlaceNeeds(answers.place) ?? whatPhoneNeeds(answers.phone)
 }
 
 /**

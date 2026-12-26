@@ -9,19 +9,37 @@ const PROVINCE_BOUNDS = CAMARINES_NORTE_MUNICIPALITIES.map(({ centroid }): [numb
   centroid.lng,
 ])
 
-/** Moves the map to a town, or shows the whole province for ''. */
-export function showTown(map: L.Map, townId: string, isAnimated: boolean): void {
+type Spot = [lat: number, lng: number]
+
+// Room around the pins for the town picker above and the card below.
+const ROOM = {
+  paddingTopLeft: [48, 90],
+  paddingBottomRight: [48, 260],
+} satisfies L.FitBoundsOptions
+
+/** Shows a town with all its pins, or the whole province for ''. */
+export function showTown(
+  map: L.Map,
+  townId: string,
+  pins: readonly Spot[],
+  isAnimated: boolean,
+): void {
   const town = CAMARINES_NORTE_MUNICIPALITIES.find(({ id }) => id === townId)
   if (town) {
-    map.setView([town.centroid.lat, town.centroid.lng], TOWN_ZOOM, { animate: isAnimated })
+    const { lat, lng } = town.centroid
+    map.fitBounds([[lat, lng], ...pins], { ...ROOM, animate: isAnimated, maxZoom: TOWN_ZOOM })
   } else {
-    // The bottom room is for the card.
-    map.fitBounds(PROVINCE_BOUNDS, {
-      animate: isAnimated,
-      paddingTopLeft: [40, 90],
-      paddingBottomRight: [40, 240],
-    })
+    map.fitBounds(PROVINCE_BOUNDS, { ...ROOM, animate: isAnimated })
   }
+}
+
+/** Slides the map just enough that this pin is clear of the open card. */
+export function showPin(map: L.Map, pin: Spot, isAnimated: boolean): void {
+  map.panInside(pin, {
+    paddingTopLeft: [48, 140],
+    paddingBottomRight: [48, 340],
+    animate: isAnimated,
+  })
 }
 
 export function useLeafletMap(
@@ -33,11 +51,8 @@ export function useLeafletMap(
   useEffect(() => {
     const element = elementRef.current
     if (!element) return undefined
-    const created = L.map(element, { zoomControl: false })
-    created.attributionControl.setPosition('topright')
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '© OpenStreetMap contributors',
-    }).addTo(created)
+    const created = L.map(element, { zoomControl: false, attributionControl: false })
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(created)
     created.on('click', onBackgroundTap)
     setMap(created)
     const observer = new ResizeObserver(() => {

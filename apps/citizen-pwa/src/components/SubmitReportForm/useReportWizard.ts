@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { startTransition, useEffect, useRef, useState } from 'react'
 import type { ReportType } from '@bantayog/shared-types'
 import { normalizeMsisdn } from '@bantayog/shared-validators'
 import { compressImage } from '@bantayog/shared-ui/image-compress'
@@ -8,6 +8,8 @@ import { deriveReportSeverity } from '../../services/report-severity.js'
 import { createDraft, type CreateDraftInput } from '../../services/submit-report.js'
 import { pickRescueDetails, type RescueDetails } from '../../services/rescue-details.js'
 import { choiceOf, isWithThem } from './place.js'
+import { useReportScreens, type FastReportPreset, type WizardStep } from './useReportScreens.js'
+import { forgetReportAnswers } from '../../lib/visit-store.js'
 import { wizardSnapshot, type WizardSnapshot } from '../../services/wizard-snapshot.js'
 
 export interface Step1Data {
@@ -38,11 +40,6 @@ interface FormData {
   step2: Step2Data | null
 }
 
-type WizardStep = 1 | 2 | 3
-
-/** The answer tapped on the "Someone trapped or hurt?" card that opened the fast report. */
-export type FastReportPreset = 'trapped' | 'injured'
-
 type ValidReportType =
   | 'flood'
   | 'fire'
@@ -72,10 +69,6 @@ export interface UseReportWizardOptions {
   linkedType?: string | null
 }
 
-function readLinkedNeed(value: string | null): FastReportPreset | null {
-  return value === 'trapped' || value === 'injured' ? value : null
-}
-
 /**
  * The link says what the person needs now, so its type wins over a saved
  * draft's. The words they already wrote are kept, on step 1 where they show.
@@ -103,8 +96,9 @@ export function useReportWizard({
   linkedNeed = null,
   linkedType = null,
 }: UseReportWizardOptions) {
+  const screens = useReportScreens(linkedNeed)
+  const { step } = screens
   const [hasLoadedSnapshot, setHasLoadedSnapshot] = useState(false)
-  const [step, setStep] = useState<WizardStep>(1)
   const [formData, setFormData] = useState<FormData>({ step1: null, step2: null })
   const [draft, setDraft] = useState<Draft | null>(null)
   const [secret, setSecret] = useState<string | null>(null)
@@ -113,11 +107,8 @@ export function useReportWizard({
   // A double tap lands before the disabled button re-renders; two drafts would
   // be two reports in the queue. Re-armed only when saving fails.
   const isSavingRef = useRef(false)
-  // Not persisted in the wizard snapshot: the fast report is one short screen,
-  // and a refresh lands back on step 1 where the card is the first thing seen.
-  const [fastReportPreset, setFastReportPreset] = useState<FastReportPreset | null>(() =>
-    readLinkedNeed(linkedNeed),
-  )
+  // Answers are remembered through a reload, not beyond the report itself.
+  useEffect(() => forgetReportAnswers, [])
 
   // Resume an in-progress wizard from a prior session (refresh, accidental close).
   // photoFile is intentionally not persisted; the user re-attaches if needed.
@@ -125,15 +116,23 @@ export function useReportWizard({
     let cancelled = false
     void wizardSnapshot
       .load()
-      .then((snap) => {
+      .then(async (snap) => {
         if (cancelled) return
         const saved = snap
           ? hydrateWizardSnapshot(snap)
           : { step: 1 as const, formData: { step1: null, step2: null } }
         const opening = applyLinkedType(saved, linkedType)
-        setStep(opening.step)
         setFormData(opening.formData)
-        setHasLoadedSnapshot(true)
+        // Picked up again later: Back should still go through each question.
+        if (!screens.hasHistory && !screens.fastPreset) {
+          if (opening.step > 1) await screens.open({ step: 2 })
+          if (opening.step > 2) await screens.open({ step: 3 })
+        }
+        // The router changes screens in a transition. Joining it keeps the first
+        // question from flashing by before the saved one opens.
+        startTransition(() => {
+          setHasLoadedSnapshot(true)
+        })
       })
       .catch(() => {
         if (!cancelled) setHasLoadedSnapshot(true)
@@ -157,6 +156,7 @@ export function useReportWizard({
             description: formData.step1.description,
             peopleInjured: formData.step1.peopleInjured,
             peopleTrapped: formData.step1.peopleTrapped,
+            hasAnsweredPeople: formData.step1.hasAnsweredPeople ?? false,
             ...(formData.step1.urgencyReason
               ? { urgencyReason: formData.step1.urgencyReason }
               : {}),
@@ -173,12 +173,14 @@ export function useReportWizard({
 
   const handleStep1Next = (data: Step1Data) => {
     setFormData((prev) => ({ ...prev, step1: data }))
-    setStep(2)
+    if (screens.editing) screens.goBack()
+    else screens.goToStep(2)
   }
 
   const handleStep2Next = (data: Step2Data) => {
     setFormData((prev) => ({ ...prev, step2: data }))
-    setStep(3)
+    if (screens.editing) screens.goBack()
+    else screens.goToStep(3)
   }
 
   // One path from wizard data to a saved draft, shared by the full and fast
@@ -196,6 +198,8 @@ export function useReportWizard({
 
       setDraft(created)
       setSecret(draftSecret)
+      screens.goToStart()
+      forgetReportAnswers()
       // Prevent stale snapshot from causing a second draft on refresh.
       await wizardSnapshot.clear()
     } catch (err: unknown) {
@@ -215,12 +219,13 @@ export function useReportWizard({
 
   const startFastReport = (preset: FastReportPreset) => {
     setHasDraftError(false)
-    setFastReportPreset(preset)
+    void screens.open({ fast: preset })
   }
 
   const handleFastBack = () => {
     setHasDraftError(false)
-    setFastReportPreset(null)
+    if (screens.isFirst) onNavigateHome()
+    else screens.goBack()
   }
 
   const handleFastSubmit = (step1: Step1Data, step2: Step2Data) => submitDraft(step1, step2)
@@ -246,8 +251,11 @@ export function useReportWizard({
     secret,
     isCreatingDraft,
     hasDraftError,
-    fastReportPreset,
-    goToStep: setStep,
+    fastReportPreset: screens.fastPreset,
+    editing: screens.editing,
+    goToStep: screens.goToStep,
+    editStep: (editing: 1 | 2) => void screens.open({ edit: editing }),
+    leaveEdit: screens.goBack,
     handleStep1Change,
     handleStep1Next,
     handleStep2Next,
@@ -282,7 +290,7 @@ function clampRestoredStep(
   step2: Step2Data | null,
 ): WizardStep {
   const restoredStep = snapshotStep === 3 ? 3 : snapshotStep === 2 ? 2 : 1
-  const maxRestorableStep = step1 && step2 ? 3 : step1 ? 2 : 1
+  const maxRestorableStep = step1?.description ? (step2 ? 3 : 2) : 1
   return Math.min(restoredStep, maxRestorableStep) as WizardStep
 }
 
@@ -296,7 +304,8 @@ function readPeople(
   return {
     peopleInjured,
     peopleTrapped,
-    hasAnsweredPeople: hasPassedStep1 || peopleInjured || peopleTrapped,
+    hasAnsweredPeople:
+      hasPassedStep1 || step1.hasAnsweredPeople === true || peopleInjured || peopleTrapped,
   }
 }
 
@@ -306,11 +315,11 @@ function buildStep1DataFromSnapshot(
   hasPassedStep1: boolean,
 ): Step1Data | null {
   const reportType = readNonEmptyString(step1.reportType)
-  const description = readNonEmptyString(step1.description)
+  const description = readNonEmptyString(step1.description) ?? ''
   const urgencyReason = readNonEmptyString(step1.urgencyReason)
   const rescue = pickRescueDetails(step1.rescue)
 
-  if (!reportType || !description || !isValidReportType(reportType)) {
+  if (!reportType || !isValidReportType(reportType)) {
     return null
   }
 

@@ -3,7 +3,8 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { setLanguage } from '../../hooks/useLanguage.js'
 import { FastReport } from './FastReport.js'
-import type { FastReportPreset, Step1Data, Step2Data } from './useReportWizard.js'
+import type { Step1Data, Step2Data } from './useReportWizard.js'
+import type { FastReportPreset } from './useReportScreens.js'
 
 const getCurrentPosition = vi.fn()
 
@@ -11,7 +12,7 @@ function renderFast(
   props: { preset?: FastReportPreset; isSubmitting?: boolean; hasError?: boolean } = {},
 ) {
   const onSubmit = vi.fn<(step1: Step1Data, step2: Step2Data) => void>()
-  render(
+  const view = render(
     <MemoryRouter>
       <FastReport
         preset="trapped"
@@ -23,10 +24,14 @@ function renderFast(
       />
     </MemoryRouter>,
   )
-  return { onSubmit }
+  return { ...view, onSubmit }
 }
 
 const send = () => screen.getByRole('button', { name: 'Send to MDRRMO' })
+
+const tap = (name: string) => {
+  fireEvent.click(screen.getByRole('button', { name }))
+}
 
 beforeEach(() => {
   sessionStorage.clear()
@@ -43,9 +48,11 @@ afterEach(() => {
 })
 
 describe('FastReport', () => {
-  it('offers a call to 911 before any question', () => {
+  it('offers a call to 911 before any question, and beside Send', () => {
     renderFast()
-    const call = screen.getByRole('link', { name: 'Call 911' })
+    const [call, stickyCall] = screen.getAllByRole('link', { name: 'Call 911' })
+    if (!call) throw new Error('no 911 link')
+    expect(stickyCall?.nextElementSibling).toBe(send())
     expect(call).toHaveAttribute('href', 'tel:911')
     const firstQuestion = screen.getByText('Trapped, hurt, or both?')
     expect(call.compareDocumentPosition(firstQuestion)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
@@ -63,10 +70,11 @@ describe('FastReport', () => {
     )
   })
 
-  it('needs only consent when the phone knows where it is and its number', async () => {
+  it('needs only where they are and consent when the phone knows its number', async () => {
     sessionStorage.setItem('bantayog.reporter.msisdn', '09171234567')
     const { onSubmit } = renderFast()
     await screen.findByText('Found you, near Daet.')
+    tap('Close to me')
     fireEvent.click(screen.getByRole('checkbox'))
     fireEvent.click(send())
     expect(onSubmit).toHaveBeenCalledWith(
@@ -81,18 +89,53 @@ describe('FastReport', () => {
   it('says what is still missing, one thing at a time', async () => {
     renderFast()
     await screen.findByText('Found you, near Daet.')
+    expect(screen.getByText('Where are they? Tap one.')).toBeInTheDocument()
+    tap('Right where I am')
     expect(screen.getByText('Type your mobile number.')).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Your mobile number'), {
       target: { value: '09171234567' },
     })
     expect(screen.getByText('Tick the box, then send.')).toBeInTheDocument()
-    expect(send()).toBeDisabled()
+    expect(send()).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  it('takes a tap on Send to the question still open, and sends nothing', async () => {
+    const { onSubmit } = renderFast()
+    fireEvent.click(send())
+    expect(screen.getByRole('button', { name: 'Right where I am' })).toHaveFocus()
+    await screen.findByText('Found you, near Daet.')
+    tap('Close to me')
+    fireEvent.click(send())
+    expect(screen.getByLabelText('Your mobile number')).toHaveFocus()
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+
+  it('still has every answer after the phone reloads the page, but not the consent', () => {
+    const { unmount } = renderFast()
+    tap('Close to me')
+    fireEvent.change(screen.getByLabelText('Your mobile number'), {
+      target: { value: '09171234567' },
+    })
+    fireEvent.change(screen.getByLabelText('How many people need help?'), {
+      target: { value: '4' },
+    })
+    unmount()
+
+    renderFast()
+    expect(screen.getByRole('button', { name: 'Close to me' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    expect(screen.getByLabelText('How many people need help?')).toHaveValue(4)
+    expect(screen.getByLabelText('Your mobile number')).toHaveValue('09171234567')
+    expect(screen.getByRole('checkbox')).not.toBeChecked()
   })
 
   it('carries what rescuers can use into the report', async () => {
     sessionStorage.setItem('bantayog.reporter.msisdn', '09171234567')
     const { onSubmit } = renderFast()
     await screen.findByText('Found you, near Daet.')
+    tap('Right where I am')
     fireEvent.change(screen.getByLabelText('How many people need help?'), {
       target: { value: '4' },
     })
@@ -122,9 +165,7 @@ describe('FastReport', () => {
   it('speaks Filipino', () => {
     setLanguage('fil')
     renderFast()
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
-      'Sino ang kailangan ng tulong?',
-    )
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Sino ang tutulungan?')
     expect(screen.getByRole('button', { name: 'Ipadala sa MDRRMO' })).toBeInTheDocument()
   })
 })

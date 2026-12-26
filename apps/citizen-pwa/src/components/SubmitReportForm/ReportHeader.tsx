@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react'
 import { ArrowLeft, Phone } from 'lucide-react'
 import { useLanguage } from '../../hooks/useLanguage.js'
+import type { MessageKey } from '../../utils/translations.js'
 import { SceneHeader } from '../SceneHeader.js'
+import { pointToMissing } from '../point-to-missing.js'
 
 /** The top of every report screen: way back, where you are, 911, and Bantay's question. */
 export function ReportHeader({
@@ -39,12 +41,13 @@ export function ReportHeader({
           {step ? (
             <>
               <p className="m-0 mr-auto flex min-h-11 items-center rounded-full bg-white px-4 text-sm font-bold text-surface-900">
-                {t('wizard.stepOf', { step })}
+                <span className="sr-only">{t('wizard.stepOf', { step })}</span>
+                <span aria-hidden="true">{t('wizard.stepShort', { step })}</span>
               </p>
               <a
                 href="tel:911"
                 aria-label={t('fast.call911')}
-                className="flex min-h-11 items-center gap-1.5 rounded-full bg-danger-600 px-4 text-base font-bold text-white no-underline"
+                className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-danger-600 px-4 text-base font-bold text-white no-underline"
               >
                 <Phone size={18} aria-hidden="true" />
                 911
@@ -89,19 +92,55 @@ export function Choice({
   )
 }
 
-/** The bottom of every report screen: what is still missing, then the one button. */
-export function BottomBar({ hint, children }: { hint: string | null; children: ReactNode }) {
+/**
+ * The bottom of every report screen: what is still missing, then the one button.
+ * While something is missing the button is grey but not dead: it goes there.
+ */
+export function BottomBar({
+  missing,
+  label,
+  onGo,
+  isRed = false,
+  isBusy = false,
+  beside,
+  children,
+}: {
+  missing: MessageKey | null
+  label: string
+  onGo: () => void
+  isRed?: boolean
+  isBusy?: boolean
+  /** Sits left of the button, such as the 911 link. */
+  beside?: ReactNode
+  children?: ReactNode
+}) {
+  const { t } = useLanguage()
   return (
     <div
       className="sticky bottom-0 z-float mt-auto border-t border-surface-200 bg-white px-4 pt-3"
       style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom, 0px))' }}
     >
-      {hint ? (
+      {missing ? (
         <p role="status" className="m-0 mb-2 text-center text-base font-bold text-surface-900">
-          {hint}
+          {t(missing)}
         </p>
       ) : null}
-      {children}
+      {children ? <div className="mb-3 empty:hidden">{children}</div> : null}
+      <div className="flex gap-3">
+        {beside}
+        <button
+          type="button"
+          onClick={() => {
+            if (missing) pointToMissing(missing)
+            else onGo()
+          }}
+          disabled={isBusy}
+          aria-disabled={missing !== null}
+          className={`btn ${isRed ? 'btn--red' : 'btn--primary'} min-w-0 flex-1`}
+        >
+          {label}
+        </button>
+      </div>
     </div>
   )
 }

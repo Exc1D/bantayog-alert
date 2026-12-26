@@ -68,17 +68,12 @@ describe('buildFastReport', () => {
     expect(buildFastReport({ ...answers, place })?.step1.rescue?.reporterOnScene).toBe(false)
   })
 
-  it('claims nothing about being with them when that was not answered', () => {
-    const report = buildFastReport({ ...answers, place: { ...answers.place, choice: null } })
-    expect(report?.step1.rescue).not.toHaveProperty('reporterOnScene')
-    expect(report?.step2.locationConfidence).toBe('approximate')
-  })
-
   it('asks for who, where and a number, in that order, and builds nothing before', () => {
-    const nowhere = { ...answers.place, gps: null, choice: null }
+    // GPS alone is not an answer: they may be somewhere else.
+    const nowhere = { ...answers.place, choice: null }
     const steps: [Partial<FastReportAnswers>, string][] = [
       [{ trapped: false, place: nowhere, phone: '' }, 'fast.missingWho'],
-      [{ place: nowhere, phone: '' }, 'place.missingChoice'],
+      [{ place: nowhere, phone: '' }, 'fast.missingWhere'],
       [{ phone: '' }, 'contact.missingPhone'],
       [{ phone: '12345' }, 'contact.badPhone'],
     ]

@@ -12,7 +12,7 @@ import type { MessageKey } from '../utils/translations.js'
 import { Backpack } from './HomeTab/Backpack.js'
 import { earnedGifts, nextGift } from './HomeTab/daily-questions.js'
 import { useDailyQuestion } from './HomeTab/DailyQuestionCard.js'
-import { GO_BAG_ITEMS, useGoBag } from './HomeTab/go-bag.js'
+import { GO_BAG_ITEMS, GO_BAG_SECTION_ID, useGoBag } from './HomeTab/go-bag.js'
 import { skyForHour } from './HomeTab/TownScene.js'
 import type { MyReport } from './MapTab/types.js'
 import { useAccount } from './ProfileTab/useAccount.js'
@@ -98,12 +98,12 @@ function ReadyCard({ isEmergency }: { isEmergency: boolean }) {
   const { packed } = useGoBag()
   return (
     <Link
-      to="/"
+      to={`/#${GO_BAG_SECTION_ID}`}
       className="flex items-center gap-4 rounded-[28px] bg-[#FFE3A3] p-5 text-[#4A2A00] no-underline"
     >
       <span className="min-w-0 flex-1">
         <span className="block font-display text-[22px] font-extrabold leading-tight">
-          {t('profile.ready.title')}
+          {t(isEmergency ? 'profile.ready.emergency' : 'profile.ready.title')}
         </span>
         <span className="mt-1 block text-[15px] font-semibold leading-snug">
           {t('profile.ready.bag', { count: packed.length, total: GO_BAG_ITEMS.length })}

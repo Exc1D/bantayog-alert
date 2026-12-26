@@ -46,7 +46,7 @@ describe('SettingsPage', () => {
     expect(screen.getByText('Push notifications')).toBeInTheDocument()
     expect(screen.getByText('Alert sounds')).toBeInTheDocument()
     expect(screen.getByText('Find my location for me')).toBeInTheDocument()
-    expect(screen.getByText('Keep working without signal')).toBeInTheDocument()
+    expect(screen.getByText(/Reports you write are saved on this phone/)).toBeInTheDocument()
     // Download my data is gated on authenticated user
     expect(screen.queryByText('Download my data')).not.toBeInTheDocument()
     expect(screen.getByText('Privacy Policy')).toBeInTheDocument()

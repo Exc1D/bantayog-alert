@@ -1,4 +1,6 @@
-import type { ReactElement } from 'react'
+import type { ReactElement, ReactNode } from 'react'
+import { useHomeTown } from '../../hooks/useHomeTown.js'
+import { TOWN_VIEWS, type TownView } from './town-views.js'
 import type { TownGift } from './daily-questions.js'
 
 // The view from Bantay's hill. The sky follows the clock on ordinary days and
@@ -7,7 +9,7 @@ import type { TownGift } from './daily-questions.js'
 
 export type Sky = 'morning' | 'day' | 'sunset' | 'night' | 'fog' | 'active' | 'emergency'
 
-interface Palette {
+export interface Palette {
   sky: string
   glow: string
   orb: string
@@ -113,6 +115,67 @@ export function skyForHour(hour: number): Sky {
   if (hour >= 10 && hour < 16) return 'day'
   if (hour >= 16 && hour < 19) return 'sunset'
   return 'night'
+}
+
+// Landmarks keep their own colours by day and dim with the sky.
+const DIMMED: Partial<Record<Sky, string>> = {
+  night: 'brightness(.7) saturate(.85)',
+  fog: 'brightness(.85) saturate(.35)',
+  emergency: 'brightness(.34) saturate(.7)',
+}
+
+/** The town's landmark on its own, for headers too small to show the whole hill. */
+export function TownLandmark({ sky }: { sky: Sky }) {
+  const Landmark = TOWN_VIEWS[useHomeTown() ?? '']?.Landmark
+  if (!Landmark) return null
+  return (
+    <svg
+      viewBox="-48 -96 96 96"
+      aria-hidden="true"
+      className="absolute left-[55%] top-2 -z-10 block h-[62px] w-[62px]"
+    >
+      <g style={{ filter: DIMMED[sky] }}>
+        <Landmark />
+      </g>
+    </svg>
+  )
+}
+
+function SeaView({ palette: p, children }: { palette: Palette; children?: ReactNode }) {
+  return (
+    <g>
+      <rect y="182" width="390" height="120" fill={p.sea} />
+      <path
+        d="M150 194 h26 M250 200 h34 M300 190 h22 M340 206 h28 M170 212 h20"
+        stroke={p.wave}
+        strokeWidth="3"
+        strokeLinecap="round"
+      />
+      {children}
+    </g>
+  )
+}
+
+/** For the towns away from the coast: fields, and a river running down to the hill. */
+function RiverView({ palette: p }: { palette: Palette }) {
+  return (
+    <g>
+      <rect y="182" width="390" height="120" fill={p.far} />
+      <path
+        d="M236 182 Q222 196 246 206 Q276 220 236 240 H290 Q312 216 276 202 Q250 192 252 182Z"
+        fill={p.sea}
+      />
+    </g>
+  )
+}
+
+const BRIGHT: readonly Sky[] = ['morning', 'day', 'sunset']
+
+const PLACES: Record<NonNullable<TownView['stands']> | 'hill', string> = {
+  hill: 'translate(176 252)',
+  horizon: 'translate(172 206) scale(1.9 1.15)',
+  island: 'translate(172 194)',
+  water: 'translate(172 222)',
 }
 
 function Watchtower({ lamp }: { lamp: string }) {
@@ -259,7 +322,54 @@ const GIFT_ART: Record<TownGift, () => ReactElement> = {
   kite: Kite,
 }
 
-export function TownScene({ sky, gifts }: { sky: Sky; gifts: readonly TownGift[] }) {
+/** What lies between the sky and the hill. A town nobody has picked yet gets a plain sea. */
+function Distance({ sky, hasLandmark }: { sky: Sky; hasLandmark: boolean }) {
+  const p = PALETTES[sky]
+  const view = TOWN_VIEWS[useHomeTown() ?? '']
+  if (!view) {
+    return (
+      <SeaView palette={p}>
+        <Bangka />
+      </SeaView>
+    )
+  }
+  const landmark = hasLandmark && view.stands ? <PlacedLandmark view={view} sky={sky} /> : null
+  return (
+    <>
+      {view.isInland ? <RiverView palette={p} /> : <SeaView palette={p} />}
+      {view.stands === 'horizon' ? landmark : null}
+      <view.Backdrop palette={p} hasPeople={hasLandmark && BRIGHT.includes(sky)} />
+      {view.stands === 'horizon' ? null : landmark}
+    </>
+  )
+}
+
+/** The landmark, unless it is out in the distance or the header is too small for it. */
+function OnTheHill({ sky, hasLandmark }: { sky: Sky; hasLandmark: boolean }) {
+  const view = TOWN_VIEWS[useHomeTown() ?? '']
+  if (!view || view.stands || !hasLandmark) return <PalmTree />
+  return <PlacedLandmark view={view} sky={sky} />
+}
+
+function PlacedLandmark({ view, sky }: { view: TownView; sky: Sky }) {
+  return (
+    <g transform={PLACES[view.stands ?? 'hill']}>
+      <g style={{ filter: DIMMED[sky] }}>
+        <view.Landmark />
+      </g>
+    </g>
+  )
+}
+
+export function TownScene({
+  sky,
+  gifts,
+  hasLandmark = true,
+}: {
+  sky: Sky
+  gifts: readonly TownGift[]
+  hasLandmark?: boolean
+}) {
   const p = PALETTES[sky]
   return (
     <svg
@@ -291,17 +401,10 @@ export function TownScene({ sky, gifts }: { sky: Sky; gifts: readonly TownGift[]
         <path d="M118 128 q4 -16 20 -12 q10 -14 24 -2 q18 -2 16 14 Z" />
       </g>
       <path d="M0 184 L52 140 L96 176 L150 132 L214 184 L262 156 L310 184 Z" fill={p.far} />
-      <rect y="182" width="390" height="120" fill={p.sea} />
-      <path
-        d="M150 194 h26 M250 200 h34 M300 190 h22 M340 206 h28 M170 212 h20"
-        stroke={p.wave}
-        strokeWidth="3"
-        strokeLinecap="round"
-      />
-      <Bangka />
+      <Distance sky={sky} hasLandmark={hasLandmark} />
       <path d="M0 232 Q70 206 150 226 Q250 250 390 214 V300 H0 Z" fill={p.hill} />
       <path d="M0 268 Q120 240 240 262 Q320 274 390 256 V300 H0 Z" fill={p.hillShade} />
-      <PalmTree />
+      <OnTheHill sky={sky} hasLandmark={hasLandmark} />
       <Watchtower lamp={p.lamp} />
       <House x={6} y={226} roof="#F2793D" lamp={p.lamp} />
       <House x={94} y={236} roof="#2F7DE1" lamp={p.lamp} />

@@ -78,6 +78,13 @@ describe('CheckStep', () => {
     expect(screen.getByText('Fundado, Labo')).toBeInTheDocument()
   })
 
+  it('says what was left out, so nothing is missed by accident', () => {
+    const { nearestLandmark: _landmark, ...withoutLandmark } = where
+    renderStep({ where: withoutLandmark })
+    expect(screen.getByText('No photo')).toBeInTheDocument()
+    expect(screen.getByText('No landmark')).toBeInTheDocument()
+  })
+
   it('goes back to the step that holds the answer', () => {
     const { onEdit } = renderStep()
     fireEvent.click(screen.getByRole('button', { name: 'Change: Flood' }))
@@ -88,7 +95,7 @@ describe('CheckStep', () => {
 
   it('sends only after the person agrees', () => {
     const { onSubmit } = renderStep()
-    expect(send()).toBeDisabled()
+    expect(send()).toHaveAttribute('aria-disabled', 'true')
     expect(screen.getByText('Tick the box, then send.')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('checkbox', { name: /I consent to sharing/ }))
     fireEvent.click(send())

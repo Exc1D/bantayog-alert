@@ -391,7 +391,8 @@ export function CitizenShell({ children }: { children: ReactNode }) {
             <div className="flex items-center justify-around h-16 max-w-lg mx-auto relative">
               {TABS.map(({ path, labelKey, Icon, isCenter }) => {
                 const label = t(labelKey)
-                const isActive = pathname === path
+                // Alerts opens from Home and has no button of its own.
+                const isActive = pathname === path || (path === '/' && pathname === '/alerts')
 
                 if (isCenter) {
                   return (

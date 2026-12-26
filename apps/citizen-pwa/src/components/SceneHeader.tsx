@@ -1,9 +1,25 @@
 import type { ReactNode } from 'react'
+import { useHomeTown } from '../hooks/useHomeTown.js'
+import { useOfficialEmergency } from '../hooks/useOfficialEmergency.js'
+import { usePageTitle } from '../hooks/usePageTitle.js'
 import { Bantay, type BantayMood } from './HomeTab/Bantay.js'
 import type { TownGift } from './HomeTab/daily-questions.js'
-import { TownScene, type Sky } from './HomeTab/TownScene.js'
+import { TownLandmark, TownScene, type Sky } from './HomeTab/TownScene.js'
 
 const NO_GIFTS: readonly TownGift[] = []
+
+/** While an official alert covers the home town, every screen shares its sky. */
+function useShared({ sky, mood, gifts }: Look): Look {
+  const isEmergency = useOfficialEmergency(useHomeTown())
+  if (!isEmergency) return { sky, mood, gifts }
+  return { sky: 'emergency', mood: mood === 'happy' ? 'alert' : mood, gifts: NO_GIFTS }
+}
+
+interface Look {
+  sky: Sky
+  mood: BantayMood
+  gifts: readonly TownGift[]
+}
 
 /**
  * The top of every tab: Bantay on his hill, saying one thing in his bubble.
@@ -29,17 +45,22 @@ export function SceneHeader({
   controls?: ReactNode
   children?: ReactNode
 }) {
+  usePageTitle(title)
+  const shown = useShared({ sky, mood, gifts })
   return (
     <header
-      data-calm={mood === 'happy'}
+      data-calm={shown.mood === 'happy'}
       className="relative isolate overflow-hidden px-4"
       style={{ paddingTop: 'max(12px, env(safe-area-inset-top, 0px))' }}
     >
       <div className="absolute inset-0 -z-10">
-        <TownScene sky={sky} gifts={gifts} />
+        <TownScene sky={shown.sky} gifts={shown.gifts} hasLandmark={!isCompact} />
       </div>
       {controls ? (
-        <div className="mb-3 flex items-center justify-between gap-3">{controls}</div>
+        <div className="mb-3 flex items-center justify-between gap-3">
+          {isCompact ? <TownLandmark sky={shown.sky} /> : null}
+          {controls}
+        </div>
       ) : null}
       <div className={isCompact ? 'flex items-end gap-1' : ''}>
         <div
@@ -53,8 +74,8 @@ export function SceneHeader({
           {children}
         </div>
         <Bantay
-          mood={mood}
-          isNight={sky === 'night'}
+          mood={shown.mood}
+          sky={shown.sky}
           hasBag={hasBag}
           className={
             isCompact

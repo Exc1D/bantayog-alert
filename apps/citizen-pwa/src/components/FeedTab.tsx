@@ -6,13 +6,13 @@ import { useLanguage } from '../hooks/useLanguage.js'
 import { useOfficialEmergency } from '../hooks/useOfficialEmergency.js'
 import { useOnlineStatus } from '../hooks/useOnlineStatus.js'
 import { useSituationUpdates } from '../hooks/useSituationUpdates.js'
-import { compactTimeKey } from '../lib/time-ago.js'
 import { hasFirebaseConfig } from '../services/firebase.js'
 import { reportSituationUpdate, type SituationUpdate } from '../services/situation-updates.js'
 import type { MessageKey } from '../utils/translations.js'
 import { Composer } from './FeedTab/Composer.js'
 import { isTrouble } from './FeedTab/conditions.js'
 import { FeedCard } from './FeedTab/FeedCard.js'
+import { ErrorNote } from './ErrorNote.js'
 import type { BantayMood } from './HomeTab/Bantay.js'
 import { skyForHour, type Sky } from './HomeTab/TownScene.js'
 import { SceneHeader } from './SceneHeader.js'
@@ -48,31 +48,13 @@ function skyFor(state: FeedState, now: number): Sky {
 
 const SUMMARY_KEYS: readonly MessageKey[] = ['feed.summaryNone', 'feed.summaryOne']
 
-function Freshness({
-  isStale,
-  updatedAt,
-  now,
-}: {
-  isStale: boolean
-  updatedAt: number | null
-  now: number
-}) {
-  const { t } = useLanguage()
-  if (isStale) return <p>{t('home.now.stale')}</p>
-  if (updatedAt === null) return null
-  const updated = compactTimeKey(updatedAt, now)
-  return <p>{t('feed.status.updated', { time: t(updated.key, { count: updated.count }) })}</p>
-}
-
-/** How many neighbors have posted, and how fresh that is. */
+/** How many neighbors have posted, and whether that may be old. */
 function FeedSummary({
   count,
   place,
   isLoading,
   hasFailed,
   isOnline,
-  updatedAt,
-  now,
   onRetry,
 }: {
   count: number
@@ -80,8 +62,6 @@ function FeedSummary({
   isLoading: boolean
   hasFailed: boolean
   isOnline: boolean
-  updatedAt: number | null
-  now: number
   onRetry: () => void
 }) {
   const { t } = useLanguage()
@@ -103,7 +83,7 @@ function FeedSummary({
   return (
     <div role="status">
       <p className="font-bold">{t(SUMMARY_KEYS[count] ?? 'feed.summaryMany', { count, place })}</p>
-      <Freshness isStale={hasFailed || !isOnline} updatedAt={updatedAt} now={now} />
+      {hasFailed || !isOnline ? <p>{t('home.now.stale')}</p> : null}
     </div>
   )
 }
@@ -119,7 +99,7 @@ export function FeedTab() {
   const { navigatorOnline } = useOnlineStatus()
   const town = MUNICIPALITY_LABELS[townId] ?? ''
   const isEmergency = useOfficialEmergency(townId || homeTown)
-  const { updates, loading, error, lastUpdatedAt, retry } = useSituationUpdates({
+  const { updates, loading, error, retry } = useSituationUpdates({
     municipality: town,
   })
   const visible = updates.filter(({ createdAt }) => {
@@ -127,6 +107,8 @@ export function FeedTab() {
     return age >= 0 && age <= FEED_WINDOW_MS
   })
   const state = feedStateFor(visible, loading, Boolean(error))
+  // An empty page is an invitation: the first question is already on it.
+  const isQuietAndEmpty = state === 'quiet' && visible.length === 0
 
   async function handleReport(updateId: string): Promise<void> {
     if (reportingId) return
@@ -166,14 +148,13 @@ export function FeedTab() {
             isLoading={loading}
             hasFailed={Boolean(error)}
             isOnline={navigatorOnline}
-            updatedAt={lastUpdatedAt}
-            now={now}
             onRetry={retry}
           />
         </SceneHeader>
 
         <div className="grid grid-cols-1 gap-3 px-4 pt-4">
-          {notice ? (
+          {notice === 'feed.notice.reportFailed' ? <ErrorNote message={notice} /> : null}
+          {notice && notice !== 'feed.notice.reportFailed' ? (
             <p
               role="status"
               className="m-0 rounded-2xl bg-brand-100 px-4 py-3 text-base font-bold text-surface-900"
@@ -181,15 +162,26 @@ export function FeedTab() {
               {t(notice)}
             </p>
           ) : null}
-          {isComposerOpen ? (
+          {isComposerOpen || isQuietAndEmpty ? (
             <Composer
               isAvailable={hasFirebaseConfig()}
               isOnline={navigatorOnline}
               townId={townId}
-              onPosted={setNotice}
-              onClose={() => {
+              isEmergency={isEmergency}
+              onStart={() => {
+                setIsComposerOpen(true)
+              }}
+              onPosted={() => {
+                setNotice('feed.notice.posted')
                 setIsComposerOpen(false)
               }}
+              onClose={
+                isQuietAndEmpty
+                  ? null
+                  : () => {
+                      setIsComposerOpen(false)
+                    }
+              }
             />
           ) : (
             <button
@@ -214,6 +206,7 @@ export function FeedTab() {
                 <FeedCard
                   key={update.id}
                   update={update}
+                  isEmergency={isEmergency}
                   position={index + 1}
                   setSize={visible.length}
                   isReporting={reportingId === update.id}

@@ -1,15 +1,18 @@
 import { useState } from 'react'
 import { ChevronDown, Phone } from 'lucide-react'
 import { useLanguage } from '../../hooks/useLanguage.js'
+import { useRememberedAnswers } from '../../lib/visit-store.js'
 import type { RescueDetails } from '../../services/rescue-details.js'
 import { FIELD_CLASS } from '../field-class.js'
-import { ConsentCheck, SaveError } from './ConsentCheck.js'
+import { ErrorNote } from '../ErrorNote.js'
+import { ConsentCheck } from './ConsentCheck.js'
 import { buildFastReport, whatFastReportNeeds } from './fast-report.js'
-import { PhoneField, readSavedPhone, savePhone } from './PhoneField.js'
+import { PhoneField, usePhone } from './PhoneField.js'
 import { PlacePicker, usePlace } from './PlacePicker.js'
 import { BottomBar, Choice, QUESTION_CLASS, ReportHeader, ReportScreen } from './ReportHeader.js'
 import { RescueDetailsFields } from './RescueDetailsFields.js'
-import type { FastReportPreset, Step1Data, Step2Data } from './useReportWizard.js'
+import type { FastReportPreset } from './useReportScreens.js'
+import type { Step1Data, Step2Data } from './useReportWizard.js'
 
 const CAUSES = [
   { type: 'flood', labelKey: 'hazard.flood' },
@@ -40,19 +43,22 @@ export function FastReport({
 }) {
   const { t } = useLanguage()
   const place = usePlace()
-  const [trapped, setTrapped] = useState(preset === 'trapped')
-  const [injured, setInjured] = useState(preset === 'injured')
-  const [phone, setPhone] = useState(readSavedPhone)
-  const [more, setMore] = useState<MoreAnswers>({ rescue: {}, reportType: '', notes: '' })
+  const [phone, setPhone] = usePhone()
+  const [said, setSaid] = useRememberedAnswers<Said>(`fast.${preset}`, {
+    trapped: preset === 'trapped',
+    injured: preset === 'injured',
+    rescue: {},
+    reportType: '',
+    notes: '',
+  })
   const [hasConsent, setHasConsent] = useState(false)
 
-  const answers = { trapped, injured, phone, place: place.answer, ...more }
+  const answers = { ...said, phone, place: place.answer }
   const missing = whatFastReportNeeds(answers) ?? (hasConsent ? null : 'consent.missing')
 
   function send(): void {
     const report = buildFastReport(answers)
     if (!report) return
-    savePhone(phone)
     onSubmit(report.step1, report.step2)
   }
 
@@ -71,23 +77,23 @@ export function FastReport({
           </p>
         </section>
 
-        <fieldset className="m-0 min-w-0 border-0 p-0">
+        <fieldset id="ask-people" className="m-0 min-w-0 border-0 p-0">
           <legend className={QUESTION_CLASS}>{t('fast.who')}</legend>
-          <div className="mt-3 grid grid-cols-2 gap-2">
+          <div className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-2">
             <Choice
               isRed
-              isChosen={trapped}
+              isChosen={said.trapped}
               onClick={() => {
-                setTrapped((isOn) => !isOn)
+                setSaid({ trapped: !said.trapped })
               }}
             >
               {t('fast.trapped')}
             </Choice>
             <Choice
               isRed
-              isChosen={injured}
+              isChosen={said.injured}
               onClick={() => {
-                setInjured((isOn) => !isOn)
+                setSaid({ injured: !said.injured })
               }}
             >
               {t('fast.injured')}
@@ -103,23 +109,36 @@ export function FastReport({
         </section>
 
         <PhoneField value={phone} onChange={setPhone} />
-        <MoreForRescuers value={more} onChange={setMore} />
+        <MoreForRescuers value={said} onChange={setSaid} />
         <ConsentCheck textKey="fast.consent" isChecked={hasConsent} onChange={setHasConsent} />
       </div>
 
-      <BottomBar hint={missing ? t(missing) : null}>
-        {hasError ? <SaveError /> : null}
-        <button
-          type="button"
-          onClick={send}
-          disabled={missing !== null || isSubmitting}
-          className="btn btn--red btn--full"
-        >
-          {isSubmitting ? t('common.sending') : t('fast.send')}
-        </button>
+      <BottomBar
+        missing={missing}
+        label={isSubmitting ? t('common.sending') : t('fast.send')}
+        onGo={send}
+        isRed
+        isBusy={isSubmitting}
+        beside={
+          <a
+            href="tel:911"
+            aria-label={t('fast.call911')}
+            className="btn shrink-0 border-2 border-solid border-danger-600 bg-white text-danger-600 no-underline"
+          >
+            <Phone size={20} aria-hidden="true" />
+            911
+          </a>
+        }
+      >
+        {hasError ? <ErrorNote message="report.saveFailed" /> : null}
       </BottomBar>
     </ReportScreen>
   )
+}
+
+interface Said extends MoreAnswers {
+  trapped: boolean
+  injured: boolean
 }
 
 interface MoreAnswers {
@@ -134,7 +153,7 @@ function MoreForRescuers({
   onChange,
 }: {
   value: MoreAnswers
-  onChange: (value: MoreAnswers) => void
+  onChange: (part: Partial<MoreAnswers>) => void
 }) {
   const { t } = useLanguage()
   return (
@@ -154,7 +173,7 @@ function MoreForRescuers({
         <RescueDetailsFields
           value={value.rescue}
           onChange={(rescue) => {
-            onChange({ ...value, rescue })
+            onChange({ rescue })
           }}
         />
         <div>
@@ -165,7 +184,7 @@ function MoreForRescuers({
                 key={type}
                 isChosen={value.reportType === type}
                 onClick={() => {
-                  onChange({ ...value, reportType: value.reportType === type ? '' : type })
+                  onChange({ reportType: value.reportType === type ? '' : type })
                 }}
               >
                 {t(labelKey)}
@@ -178,7 +197,7 @@ function MoreForRescuers({
           <textarea
             value={value.notes}
             onChange={(event) => {
-              onChange({ ...value, notes: event.target.value })
+              onChange({ notes: event.target.value })
             }}
             placeholder={t('fast.notesPlaceholder')}
             rows={3}

@@ -71,9 +71,11 @@ function CardShell({
 
 export function IncidentCard({
   incident,
+  next,
   onClose,
 }: {
   incident: PublicIncident
+  next: ReactNode
   onClose: () => void
 }) {
   const { t } = useLanguage()
@@ -107,16 +109,20 @@ export function IncidentCard({
       >
         {t('map.detail.reportSimilar')}
       </Link>
+      {next}
     </CardShell>
   )
 }
 
 export function MyReportCard({
   report,
+  next,
   onClose,
   onWithdraw,
 }: {
   report: MyReport
+  /** The button to the next pin, when there is one. */
+  next: ReactNode
   onClose: () => void
   /** Absent once responders have taken the report up. */
   onWithdraw: (() => void) | null
@@ -145,6 +151,7 @@ export function MyReportCard({
       >
         {t('map.detail.viewFullResponse')}
       </Link>
+      {next}
       {onWithdraw ? (
         <button
           type="button"

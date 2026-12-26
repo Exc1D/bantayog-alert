@@ -1,8 +1,41 @@
+import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage.js'
+import type { MessageKey } from '../../utils/translations.js'
 import { Bantay } from '../HomeTab/Bantay.js'
 import { moodFor, statusMessage } from '../HomeTab/town-message.js'
 import type { TownStatus } from '../HomeTab/town-status.js'
+
+function guideKey(isActive: boolean, hasDonePins: boolean): MessageKey {
+  if (isActive) return 'map.tapPin'
+  return hasDonePins ? 'map.donePins' : 'map.noPins'
+}
+
+function PinGuide({
+  isActive,
+  hasDonePins,
+  pinCount,
+  onShowPins,
+}: {
+  isActive: boolean
+  hasDonePins: boolean
+  pinCount: number
+  onShowPins: () => void
+}) {
+  const { t } = useLanguage()
+  return (
+    <>
+      <p className="m-0 mt-1 text-sm leading-snug text-surface-700">
+        {t(guideKey(isActive, hasDonePins))}
+      </p>
+      {pinCount > 0 ? (
+        <button type="button" onClick={onShowPins} className="btn btn--primary btn--full mt-3">
+          {t(pinCount === 1 ? 'map.showPin' : 'map.showPins')}
+        </button>
+      ) : null}
+    </>
+  )
+}
 
 /** Bantay sums up the town while no pin is open. Same words as on Home. */
 export function TownBubble({
@@ -11,28 +44,41 @@ export function TownBubble({
   place,
   checkedAt,
   hasDonePins,
+  pinCount,
+  onShowPins,
+  credit,
 }: {
   status: TownStatus
   now: number
   place: string
   checkedAt: number | null
   hasDonePins: boolean
+  pinCount: number
+  onShowPins: () => void
+  credit: ReactNode
 }) {
   const { t } = useLanguage()
   const { title, body } = statusMessage(status, { place, now, checkedAt }, t)
+  // The alert opens in full, and the pins tell the rest. Only an old list needs saying.
+  const isObvious = status.kind === 'alert' || (status.kind === 'active' && !status.isStale)
   return (
     <div className="relative">
-      <Bantay
-        mood={moodFor(status)}
-        className="pointer-events-none -mb-3 ml-auto mr-3 block h-[104px] w-auto short:h-20"
-      />
+      <div className="flex items-end justify-between">
+        {credit}
+        <Bantay
+          mood={moodFor(status)}
+          className="pointer-events-none -mb-3 mr-3 block h-[104px] w-auto shrink-0 short:h-20"
+        />
+      </div>
       <section
         role="status"
         data-status={status.kind}
         className="relative rounded-[26px] bg-white px-5 pb-4 pt-3 text-surface-900 shadow-lg"
       >
         <h1 className="m-0 font-display text-[22px] font-extrabold leading-tight">{title}</h1>
-        {body ? <p className="m-0 mt-0.5 line-clamp-2 text-[15px] leading-snug">{body}</p> : null}
+        {body && !isObvious ? (
+          <p className="m-0 mt-0.5 line-clamp-2 text-[15px] leading-snug">{body}</p>
+        ) : null}
         {status.kind === 'alert' ? (
           <Link
             to="/alerts"
@@ -41,11 +87,12 @@ export function TownBubble({
             {t('home.now.viewAlert')}
           </Link>
         ) : (
-          <p className="m-0 mt-1 text-sm leading-snug text-surface-700">
-            {t(
-              status.kind === 'active' ? 'map.tapPin' : hasDonePins ? 'map.donePins' : 'map.noPins',
-            )}
-          </p>
+          <PinGuide
+            isActive={status.kind === 'active'}
+            hasDonePins={hasDonePins}
+            pinCount={pinCount}
+            onShowPins={onShowPins}
+          />
         )}
       </section>
     </div>

@@ -4,6 +4,7 @@ import { CAMARINES_NORTE_BARANGAYS } from '@bantayog/shared-validators'
 import { useGpsLocation } from '../../hooks/useGpsLocation.js'
 import { useLanguage } from '../../hooks/useLanguage.js'
 import { getAutoLocationEnabled } from '../../lib/userSettings.js'
+import { useRememberedAnswers } from '../../lib/visit-store.js'
 import type { MessageKey } from '../../utils/translations.js'
 import { FIELD_CLASS } from '../field-class.js'
 import { MUNICIPALITY_LABELS, MUNI_LABELS_SORTED } from './location-constants.js'
@@ -32,8 +33,16 @@ interface Place {
   change: (part: Partial<Pick<PlaceAnswer, 'townId' | 'barangay' | 'landmark'>>) => void
 }
 
-function detailsOf(place: ReportPlace | undefined) {
+interface PlaceDetails {
+  picked: PlaceChoice | null
+  townId: string
+  barangay: string
+  landmark: string
+}
+
+function detailsOf(place: ReportPlace | undefined): PlaceDetails {
   return {
+    picked: place ? choiceOf(place) : null,
     townId: place?.municipalityId ?? '',
     barangay: place?.barangayId ?? '',
     landmark: place?.nearestLandmark ?? '',
@@ -41,11 +50,12 @@ function detailsOf(place: ReportPlace | undefined) {
 }
 
 export function usePlace(initial?: ReportPlace): Place {
-  const gps = useGpsLocation(!initial && getAutoLocationEnabled())
-  const [picked, setPicked] = useState<PlaceChoice | null>(() =>
-    initial ? choiceOf(initial) : null,
+  const [{ picked, ...details }, change] = useRememberedAnswers('place', detailsOf(initial))
+  // After a reload, look again when the answer given before needs it.
+  const [canLook] = useState(
+    () => picked === 'here' || picked === 'near' || getAutoLocationEnabled(),
   )
-  const [details, setDetails] = useState(() => detailsOf(initial))
+  const gps = useGpsLocation(!initial && canLook)
 
   const earlier = initial?.locationMethod === 'gps' ? initial.location : null
   const found = gps.location ?? earlier
@@ -63,12 +73,10 @@ export function usePlace(initial?: ReportPlace): Place {
     gpsProblem: picked === 'elsewhere' ? null : gpsProblem,
     isFinding: gps.isLoading && picked !== 'elsewhere',
     choose: (choice) => {
-      setPicked(choice)
+      change({ picked: choice })
       if (choice !== 'elsewhere' && !gps.isLoading && !isReady) void gps.attemptGps()
     },
-    change: (part) => {
-      setDetails((current) => ({ ...current, ...part }))
-    },
+    change,
   }
 }
 
@@ -97,7 +105,7 @@ export function PlacePicker({ place }: { place: Place }) {
   const { t } = useLanguage()
   const { answer, choose, change } = place
   return (
-    <div className="grid grid-cols-1 gap-3">
+    <div id="ask-place" className="grid grid-cols-1 gap-3">
       <PlaceStatus place={place} />
       {CHOICES.map(({ choice, label, icon: Icon }) => {
         const isChosen = answer.choice === choice
@@ -157,7 +165,7 @@ function TownFields({
     .map(({ name }) => name)
     .sort((a, b) => a.localeCompare(b))
   return (
-    <div className="mt-2 grid grid-cols-2 gap-3">
+    <div id="ask-town" className="mt-2 grid grid-cols-2 gap-3">
       <label className={LABEL_CLASS}>
         {t('area.municipality')}
         <select

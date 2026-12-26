@@ -41,7 +41,12 @@ describe('toReportPlace', () => {
       locationConfidence: 'exact',
     })
     expect(place('near')?.locationConfidence).toBe('approximate')
-    expect(place(null)?.locationConfidence).toBe('approximate')
+  })
+
+  // The phone's own spot is a guess: whoever needs help may be in another town.
+  it('builds no place from GPS alone', () => {
+    expect(whatPlaceNeeds({ ...unanswered, gps: DAET })).toBe('place.missingChoice')
+    expect(toReportPlace({ ...unanswered, gps: DAET })).toBeNull()
   })
 
   it('uses the town center for somewhere else, never the phone', () => {

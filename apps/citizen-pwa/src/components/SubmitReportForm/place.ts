@@ -41,13 +41,14 @@ export function nearestTown({ lat, lng }: LatLng): Town | null {
 }
 
 export function whatPlaceNeeds({ choice, gps, townId }: PlaceAnswer): MessageKey | null {
+  if (!choice) return 'place.missingChoice'
   if (choice === 'elsewhere') return townId ? null : 'place.missingTown'
-  if (!gps) return choice ? 'place.finding' : 'place.missingChoice'
-  return null
+  return gps ? null : 'place.finding'
 }
 
 /** Null while the place is not known well enough to send. */
 export function toReportPlace(answer: PlaceAnswer): ReportPlace | null {
+  if (!answer.choice) return null
   const landmark = answer.landmark.trim()
   const nearby = landmark ? { nearestLandmark: landmark } : {}
   if (answer.choice !== 'elsewhere') {

@@ -1,5 +1,6 @@
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useReportWizard, type UseReportWizardOptions } from './useReportWizard.js'
@@ -176,7 +177,7 @@ type TestUser = ReturnType<typeof userEvent.setup>
 
 async function renderLoadedWizard(): Promise<TestUser> {
   const user = userEvent.setup()
-  render(<WizardHarness />)
+  render(<WizardHarness />, { wrapper: MemoryRouter })
 
   await waitFor(() => {
     expect(screen.getByTestId('loaded')).toHaveTextContent('true')
@@ -275,7 +276,7 @@ describe('useReportWizard', () => {
       }),
     )
 
-    render(<WizardHarness />)
+    render(<WizardHarness />, { wrapper: MemoryRouter })
 
     expect(snapshotSaveMock).not.toHaveBeenCalled()
 
@@ -415,7 +416,7 @@ describe('useReportWizard', () => {
 
   it('arrives with the type tapped on Home already chosen', async () => {
     snapshotLoadMock.mockResolvedValue(null)
-    render(<WizardHarness linkedType="fire" />)
+    render(<WizardHarness linkedType="fire" />, { wrapper: MemoryRouter })
 
     await waitFor(() => {
       expect(screen.getByTestId('report-type')).toHaveTextContent('fire')
@@ -425,7 +426,7 @@ describe('useReportWizard', () => {
 
   it('keeps the words of a saved draft when another type is tapped on Home', async () => {
     snapshotLoadMock.mockResolvedValue(makeSnapshot({ step: 3, step1, step2 }))
-    render(<WizardHarness linkedType="fire" />)
+    render(<WizardHarness linkedType="fire" />, { wrapper: MemoryRouter })
 
     await waitFor(() => {
       expect(screen.getByTestId('report-type')).toHaveTextContent('fire')
@@ -437,7 +438,7 @@ describe('useReportWizard', () => {
 
   it('ignores a link with an unknown type or need', async () => {
     snapshotLoadMock.mockResolvedValue(null)
-    render(<WizardHarness linkedType="dragon" linkedNeed="snacks" />)
+    render(<WizardHarness linkedType="dragon" linkedNeed="snacks" />, { wrapper: MemoryRouter })
 
     await waitFor(() => {
       expect(screen.getByTestId('loaded')).toHaveTextContent('true')
@@ -448,7 +449,7 @@ describe('useReportWizard', () => {
 
   it('goes straight to the fast report when Home was told someone is hurt', () => {
     snapshotLoadMock.mockResolvedValue(null)
-    render(<WizardHarness linkedNeed="injured" />)
+    render(<WizardHarness linkedNeed="injured" />, { wrapper: MemoryRouter })
 
     expect(screen.getByTestId('fast-preset')).toHaveTextContent('injured')
   })

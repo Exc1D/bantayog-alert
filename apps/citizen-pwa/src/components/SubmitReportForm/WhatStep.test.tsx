@@ -49,10 +49,10 @@ describe('WhatStep', () => {
   it('makes a full report from taps alone', () => {
     const { onNext } = renderStep()
     tap('Flood')
-    expect(goOn()).toBeDisabled()
+    expect(goOn()).toHaveAttribute('aria-disabled', 'true')
     expect(screen.getByText('Is anyone hurt? Tap one.')).toBeInTheDocument()
     tap('No one')
-    expect(goOn()).toBeDisabled()
+    expect(goOn()).toHaveAttribute('aria-disabled', 'true')
     expect(screen.getByText('Tap or write what you see.')).toBeInTheDocument()
     tap('Knee-deep water')
     tap('Water is rising fast')
@@ -74,7 +74,7 @@ describe('WhatStep', () => {
     }
     tap('Someone is hurt')
     tap('Someone is hurt')
-    expect(goOn()).toBeDisabled()
+    expect(goOn()).toHaveAttribute('aria-disabled', 'true')
   })
 
   it('asks rescue details only when someone needs help, all of them optional', () => {

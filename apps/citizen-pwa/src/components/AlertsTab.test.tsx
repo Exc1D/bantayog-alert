@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest'
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { setLanguage } from '../hooks/useLanguage.js'
 
 const mockAlerts = vi.fn()
@@ -24,13 +25,13 @@ import { AlertsTab } from './AlertsTab'
 describe('AlertsTab', () => {
   it('renders without crashing', () => {
     mockAlerts.mockReturnValue({ alerts: [], loading: false })
-    const { container } = render(<AlertsTab />)
+    const { container } = render(<AlertsTab />, { wrapper: MemoryRouter })
     expect(container).toBeInTheDocument()
   })
 
   it('shows empty state when no alerts', () => {
     mockAlerts.mockReturnValue({ alerts: [], loading: false })
-    render(<AlertsTab />)
+    render(<AlertsTab />, { wrapper: MemoryRouter })
     expect(screen.getByText('No active alerts')).toBeInTheDocument()
   })
 
@@ -48,7 +49,7 @@ describe('AlertsTab', () => {
       ],
       loading: false,
     })
-    render(<AlertsTab />)
+    render(<AlertsTab />, { wrapper: MemoryRouter })
     expect(screen.getByText('Issued by: Daet MDRRMO')).toBeInTheDocument()
   })
 
@@ -65,13 +66,13 @@ describe('AlertsTab', () => {
       ],
       loading: false,
     })
-    render(<AlertsTab />)
+    render(<AlertsTab />, { wrapper: MemoryRouter })
     expect(screen.queryByText(/Issued by:/)).not.toBeInTheDocument()
   })
 
   it('shows loading skeletons when loading=true', () => {
     mockAlerts.mockReturnValue({ alerts: [], loading: true })
-    render(<AlertsTab />)
+    render(<AlertsTab />, { wrapper: MemoryRouter })
     expect(screen.getByText('Alerts')).toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent('Loading alerts')
     expect(screen.queryByText('No active alerts')).not.toBeInTheDocument()
@@ -79,7 +80,7 @@ describe('AlertsTab', () => {
 
   it('shows error state when error is set', () => {
     mockAlerts.mockReturnValue({ alerts: [], loading: false, error: new Error('Network failure') })
-    render(<AlertsTab />)
+    render(<AlertsTab />, { wrapper: MemoryRouter })
     expect(screen.getByText('Could not load alerts')).toBeInTheDocument()
     // Raw Firestore messages are English-only and meaningless to residents.
     expect(screen.getByText(/does not mean it is safe/)).toBeInTheDocument()
@@ -99,7 +100,7 @@ describe('AlertsTab', () => {
       ],
       loading: false,
     })
-    render(<AlertsTab />)
+    render(<AlertsTab />, { wrapper: MemoryRouter })
     expect(screen.getByText('Active emergency alert in effect')).toBeInTheDocument()
   })
 
@@ -116,7 +117,7 @@ describe('AlertsTab', () => {
       ],
       loading: false,
     })
-    render(<AlertsTab />)
+    render(<AlertsTab />, { wrapper: MemoryRouter })
     expect(screen.queryByText('Active emergency alert in effect')).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Earlier' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'In effect now' })).not.toBeInTheDocument()
@@ -133,7 +134,7 @@ describe('AlertsTab', () => {
 
   it('shows a lone alert whole, with who to call, and counts it as read', () => {
     mockAlerts.mockReturnValue({ alerts: [surge], loading: false })
-    render(<AlertsTab />)
+    render(<AlertsTab />, { wrapper: MemoryRouter })
     expect(screen.queryByTestId('alert-card-unread-alert')).not.toBeInTheDocument()
     expect(screen.getByText('Leave the shore now.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Call 911' })).toHaveAttribute('href', 'tel:911')
@@ -146,7 +147,7 @@ describe('AlertsTab', () => {
       alerts: [surge, { ...surge, id: 'b', title: 'Second' }, old],
       loading: false,
     })
-    render(<AlertsTab />)
+    render(<AlertsTab />, { wrapper: MemoryRouter })
     fireEvent.click(screen.getByTestId('alert-card-b'))
     const opened = within(screen.getByRole('dialog', { name: 'Second' }))
     expect(opened.getByRole('link', { name: 'Call 911' })).toBeInTheDocument()
@@ -165,7 +166,7 @@ describe('AlertsTab', () => {
       loading: false,
       checkedAt: new Date(2026, 5, 10, 9, 5).getTime(),
     })
-    render(<AlertsTab />)
+    render(<AlertsTab />, { wrapper: MemoryRouter })
     expect(screen.getByText(/Last checked 9:05/)).toBeInTheDocument()
     expect(screen.getByText('Moderate to significant threat')).toBeInTheDocument()
     expect(screen.getByText('Winds of 89–117 km/h within 18 hours')).toBeInTheDocument()
@@ -185,7 +186,7 @@ describe('AlertsTab', () => {
       ],
       loading: false,
     })
-    render(<AlertsTab />)
+    render(<AlertsTab />, { wrapper: MemoryRouter })
     expect(screen.getByText('Daet, Basud')).toBeInTheDocument()
   })
 
@@ -209,7 +210,7 @@ describe('AlertsTab', () => {
       ],
       loading: false,
     })
-    render(<AlertsTab />)
+    render(<AlertsTab />, { wrapper: MemoryRouter })
     expect(screen.getAllByText('New')).toHaveLength(1)
     expect(screen.getByTestId('alert-card-unread-alert')).toHaveTextContent('New')
   })
@@ -222,7 +223,7 @@ describe('AlertsTab', () => {
       ],
       loading: false,
     })
-    render(<AlertsTab />)
+    render(<AlertsTab />, { wrapper: MemoryRouter })
     expect(screen.getByText('Low Alert')).toBeInTheDocument()
     expect(screen.getByText('High Alert')).toBeInTheDocument()
     expect(screen.getByTestId('alert-card-a1')).toBeInTheDocument()
@@ -247,7 +248,7 @@ describe('AlertsTab in Filipino', () => {
   it('reads the list in Filipino', () => {
     setLanguage('fil')
     mockAlerts.mockReturnValue({ alerts: [critical], loading: false, error: null })
-    const { container } = render(<AlertsTab />)
+    const { container } = render(<AlertsTab />, { wrapper: MemoryRouter })
 
     expect(container.firstElementChild).toHaveAttribute('lang', 'fil')
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Mga Alerto')
@@ -264,7 +265,7 @@ describe('AlertsTab in Filipino', () => {
       loading: false,
       error: null,
     })
-    render(<AlertsTab />)
+    render(<AlertsTab />, { wrapper: MemoryRouter })
     fireEvent.click(screen.getByTestId('alert-card-unread-alert'))
 
     const dialog = screen.getByRole('dialog', { name: 'Babala sa baha' })
@@ -277,12 +278,12 @@ describe('AlertsTab in Filipino', () => {
   it('reads the empty and error states in Filipino', () => {
     setLanguage('fil')
     mockAlerts.mockReturnValue({ alerts: [], loading: false, error: null })
-    const { unmount } = render(<AlertsTab />)
+    const { unmount } = render(<AlertsTab />, { wrapper: MemoryRouter })
     expect(screen.getByText('Walang aktibong alerto')).toBeInTheDocument()
     unmount()
 
     mockAlerts.mockReturnValue({ alerts: [], loading: false, error: new Error('offline') })
-    render(<AlertsTab />)
+    render(<AlertsTab />, { wrapper: MemoryRouter })
     expect(screen.getByRole('alert')).toHaveTextContent('Hindi makuha ang mga alerto')
     expect(screen.getByRole('alert')).toHaveTextContent('Hindi ibig sabihin nito na ligtas na.')
   })

@@ -17,3 +17,20 @@ export const QUICK_WORDS: Record<ReportType, readonly MessageKey[]> = {
 export function joinWords(phrases: readonly string[], typed: string): string {
   return [...phrases.map((phrase) => `${phrase}.`), typed.trim()].filter(Boolean).join(' ')
 }
+
+/** The other way round, so going back shows the same words still tapped. */
+export function splitWords(
+  description: string,
+  type: string,
+  t: (key: MessageKey) => string,
+): { said: MessageKey[]; typed: string } {
+  const choices = (QUICK_WORDS as Partial<Record<string, readonly MessageKey[]>>)[type] ?? []
+  const said: MessageKey[] = []
+  let rest = description
+  for (;;) {
+    const next = choices.find((key) => !said.includes(key) && rest.startsWith(`${t(key)}.`))
+    if (!next) return { said, typed: rest }
+    said.push(next)
+    rest = rest.slice(t(next).length + 1).trimStart()
+  }
+}

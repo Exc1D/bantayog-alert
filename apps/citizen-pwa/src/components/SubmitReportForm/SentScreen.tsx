@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Copy, MessageSquare, Phone } from 'lucide-react'
+import { MessageSquare, Phone, Share2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useFcmToken } from '../../hooks/useFcmToken.js'
 import { useLanguage } from '../../hooks/useLanguage.js'
@@ -26,6 +26,9 @@ const TEXTS: Record<Outcome, { title: MessageKey; body: MessageKey }> = {
   failed_terminal: { title: 'sent.failed', body: 'sent.failedBody' },
 }
 
+/** Someone is trapped or hurt: a report on its own brings nobody faster. */
+const URGENT_TEXTS = { title: 'sent.urgent', body: 'sent.urgentBody' } as const
+
 const NEXT_STEPS: readonly { title: MessageKey; body: MessageKey }[] = [
   { title: 'sent.next.read', body: 'sent.next.readBody' },
   { title: 'sent.next.help', body: 'sent.next.helpBody' },
@@ -35,7 +38,8 @@ const NEXT_STEPS: readonly { title: MessageKey; body: MessageKey }[] = [
 /** Bantay is only glad when the report arrived and nobody is waiting for rescue. */
 function sceneFor(outcome: Outcome, isUrgent: boolean): { sky: Sky; mood: BantayMood } {
   if (outcome === 'failed_terminal') return { sky: 'emergency', mood: 'alarm' }
-  if (outcome === 'server_confirmed' && !isUrgent) {
+  if (outcome === 'server_confirmed') {
+    if (isUrgent) return { sky: 'emergency', mood: 'alert' }
     return { sky: skyForHour(new Date().getHours()), mood: 'happy' }
   }
   return { sky: 'active', mood: 'alert' }
@@ -54,6 +58,20 @@ export function SendingScreen() {
   )
 }
 
+function needsRescue({ triage }: Draft): boolean {
+  return triage?.peopleInjured === true || triage?.peopleTrapped === true
+}
+
+/** The office to call, and the one that has the report. */
+function useOffice(draft: Draft) {
+  // Without a typed town the server decides whose report it is, so only the
+  // number to call is guessed here, never who received the report.
+  const townId = draft.municipalityId ?? (draft.location && nearestTown(draft.location)?.id)
+  const contact = useMunicipalityContact(townId)
+  const isNamed = draft.municipalityId && hasOwnHotline(contact, draft.municipalityId)
+  return { contact, receiver: isNamed ? contact.label : 'MDRRMO' }
+}
+
 /** What happened to the report, and the one best thing to do next. */
 export function SentScreen({
   outcome,
@@ -68,16 +86,11 @@ export function SentScreen({
 }) {
   const { t } = useLanguage()
   const { success } = useHaptics()
-  // Without a typed town the server decides whose report it is, so only the
-  // number to call is guessed here, never who received the report.
-  const townId = draft.municipalityId ?? (draft.location && nearestTown(draft.location)?.id)
-  const contact = useMunicipalityContact(townId)
-  const receiver =
-    draft.municipalityId && hasOwnHotline(contact, draft.municipalityId) ? contact.label : 'MDRRMO'
-  const { peopleInjured = false, peopleTrapped = false } = draft.triage ?? {}
-  const isUrgent = peopleInjured || peopleTrapped
+  const { contact, receiver } = useOffice(draft)
+  const isUrgent = needsRescue(draft)
   const hasArrived = outcome === 'server_confirmed'
-  const { title, body } = TEXTS[outcome]
+  const { title, body } = hasArrived && isUrgent ? URGENT_TEXTS : TEXTS[outcome]
+  const office = hasArrived ? receiver : contact.label
 
   useEffect(() => {
     if (hasArrived) success()
@@ -86,35 +99,26 @@ export function SentScreen({
 
   return (
     <ReportScreen>
-      <SceneHeader title={t(title)} {...sceneFor(outcome, isUrgent)} isCompact>
+      <SceneHeader title={t(title, { office })} {...sceneFor(outcome, isUrgent)} isCompact>
         <p role={hasArrived ? 'status' : 'alert'} className="mt-1">
-          {t(body, { office: hasArrived ? receiver : contact.label })}
+          {t(body, { office })}
         </p>
       </SceneHeader>
       <div className="grid grid-cols-1 gap-7 px-4 pb-10 pt-5 text-surface-900">
         {hasArrived ? (
-          <Link
-            to={`/track/${encodeURIComponent(draft.publicRef)}`}
-            className="btn btn--primary btn--full no-underline"
-          >
-            {t('sent.track')}
-          </Link>
+          <Arrived draft={draft} secret={secret} isUrgent={isUrgent} contact={contact} />
         ) : (
-          <SendAnotherWay
-            hotline={contact.hotline}
-            office={contact.label}
-            smsBody={buildSmsReportBody(draft)}
-          >
-            {outcome === 'failed_terminal' ? null : (
-              <button type="button" onClick={onRetry} className="btn btn--primary btn--full">
-                {t('sent.tryNow')}
-              </button>
-            )}
-          </SendAnotherWay>
+          <>
+            <SendAnotherWay {...contact} smsBody={buildSmsReportBody(draft)}>
+              {outcome === 'failed_terminal' ? null : (
+                <button type="button" onClick={onRetry} className="btn btn--primary btn--full">
+                  {t('sent.tryNow')}
+                </button>
+              )}
+            </SendAnotherWay>
+            <Codes publicRef={draft.publicRef} secret={null} />
+          </>
         )}
-        <Codes publicRef={draft.publicRef} secret={hasArrived ? secret : null} />
-        {hasArrived ? <WhatHappensNext /> : null}
-        {hasArrived ? <NotificationOffer /> : null}
         <Link to="/" className="btn btn--secondary btn--full no-underline">
           {t('sent.home')}
         </Link>
@@ -123,15 +127,70 @@ export function SentScreen({
   )
 }
 
+function Arrived({
+  draft: { publicRef },
+  secret,
+  isUrgent,
+  contact,
+}: {
+  draft: Draft
+  secret: string | null
+  isUrgent: boolean
+  contact: { hotline: string; label: string }
+}) {
+  const { t } = useLanguage()
+  return (
+    <>
+      {isUrgent ? <CallNow {...contact} /> : null}
+      <Link
+        to={`/track/${encodeURIComponent(publicRef)}`}
+        className={`btn btn--full no-underline ${isUrgent ? 'btn--secondary' : 'btn--primary'}`}
+      >
+        {t('sent.track')}
+      </Link>
+      <Codes publicRef={publicRef} secret={secret} />
+      <WhatHappensNext />
+      {isUrgent ? null : <CallOffice {...contact} />}
+      <NotificationOffer />
+    </>
+  )
+}
+
+function CallNow({ hotline, label }: { hotline: string; label: string }) {
+  const { t } = useLanguage()
+  return (
+    <div className="-mb-4 grid grid-cols-1 gap-3">
+      <a href="tel:911" className="btn btn--red btn--full min-h-16 text-xl no-underline">
+        <Phone size={24} aria-hidden="true" />
+        {t('fast.call911')}
+      </a>
+      <CallOffice hotline={hotline} label={label} />
+    </div>
+  )
+}
+
+function CallOffice({ hotline, label }: { hotline: string; label: string }) {
+  const { t } = useLanguage()
+  return (
+    <a
+      href={`tel:${hotline.replace(/[^\d+]/g, '')}`}
+      className="btn btn--secondary btn--full text-center no-underline"
+    >
+      <Phone size={20} aria-hidden="true" className="shrink-0" />
+      {t('home.contacts.callLabel', { label })}
+    </a>
+  )
+}
+
 /** The app could not send it yet: a call or a text may still get through. */
 function SendAnotherWay({
   hotline,
-  office,
+  label,
   smsBody,
   children,
 }: {
   hotline: string
-  office: string
+  label: string
   smsBody: string
   children: ReactNode
 }) {
@@ -147,10 +206,7 @@ function SendAnotherWay({
         {t('fast.call911')}
       </a>
       <div className="grid grid-cols-2 gap-3">
-        <a href={`tel:${number}`} className="btn btn--secondary text-center no-underline">
-          <Phone size={20} aria-hidden="true" className="shrink-0" />
-          {t('home.contacts.callLabel', { label: office })}
-        </a>
+        <CallOffice hotline={hotline} label={label} />
         <a
           href={`sms:${number}${separator}body=${encodeURIComponent(smsBody)}`}
           className="btn btn--secondary text-center no-underline"
@@ -167,9 +223,24 @@ function Codes({ publicRef, secret }: { publicRef: string; secret: string | null
   const { t } = useLanguage()
   const { toast } = useToast()
 
-  async function copy(code: string): Promise<void> {
+  async function keepCopy(code: string): Promise<void> {
+    const text = t('sent.copyText', {
+      ref: publicRef,
+      code,
+      link: `${window.location.origin}/track/${encodeURIComponent(publicRef)}`,
+    })
+    // The share sheet can send it to a relative or a notes app. Not every phone has one.
+    if ('share' in navigator) {
+      try {
+        await navigator.share({ text })
+        return
+      } catch (err: unknown) {
+        if (err instanceof DOMException && err.name === 'AbortError') return
+        console.warn('[SentScreen] could not open the share sheet', err)
+      }
+    }
     try {
-      await navigator.clipboard.writeText(code)
+      await navigator.clipboard.writeText(text)
       toast(t('secret.copied'), 'success')
     } catch {
       toast(t('secret.copyFailed'), 'error')
@@ -187,20 +258,18 @@ function Codes({ publicRef, secret }: { publicRef: string; secret: string | null
       {secret ? (
         <>
           <p className="mt-4 font-bold">{t('secret.title')}</p>
-          <div className="mt-1.5 flex gap-2">
-            <code className="flex min-h-12 min-w-0 flex-1 items-center break-all rounded-2xl bg-white px-4 font-mono text-lg font-bold">
-              {secret}
-            </code>
-            <button
-              type="button"
-              aria-label={t('secret.copyAria')}
-              onClick={() => void copy(secret)}
-              className="chunky flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border-0 bg-brand-600 pb-1 text-white"
-            >
-              <Copy size={22} aria-hidden="true" />
-            </button>
-          </div>
+          <code className="mt-1.5 flex min-h-12 items-center break-all rounded-2xl bg-white px-4 font-mono text-lg font-bold">
+            {secret}
+          </code>
           <p className="mt-2 text-sm leading-snug text-surface-700">{t('secret.save')}</p>
+          <button
+            type="button"
+            onClick={() => void keepCopy(secret)}
+            className="btn btn--secondary btn--full mt-3"
+          >
+            <Share2 size={20} aria-hidden="true" />
+            {t('sent.keepCopy')}
+          </button>
         </>
       ) : null}
     </section>

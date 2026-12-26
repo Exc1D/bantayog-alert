@@ -96,26 +96,63 @@ describe('SentScreen', () => {
     },
   )
 
+  it('puts 911 first when someone is trapped or hurt, and never celebrates', () => {
+    const { container } = renderSent('server_confirmed', {
+      triage: { peopleInjured: false, peopleTrapped: true, locationConfidence: 'manual' },
+    })
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
+      'Labo MDRRMO has your report',
+    )
+    expect(screen.getByRole('status')).toHaveTextContent('This is not a guaranteed rescue.')
+    const [first, second] = screen.getAllByRole('link')
+    expect(first).toHaveAttribute('href', 'tel:911')
+    expect(second).toHaveAttribute('href', 'tel:0541234567')
+    expect(container.querySelector('[data-sky]')).toHaveAttribute('data-sky', 'emergency')
+  })
+
   // No text messages are sent yet, so none may be promised.
   it('promises no text message', () => {
     const { container } = renderSent('server_confirmed')
     expect(container).not.toHaveTextContent(/text you/i)
   })
 
-  it('copies the secret code, and says when it could not', async () => {
+  it('keeps a copy of the number and the code, and says when it could not', async () => {
     const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValue(new Error('no'))
     vi.stubGlobal('navigator', { userAgent: 'test', clipboard: { writeText } })
     renderSent('server_confirmed')
-    const copy = screen.getByRole('button', { name: 'Copy secret code' })
-    fireEvent.click(copy)
+    const keep = screen.getByRole('button', { name: 'Keep a copy' })
+    fireEvent.click(keep)
     await waitFor(() => {
       expect(mockToast).toHaveBeenLastCalledWith('Copied!', 'success')
     })
-    expect(writeText).toHaveBeenCalledWith('SECRET123')
-    fireEvent.click(copy)
+    const kept = String(writeText.mock.calls[0]?.[0])
+    expect(kept).toContain('a1b2c3d4')
+    expect(kept).toContain('SECRET123')
+    fireEvent.click(keep)
     await waitFor(() => {
       expect(mockToast).toHaveBeenLastCalledWith(expect.any(String), 'error')
     })
+  })
+
+  it('opens the share sheet of the phone, and closing it is not an error', async () => {
+    const share = vi.fn().mockRejectedValue(new DOMException('closed', 'AbortError'))
+    const writeText = vi.fn()
+    vi.stubGlobal('navigator', { userAgent: 'test', share, clipboard: { writeText } })
+    renderSent('server_confirmed')
+    fireEvent.click(screen.getByRole('button', { name: 'Keep a copy' }))
+    await waitFor(() => {
+      expect(share).toHaveBeenCalledOnce()
+    })
+    expect(writeText).not.toHaveBeenCalled()
+    expect(mockToast).not.toHaveBeenCalled()
+  })
+
+  it('gives the office number for whoever has something to add', () => {
+    renderSent('server_confirmed')
+    expect(screen.getByRole('link', { name: 'Call Labo MDRRMO' })).toHaveAttribute(
+      'href',
+      'tel:0541234567',
+    )
   })
 
   it('celebrates only when the report arrived and nobody waits for rescue', () => {

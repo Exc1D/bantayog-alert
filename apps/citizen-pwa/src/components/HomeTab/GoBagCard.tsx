@@ -14,6 +14,8 @@ import {
   SprayCan,
   type LucideIcon,
 } from 'lucide-react'
+import { useEffect } from 'react'
+import { useLocation } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage.js'
 import { useHaptics } from '../../lib/haptics.js'
 import { Backpack } from './Backpack.js'
@@ -76,6 +78,12 @@ export function GoBagCard({ bag, isEmergency }: { bag: GoBag; isEmergency: boole
   const { t } = useLanguage()
   const haptics = useHaptics()
   const { packed, toggle } = bag
+  const { hash } = useLocation()
+  useEffect(() => {
+    if (hash === `#${GO_BAG_SECTION_ID}`) {
+      document.getElementById(GO_BAG_SECTION_ID)?.scrollIntoView({ block: 'start' })
+    }
+  }, [hash])
   return (
     <section
       id={GO_BAG_SECTION_ID}

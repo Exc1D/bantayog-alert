@@ -7,6 +7,7 @@ interface SerializableStep1 {
   description: string
   peopleInjured: boolean
   peopleTrapped: boolean
+  hasAnsweredPeople?: boolean
   urgencyReason?: string
   rescue?: RescueDetails
 }

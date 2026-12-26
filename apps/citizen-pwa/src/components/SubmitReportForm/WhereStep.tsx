@@ -1,7 +1,6 @@
-import { useState } from 'react'
 import { useLanguage } from '../../hooks/useLanguage.js'
 import type { MessageKey } from '../../utils/translations.js'
-import { PhoneField, readSavedPhone, savePhone, toCallablePhone } from './PhoneField.js'
+import { PhoneField, toCallablePhone, usePhone, whatPhoneNeeds } from './PhoneField.js'
 import { PlacePicker, usePlace } from './PlacePicker.js'
 import { toReportPlace, whatPlaceNeeds, type PlaceAnswer } from './place.js'
 import { BottomBar, ReportHeader, ReportScreen } from './ReportHeader.js'
@@ -9,11 +8,7 @@ import type { Step2Data } from './useReportWizard.js'
 
 /** The one thing still missing, so the person is told one step at a time. */
 function nextStep(answer: PlaceAnswer, phone: string): MessageKey | null {
-  if (!answer.choice) return 'place.missingChoice'
-  const placeNeeds = whatPlaceNeeds(answer)
-  if (placeNeeds) return placeNeeds
-  if (!phone.trim()) return 'contact.missingPhone'
-  return toCallablePhone(phone) ? null : 'contact.badPhone'
+  return whatPlaceNeeds(answer) ?? whatPhoneNeeds(phone)
 }
 
 export function WhereStep({
@@ -27,14 +22,13 @@ export function WhereStep({
 }) {
   const { t } = useLanguage()
   const place = usePlace(initial)
-  const [phone, setPhone] = useState(() => initial?.reporterMsisdn ?? readSavedPhone())
+  const [phone, setPhone] = usePhone(initial?.reporterMsisdn)
   const missing = nextStep(place.answer, phone)
 
   function goOn(): void {
     const where = toReportPlace(place.answer)
     const reporterMsisdn = toCallablePhone(phone)
     if (!where || !reporterMsisdn) return
-    savePhone(phone)
     onNext({ ...where, reporterMsisdn })
   }
 
@@ -45,16 +39,7 @@ export function WhereStep({
         <PlacePicker place={place} />
         <PhoneField value={phone} onChange={setPhone} />
       </div>
-      <BottomBar hint={missing ? t(missing) : null}>
-        <button
-          type="button"
-          onClick={goOn}
-          disabled={missing !== null}
-          className="btn btn--primary btn--full"
-        >
-          {t('common.continue')}
-        </button>
-      </BottomBar>
+      <BottomBar missing={missing} label={t('common.continue')} onGo={goOn} />
     </ReportScreen>
   )
 }

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Bell, Siren } from 'lucide-react'
 import { setHomeTown } from '../../hooks/useHomeTown.js'
+import { usePageTitle } from '../../hooks/usePageTitle.js'
 import { useLanguage } from '../../hooks/useLanguage.js'
 import { useHaptics } from '../../lib/haptics.js'
 import { compactTimeKey } from '../../lib/time-ago.js'
@@ -172,12 +173,12 @@ function StatusBubble({
 function PettableBantay({
   mood,
   isCalm,
-  isNight,
+  sky,
   hasBag,
 }: {
   mood: BantayMood
   isCalm: boolean
-  isNight: boolean
+  sky: Sky
   hasBag: boolean
 }) {
   const { t } = useLanguage()
@@ -186,7 +187,7 @@ function PettableBantay({
   const size = `block h-[190px] w-auto ${mood === 'alarm' ? 'short:h-24' : 'short:h-[120px]'}`
 
   if (!isCalm) {
-    return <Bantay mood={mood} className={size} isNight={isNight} hasBag={hasBag} />
+    return <Bantay mood={mood} className={size} sky={sky} hasBag={hasBag} />
   }
   return (
     <button
@@ -199,7 +200,7 @@ function PettableBantay({
       className="relative block border-0 bg-transparent p-0"
     >
       <span key={pets} className={`block ${pets > 0 ? 'bantay-hop' : ''}`}>
-        <Bantay mood={mood} className={size} isNight={isNight} />
+        <Bantay mood={mood} className={size} sky={sky} />
       </span>
       {pets > 0 ? (
         <span
@@ -256,6 +257,7 @@ export function TownStatusScene({
   gifts: readonly TownGift[]
 }) {
   const { t } = useLanguage()
+  usePageTitle('')
   const isCalm = isCalmStatus(status)
   const sky = skyFor(status, now)
   const place = MUNICIPALITY_LABELS[townId ?? ''] ?? ''
@@ -283,12 +285,7 @@ export function TownStatusScene({
       <StatusBubble status={status} place={place} now={now} checkedAt={checkedAt} hasBag={hasBag} />
       <div className="mt-3 flex items-end justify-end pr-4 short:mt-1">
         {isCalm && hasBag ? <BagOnTheHill packed={packed} /> : null}
-        <PettableBantay
-          mood={moodFor(status)}
-          isCalm={isCalm}
-          isNight={sky === 'night'}
-          hasBag={hasBag}
-        />
+        <PettableBantay mood={moodFor(status)} isCalm={isCalm} sky={sky} hasBag={hasBag} />
       </div>
     </header>
   )

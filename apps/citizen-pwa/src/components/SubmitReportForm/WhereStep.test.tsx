@@ -87,9 +87,9 @@ describe('WhereStep', () => {
     renderStep()
     expect(await screen.findByText(/outside Camarines Norte/)).toBeInTheDocument()
     typePhone('09171234567')
-    expect(goOn()).toBeDisabled()
+    expect(goOn()).toHaveAttribute('aria-disabled', 'true')
     fireEvent.change(screen.getByLabelText('Town'), { target: { value: 'labo' } })
-    expect(goOn()).toBeEnabled()
+    expect(goOn()).toHaveAttribute('aria-disabled', 'false')
   })
 
   it('leaves the phone alone when the person said not to look, until they ask', () => {
@@ -118,6 +118,6 @@ describe('WhereStep', () => {
     expect(screen.getByLabelText('Town')).toHaveValue('labo')
     expect(screen.getByLabelText('Barangay')).toHaveValue('Fundado')
     expect(screen.getByLabelText('What is it near?')).toHaveValue('chapel')
-    expect(goOn()).toBeEnabled()
+    expect(goOn()).toHaveAttribute('aria-disabled', 'false')
   })
 })

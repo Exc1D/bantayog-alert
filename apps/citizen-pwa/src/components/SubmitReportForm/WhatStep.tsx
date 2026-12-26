@@ -6,10 +6,11 @@ import type { MessageKey } from '../../utils/translations.js'
 import { FIELD_CLASS } from '../field-class.js'
 import { HAZARD_TILE_CLASS, HazardTile, REPORT_TYPES, type ReportType } from '../HazardTile.js'
 import { PhotoField } from './PhotoField.js'
-import { QUICK_WORDS, joinWords } from './quick-words.js'
+import { QUICK_WORDS, joinWords, splitWords } from './quick-words.js'
 import { BottomBar, Choice, QUESTION_CLASS, ReportHeader, ReportScreen } from './ReportHeader.js'
 import { RescueDetailsFields } from './RescueDetailsFields.js'
-import type { FastReportPreset, Step1Data } from './useReportWizard.js'
+import type { FastReportPreset } from './useReportScreens.js'
+import type { Step1Data } from './useReportWizard.js'
 
 /** The one thing still missing, so the person is told one step at a time. */
 function nextStep(data: Step1Data): MessageKey | null {
@@ -26,18 +27,20 @@ export function WhatStep({
   onStartFastReport,
 }: {
   initial: Step1Data
-  /** Every change, so nothing typed is lost when the app closes. */
-  onChange: (data: Step1Data) => void
+  /** Every change, so nothing typed is lost when the app closes. Absent while editing. */
+  onChange?: (data: Step1Data) => void
   onNext: (data: Step1Data) => void
   onBack: () => void
-  onStartFastReport: (preset: FastReportPreset) => void
+  /** Absent while editing: the report is nearly sent. */
+  onStartFastReport?: (preset: FastReportPreset) => void
 }) {
   const { t } = useLanguage()
   // Arriving from Home with a type already tapped, nobody is asked again.
   const [isChoosingType, setIsChoosingType] = useState(!initial.reportType)
   const [answers, setAnswers] = useState(initial)
-  const [said, setSaid] = useState<readonly MessageKey[]>([])
-  const [typed, setTyped] = useState(initial.description)
+  const [words] = useState(() => splitWords(initial.description, initial.reportType, t))
+  const [said, setSaid] = useState<readonly MessageKey[]>(words.said)
+  const [typed, setTyped] = useState(words.typed)
   const data: Step1Data = {
     ...answers,
     description: joinWords(
@@ -45,12 +48,11 @@ export function WhatStep({
       typed,
     ),
   }
-  const missing = nextStep(data)
 
   // The words change with the language too, so save what is on screen.
   const { description } = data
   useEffect(() => {
-    onChange({ ...answers, description })
+    onChange?.({ ...answers, description })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- onChange is new on every render
   }, [answers, description])
 
@@ -63,7 +65,7 @@ export function WhatStep({
       <ReportScreen>
         <ReportHeader title={t('step1.typeQuestion')} step={1} onBack={onBack} />
         <div className="grid grid-cols-1 gap-7 px-4 pb-10 pt-6">
-          <FastReportEntry onStart={onStartFastReport} />
+          {onStartFastReport ? <FastReportEntry onStart={onStartFastReport} /> : null}
           <TypePicker
             onPick={(type) => {
               if (type !== answers.reportType) setSaid([])
@@ -87,7 +89,7 @@ export function WhatStep({
           }}
         />
         <PeopleQuestion answers={answers} onChange={change} />
-        <div>
+        <div id="ask-words">
           <label htmlFor="report-description" className={`block ${QUESTION_CLASS}`}>
             {t('step1.description')}
           </label>
@@ -128,18 +130,13 @@ export function WhatStep({
           }}
         />
       </div>
-      <BottomBar hint={missing ? t(missing) : null}>
-        <button
-          type="button"
-          disabled={missing !== null}
-          onClick={() => {
-            onNext(data)
-          }}
-          className="btn btn--primary btn--full"
-        >
-          {t('common.continue')}
-        </button>
-      </BottomBar>
+      <BottomBar
+        missing={nextStep(data)}
+        label={t('common.continue')}
+        onGo={() => {
+          onNext(data)
+        }}
+      />
     </ReportScreen>
   )
 }
@@ -160,7 +157,7 @@ function PeopleQuestion({
   }
 
   return (
-    <fieldset className="m-0 min-w-0 border-0 p-0">
+    <fieldset id="ask-people" className="m-0 min-w-0 border-0 p-0">
       <legend className={QUESTION_CLASS}>{t('step1.people')}</legend>
       <div className="mt-3 flex flex-wrap gap-2">
         <Choice
@@ -263,7 +260,7 @@ function FastReportEntry({ onStart }: { onStart: (preset: FastReportPreset) => v
       <h2 id="fast-report-entry-title" className={QUESTION_CLASS}>
         {t('fast.entryTitle')}
       </h2>
-      <div className="mt-3 grid grid-cols-2 gap-3">
+      <div className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-3">
         {(['trapped', 'injured'] as const).map((preset) => (
           <button
             key={preset}

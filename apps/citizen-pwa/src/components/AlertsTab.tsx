@@ -8,9 +8,11 @@ import { compactTimeKey } from '../lib/time-ago.js'
 import { getSeverityPresentation } from '../utils/status-registry.js'
 import { AlertDetailSheet } from './AlertDetailSheet.js'
 import { EmergencyCalls } from './EmergencyCalls.js'
-import { Bantay, type BantayMood } from './HomeTab/Bantay.js'
+import type { BantayMood } from './HomeTab/Bantay.js'
 import { byUrgency, isCurrentAlert, isEmergencyAlert } from './HomeTab/town-status.js'
-import { skyForHour, TownScene, type Sky } from './HomeTab/TownScene.js'
+import { BackButton } from './BackButton.js'
+import { SceneHeader } from './SceneHeader.js'
+import { skyForHour, type Sky } from './HomeTab/TownScene.js'
 import { SignalGuide } from './SignalGuide.js'
 import { MUNICIPALITY_LABELS } from './SubmitReportForm/location-constants.js'
 
@@ -202,7 +204,6 @@ export function AlertsTab() {
     .filter((alert) => !isCurrentAlert(alert, openedAt))
     .sort((a, b) => b.publishedAt - a.publishedAt)
   const watch = watchFor(current, loading, Boolean(error))
-  const sky = skyFor(watch, openedAt)
   const onlyAlert = current.length === 1 ? current[0] : undefined
   const isQuiet = current.length === 0
   const groups = [
@@ -213,42 +214,21 @@ export function AlertsTab() {
   return (
     <div lang={language} className="h-full overflow-y-auto bg-white">
       <div className="mx-auto w-full max-w-lg pb-10">
-        <header
-          data-calm={watch === 'quiet'}
-          className={`relative isolate overflow-hidden px-4 ${
-            // In an emergency the warning comes before the picture.
-            isQuiet ? '' : 'flex items-end gap-1'
-          }`}
-          style={{ paddingTop: 'max(16px, env(safe-area-inset-top, 0px))' }}
+        <SceneHeader
+          title={t('alerts.title')}
+          sky={skyFor(watch, openedAt)}
+          mood={MOOD[watch]}
+          // In an emergency the warning comes before the picture.
+          isCompact={!isQuiet}
+          controls={<BackButton />}
         >
-          <div className="absolute inset-0 -z-10">
-            <TownScene sky={sky} gifts={[]} />
-          </div>
-          <div
-            className={`rounded-[26px] bg-white px-5 pb-4 pt-3 text-[15px] leading-snug text-surface-900 [&_p]:m-0 ${
-              isQuiet ? '' : 'mb-5 min-w-0 flex-1'
-            }`}
-          >
-            <h1 className="m-0 font-display text-[27px] font-extrabold leading-[1.1]">
-              {t('alerts.title')}
-            </h1>
-            <WatchMessage
-              watch={watch}
-              currentCount={current.length}
-              isStale={Boolean(error)}
-              checkedAt={checkedAt}
-            />
-          </div>
-          <Bantay
-            mood={MOOD[watch]}
-            isNight={sky === 'night'}
-            className={
-              isQuiet
-                ? 'ml-auto mt-3 block h-[150px] w-auto short:h-24'
-                : 'block h-[124px] w-auto shrink-0'
-            }
+          <WatchMessage
+            watch={watch}
+            currentCount={current.length}
+            isStale={Boolean(error)}
+            checkedAt={checkedAt}
           />
-        </header>
+        </SceneHeader>
 
         {groups.map(({ titleKey, list, isCurrent }) =>
           list.length > 0 ? (
