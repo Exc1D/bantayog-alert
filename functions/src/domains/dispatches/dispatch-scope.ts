@@ -93,6 +93,8 @@ const ACTIVE_TEAM_STATUSES = [
 
 export interface ActiveTeam {
   dispatchId: string
+  status: DispatchStatus
+  assignedTo: { uid: string; agencyId: string; municipalityId: string }
   reportStatus: ReportStatus
 }
 
@@ -118,12 +120,16 @@ export async function readActiveTeams(
   )
   return snap.docs
     .filter((d) => d.id !== exceptDispatchId)
-    .map((d) => ({ dispatchId: d.id, status: d.data().status as ActiveStatus }))
+    .map((d) => {
+      const { status, assignedTo } = d.data() as Pick<ActiveTeam, 'assignedTo'> & {
+        status: ActiveStatus
+      }
+      return {
+        ...{ dispatchId: d.id, status, assignedTo },
+        reportStatus: dispatchToReportState(status) ?? 'assigned',
+      }
+    })
     .sort((a, b) => ACTIVE_TEAM_STATUSES.indexOf(a.status) - ACTIVE_TEAM_STATUSES.indexOf(b.status))
-    .map(({ dispatchId, status }) => ({
-      dispatchId,
-      reportStatus: dispatchToReportState(status) ?? 'assigned',
-    }))
 }
 
 type ActiveStatus = (typeof ACTIVE_TEAM_STATUSES)[number]

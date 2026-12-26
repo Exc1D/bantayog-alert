@@ -3,11 +3,13 @@ import { doc, getDoc } from 'firebase/firestore'
 import { Phone } from 'lucide-react'
 import { db } from '../../app/firebase'
 import { useLive } from '../../data/LiveData'
-import type { Responder } from '../../lib/incidents'
+import type { Team } from '../../lib/incidents'
 import { phoneNumber } from '../../lib/words'
 
+type Person = NonNullable<Team['person']>
+
 /** Older accounts keep the number on the user record, which agencies cannot read. */
-function usePhone(responder: Responder): string | undefined {
+function usePhone(responder: Person): string | undefined {
   const { scope } = useLive()
   const [found, setFound] = useState<string>()
   const lookUp = responder.phone === undefined && scope.level !== 'agency'
@@ -29,7 +31,7 @@ function usePhone(responder: Responder): string | undefined {
 }
 
 /** `big` makes it the main button of a page. */
-export function CallResponder({ responder, big = false }: { responder: Responder; big?: boolean }) {
+export function CallResponder({ responder, big = false }: { responder: Person; big?: boolean }) {
   const phone = usePhone(responder)
   if (!phone) return <span className="self-center text-[13px] text-quiet">No phone number</span>
   return (

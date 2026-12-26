@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { PhoneCall } from 'lucide-react'
 import { useLive } from '../../data/LiveData'
 import { useNow } from '../../data/useNow'
-import { useWhereabouts } from '../../data/useIncident'
+import { useTeamsSentTo, useWhereabouts } from '../../data/useIncident'
 import { rankChoices, safeToSuggest, type Choice, type Incident } from '../../lib/incidents'
 import { townName, type Scope } from '../../lib/scope'
 import { distance, teamStatus } from '../../lib/words'
@@ -24,9 +24,15 @@ export function useChoices(incident: Pick<Incident, 'type' | 'id' | 'place' | 't
     [responders],
   )
   const places = useWhereabouts(free, Math.floor(now / 60_000))
+  // Also those who were replaced, so someone who went silent is not suggested again.
+  const before = useTeamsSentTo(incident.id)
   const choices = useMemo(
-    () => rankChoices({ incident, responders, teams, agencies, places, now }),
-    [incident, responders, teams, agencies, places, now],
+    () =>
+      rankChoices({
+        ...{ incident, responders, agencies, places, now },
+        teams: [...teams, ...before],
+      }),
+    [incident, responders, teams, before, agencies, places, now],
   )
   return {
     choices,

@@ -88,6 +88,36 @@ function teamEntries(reportId: string, events: DocumentData[]): Entry[] {
   })
 }
 
+const SAID_SILENT: readonly unknown[] = ['deadline_exceeded', 'needs_admin', 'timed_out']
+
+/**
+ * Nobody writes anything down at the moment someone's time runs out, so their
+ * silence is read from the dispatch itself.
+ */
+function silences(
+  dispatches: { id: string; data: () => DocumentData }[],
+  events: DocumentData[],
+  now: number,
+): Entry[] {
+  return dispatches.flatMap((doc) => {
+    const team = doc.data()
+    const deadline = Number(team.acknowledgementDeadlineAt)
+    const waiting = ['pending', ...SAID_SILENT].includes(String(team.status))
+    const stoppedAt: unknown = team.status === 'cancelled' ? team.lastStatusAt : team.supersededAt
+    const endedAt = team.acceptedAt ?? team.acknowledgedAt ?? stoppedAt ?? team.statusUpdatedAt
+    const silent = waiting || Number(endedAt) > deadline
+    const isSaid = events.some(
+      (event) =>
+        event.dispatchId === doc.id &&
+        millis(event.at) >= Number(team.dispatchedAt) &&
+        (SAID_SILENT.includes(event.type) || SAID_SILENT.includes(event.to)),
+    )
+    if (!(deadline <= now) || !silent || isSaid) return []
+    const { uid, agencyId } = (team.assignedTo ?? {}) as DocumentData
+    return [entry({ at: deadline, agencyId }, 'deadline_exceeded', { teamUid: uid })]
+  })
+}
+
 async function namesOf(db: Firestore, uids: string[]): Promise<Map<string, string>> {
   if (uids.length === 0) return new Map()
   const [users, responders] = await Promise.all(
@@ -117,7 +147,7 @@ function mayRead(claims: AdminClaims, report: DocumentData, agencyIds: unknown[]
  */
 export async function incidentHistoryCore(
   db: Firestore,
-  { reportId, actor }: AdminDeps<z.infer<typeof schema>>,
+  { reportId, actor, now }: AdminDeps<z.infer<typeof schema>>,
 ): Promise<{ lines: HistoryLine[] }> {
   const about = (collection: string) =>
     db.collection(collection).where('reportId', '==', reportId).get()
@@ -151,6 +181,7 @@ export async function incidentHistoryCore(
   const all = [
     ...reportEvents.docs.flatMap((d) => reportEntry(d.data()) ?? []),
     ...teamEntries(reportId, teamEvents),
+    ...silences(dispatches.docs, teamEvents, now.toMillis()),
   ]
   const { role, agencyId } = actor.claims
   // An agency is not told who another agency had sent.

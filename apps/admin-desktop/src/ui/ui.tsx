@@ -9,6 +9,7 @@ import {
 import { Check, X } from 'lucide-react'
 import { typeIcon } from './type-icons'
 import type { Severity } from '../lib/incidents'
+import { DANGER } from '../lib/words'
 import { useFocusTrap } from '../hooks/useFocusTrap'
 
 const BUTTON = {
@@ -72,12 +73,17 @@ export function Tag({ tone = 'quiet', children }: { tone?: Tone; children: React
 }
 
 const SEVERITY = {
-  high: { tone: 'text-alarm', shape: 'bg-alarm/15 ring-2 ring-alarm', word: 'High danger' },
-  medium: { tone: 'text-warn', shape: 'bg-warn/10 ring-1 ring-warn/60', word: 'Medium danger' },
-  low: { tone: 'text-soft', shape: 'bg-raised ring-1 ring-line', word: 'Low danger' },
+  high: { tone: 'text-alarm', shape: 'bg-alarm/15 ring-2 ring-alarm' },
+  medium: { tone: 'text-warn', shape: 'bg-warn/10 ring-1 ring-warn/60' },
+  low: { tone: 'text-soft', shape: 'bg-raised ring-1 ring-line' },
 }
 
-/** Colour and ring weight both carry the danger level, and it is read aloud. */
+/** The danger level in words, so nobody has to tell red from amber. */
+export function DangerWord({ severity }: { severity: Severity }) {
+  return <span className={`font-semibold ${SEVERITY[severity].tone}`}>{DANGER[severity]}</span>
+}
+
+/** What kind of emergency. The danger level stands next to it, in words. */
 export function TypeIcon({
   type,
   severity,
@@ -87,12 +93,11 @@ export function TypeIcon({
   severity: Severity
   size?: number
 }) {
-  const { tone, shape, word } = SEVERITY[severity]
+  const { tone, shape } = SEVERITY[severity]
   return (
     <span
-      role="img"
-      aria-label={word}
-      title={word}
+      aria-hidden="true"
+      title={DANGER[severity]}
       style={{ width: size, height: size }}
       className={`grid shrink-0 place-items-center rounded-xl ${shape} ${tone}`}
     >

@@ -38,6 +38,8 @@ interface MockDbSeed {
   [key: string]: unknown
 }
 
+const RAMON = { uid: 'ramon', agencyId: 'bfp', municipalityId: 'daet' }
+
 function createMockDb(seed?: MockDbSeed) {
   const reportSeed =
     seed?.report ??
@@ -49,7 +51,7 @@ function createMockDb(seed?: MockDbSeed) {
 
   const activeTeam =
     seed?.dispatch && !['resolved', 'cancelled'].includes(seed.dispatch.status)
-      ? [{ id: seed.dispatch.dispatchId, data: () => ({ ...seed.dispatch }) }]
+      ? [{ id: seed.dispatch.dispatchId, data: () => ({ assignedTo: RAMON, ...seed.dispatch }) }]
       : []
 
   const stored = new Map<string, object | undefined>([

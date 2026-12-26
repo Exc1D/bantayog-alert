@@ -3,7 +3,7 @@ import type { ReportStatus } from '@bantayog/shared-validators'
 import { sentByProvince, type ActiveTeam } from './dispatch-scope.js'
 import type { DispatchResponderCoreDeps } from './dispatch-responder-validation.js'
 import { dispatchIncident } from './dispatch-incident.js'
-import { writeDispatchContact, type ResponderBrief } from './responder-brief.js'
+import { writeDispatchContact, type ResponderBrief, type SentPerson } from './responder-brief.js'
 import { writeDispatchStatusEvent } from './dispatch-status-event.js'
 
 interface WriteDispatchDocsArgs {
@@ -20,6 +20,7 @@ interface WriteDispatchDocsArgs {
   from: ReportStatus
   to: 'assigned'
   brief: ResponderBrief
+  person: SentPerson
   report: Record<string, unknown>
   otherTeams: ActiveTeam[]
   openSos: Record<string, unknown>
@@ -41,6 +42,7 @@ export function writeDispatchDocs(args: WriteDispatchDocsArgs): void {
     from,
     to,
     brief,
+    person,
     report,
     otherTeams,
     openSos,
@@ -61,6 +63,7 @@ export function writeDispatchDocs(args: WriteDispatchDocsArgs): void {
       agencyId: responder.agencyId,
       municipalityId: responder.municipalityId,
     },
+    person,
     dispatchedAt: nowMillis,
     dispatchedBy: deps.actor.uid,
     dispatchedByRole: actorRole,

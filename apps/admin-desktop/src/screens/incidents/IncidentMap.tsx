@@ -8,7 +8,7 @@ import { typeIcon } from '../../ui/type-icons'
 import { isLifeAtRisk, type LifeSafety, type Place, type Severity } from '../../lib/incidents'
 import { groupNear, spreadAround } from '../../lib/pins'
 import { TOWNS } from '../../lib/scope'
-import { count, placeLine, typeName } from '../../lib/words'
+import { count, DANGER, placeLine, typeName } from '../../lib/words'
 
 interface Pin {
   id: string
@@ -27,8 +27,38 @@ interface PersonPin {
   going: boolean
 }
 
-const DANGER = { high: 'High danger', medium: 'Medium danger', low: 'Low danger' }
 const RING = { high: '#ff5a4f', medium: '#ffb84d', low: '#93a0b5' }
+
+/** Colour alone never says it: high danger has this mark, low danger is not filled in. */
+function HighMark() {
+  return (
+    <span
+      style={{
+        position: 'absolute',
+        top: -8,
+        right: -8,
+        display: 'grid',
+        placeItems: 'center',
+        width: 19,
+        height: 19,
+        borderRadius: 10,
+        background: '#fff',
+        color: '#8a0f07',
+        border: '2px solid #0a0d13',
+        fontSize: 14,
+        fontWeight: 900,
+        lineHeight: 1,
+      }}
+    >
+      !
+    </span>
+  )
+}
+
+const pinLook = (severity: Severity) =>
+  severity === 'low'
+    ? { background: '#0a0d13', color: RING.low, border: `2px solid ${RING.low}` }
+    : { background: RING[severity], color: '#0a0d13', border: '2px solid #0a0d13' }
 
 function incidentIcon(pin: Pin, selected: boolean): L.DivIcon {
   const Icon = typeIcon(pin.type)
@@ -42,18 +72,19 @@ function incidentIcon(pin: Pin, selected: boolean): L.DivIcon {
       <span
         data-incident-id={pin.id}
         style={{
+          position: 'relative',
           display: 'grid',
           placeItems: 'center',
           width: size,
           height: size,
           borderRadius: 12,
-          background: color,
-          color: '#0a0d13',
-          border: selected ? '3px solid #fff' : '2px solid #0a0d13',
+          ...pinLook(pin.severity),
+          ...(selected && { border: '3px solid #fff' }),
           boxShadow: isLifeAtRisk(pin) ? `0 0 0 5px ${color}55` : 'none',
         }}
       >
         <Icon size={size * 0.55} strokeWidth={2.4} />
+        {pin.severity === 'high' && <HighMark />}
       </span>,
     ),
   })
@@ -102,6 +133,7 @@ function stackIcon(pins: Pin[]): L.DivIcon {
     html: renderToStaticMarkup(
       <span
         style={{
+          position: 'relative',
           display: 'grid',
           placeItems: 'center',
           width: 42,
@@ -115,6 +147,7 @@ function stackIcon(pins: Pin[]): L.DivIcon {
         }}
       >
         {pins.length}
+        {worst === 'high' && <HighMark />}
       </span>,
     ),
   })
@@ -195,7 +228,7 @@ function Pins({
     [pins, map, zoom],
   )
   const single = (pin: Placed, at: L.LatLngExpression) => {
-    const name = `${typeName(pin.type)}, ${placeLine(pin)}`
+    const name = `${typeName(pin.type)}, ${placeLine(pin)}. ${DANGER[pin.severity]}`
     const icon = icons.get(pin.id)
     return (
       icon && (
@@ -223,7 +256,8 @@ function Pins({
         return at && single(pin, map.unproject([at.x, at.y], zoom))
       })
     }
-    const name = `${count(group.length, 'incident')} here. Zoom in`
+    const high = group.filter(({ severity }) => severity === 'high').length
+    const name = `${count(group.length, 'incident')} here${high > 0 ? `, ${String(high)} high danger` : ''}. Zoom in`
     return [
       <Marker
         key={`stack-${first.id}`}
@@ -249,14 +283,16 @@ function MapKey() {
   return (
     <details className="absolute bottom-2 left-2 z-[500] rounded-lg border border-line bg-panel/95 px-3 py-1 text-[13px]">
       <summary className="min-h-9 cursor-pointer py-1.5 font-semibold">What the marks mean</summary>
-      <ul className="space-y-1 pb-1">
+      <ul className="space-y-1.5 pb-1 pt-2">
         {(['high', 'medium', 'low'] as const).map((severity) => (
           <li key={severity} className="flex items-center gap-2">
             <span
               aria-hidden="true"
-              style={{ background: RING[severity] }}
-              className="mx-[5px] h-4 w-4 rounded"
-            />
+              style={{ ...pinLook(severity), position: 'relative' }}
+              className="h-[26px] w-[26px] rounded-lg"
+            >
+              {severity === 'high' && <HighMark />}
+            </span>
             {DANGER[severity]}
           </li>
         ))}

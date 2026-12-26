@@ -47,6 +47,35 @@ export async function readResponderBrief(
   return buildResponderBrief(privateSnap.data(), opsSnap.data())
 }
 
+/** Who is coming and how to call them. */
+export interface SentPerson {
+  uid: string
+  name?: string
+  phone?: string
+}
+
+const filled = (value: unknown) => (typeof value === 'string' && value ? value : undefined)
+
+/**
+ * Copied onto the dispatch, because whoever runs the incident must be able to
+ * call the person who is coming, and may not read staff of another town.
+ * Transaction read: call before the transaction's first write.
+ */
+export async function readSentPerson(
+  tx: Transaction,
+  db: Firestore,
+  uid: string,
+): Promise<SentPerson> {
+  const [responder, user] = await Promise.all([
+    tx.get(db.collection('responders').doc(uid)),
+    // Older accounts keep the number only here.
+    tx.get(db.collection('users').doc(uid)),
+  ])
+  const name = filled(responder.data()?.displayName) ?? filled(user.data()?.displayName)
+  const phone = filled(responder.data()?.phone) ?? filled(user.data()?.phone)
+  return { uid, ...(name && { name }), ...(phone && { phone }) }
+}
+
 /**
  * Stores the reporter's number where only the assigned responder can read it
  * (dispatch_contacts in firestore.rules). Always written, even without a

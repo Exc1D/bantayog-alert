@@ -1,12 +1,13 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { Check, CheckCircle2, Copy, HandHelping, Siren, XCircle } from 'lucide-react'
+import { AlertTriangle, Check, CheckCircle2, Copy, HandHelping, Siren, XCircle } from 'lucide-react'
 import { confirmReal, markHandled, separateReport } from '../../data/actions'
 import { useLive } from '../../data/LiveData'
 import { useNames } from '../../data/useLook'
 import { useNow } from '../../data/useNow'
 import {
   fellThrough,
+  isLate,
   isWaitingForAnswer,
   isWorking,
   requestState,
@@ -15,8 +16,8 @@ import {
   type Stage,
   type Team,
 } from '../../lib/incidents'
-import { lookAt, type Look, type Trouble } from '../../lib/troubles'
-import { countdown, doneStatus, helpTitle, teamSentence } from '../../lib/words'
+import { lookAt, lostTeams, type Look, type Trouble } from '../../lib/troubles'
+import { countdown, doneStatus, helpTitle, teamSentence, troubleText } from '../../lib/words'
 import { Button, Tag, TextArea, Tick, type Tone } from '../../ui/ui'
 import { useAction } from '../../ui/Notices'
 import { CallResponder } from './CallResponder'
@@ -36,9 +37,17 @@ function Card({
   hint?: ReactNode
   children?: ReactNode
 }) {
+  // The button that was just pressed is gone. Whoever works without a mouse
+  // goes on from the new next step, not from the top of the page.
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    if (document.activeElement === document.body) heading.current?.focus({ preventScroll: true })
+  }, [])
   return (
     <section aria-label="Next step" className="rounded-2xl border-2 border-info/70 bg-panel p-4">
-      <h2 className="text-[19px] font-bold">{title}</h2>
+      <h2 ref={heading} tabIndex={-1} className="text-[19px] font-bold outline-none">
+        {title}
+      </h2>
       {hint && <p className="mt-0.5 text-[15px] text-soft">{hint}</p>}
       {children && <div className="mt-3">{children}</div>}
     </section>
@@ -251,6 +260,22 @@ function useDismiss(troubles: Trouble[]): Other {
   }
 }
 
+/** "They have 4:05 left", or whose time is whose when there are more. */
+function TimeLeft({ waiting }: { waiting: Team[] }) {
+  const names = useNames()
+  const now = useNow(1_000)
+  const left = (team: Team) => (
+    <strong className="tnum text-ink">{countdown(team.answerBy, now)}</strong>
+  )
+  const [first] = waiting
+  if (first && waiting.length === 1) return <>They have {left(first)} left.</>
+  return waiting.map((team) => (
+    <span key={team.dispatchId}>
+      {names.team(team)} has {left(team)} left.{' '}
+    </span>
+  ))
+}
+
 /** Somebody was sent. Says only what is known: a team counts once it said yes. */
 function SentCard({
   incident,
@@ -266,35 +291,54 @@ function SentCard({
   const { responder } = useLive()
   const names = useNames()
   const now = useNow(1_000)
-  const working = teams.filter(isWorking)
-  const waiting = working.filter(isWaitingForAnswer)
-  const yes = working.filter((team) => !isWaitingForAnswer(team))
-  const [first] = waiting
-  const list = (some: Team[]) => some.map(names.team).join(' and ')
-  const person = first && responder(first.responderUid)
-  const none = yes.length === 0
+  const yes = teams.filter((team) => isWorking(team) && !isWaitingForAnswer(team))
+  // Someone whose time is over is no longer waited for, and never under a countdown.
+  const waiting = teams
+    .filter((team) => isWaitingForAnswer(team) && !isLate(team, now))
+    .sort((a, b) => a.answerBy - b.answerBy)
+  const lost = lostTeams(teams, now)
+  const people =
+    yes.length > 0
+      ? []
+      : waiting.flatMap((team) => responder(team.responderUid) ?? team.person ?? [])
+  const title =
+    yes.length > 0
+      ? yes.map((team) => teamSentence(team, names)).join('. ')
+      : waiting.length > 0
+        ? `Waiting for ${waiting.map(names.team).join(' and ')} to answer`
+        : 'Nobody has said yes yet'
   return (
     <Card
-      title={
-        none
-          ? `Waiting for ${list(waiting)} to answer`
-          : yes.map((t) => teamSentence(t, names)).join('. ')
-      }
+      title={title}
       hint={
-        none && first ? (
+        waiting.length > 0 ? (
           <>
-            They have <strong className="tnum text-ink">{countdown(first.answerBy, now)}</strong>{' '}
-            left. Call to be sure they saw it.
+            {yes.length > 0 && `Still waiting for ${waiting.map(names.team).join(' and ')}. `}
+            <TimeLeft waiting={waiting} />
+            {people.length > 0 && ' Call to be sure they saw it.'}
           </>
-        ) : waiting.length > 0 ? (
-          `Still waiting for ${list(waiting)} to answer.`
         ) : (
           'You will be told here if they need help.'
         )
       }
     >
+      {lost.length > 0 && (
+        <ul className="mb-3 space-y-1">
+          {lost.map((trouble) => (
+            <li
+              key={trouble.team?.dispatchId}
+              className="flex items-center gap-2 font-semibold text-warn"
+            >
+              <AlertTriangle size={16} className="shrink-0" aria-hidden="true" />
+              {troubleText(trouble, names)}.
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="space-y-2">
-        {none && person && <CallResponder responder={person} big />}
+        {people.map((person) => (
+          <CallResponder key={person.uid} responder={person} big />
+        ))}
         <OtherWays
           ways={[{ label: 'Send another team', Icon: Siren, onClick: onAdd }, askAgency]}
         />

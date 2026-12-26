@@ -10,7 +10,7 @@ import { useWaiting } from '../data/useWaiting'
 import { townName } from '../lib/scope'
 import { countdown } from '../lib/words'
 import { Button } from '../ui/ui'
-import { useNotices } from '../ui/Notices'
+import { NoticeBar, useNotices } from '../ui/Notices'
 import { NAV, OfficeContext, type Office } from './office'
 import { SosBar, TroubleBar } from './Bars'
 import { WarnDialog } from './WarnDialog'
@@ -213,6 +213,7 @@ export function Shell() {
             <p role="status">Getting the latest reports…</p>
           </main>
         )}
+        <NoticeBar />
         <Tabs waiting={waiting} place="bottom" />
       </div>
       {searching && (

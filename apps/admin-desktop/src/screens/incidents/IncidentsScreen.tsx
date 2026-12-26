@@ -17,7 +17,7 @@ import {
   toIncident,
   type Incident,
 } from '../../lib/incidents'
-import { GROUPS } from '../../lib/troubles'
+import { GROUPS, isSos } from '../../lib/troubles'
 import { TOWNS } from '../../lib/scope'
 import { saveFile, toSpreadsheet } from '../../lib/spreadsheet'
 import { ago, count, doneStatus, headline, teamNow } from '../../lib/words'
@@ -31,6 +31,7 @@ import { Alike, QueueGroup, QueueItem } from './Queue'
 
 const IncidentMap = lazy(() => import('./IncidentMap'))
 
+const SHOWN_TEAMS = 2
 const SHOWN_DONE = 50
 const READ_DONE = 300
 
@@ -53,13 +54,14 @@ function useProgress(now: number) {
   return (incident: Incident): string | undefined => {
     const { teams, requests } = around(incident.id)
     const working = teams.filter(isWorking)
-    const [only] = working
-    if (working.length === 1 && only) {
-      return `${names.team(only)}: ${teamNow(only, now).toLowerCase()}`
-    }
-    if (working.length > 1) {
+    if (working.length > SHOWN_TEAMS) {
       const each = working.map((team) => teamNow(team, now).toLowerCase())
       return `${count(working.length, 'team')}: ${each.join(', ')}`
+    }
+    if (working.length > 0) {
+      return working
+        .map((team) => `${names.team(team)}: ${teamNow(team, now).toLowerCase()}`)
+        .join('. ')
     }
     const asked = requests.filter((request) => requestState(request, now) === 'pending')
     if (asked.length === 0) return undefined
@@ -85,7 +87,11 @@ function OpenList({ townId, selectedId }: { townId: string | undefined; selected
   }
   const looked = shown
     .map((incident) => ({ incident, look: look(incident) }))
-    .sort((a, b) => byDanger(a.incident, b.incident))
+    .sort(
+      (a, b) =>
+        // Our own person in danger comes before everything, as on the bar.
+        Number(isSos(b.look)) - Number(isSos(a.look)) || byDanger(a.incident, b.incident),
+    )
   return GROUPS.map((group) => {
     const rows = looked
       .filter((one) => one.look.group === group.id)

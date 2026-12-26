@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { useLocation } from 'react-router-dom'
 import { AlertTriangle, Check, HelpCircle, X } from 'lucide-react'
 import { failure } from '../lib/words'
 
@@ -24,7 +25,15 @@ interface Notices {
   waiting: (text: string) => void
 }
 
+interface View {
+  notice: Notice | null
+  undoing: boolean
+  undo: (run: () => Promise<unknown>) => void
+  dismiss: () => void
+}
+
 const NoticesContext = createContext<Notices | null>(null)
+const ViewContext = createContext<View | null>(null)
 
 export function useNotices(): Notices {
   const notices = useContext(NoticesContext)
@@ -39,12 +48,19 @@ const NOTICE = {
 }
 
 const DONE_MS = 6_000
-const UNDO_MS = 15_000
 
-/** One line at the bottom that says what just happened, with a way back. */
+/** One line that says what just happened, with a way back. */
 export function NoticesProvider({ children }: { children: ReactNode }) {
   const [notice, setNotice] = useState<Notice | null>(null)
   const [undoing, setUndoing] = useState(false)
+
+  // Good news belongs to the page it happened on. Failures come along.
+  const { pathname } = useLocation()
+  const [shownOn, setShownOn] = useState(pathname)
+  if (shownOn !== pathname) {
+    setShownOn(pathname)
+    if (notice?.kind === 'done') setNotice(null)
+  }
 
   const show = useCallback((next: Omit<Notice, 'id'>) => {
     setNotice({ ...next, id: Date.now() })
@@ -72,12 +88,9 @@ export function NoticesProvider({ children }: { children: ReactNode }) {
   // Failures stay until someone reads them.
   useEffect(() => {
     if (notice?.kind !== 'done') return
-    const timer = setTimeout(
-      () => {
-        setNotice(null)
-      },
-      notice.undo ? UNDO_MS : DONE_MS,
-    )
+    const timer = setTimeout(() => {
+      setNotice(null)
+    }, DONE_MS)
     return () => {
       clearTimeout(timer)
     }
@@ -95,47 +108,67 @@ export function NoticesProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  const { Icon } = NOTICE[notice?.kind ?? 'done']
+  const view: View = {
+    notice,
+    undoing,
+    undo: (run) => void undo(run),
+    dismiss: () => {
+      setNotice(null)
+    },
+  }
   return (
     <NoticesContext.Provider value={value}>
-      {children}
-      <div
-        aria-live="assertive"
-        className="pointer-events-none fixed inset-x-0 top-[72px] z-[1300] flex justify-center px-4 lg:bottom-4 lg:right-auto lg:top-auto lg:w-[380px]"
-      >
-        {notice && (
-          <div
-            role={notice.kind === 'failed' ? 'alert' : 'status'}
-            className={`pointer-events-auto flex max-w-xl items-center gap-3 rounded-xl border bg-raised px-4 py-3 shadow-2xl ${NOTICE[notice.kind].edge}`}
-          >
-            <Icon size={20} className={`shrink-0 ${NOTICE[notice.kind].tone}`} />
-            <p className="font-medium">{notice.text}</p>
-            {notice.undo && (
-              <button
-                type="button"
-                disabled={undoing}
-                onClick={() => {
-                  if (notice.undo) void undo(notice.undo.run)
-                }}
-                className="min-h-9 shrink-0 rounded-md px-3 font-bold text-info hover:bg-panel disabled:opacity-50"
-              >
-                {notice.undo.label}
-              </button>
-            )}
+      <ViewContext.Provider value={view}>{children}</ViewContext.Provider>
+    </NoticesContext.Provider>
+  )
+}
+
+/**
+ * Where notices appear. On a phone it takes its own room above the menu, so it
+ * never covers the call button or a warning. A dialog fills the screen, so then
+ * it goes to the top.
+ */
+export function NoticeBar() {
+  const view = useContext(ViewContext)
+  if (!view) throw new Error('NoticeBar must be used inside NoticesProvider')
+  const { notice, undoing, undo, dismiss } = view
+  const { Icon, tone, edge } = NOTICE[notice?.kind ?? 'done']
+  const undoIt = notice?.undo
+  return (
+    <div
+      aria-live="assertive"
+      className="shrink-0 lg:fixed lg:bottom-16 lg:right-4 lg:z-[1300] lg:max-w-[400px] [body:has([aria-modal=true])_&]:fixed [body:has([aria-modal=true])_&]:inset-x-3 [body:has([aria-modal=true])_&]:bottom-auto [body:has([aria-modal=true])_&]:top-3 [body:has([aria-modal=true])_&]:z-[1300] [body:has([aria-modal=true])_&]:mx-auto"
+    >
+      {notice && (
+        <div
+          role={notice.kind === 'failed' ? 'alert' : 'status'}
+          className={`mx-3 my-2 flex items-center gap-3 rounded-xl border bg-raised px-4 py-2 shadow-2xl lg:m-0 lg:py-3 ${edge}`}
+        >
+          <Icon size={20} className={`shrink-0 ${tone}`} aria-hidden="true" />
+          <p className="min-w-0 flex-1 font-medium">{notice.text}</p>
+          {undoIt && (
             <button
               type="button"
-              aria-label="Dismiss"
+              disabled={undoing}
               onClick={() => {
-                setNotice(null)
+                undo(undoIt.run)
               }}
-              className="-mr-1 grid h-9 w-9 shrink-0 place-items-center rounded-md text-soft hover:bg-panel"
+              className="min-h-11 shrink-0 rounded-md px-3 font-bold text-info hover:bg-panel disabled:opacity-50"
             >
-              <X size={18} />
+              {undoIt.label}
             </button>
-          </div>
-        )}
-      </div>
-    </NoticesContext.Provider>
+          )}
+          <button
+            type="button"
+            aria-label="Dismiss"
+            onClick={dismiss}
+            className="-mr-2 grid h-11 w-11 shrink-0 place-items-center rounded-md text-soft hover:bg-panel"
+          >
+            <X size={18} />
+          </button>
+        </div>
+      )}
+    </div>
   )
 }
 

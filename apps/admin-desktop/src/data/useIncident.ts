@@ -13,6 +13,10 @@ export function useIncident(id: string): Incident | null | undefined {
   const open = incidents.find((incident) => incident.id === id)
   const [other, setOther] = useState<{ id: string; incident: Incident | null }>()
   const lookFurther = ready && !open
+  // An incident that was just closed leaves the live list. Its page stays as it
+  // was until the finished one is read, instead of starting over.
+  const [last, setLast] = useState(open)
+  if (open && open !== last) setLast(open)
 
   useEffect(() => {
     if (!lookFurther) return
@@ -45,7 +49,9 @@ export function useIncident(id: string): Incident | null | undefined {
     }
   }, [id, lookFurther])
 
-  return open ?? (other?.id === id ? other.incident : undefined)
+  if (open) return open
+  if (other?.id === id) return other.incident
+  return last?.id === id ? last : undefined
 }
 
 /** Every team ever sent to an incident, newest first. */

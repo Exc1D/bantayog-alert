@@ -185,6 +185,21 @@ describe('who should go', () => {
     ])
   })
 
+  it('does not suggest someone again who went silent and was replaced', () => {
+    const silent = team({ responderUid: 'near', status: 'superseded', wentSilent: true })
+    const places = new Map([['near', here]])
+    const ranked = rank([person('near'), person('far', { agencyId: 'pnp' })], {
+      places,
+      teams: [silent],
+    })
+    expect(ranked.map((c) => [c.responder.uid, c.before])).toEqual([
+      ['far', undefined],
+      ['near', 'timed_out'],
+    ])
+    const replaced = team({ responderUid: 'near', status: 'superseded' })
+    expect(rank([person('near')], { teams: [replaced] })[0]).not.toHaveProperty('before')
+  })
+
   it('marks nobody in advance when the first in the list may be far away', () => {
     const away = person('away', { townId: 'capalonga' })
     expect(safeToSuggest(rank([away]))).toBeUndefined()
@@ -232,6 +247,13 @@ describe('reading what the server stored', () => {
     expect(toTeam('d', { ...doc, sosOpen: true })).toMatchObject({ sosAt: NOW, sosByUid: 'r1' })
     expect(toTeam('d', { ...doc, sosOpen: false }).sosAt).toBeUndefined()
     expect(toTeam('d', doc).note).toBeUndefined()
+  })
+
+  it('knows who went silent before they were replaced', () => {
+    const doc = { status: 'superseded', acknowledgementDeadlineAt: 100, supersededAt: 101 }
+    expect(toTeam('d', doc).wentSilent).toBe(true)
+    expect(toTeam('d', { ...doc, supersededAt: 99 })).not.toHaveProperty('wentSilent')
+    expect(toTeam('d', { ...doc, acceptedAt: 50 })).not.toHaveProperty('wentSilent')
   })
 
   it('does not break on a document with nothing in it', () => {

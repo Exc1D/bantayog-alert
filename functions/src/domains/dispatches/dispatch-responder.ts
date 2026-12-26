@@ -17,7 +17,7 @@ import {
 import { describeIncident, dispatchIncident } from './dispatch-incident.js'
 import { writeDispatchDocs } from './dispatch-responder-writes.js'
 import { readTeamsInTrouble, writeMovedOn } from './moved-on.js'
-import { readResponderBrief } from './responder-brief.js'
+import { readResponderBrief, readSentPerson } from './responder-brief.js'
 import { ADMIN_ROLES, answerDeadlineMs, toAdminClaims } from './dispatch-scope.js'
 
 const InputSchema = z
@@ -153,8 +153,11 @@ export async function dispatchResponderCore(
           })
 
         const inTrouble = await readTeamsInTrouble(tx, db, deps.reportId, deps.now.toMillis())
-        // Last read of the transaction: every write below must come after it.
-        const brief = await readResponderBrief(tx, db, deps.reportId)
+        // Last reads of the transaction: every write below must come after them.
+        const [brief, person] = await Promise.all([
+          readResponderBrief(tx, db, deps.reportId),
+          readSentPerson(tx, db, deps.responderUid),
+        ])
 
         const deadlineMs = answerDeadlineMs(report, brief.lifeSafety)
 
@@ -175,6 +178,7 @@ export async function dispatchResponderCore(
           from,
           to: 'assigned',
           brief,
+          person,
           report,
           otherTeams,
           openSos,

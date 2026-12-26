@@ -16,6 +16,7 @@ import { isAccountActive } from '../ops/admin-auth.js'
 import { getAdminCallableCorsOrigins } from '../shared/callable-config.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
 import { readActiveTeams } from '../dispatches/dispatch-scope.js'
+import { writeDispatchStatusEvent } from '../dispatches/dispatch-status-event.js'
 import { readTeamsInTrouble, writeMovedOn } from '../dispatches/moved-on.js'
 
 export const closeReportRequestSchema = z.object({
@@ -132,6 +133,18 @@ export async function closeReportCore(
             cancelledBy: deps.actor.uid,
             cancelReason: 'report_closed',
           })
+          writeDispatchStatusEvent(tx, db, {
+            dispatchId: team.dispatchId,
+            reportId: deps.reportId,
+            assignedTo: team.assignedTo,
+            from: team.status,
+            to: 'cancelled',
+            actorUid: deps.actor.uid,
+            actorRole,
+            reason: 'report_closed',
+            at: deps.now.toMillis(),
+            correlationId,
+          })
         }
 
         const updates: Record<string, unknown> = {
@@ -164,6 +177,7 @@ export async function closeReportCore(
           at: deps.now.toMillis(),
           correlationId,
           schemaVersion: 1,
+          ...(deps.closureSummary !== undefined && { reason: deps.closureSummary }),
         })
 
         const log = logDimension('closeReport')

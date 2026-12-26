@@ -20,7 +20,13 @@ import {
   reportAfterTeamLeft,
   type ActiveTeam,
 } from './dispatch-scope.js'
-import { readResponderBrief, writeDispatchContact, type ResponderBrief } from './responder-brief.js'
+import {
+  readResponderBrief,
+  readSentPerson,
+  writeDispatchContact,
+  type ResponderBrief,
+  type SentPerson,
+} from './responder-brief.js'
 import { readTeamsInTrouble, writeMovedOn } from './moved-on.js'
 import { openSosOf } from './team-event.js'
 
@@ -44,6 +50,7 @@ export interface HandOver {
   earlier: DocumentData | undefined
   report: DocumentData | undefined
   brief: ResponderBrief
+  person: SentPerson
   otherTeams: ActiveTeam[]
   /** Towns' requests the first person was sent for. */
   requests: DocumentReference[]
@@ -64,18 +71,20 @@ export async function readHandOver(
 ): Promise<HandOver> {
   const reportId = from.reportId as string
   const toRef = db.collection('dispatches').doc(reportId + '_' + toUid)
-  const [earlierSnap, reportSnap, brief, otherTeams, requests, inTrouble] = await Promise.all([
-    tx.get(toRef),
-    tx.get(db.collection('reports').doc(reportId)),
-    readResponderBrief(tx, db, reportId),
-    readActiveTeams(tx, db, reportId, fromRef.id),
-    tx.get(
-      db
-        .collection('agency_assistance_requests')
-        .where('fulfilledByDispatchIds', 'array-contains', fromRef.id),
-    ),
-    readTeamsInTrouble(tx, db, reportId, at),
-  ])
+  const [earlierSnap, reportSnap, brief, person, otherTeams, requests, inTrouble] =
+    await Promise.all([
+      tx.get(toRef),
+      tx.get(db.collection('reports').doc(reportId)),
+      readResponderBrief(tx, db, reportId),
+      readSentPerson(tx, db, toUid),
+      readActiveTeams(tx, db, reportId, fromRef.id),
+      tx.get(
+        db
+          .collection('agency_assistance_requests')
+          .where('fulfilledByDispatchIds', 'array-contains', fromRef.id),
+      ),
+      readTeamsInTrouble(tx, db, reportId, at),
+    ])
   const earlier = earlierSnap.data()
   if (isActiveTeamStatus(earlier?.status)) {
     throw new BantayogError(
@@ -90,6 +99,7 @@ export async function readHandOver(
     earlier,
     report: reportSnap.data(),
     brief,
+    person,
     otherTeams,
     requests: requests.docs.map((d) => d.ref),
     inTrouble,
@@ -147,7 +157,7 @@ export function writeHandOver(
     > & { sentByProvince?: true }
   },
 ): DispatchIncident {
-  const { fromRef, from, toRef, earlier, report, brief, requests } = handOver
+  const { fromRef, from, toRef, earlier, report, brief, person, requests } = handOver
   const { to, at, reason, correlationId, actorUid, actorRole } = change
   const reportId = from.reportId as string
   const first = from.assignedTo as Partial<Person> | undefined
@@ -158,6 +168,7 @@ export function writeHandOver(
     ...{ dispatchId: toRef.id, reportId, status: 'pending' },
     municipalityId: from.municipalityId ?? to.municipalityId,
     assignedTo: { uid: to.uid, agencyId: to.agencyId, municipalityId: to.municipalityId },
+    person,
     ...{ dispatchedAt: at, statusUpdatedAt: at, lastStatusAt: at },
     ...change.sentBy,
     acknowledgementDeadlineAt: at + answerDeadlineMs(report, brief.lifeSafety),

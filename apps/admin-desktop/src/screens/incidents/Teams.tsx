@@ -6,6 +6,7 @@ import { useNames } from '../../data/useLook'
 import { useNow } from '../../data/useNow'
 import {
   fellThrough,
+  isLate,
   isWaitingForAnswer,
   isWorking,
   type Incident,
@@ -20,7 +21,7 @@ import { ChooseTeam, useChoices, usePicked } from './ChooseTeam'
 type About = Pick<Incident, 'id' | 'type' | 'place' | 'townId'>
 
 function tone(team: Team, late: boolean): Tone {
-  if (late || fellThrough(team)) return 'warn'
+  if (late || fellThrough(team) || team.wentSilent) return 'warn'
   if (team.status === 'on_scene' || team.status === 'resolved') return 'good'
   return isWorking(team) ? 'info' : 'quiet'
 }
@@ -121,7 +122,7 @@ function TeamButtons({ team, onReplace, late }: RowProps & { late: boolean }) {
   const { responder } = useLive()
   const name = useNames().team(team)
   const [stopping, setStopping] = useState(false)
-  const person = responder(team.responderUid)
+  const person = responder(team.responderUid) ?? team.person
   return (
     <div className="mt-2 flex flex-wrap gap-2">
       {person && <CallResponder responder={person} />}
@@ -173,10 +174,10 @@ function TeamWarnings({ team }: { team: Team }) {
   )
 }
 
-function TeamRow({ team, onReplace }: RowProps) {
+function TeamRow({ team, next, onReplace }: RowProps & { next: string | undefined }) {
   const names = useNames()
   const now = useNow()
-  const late = isWaitingForAnswer(team) && team.answerBy < now
+  const late = isLate(team, now)
   return (
     <li className="rounded-xl border border-line bg-base p-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -188,7 +189,7 @@ function TeamRow({ team, onReplace }: RowProps) {
       </div>
       <p className="mt-0.5 text-[13px] text-quiet">
         Sent {ago(team.sentAt, now)}
-        {team.replacedBy && `. Replaced by ${names.team(team.replacedBy)}`}
+        {next && `. Replaced by ${next}`}
       </p>
       <TeamWarnings team={team} />
       {team.note && <p className="mt-1 text-[14px] text-soft">“{team.note}”</p>}
@@ -203,6 +204,9 @@ export function Teams({ teams, incident }: { teams: Team[]; incident: About }) {
   const [replacing, setReplacing] = useState<{ team: Team; name: string } | null>(null)
   if (teams.length === 0) return null
   // Everyone who was ever sent stays, so it is always clear who was asked.
+  const nextOf = ({ replacedBy }: Team) =>
+    replacedBy &&
+    names.team(teams.find((one) => one.responderUid === replacedBy.responderUid) ?? replacedBy)
   const rows = [...teams.filter(isWorking), ...teams.filter((team) => !isWorking(team))]
   return (
     <section aria-label="Teams">
@@ -212,6 +216,7 @@ export function Teams({ teams, incident }: { teams: Team[]; incident: About }) {
           <TeamRow
             key={team.dispatchId}
             team={team}
+            next={nextOf(team)}
             onReplace={() => {
               setReplacing({ team, name: names.team(team) })
             }}

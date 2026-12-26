@@ -25,9 +25,10 @@ export function useNames(): Names {
     const agency = (id: string) => agencyCode(agencies.get(id), id)
     return {
       agency,
-      // An agency may send someone from another town, whose name a town cannot read.
-      team: ({ responderUid, agencyId }: Pick<Team, 'responderUid' | 'agencyId'>) =>
-        responder(responderUid)?.name ?? `The ${agency(agencyId)} team`,
+      // A town cannot look up staff of another town, so the team carries its own name.
+      team: ({ responderUid, agencyId, person }: Parameters<Names['team']>[0]) =>
+        responder(responderUid)?.name ??
+        (person?.uid === responderUid ? person.name : `The ${agency(agencyId)} team`),
     }
   }, [responder, agencies])
 }

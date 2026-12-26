@@ -9,7 +9,7 @@ import { matches } from '../lib/find'
 import { agencyCode, byDanger } from '../lib/incidents'
 import { TOWNS, townName } from '../lib/scope'
 import { GROUPS } from '../lib/troubles'
-import { ago, placeLine, typeName } from '../lib/words'
+import { DANGER, ago, placeLine, typeName } from '../lib/words'
 import { TypeIcon } from '../ui/ui'
 import { NAV, useOffice } from './office'
 
@@ -88,7 +88,7 @@ function useEverything(onSignOut: () => void): Found[] {
         key: incident.id,
         kind: 'Incidents',
         title: `${typeName(incident.type)}, ${placeLine(incident)}`,
-        detail: `${group?.title ?? ''} · ${ago(incident.reportedAt, now)}`,
+        detail: `${DANGER[incident.severity]} · ${group?.title ?? ''} · ${ago(incident.reportedAt, now)}`,
         words: `${typeName(incident.type)} ${incident.type} ${placeLine(incident)} ${incident.description} ${incident.id}`,
         icon: { type: incident.type, severity: incident.severity },
         open: go(`/incidents/${incident.id}`),
@@ -103,7 +103,7 @@ function useEverything(onSignOut: () => void): Found[] {
                     key: incidentId,
                     kind: 'Incidents',
                     title: `${typeName(incident.type)}, ${placeLine(incident)}`,
-                    detail: `Asked ${ago(createdAt, now)}`,
+                    detail: `${DANGER[incident.severity]} · Asked ${ago(createdAt, now)}`,
                     words: `${typeName(incident.type)} ${placeLine(incident)} ${incident.description}`,
                     icon: { type: incident.type, severity: incident.severity },
                     open: go(`/incidents/${incidentId}`),

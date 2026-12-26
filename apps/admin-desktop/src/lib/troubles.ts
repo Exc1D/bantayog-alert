@@ -1,7 +1,7 @@
 import {
   fellThrough,
+  isLate,
   isLifeAtRisk,
-  isWaitingForAnswer,
   isWorking,
   requestState,
   stageOf,
@@ -84,8 +84,7 @@ function whatWentWrong(team: Team, now: number): Trouble | null {
   if (team.status === 'unable_to_complete') {
     return { kind: 'could_not_finish', at: team.changedAt, team }
   }
-  const late = isWaitingForAnswer(team) && team.answerBy < now
-  if (late || fellThrough(team)) return { kind: 'silent', at: team.answerBy, team }
+  if (isLate(team, now) || fellThrough(team)) return { kind: 'silent', at: team.answerBy, team }
   return team.backupAt !== undefined && isWorking(team)
     ? { kind: 'backup', at: team.backupAt, team }
     : null
@@ -154,8 +153,20 @@ export function lookAt(incident: Incident, around: Around, now: number): Look {
   }
 }
 
+export const isSos = ({ troubles }: Pick<Look, 'troubles'>) => troubles[0]?.kind === 'sos'
+
 export const isLostTeam = ({ kind }: Trouble) =>
   kind === 'silent' || kind === 'said_no' || kind === 'could_not_finish'
+
+/**
+ * Everyone who could not go and whose place nobody took over by name. Also after
+ * someone else was sent: a person who went silent is never shown as still coming.
+ */
+export const lostTeams = (teams: Team[], now: number): Trouble[] =>
+  teams
+    .filter((team) => !team.replacedBy)
+    .flatMap((team) => whatWentWrong(team, now) ?? [])
+    .filter(isLostTeam)
 
 // The town answers first. The province hears about it when the town has not.
 const PROVINCE_GRACE = 5 * MINUTE

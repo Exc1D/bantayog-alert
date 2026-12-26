@@ -18,7 +18,7 @@ import { useLook, useWatch } from '../../data/useLook'
 import { likelySame, stageOf, type Incident, type LifeSafety, type Team } from '../../lib/incidents'
 import { alarmKeys } from '../../lib/troubles'
 import { ago, clock, peopleAtRisk, placeLine, rescueDetails, typeName } from '../../lib/words'
-import { Button, Dialog, DialogButtons, Empty, TypeIcon } from '../../ui/ui'
+import { Button, DangerWord, Dialog, DialogButtons, Empty, TypeIcon } from '../../ui/ui'
 import { useAction } from '../../ui/Notices'
 import { useWide } from '../../ui/useWide'
 import { CallTown } from '../CallTown'
@@ -107,7 +107,9 @@ export function DetailHead({
             {typeName(incident.type)}
           </h1>
           <p className="text-[17px]">{placeLine(incident)}</p>
-          <p className="text-[14px] text-quiet">{when}</p>
+          <p className="text-[14px] text-quiet">
+            <DangerWord severity={incident.severity} /> · {when}
+          </p>
         </div>
       </div>
     </div>

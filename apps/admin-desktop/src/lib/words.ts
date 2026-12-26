@@ -4,7 +4,7 @@ import {
   type DispatchLifeSafety,
 } from '@bantayog/shared-validators'
 import { isLostTeam, type Trouble } from './troubles'
-import { isWaitingForAnswer, isWorking, type Team } from './incidents'
+import { isLate, isWorking, type Team } from './incidents'
 
 /** Every phrase the screens share, so the same thing is never called two names. */
 
@@ -35,12 +35,12 @@ const TEAM_STATUS: Record<string, string> = {
 export const teamStatus = (status: string) => TEAM_STATUS[status] ?? typeName(status)
 
 /** Where a team stands now. After its time is up, "waiting" would be untrue. */
-export const teamNow = (team: Pick<Team, 'status' | 'answerBy'>, now: number) =>
-  isWaitingForAnswer(team) && team.answerBy < now ? 'No answer yet' : teamStatus(team.status)
+export const teamNow = (team: Pick<Team, 'status' | 'answerBy' | 'wentSilent'>, now: number) =>
+  isLate(team, now) || team.wentSilent ? 'Did not answer' : teamStatus(team.status)
 
 /** How to call people and agencies. */
 export interface Names {
-  team: (team: Pick<Team, 'responderUid' | 'agencyId'>) => string
+  team: (team: Pick<Team, 'responderUid' | 'agencyId' | 'person'>) => string
   agency: (id: string) => string
 }
 
@@ -51,7 +51,7 @@ export function teamSentence(team: Team, names: Names): string {
 }
 
 /** One thing that went wrong, in a sentence that names who. */
-function troubleText({ kind, team, request }: Trouble, names: Names): string {
+export function troubleText({ kind, team, request }: Trouble, names: Names): string {
   const who = team ? names.team(team) : request ? names.agency(request.agencyId) : ''
   return {
     sos: `${team?.sosByUid ? names.team({ ...team, responderUid: team.sosByUid }) : who} pressed SOS`,
@@ -94,6 +94,8 @@ const DONE_STATUS: Record<string, string> = {
 }
 
 export const doneStatus = (status: string) => DONE_STATUS[status] ?? typeName(status)
+
+export const DANGER = { high: 'High danger', medium: 'Medium danger', low: 'Low danger' }
 
 /** "Barangay II, Daet" */
 export const placeLine = (at: { barangay: string; town: string }) =>

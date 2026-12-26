@@ -26,11 +26,11 @@ export function CallTown({ townId, label }: { townId: string; label: string }) {
   return (
     <a
       href={`tel:${hotline}`}
-      className="tnum inline-flex min-h-11 items-center whitespace-nowrap gap-2 rounded-lg border border-line bg-raised px-3 text-[15px] font-semibold hover:bg-[#263043]"
+      className="tnum inline-flex min-h-11 items-center gap-2 py-1 rounded-lg border border-line bg-raised px-3 text-[15px] font-semibold hover:bg-[#263043]"
     >
-      <Phone size={16} aria-hidden="true" />
-      <span>
-        Call<span className="sr-only sm:not-sr-only"> {label}</span> {hotline}
+      <Phone size={16} className="shrink-0" aria-hidden="true" />
+      <span className="flex flex-col leading-snug sm:flex-row sm:gap-1.5">
+        <span>Call {label}</span> <span className="whitespace-nowrap">{hotline}</span>
       </span>
     </a>
   )

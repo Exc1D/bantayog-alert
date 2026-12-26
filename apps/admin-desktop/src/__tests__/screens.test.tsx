@@ -45,7 +45,9 @@ vi.mock('../data/actions', () => {
     answerSos: ok(),
     separateReport: ok(),
     wasSent: vi.fn(() => Promise.resolve(null)),
-    loadHistory: () => Promise.resolve([{ at: Date.now(), what: 'verified', who: 'Ana Reyes' }]),
+    loadHistory: vi.fn(() =>
+      Promise.resolve([{ at: Date.now(), what: 'verified', who: 'Ana Reyes' }]),
+    ),
     replaceTeam: ok(),
     askAgency: ok(),
     declineRequest: ok(),
@@ -110,6 +112,86 @@ describe('town admin', () => {
     })
     open('/incidents/i1')
     expect(await button(/Send Responder ben/)).toBeVisible()
+  })
+
+  it('never shows someone who went silent as still having time', async () => {
+    const late = team({ sentAt: Date.now() - 6 * MIN, answerBy: Date.now() - MIN })
+    const next = team({ dispatchId: 'd2', responderUid: 'ben', status: 'pending' })
+    data.live = live(TOWN, {
+      incidents: [incident({ status: 'assigned' })],
+      teams: [late, next],
+    })
+    open('/incidents/i1')
+    const card = await screen.findByRole('region', { name: 'Next step' })
+    expect(within(card).getByRole('heading')).toHaveTextContent(
+      'Waiting for Responder ben to answer',
+    )
+    expect(card).toHaveTextContent('Responder ana did not answer.')
+    expect(within(card).getAllByRole('link')).toHaveLength(1)
+    expect(
+      screen.getByText(/Responder ana: did not answer. Responder ben: waiting for an answer/),
+    ).toBeInTheDocument()
+  })
+
+  it('says who did not answer after someone else said yes', async () => {
+    data.live = live(TOWN, {
+      incidents: [incident({ status: 'assigned' })],
+      teams: [
+        team({ sentAt: Date.now() - 6 * MIN, answerBy: Date.now() - MIN }),
+        team({ dispatchId: 'd2', responderUid: 'ben', status: 'accepted' }),
+      ],
+    })
+    open('/incidents/i1')
+    const card = await screen.findByRole('region', { name: 'Next step' })
+    expect(within(card).getByRole('heading')).toHaveTextContent('Responder ben said yes')
+    expect(card).toHaveTextContent('Responder ana did not answer.')
+    expect(card).not.toHaveTextContent('Still waiting')
+  })
+
+  it('names and calls someone from another town, whom it cannot look up', async () => {
+    const leo = { uid: 'leo', name: 'FO1 Leo Cruz', phone: '+639171230009' }
+    data.live = live(TOWN, {
+      incidents: [incident({ status: 'assigned' })],
+      teams: [team({ responderUid: 'leo', person: leo })],
+    })
+    open('/incidents/i1')
+    const card = await screen.findByRole('region', { name: 'Next step' })
+    expect(card).toHaveTextContent('Waiting for FO1 Leo Cruz to answer')
+    expect(within(card).getByRole('link')).toHaveAttribute('href', 'tel:+639171230009')
+  })
+
+  it('puts an SOS above everything else to act on', async () => {
+    const trapped = incident({
+      id: 'i2',
+      status: 'verified',
+      lifeSafety: { trapped: true, injured: false },
+    })
+    data.live = live(TOWN, {
+      incidents: [incident({ status: 'on_scene' }), trapped],
+      teams: [team({ status: 'on_scene' })],
+      sos: [team({ status: 'on_scene', sosAt: Date.now() })],
+    })
+    open('/incidents')
+    const list = await screen.findByRole('region', { name: 'Act now' })
+    expect(within(list).getAllByRole('link')[0]).toHaveAttribute('href', '/incidents/i1')
+  })
+
+  it('warns that an SOS stays open when the incident is closed', async () => {
+    data.live = live(TOWN, {
+      incidents: [incident({ status: 'resolved' })],
+      sos: [team({ status: 'resolved', sosAt: Date.now() })],
+    })
+    const { user } = open('/incidents/i1')
+    await user.click(await button(/Close this incident/))
+    expect(await screen.findByRole('dialog')).toHaveTextContent(
+      'Responder ana pressed SOS and nobody has answered it',
+    )
+  })
+
+  it('writes the danger level in words, in the list and on the incident', async () => {
+    data.live = live(TOWN, { incidents: [incident({ severity: 'high' })] })
+    open('/incidents/i1')
+    expect(await screen.findAllByText('High danger')).toHaveLength(2)
   })
 
   it('can replace or stop a team that is on its way', async () => {

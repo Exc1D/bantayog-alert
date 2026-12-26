@@ -57,6 +57,10 @@ export interface Team {
   /** Someone else was sent, or the incident closed. An agency cannot see that itself. */
   movedOnAt?: number
   sentByProvince?: boolean
+  /** Their time ran out, and only then someone else took over. */
+  wentSilent?: boolean
+  /** Who they are, for a town that cannot look up staff of another town. */
+  person?: Pick<Responder, 'uid' | 'name' | 'phone'>
   /** Who took this job over. */
   replacedBy?: Pick<Team, 'responderUid' | 'agencyId'>
   /** What and where, for agencies that cannot read the report itself. */
@@ -108,6 +112,9 @@ const NO_ANSWER = ['declined', 'needs_admin', 'unable_to_complete', 'timed_out']
 export const isWorking = (team: Pick<Team, 'status'>) => WORKING.includes(team.status)
 export const isWaitingForAnswer = (team: Pick<Team, 'status'>) =>
   team.status === 'pending' || team.status === 'escalated'
+/** Their time to answer is over. */
+export const isLate = (team: Pick<Team, 'status' | 'answerBy'>, now: number) =>
+  isWaitingForAnswer(team) && team.answerBy < now
 export const fellThrough = (team: Pick<Team, 'status'>) => NO_ANSWER.includes(team.status)
 
 // ---------------------------------------------------------------- reading ---
@@ -162,9 +169,43 @@ export function toIncident(id: string, doc: Record<string, unknown>, triage?: un
 /** "admin_error" is the server's word for something, not a person's. */
 export const isCode = (value: unknown) => /^[a-z]+(_[a-z]+)+$/.test(text(value))
 
+/** How the person who was sent is called and reached. */
+function toPerson(value: unknown): Team['person'] {
+  const { uid, name, phone } = (value ?? {}) as Record<string, unknown>
+  if (!text(uid) || !text(name)) return undefined
+  return { uid: text(uid), name: text(name), ...(text(phone) && { phone: text(phone) }) }
+}
+
+/** Replaced after their time to answer ran out, without ever saying yes. */
+function wasSilent(doc: Record<string, unknown>): boolean {
+  const deadline = toMillis(doc.acknowledgementDeadlineAt)
+  const ended = toMillis(doc.supersededAt)
+  return doc.status === 'superseded' && doc.acceptedAt == null && deadline > 0 && ended >= deadline
+}
+
+/** What went wrong with a team, and what became of it. */
+function toOutcome(doc: Record<string, unknown>, uid: string): Partial<Team> {
+  const replacedBy = doc.replacedBy as Record<string, unknown> | undefined
+  return {
+    ...(doc.sosOpen === true && {
+      sosAt: toMillis(doc.sosTriggeredAt),
+      sosByUid: text(doc.sosByUid) || uid,
+    }),
+    ...(doc.handledAt != null && { handledAt: toMillis(doc.handledAt) }),
+    ...(doc.movedOnAt != null && { movedOnAt: toMillis(doc.movedOnAt) }),
+    ...(wasSilent(doc) && { wentSilent: true }),
+    ...(replacedBy && {
+      replacedBy: { responderUid: text(replacedBy.uid), agencyId: text(replacedBy.agencyId) },
+    }),
+    ...(doc.backupRequestedAt != null && {
+      backupAt: toMillis(doc.backupRequestedAt),
+      backupReason: text(doc.backupReason),
+    }),
+  }
+}
+
 export function toTeam(dispatchId: string, doc: Record<string, unknown>): Team {
   const assignedTo = (doc.assignedTo ?? {}) as Record<string, unknown>
-  const replacedBy = doc.replacedBy as Record<string, unknown> | undefined
   const incident = doc.incident as Record<string, unknown> | undefined
   const note =
     text(doc.resolutionSummary) ||
@@ -173,6 +214,7 @@ export function toTeam(dispatchId: string, doc: Record<string, unknown>): Team {
     (isCode(doc.cancelReason) ? '' : text(doc.cancelReason))
   const sentAt = toMillis(doc.dispatchedAt)
   const place = toPlace(incident?.location)
+  const person = toPerson(doc.person)
   return {
     dispatchId,
     incidentId: text(doc.reportId),
@@ -185,20 +227,9 @@ export function toTeam(dispatchId: string, doc: Record<string, unknown>): Team {
     answerBy: toMillis(doc.acknowledgementDeadlineAt),
     alertReached: doc.fcmResult !== 'no_token' && doc.fcmResult !== 'network_error',
     ...(note && { note }),
-    ...(doc.sosOpen === true && {
-      sosAt: toMillis(doc.sosTriggeredAt),
-      sosByUid: text(doc.sosByUid) || text(assignedTo.uid),
-    }),
-    ...(doc.handledAt != null && { handledAt: toMillis(doc.handledAt) }),
-    ...(doc.movedOnAt != null && { movedOnAt: toMillis(doc.movedOnAt) }),
+    ...toOutcome(doc, text(assignedTo.uid)),
     ...(doc.sentByProvince === true && { sentByProvince: true }),
-    ...(replacedBy && {
-      replacedBy: { responderUid: text(replacedBy.uid), agencyId: text(replacedBy.agencyId) },
-    }),
-    ...(doc.backupRequestedAt != null && {
-      backupAt: toMillis(doc.backupRequestedAt),
-      backupReason: text(doc.backupReason),
-    }),
+    ...(person && { person }),
     ...(incident && {
       incident: {
         type: text(incident.reportType) || 'other',
@@ -443,7 +474,6 @@ function choiceScore(choice: Choice, order: string[], now: number): number {
   return (
     (rank === -1 ? 40 : rank * 8) +
     (choice.km ?? (choice.local ? LOCAL_KM : AWAY_KM)) +
-    (choice.before ? 60 : 0) +
     (choice.responder.canReceiveAlerts ? 0 : 25) +
     (now - choice.responder.lastSeenAt > RECENT ? 4 : 0)
   )
@@ -465,8 +495,8 @@ export function rankChoices(input: {
   const busy = new Set(teams.filter(isWorking).map((team) => team.responderUid))
   const before = new Map(
     teams
-      .filter((team) => team.incidentId === incident.id && fellThrough(team))
-      .map((team) => [team.responderUid, team.status]),
+      .filter((team) => team.incidentId === incident.id && (fellThrough(team) || team.wentSilent))
+      .map((team) => [team.responderUid, team.wentSilent ? 'timed_out' : team.status]),
   )
   const order = bestAgencies(incident.type)
   const choices = responders
@@ -488,7 +518,12 @@ export function rankChoices(input: {
   const closest = Math.min(...choices.map(({ km }) => km ?? Infinity))
   return choices
     .map((choice) => ({ ...choice, nearest: choice.km === closest }))
-    .sort((a, b) => choiceScore(a, order, now) - choiceScore(b, order, now))
+    .sort(
+      (a, b) =>
+        // Whoever has not been tried yet comes first, however far they are.
+        Number(a.before !== undefined) - Number(b.before !== undefined) ||
+        choiceScore(a, order, now) - choiceScore(b, order, now),
+    )
 }
 
 /**

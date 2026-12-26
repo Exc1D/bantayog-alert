@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { AlertTriangle, Copy } from 'lucide-react'
 import { peopleAtRisk, placeLine, typeName } from '../../lib/words'
 import type { LifeSafety, Severity } from '../../lib/incidents'
-import { TypeIcon } from '../../ui/ui'
+import { DangerWord, TypeIcon } from '../../ui/ui'
 
 interface QueueRow {
   id: string
@@ -92,7 +92,9 @@ export function QueueItem({ row, selected }: { row: QueueRow; selected: boolean 
             </span>
             <span className="tnum shrink-0 text-[13px] text-quiet">{row.when}</span>
           </span>
-          <span className="block truncate text-[14px] text-soft">{placeLine(row)}</span>
+          <span className="block truncate text-[14px] text-soft">
+            <DangerWord severity={row.severity} /> · {placeLine(row)}
+          </span>
           {risk && <span className="mt-0.5 block text-[14px] font-bold text-alarm">{risk}</span>}
           {row.problem ? (
             <span className="mt-0.5 flex items-center gap-1.5 text-[14px] font-semibold text-warn">

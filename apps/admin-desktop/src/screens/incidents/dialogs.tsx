@@ -10,6 +10,7 @@ import {
   type NotRealReason,
 } from '../../data/actions'
 import { useLive } from '../../data/LiveData'
+import { useNames } from '../../data/useLook'
 import { useNow } from '../../data/useNow'
 import {
   agencyCode,
@@ -303,11 +304,13 @@ export function AskAgencyDialog({ incident, onClose }: Props) {
 }
 
 export function CloseDialog({ incident, onClose }: Props) {
-  const { teamsOn } = useLive()
+  const { around, teamsOn } = useLive()
+  const names = useNames()
   const [note, setNote] = useState('')
   const [busy, run] = useAction()
   const finished = incident.status === 'resolved'
   const working = teamsOn(incident.id).filter(isWorking).length
+  const { sos } = around(incident.id)
   return (
     <Dialog title="Close this incident?" onClose={onClose}>
       <TextArea
@@ -319,6 +322,12 @@ export function CloseDialog({ incident, onClose }: Props) {
           setNote(e.target.value)
         }}
       />
+      {sos.map((team) => (
+        <p key={team.dispatchId} className="mt-3 font-semibold text-alarm">
+          {names.team({ ...team, responderUid: team.sosByUid ?? team.responderUid })} pressed SOS
+          and nobody has answered it. Closing does not end the SOS.
+        </p>
+      ))}
       {working > 0 && (
         <p className="mt-3 text-[14px] text-warn">Everyone still on it will be told to stop.</p>
       )}

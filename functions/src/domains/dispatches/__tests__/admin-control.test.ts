@@ -428,6 +428,94 @@ describe('the history of an incident', () => {
   })
 })
 
+describe('the record of an incident', () => {
+  const words = async (actor: typeof ana | typeof fire, now = key().now) =>
+    (await incidentHistoryCore(db, { reportId: 'r1', actor, now })).lines
+      .slice(1)
+      .map(({ what, who, team, reason }) => [what, who, team, reason])
+  const deadline = async (uid: string) =>
+    Number((await read(`dispatches/r1_${uid}`))?.acknowledgementDeadlineAt)
+
+  test('says when someone did not answer, once their time is up', async () => {
+    await seed()
+    await send(ana, 'bfp1')
+    expect(await words(ana)).toEqual([['pending', 'Ana Reyes', 'Ben Fuego', undefined]])
+    const end = await deadline('bfp1')
+    const later = Timestamp.fromMillis(end + 1000)
+    const silent = ['deadline_exceeded', undefined, 'Ben Fuego', undefined]
+    expect(await words(ana, later)).toContainEqual(silent)
+    // It stays in the record after someone else took over.
+    await escalateDispatchCore(db, {
+      dispatchId: 'r1_bfp1',
+      newResponderUid: 'res1',
+      actor: ana,
+      idempotencyKey: crypto.randomUUID(),
+      now: later,
+    })
+    expect((await words(ana, later)).map(([what]) => what)).toEqual([
+      'pending',
+      'deadline_exceeded',
+      'handed_over',
+    ])
+  })
+
+  test('never calls someone silent who answered or was replaced in time', async () => {
+    await seed()
+    await send(ana, 'bfp1')
+    await escalateDispatchCore(db, {
+      dispatchId: 'r1_bfp1',
+      newResponderUid: 'bfp2',
+      actor: ana,
+      ...key(),
+    })
+    await declineDispatchCore(db, {
+      dispatchId: 'r1_bfp2',
+      declineReason: 'Far away',
+      actor: { uid: 'bfp2', claims: { role: 'responder' } },
+      ...key(),
+    })
+    await send(ana, 'res1')
+    await acceptDispatchCore(db, {
+      dispatchId: 'r1_res1',
+      actor: { uid: 'res1' },
+      ...key(),
+    })
+    const later = Timestamp.fromMillis((await deadline('res1')) + 1000)
+    expect((await words(ana, later)).map(([what]) => what)).not.toContain('deadline_exceeded')
+  })
+
+  test('keeps why it was closed, and who was stopped by that', async () => {
+    await seed()
+    await send(ana, 'res1')
+    await closeReportCore(db, { reportId: 'r1', closureSummary: 'Tapos na', actor: ana, ...key() })
+    expect((await words(ana)).slice(1)).toEqual([
+      ['closed', 'Ana Reyes', undefined, 'Tapos na'],
+      ['cancelled', 'Ana Reyes', 'Carlo Nieva', 'report_closed'],
+    ])
+  })
+})
+
+test('a town can name and call someone it cannot look up, because they are from another town', async () => {
+  await seed()
+  await db.doc('responders/bfp1').update({ municipalityId: 'labo', phone: '+639171230001' })
+  // An older account keeps its number on the user record only.
+  await db.doc('responders/bfp2').update({ municipalityId: 'labo' })
+  await db.doc('users/bfp2').set({ role: 'responder', phone: '+639171230002' })
+  await send(province, 'bfp1')
+  expect(await read('dispatches/r1_bfp1')).toMatchObject({
+    person: { uid: 'bfp1', name: 'Ben Fuego', phone: '+639171230001' },
+  })
+  await escalateDispatchCore(db, {
+    dispatchId: 'r1_bfp1',
+    newResponderUid: 'bfp2',
+    actor: province,
+    ...key(),
+  })
+  expect(await read('dispatches/r1_bfp2')).toMatchObject({
+    person: { uid: 'bfp2', name: 'Berta Fuego', phone: '+639171230002' },
+  })
+})
+
 describe('replacing a team', () => {
   const replace = (from: string, newResponderUid: string, actor: typeof ana | typeof fire = ana) =>
     escalateDispatchCore(db, { dispatchId: `r1_${from}`, newResponderUid, actor, ...key() })
