@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { MapPin, X } from 'lucide-react'
+import { MapPin, ShieldCheck, X } from 'lucide-react'
 import { useLanguage } from '../../hooks/useLanguage.js'
 import { relativeTimeKey } from '../../lib/time-ago.js'
+import { placeName } from '../../utils/place-name.js'
 import { statusMeta } from '../../utils/incident-meta.js'
 import {
   getHazardTypePresentation,
@@ -69,6 +70,11 @@ function CardShell({
   )
 }
 
+function agoText(at: number, t: ReturnType<typeof useLanguage>['t']): string {
+  const ago = relativeTimeKey(at)
+  return t(ago.key, { count: ago.count })
+}
+
 export function IncidentCard({
   incident,
   next,
@@ -80,13 +86,12 @@ export function IncidentCard({
 }) {
   const { t } = useLanguage()
   const severity = getSeverityPresentation(incident.severity)
-  const reported = relativeTimeKey(incident.submittedAt)
   return (
     <CardShell
       reportType={incident.reportType}
       title={t(getHazardTypePresentation(incident.reportType).labelKey)}
-      place={[incident.barangayId, incident.municipalityLabel].filter(Boolean).join(', ')}
-      time={t('map.detail.reported', { time: t(reported.key, { count: reported.count }) })}
+      place={placeName(incident)}
+      time={t('map.detail.reported', { time: agoText(incident.submittedAt, t) })}
       onClose={onClose}
     >
       <p className="m-0 mt-3 flex flex-wrap items-center gap-2 text-sm font-bold">
@@ -103,13 +108,19 @@ export function IncidentCard({
           {t(statusMeta(incident.status).labelKey)}
         </span>
       </p>
+      {incident.verifiedAt ? (
+        <p className="m-0 mt-2 flex items-center gap-1.5 text-[0.9375rem] leading-snug">
+          <ShieldCheck size={18} aria-hidden="true" className="shrink-0 text-brand-600" />
+          {t('map.checked', { time: agoText(incident.verifiedAt, t) })}
+        </p>
+      ) : null}
+      {next}
       <Link
         to={`/report?type=${encodeURIComponent(incident.reportType)}`}
-        className={`${BUTTON_CLASS} mt-4 bg-brand-600 text-white`}
+        className="mt-1 flex min-h-11 items-center justify-center text-center text-[0.9375rem] font-bold text-brand-600 no-underline"
       >
         {t('map.detail.reportSimilar')}
       </Link>
-      {next}
     </CardShell>
   )
 }
@@ -130,7 +141,6 @@ export function MyReportCard({
   const { t } = useLanguage()
   const timeline = buildTrackingTimeline(report)
   const stage = getOperationalStagePresentation(timeline.currentStage)
-  const reported = relativeTimeKey(report.submittedAt)
   return (
     <CardShell
       reportType={report.reportType}
@@ -138,7 +148,7 @@ export function MyReportCard({
         hazard: t(getHazardTypePresentation(report.reportType).labelKey),
       })}
       place={report.municipalityLabel ?? t('town.province')}
-      time={t('map.detail.reported', { time: t(reported.key, { count: reported.count }) })}
+      time={t('map.detail.reported', { time: agoText(report.submittedAt, t) })}
       onClose={onClose}
     >
       <p className="m-0 mt-3 flex items-start gap-2 rounded-2xl bg-brand-100 px-3.5 py-3 text-[0.9375rem] font-bold leading-snug">

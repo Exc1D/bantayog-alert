@@ -63,7 +63,7 @@ export function WhatStep({
   if (isChoosingType) {
     return (
       <ReportScreen>
-        <ReportHeader title={t('step1.typeQuestion')} step={1} onBack={onBack} />
+        <ReportHeader title={t('step1.typeQuestion')} onBack={onBack} />
         <div className="grid grid-cols-1 gap-7 px-4 pb-10 pt-6">
           {onStartFastReport ? <FastReportEntry onStart={onStartFastReport} /> : null}
           <TypePicker
@@ -106,6 +106,7 @@ export function WhatStep({
                   )
                 }}
               >
+                <WaterDepth of={key} />
                 {t(key)}
               </Choice>
             ))}
@@ -141,6 +142,32 @@ export function WhatStep({
   )
 }
 
+/** How high the water is on a person: quicker than reading, for those who can read it. */
+const WATER_LEVELS: Partial<Record<MessageKey, number>> = {
+  'say.flood.knee': 23,
+  'say.flood.waist': 16,
+  'say.flood.roof': 3,
+}
+
+function WaterDepth({ of: key }: { of: MessageKey }) {
+  const top = WATER_LEVELS[key]
+  if (top === undefined) return null
+  return (
+    <svg viewBox="0 0 24 32" aria-hidden="true" className="-ml-1 mr-2 inline-block h-8 w-6">
+      <circle cx="12" cy="6" r="4" fill="currentColor" />
+      <path
+        d="M12 11 V20 M12 20 L8.5 30 M12 20 L15.5 30 M6.5 17 L12 12.5 L17.5 17"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <rect y={top} width="24" height={32 - top} rx="2" fill="#2F8FEA" opacity=".75" />
+    </svg>
+  )
+}
+
 /** Nothing is chosen for the person: "nobody is hurt" must be something they said. */
 function PeopleQuestion({
   answers: { hasAnsweredPeople = false, peopleInjured, peopleTrapped, rescue = {} },
@@ -159,7 +186,7 @@ function PeopleQuestion({
   return (
     <fieldset id="ask-people" className="m-0 min-w-0 border-0 p-0">
       <legend className={QUESTION_CLASS}>{t('step1.people')}</legend>
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div className="mt-3 grid grid-cols-1 gap-2 [&>button]:min-h-14 [&>button]:text-left">
         <Choice
           isChosen={hasAnsweredPeople && !isAnyone}
           onClick={() => {

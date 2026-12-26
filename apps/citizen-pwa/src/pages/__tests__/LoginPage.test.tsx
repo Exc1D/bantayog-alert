@@ -13,7 +13,7 @@ const mockRecaptchaVerifier = {
 }
 
 // Mock Firebase auth (consolidated single mock)
-vi.mock('../../hooks/useOfficialEmergency.js', () => ({ useOfficialEmergency: () => false }))
+vi.mock('../../hooks/useOfficialEmergency.js', () => ({ useTownWatch: () => 'calm' }))
 vi.mock('firebase/auth', async (importOriginal) => {
   const auth = await importOriginal<typeof import('firebase/auth')>()
   return {
@@ -71,7 +71,7 @@ describe('LoginPage', () => {
 
   it('should show button and input', () => {
     renderWithRouter()
-    const continueButton = screen.getByRole('button', { name: /continue/i })
+    const continueButton = screen.getByRole('button', { name: /text me a code/i })
     expect(continueButton).toBeInTheDocument()
     expect(continueButton).toHaveAttribute('type', 'submit')
   })
@@ -79,7 +79,7 @@ describe('LoginPage', () => {
   it('should validate phone number format', async () => {
     renderWithRouter()
     const phoneInput = screen.getByLabelText(/phone number/i)
-    const continueButton = screen.getByRole('button', { name: /continue/i })
+    const continueButton = screen.getByRole('button', { name: /text me a code/i })
 
     await userEvent.type(phoneInput, '+63123')
     await userEvent.click(continueButton)
@@ -101,7 +101,7 @@ describe('LoginPage', () => {
 
     renderWithRouter()
     const phoneInput = screen.getByLabelText(/phone number/i)
-    const continueButton = screen.getByRole('button', { name: /continue/i })
+    const continueButton = screen.getByRole('button', { name: /text me a code/i })
 
     await userEvent.clear(phoneInput)
     await userEvent.type(phoneInput, '+639171234567')
@@ -132,7 +132,7 @@ describe('LoginPage', () => {
 
     renderWithRouter()
     const phoneInput = screen.getByLabelText(/phone number/i)
-    const continueButton = screen.getByRole('button', { name: /continue/i })
+    const continueButton = screen.getByRole('button', { name: /text me a code/i })
 
     await userEvent.clear(phoneInput)
     await userEvent.type(phoneInput, '+639171234567')
@@ -167,13 +167,13 @@ describe('LoginPage', () => {
     const phoneInput = screen.getByLabelText(/phone number/i)
     await userEvent.clear(phoneInput)
     await userEvent.type(phoneInput, '+639171234567')
-    await userEvent.click(screen.getByRole('button', { name: /continue/i }))
+    await userEvent.click(screen.getByRole('button', { name: /text me a code/i }))
 
     await waitFor(() => {
       expect(mockToast).toHaveBeenCalledWith('Network error. Check your connection', 'error')
     })
 
-    await userEvent.click(screen.getByRole('button', { name: /continue/i }))
+    await userEvent.click(screen.getByRole('button', { name: /text me a code/i }))
 
     await waitFor(() => {
       expect(signInWithPhoneNumber).toHaveBeenCalledTimes(2)
@@ -205,7 +205,7 @@ describe('LoginPage in Filipino', () => {
     expect(screen.getByRole('heading', { name: 'Mag-sign in' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Bumalik' })).toBeInTheDocument()
     await userEvent.type(screen.getByLabelText('Numero ng telepono'), '+63123')
-    await userEvent.click(screen.getByRole('button', { name: 'Magpatuloy' }))
+    await userEvent.click(screen.getByRole('button', { name: 'I-text ang code' }))
 
     await waitFor(() => {
       expect(mockToast).toHaveBeenCalledWith(

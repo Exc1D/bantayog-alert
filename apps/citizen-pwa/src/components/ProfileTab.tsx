@@ -4,7 +4,7 @@ import { ChevronRight, KeyRound, LogOut, PawPrint, Settings, Share2, UserPlus } 
 import { useHomeTown } from '../hooks/useHomeTown.js'
 import { useLanguage } from '../hooks/useLanguage.js'
 import { useMyActiveReports } from '../hooks/useMyActiveReports.js'
-import { useOfficialEmergency } from '../hooks/useOfficialEmergency.js'
+import { useTownWatch } from '../hooks/useOfficialEmergency.js'
 import { useToast } from '../hooks/useToast.js'
 import { compactTimeKey } from '../lib/time-ago.js'
 import { getHazardTypePresentation, type StatusIcon } from '../utils/status-registry.js'
@@ -76,6 +76,7 @@ function PawPrints() {
   const [now] = useState(() => Date.now())
   const { paws } = useDailyQuestion(now)
   const gift = nextGift(paws)
+  if (paws === 0) return null
   return (
     <span className="mt-2 flex items-start gap-1.5 text-[0.9375rem] font-semibold leading-snug">
       <PawPrint size={18} aria-hidden="true" className="mt-0.5 shrink-0" />
@@ -106,7 +107,9 @@ function ReadyCard({ isEmergency }: { isEmergency: boolean }) {
           {t(isEmergency ? 'profile.ready.emergency' : 'profile.ready.title')}
         </span>
         <span className="mt-1 block text-[0.9375rem] font-semibold leading-snug">
-          {t('profile.ready.bag', { count: packed.length, total: GO_BAG_ITEMS.length })}
+          {packed.length > 0 || isEmergency
+            ? t('profile.ready.bag', { count: packed.length, total: GO_BAG_ITEMS.length })
+            : t('profile.ready.start')}
         </span>
         {isEmergency ? null : <PawPrints />}
       </span>
@@ -221,7 +224,7 @@ function Greeting({
   const { paws } = useDailyQuestion(now)
   const { packed } = useGoBag()
   const scene = isEmergency
-    ? ({ sky: 'emergency', mood: 'alarm', isCompact: true } as const)
+    ? ({ sky: 'active', mood: 'alert', isCompact: true } as const)
     : ({
         sky: skyForHour(new Date(now).getHours()),
         mood: 'happy',
@@ -244,7 +247,7 @@ export function ProfileTab() {
   const { language } = useLanguage()
   const reports = useMyActiveReports()
   const { name, isRegistered, leave } = useAccount()
-  const isEmergency = useOfficialEmergency(useHomeTown())
+  const isEmergency = useTownWatch(useHomeTown()) !== 'calm'
 
   return (
     <div lang={language} className="h-full overflow-y-auto bg-white">
@@ -254,8 +257,8 @@ export function ProfileTab() {
         <div className="grid grid-cols-1 gap-6 px-4 pt-5">
           <MyReports reports={reports} />
           <ReadyCard isEmergency={isEmergency} />
-          {isRegistered ? null : <KeepReportsCard />}
           <MoreRows isRegistered={isRegistered} leave={leave} />
+          {isRegistered ? null : <KeepReportsCard />}
         </div>
       </div>
     </div>

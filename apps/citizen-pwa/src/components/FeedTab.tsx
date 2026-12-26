@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { PenLine } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { CheckCircle2, ChevronDown } from 'lucide-react'
 import { useHomeTown } from '../hooks/useHomeTown.js'
 import { useNow } from '../hooks/useNow.js'
 import { useLanguage } from '../hooks/useLanguage.js'
@@ -10,7 +10,9 @@ import { hasFirebaseConfig } from '../services/firebase.js'
 import { reportSituationUpdate, type SituationUpdate } from '../services/situation-updates.js'
 import type { MessageKey } from '../utils/translations.js'
 import { Composer } from './FeedTab/Composer.js'
-import { isTrouble } from './FeedTab/conditions.js'
+import { CONDITIONS, isTrouble } from './FeedTab/conditions.js'
+import { ComposerBar } from './FeedTab/ComposerBar.js'
+import { Stories } from './FeedTab/Stories.js'
 import { FeedCard } from './FeedTab/FeedCard.js'
 import { ErrorNote } from './ErrorNote.js'
 import type { BantayMood } from './HomeTab/Bantay.js'
@@ -48,16 +50,47 @@ function skyFor(state: FeedState, now: number): Sky {
 
 const SUMMARY_KEYS: readonly MessageKey[] = ['feed.summaryNone', 'feed.summaryOne']
 
+/** The trouble most neighbors mention, so the page answers before anyone scrolls. */
+function mainTrouble(
+  updates: SituationUpdate[],
+): { condition: SituationUpdate['condition']; count: number } | null {
+  const counts = new Map<SituationUpdate['condition'], number>()
+  for (const { condition } of updates) {
+    if (isTrouble(condition)) counts.set(condition, (counts.get(condition) ?? 0) + 1)
+  }
+  const [first] = [...counts].sort((a, b) => b[1] - a[1])
+  return first ? { condition: first[0], count: first[1] } : null
+}
+
+function FeedNews({ updates, place }: { updates: SituationUpdate[]; place: string }) {
+  const { t } = useLanguage()
+  const count = updates.length
+  const trouble = mainTrouble(updates)
+  return (
+    <>
+      {trouble ? (
+        <p className="font-display text-xl font-extrabold leading-tight">
+          {t(trouble.count === 1 ? 'feed.summaryTroubleOne' : 'feed.summaryTroubleMany', {
+            count: trouble.count,
+            condition: t(CONDITIONS[trouble.condition].labelKey),
+          })}
+        </p>
+      ) : null}
+      <p>{t(SUMMARY_KEYS[count] ?? 'feed.summaryMany', { count, place })}</p>
+    </>
+  )
+}
+
 /** How many neighbors have posted, and whether that may be old. */
 function FeedSummary({
-  count,
+  updates,
   place,
   isLoading,
   hasFailed,
   isOnline,
   onRetry,
 }: {
-  count: number
+  updates: SituationUpdate[]
   place: string
   isLoading: boolean
   hasFailed: boolean
@@ -65,6 +98,7 @@ function FeedSummary({
   onRetry: () => void
 }) {
   const { t } = useLanguage()
+  const count = updates.length
   if (isLoading && count === 0) return <p role="status">{t('feed.loading')}…</p>
   if (hasFailed && count === 0) {
     return (
@@ -82,9 +116,150 @@ function FeedSummary({
   }
   return (
     <div role="status">
-      <p className="font-bold">{t(SUMMARY_KEYS[count] ?? 'feed.summaryMany', { count, place })}</p>
+      <FeedNews updates={updates} place={place} />
       {hasFailed || !isOnline ? <p>{t('home.now.stale')}</p> : null}
     </div>
+  )
+}
+
+/** People, not posts: one person writing five times is still one neighbor. */
+function countSame(updates: SituationUpdate[], post: SituationUpdate): number {
+  return new Set(
+    updates
+      .filter(
+        ({ condition, municipalityId }) =>
+          condition === post.condition && municipalityId === post.municipalityId,
+      )
+      .map(({ authorUid }) => authorUid),
+  ).size
+}
+
+/**
+ * In an official emergency, trouble comes first and posts that see none are
+ * folded away: one person's dry street must not look like an all-clear.
+ */
+function Posts({
+  updates,
+  isEmergency,
+  reportingId,
+  onReport,
+  onAgree,
+}: {
+  updates: SituationUpdate[]
+  isEmergency: boolean
+  reportingId: string | null
+  onReport: (updateId: string) => void
+  onAgree: (update: SituationUpdate) => void
+}) {
+  const { t } = useLanguage()
+  const folded = isEmergency ? updates.filter(({ condition }) => condition === 'safe') : []
+  const shown = updates.filter((update) => !folded.includes(update))
+  const cards = (list: SituationUpdate[]) =>
+    list.map((update, index) => (
+      <FeedCard
+        key={update.id}
+        update={update}
+        isEmergency={isEmergency}
+        position={index + 1}
+        setSize={list.length}
+        sameCount={countSame(updates, update)}
+        isReporting={reportingId === update.id}
+        onAgree={() => {
+          onAgree(update)
+        }}
+        onReport={() => {
+          onReport(update.id)
+        }}
+      />
+    ))
+  return (
+    <>
+      {isEmergency ? (
+        <p className="m-0 bg-[#FFE9E3] px-4 py-3 text-base font-bold leading-snug text-surface-900">
+          {t('feed.followOfficial')}
+        </p>
+      ) : null}
+      <div role="feed" aria-label={t('feed.feedAria')} className="grid grid-cols-1 gap-2">
+        {cards(shown)}
+      </div>
+      {folded.length > 0 ? (
+        <details className="group">
+          <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 bg-white px-4 text-base font-bold text-surface-900 [&::-webkit-details-marker]:hidden">
+            {t('feed.oneViewsShow', { count: folded.length })}
+            <ChevronDown
+              size={22}
+              aria-hidden="true"
+              className="shrink-0 transition-transform group-open:rotate-180"
+            />
+          </summary>
+          <div className="mt-2 grid grid-cols-1 gap-2">{cards(folded)}</div>
+        </details>
+      ) : null}
+      {/* A feed with an end: people come to know, not to scroll. */}
+      <p className="m-0 flex items-center justify-center gap-2 px-4 py-5 text-center text-[0.9375rem] font-semibold text-surface-900">
+        <CheckCircle2 size={20} aria-hidden="true" className="shrink-0 text-brand-600" />
+        {t('feed.end')}
+      </p>
+    </>
+  )
+}
+
+/** My town or everyone, one tap apart. */
+function TownTabs({
+  townId,
+  homeTown,
+  onChange,
+}: {
+  townId: string
+  homeTown: string | undefined
+  onChange: (townId: string) => void
+}) {
+  const { t } = useLanguage()
+  const mine = townId || homeTown
+  const tabs = [
+    ...(mine ? [{ id: mine, label: MUNICIPALITY_LABELS[mine] ?? mine }] : []),
+    { id: '', label: t('town.all') },
+  ]
+  return (
+    <div className="mb-px flex bg-white">
+      {tabs.map(({ id, label }) => (
+        <button
+          key={id}
+          type="button"
+          aria-pressed={townId === id}
+          onClick={() => {
+            onChange(id)
+          }}
+          className={`min-h-12 flex-1 border-0 border-b-4 border-solid bg-transparent px-2 text-base font-bold ${
+            townId === id
+              ? 'border-brand-600 text-brand-600'
+              : 'border-transparent text-surface-700'
+          }`}
+        >
+          {label}
+        </button>
+      ))}
+      <div className="flex items-center border-l border-surface-200">
+        <TownSelect
+          townId={townId}
+          onChange={onChange}
+          label={t('feed.filterAria')}
+          allLabel={t('town.all')}
+          isIcon
+        />
+      </div>
+    </div>
+  )
+}
+
+function FeedNotice({ notice }: { notice: MessageKey | null }) {
+  const { t } = useLanguage()
+  if (!notice) return null
+  if (notice === 'feed.notice.reportFailed') return <ErrorNote message={notice} />
+  return (
+    <p role="status" className="m-0 bg-brand-100 px-4 py-3 text-base font-bold text-surface-900">
+      {t(notice)}
+    </p>
   )
 }
 
@@ -95,6 +270,8 @@ export function FeedTab() {
   const [notice, setNotice] = useState<MessageKey | null>(null)
   const [reportingId, setReportingId] = useState<string | null>(null)
   const [isComposerOpen, setIsComposerOpen] = useState(false)
+  const [startWith, setStartWith] = useState<SituationUpdate['condition'] | ''>('')
+  const composerRef = useRef<HTMLDivElement>(null)
   const now = useNow()
   const { navigatorOnline } = useOnlineStatus()
   const town = MUNICIPALITY_LABELS[townId] ?? ''
@@ -109,6 +286,13 @@ export function FeedTab() {
   const state = feedStateFor(visible, loading, Boolean(error))
   // An empty page is an invitation: the first question is already on it.
   const isQuietAndEmpty = state === 'quiet' && visible.length === 0
+
+  function openComposer(condition: SituationUpdate['condition'] | ''): void {
+    setNotice(null)
+    setStartWith(condition)
+    setIsComposerOpen(true)
+    composerRef.current?.scrollIntoView({ block: 'start' })
+  }
 
   async function handleReport(updateId: string): Promise<void> {
     if (reportingId) return
@@ -126,107 +310,70 @@ export function FeedTab() {
   }
 
   return (
-    <div lang={language} className="h-full overflow-y-auto bg-white">
-      <div className="mx-auto w-full max-w-lg pb-10">
+    <div lang={language} className="h-full overflow-y-auto bg-[#DDE4E3]">
+      <div className="mx-auto w-full max-w-lg pb-6">
         <SceneHeader
           title={t('feed.title')}
           sky={isEmergency ? 'emergency' : skyFor(state, now)}
           mood={isEmergency ? 'alarm' : MOODS[state]}
           isCompact
-          controls={
-            <TownSelect
-              townId={townId}
-              onChange={setTownId}
-              label={t('feed.filterAria')}
-              allLabel={t('town.all')}
-            />
-          }
-        >
-          <FeedSummary
-            count={visible.length}
-            place={town || t('town.province')}
-            isLoading={loading}
-            hasFailed={Boolean(error)}
-            isOnline={navigatorOnline}
-            onRetry={retry}
-          />
-        </SceneHeader>
+        />
+        <TownTabs townId={townId} homeTown={homeTown} onChange={setTownId} />
 
-        <div className="grid grid-cols-1 gap-3 px-4 pt-4">
-          {notice === 'feed.notice.reportFailed' ? <ErrorNote message={notice} /> : null}
-          {notice && notice !== 'feed.notice.reportFailed' ? (
-            <p
-              role="status"
-              className="m-0 rounded-2xl bg-brand-100 px-4 py-3 text-base font-bold text-surface-900"
-            >
-              {t(notice)}
-            </p>
-          ) : null}
-          {isComposerOpen || isQuietAndEmpty ? (
-            <Composer
-              isAvailable={hasFirebaseConfig()}
+        <div className="grid grid-cols-1 gap-2">
+          <div className="bg-white px-4 py-3 text-base leading-snug text-surface-900 [&_p]:m-0">
+            <FeedSummary
+              updates={visible}
+              place={town || t('town.province')}
+              isLoading={loading}
+              hasFailed={Boolean(error)}
               isOnline={navigatorOnline}
-              townId={townId}
-              isEmergency={isEmergency}
-              onStart={() => {
-                setIsComposerOpen(true)
-              }}
-              onPosted={() => {
-                setNotice('feed.notice.posted')
-                setIsComposerOpen(false)
-              }}
-              onClose={
-                isQuietAndEmpty
-                  ? null
-                  : () => {
-                      setIsComposerOpen(false)
-                    }
-              }
+              onRetry={retry}
             />
-          ) : (
-            <button
-              type="button"
-              onClick={() => {
-                setNotice(null)
-                setIsComposerOpen(true)
-              }}
-              className="btn btn--primary btn--full"
-            >
-              <PenLine size={20} aria-hidden="true" />
-              {t('feed.compose')}
-            </button>
-          )}
+          </div>
+          <FeedNotice notice={notice} />
+          <div ref={composerRef} className="scroll-mt-2">
+            {isComposerOpen || isQuietAndEmpty ? (
+              <Composer
+                key={startWith}
+                isAvailable={hasFirebaseConfig()}
+                isOnline={navigatorOnline}
+                townId={townId}
+                startWith={startWith}
+                isEmergency={isEmergency}
+                onStart={() => {
+                  setIsComposerOpen(true)
+                }}
+                onPosted={() => {
+                  setNotice('feed.notice.posted')
+                  setStartWith('')
+                  setIsComposerOpen(false)
+                }}
+                onClose={
+                  isQuietAndEmpty
+                    ? null
+                    : () => {
+                        setIsComposerOpen(false)
+                      }
+                }
+              />
+            ) : (
+              <ComposerBar onOpen={openComposer} />
+            )}
+          </div>
+          <Stories key={town} town={town} now={now} />
           {visible.length > 0 ? (
-            <div
-              role="feed"
-              aria-label={t('feed.feedAria')}
-              className="mt-1 grid grid-cols-1 gap-3"
-            >
-              {visible.map((update, index) => (
-                <FeedCard
-                  key={update.id}
-                  update={update}
-                  isEmergency={isEmergency}
-                  position={index + 1}
-                  setSize={visible.length}
-                  isReporting={reportingId === update.id}
-                  onReport={() => {
-                    void handleReport(update.id)
-                  }}
-                />
-              ))}
-            </div>
-          ) : null}
-          {visible.length === 0 && town && !loading ? (
-            <button
-              type="button"
-              onClick={() => {
-                setTownId('')
+            <Posts
+              updates={visible}
+              isEmergency={isEmergency}
+              reportingId={reportingId}
+              onReport={(updateId) => {
+                void handleReport(updateId)
               }}
-              className="btn btn--secondary btn--full"
-            >
-              {t('feed.seeAllTowns')}
-            </button>
+              onAgree={({ condition }) => {
+                openComposer(condition)
+              }}
+            />
           ) : null}
         </div>
       </div>

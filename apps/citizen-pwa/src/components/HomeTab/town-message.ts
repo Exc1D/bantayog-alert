@@ -22,22 +22,40 @@ interface Message {
 
 type Translate = ReturnType<typeof useLanguage>['t']
 
-function activeMessage(
-  { incidents, isStale }: Extract<TownStatus, { kind: 'active' }>,
-  place: string,
-  now: number,
-  t: Translate,
-): Message {
+type Active = Extract<TownStatus, { kind: 'active' }>
+
+/** "Flood and Landslide in Daet": the news itself, not how many reports there are. */
+function activeTitle({ incidents }: Active, place: string, t: Translate): string {
+  const types = [...new Set(incidents.map(({ reportType }) => reportType))].filter(
+    (type) => type !== 'other',
+  )
   const count = incidents.length
-  const title = t(count === 1 ? 'home.now.activeOne' : 'home.now.activeMany', { count, place })
+  if (types.length === 0) {
+    return t(count === 1 ? 'home.now.activeOne' : 'home.now.activeMany', { count, place })
+  }
+  const named = types
+    .slice(0, 2)
+    .map((type) => t(getHazardTypePresentation(type).labelKey))
+    .join(', ')
+  const others = types.length - 2
+  const hazards = others > 0 ? t('home.now.andMore', { hazards: named, count: others }) : named
+  return t('home.now.named', { hazards, place })
+}
+
+function activeMessage(status: Active, place: string, now: number, t: Translate): Message {
+  const { incidents, isStale } = status
+  const title = activeTitle(status, place, t)
   const newest = incidents[0]
   if (!newest) return { title }
   if (isStale) return { title, body: t('home.now.stale') }
-  const hazard = t(getHazardTypePresentation(newest.reportType).labelKey)
   const ago = relativeTimeKey(newest.submittedAt, now)
+  const count = incidents.length
   return {
     title,
-    body: t('home.now.latest', { hazard, time: t(ago.key, { count: ago.count }) }),
+    body: t(count === 1 ? 'home.now.latestOne' : 'home.now.latestMany', {
+      count,
+      time: t(ago.key, { count: ago.count }),
+    }),
   }
 }
 

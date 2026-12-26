@@ -18,7 +18,7 @@ vi.mock('../../services/wizard-snapshot.js', () => ({
     },
   },
 }))
-vi.mock('../../hooks/useOfficialEmergency.js', () => ({ useOfficialEmergency: () => false }))
+vi.mock('../../hooks/useOfficialEmergency.js', () => ({ useTownWatch: () => 'calm' }))
 
 import { SubmitReportForm } from './index.js'
 

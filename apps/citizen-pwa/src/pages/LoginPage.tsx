@@ -153,7 +153,7 @@ export function LoginPage() {
               />
             </label>
             <button type="submit" disabled={loading} className="btn btn--primary btn--full mt-4">
-              {t(loading ? 'common.sending' : 'common.continue')}
+              {t(loading ? 'common.sending' : 'register.sendCode')}
             </button>
           </form>
         ) : (

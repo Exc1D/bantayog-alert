@@ -108,7 +108,7 @@ function PlaceAndWords({
         </label>
       </div>
 
-      <label id="ask-post-words" className="mt-4 block text-sm font-bold text-surface-900">
+      <label className="mt-4 block text-sm font-bold text-surface-900">
         {t('feed.composer.update')}
         <textarea
           value={draft.body}
@@ -183,14 +183,21 @@ function nextStep(
   if (!isAvailable) return 'feed.composer.unavailable'
   if (!draft.condition) return 'feed.composer.missingCondition'
   if (!draft.townId) return 'feed.composer.missingMunicipality'
-  if (draft.body.trim().length < 3) return 'feed.composer.missingBody'
   return isOnline ? null : 'feed.composer.offline'
+}
+
+/** The tapped picture is a post by itself. The server wants at least three letters. */
+function bodyFor(typed: string, condition: string): string {
+  const words = typed.trim()
+  if (words.length >= 3) return words
+  return words ? `${condition}. ${words}` : condition
 }
 
 export function Composer({
   isAvailable,
   isOnline,
   townId,
+  startWith,
   isEmergency,
   onStart,
   onPosted,
@@ -199,6 +206,8 @@ export function Composer({
   isAvailable: boolean
   isOnline: boolean
   townId: string
+  /** What was already tapped on the bar or under a neighbor's post. */
+  startWith: SituationCondition | ''
   isEmergency: boolean
   /** The first tap or letter, so the form stays open while someone is using it. */
   onStart: () => void
@@ -210,9 +219,11 @@ export function Composer({
   const [draft, setDraft] = useState<ComposerDraft>(() => {
     const saved = loadDraft()
     // An unfinished post keeps its own town; a new one starts in the town on screen.
-    return saved?.condition || saved?.body
-      ? saved
-      : { townId, barangayLabel: '', condition: '', body: '' }
+    const start =
+      saved?.condition || saved?.body
+        ? saved
+        : { townId, barangayLabel: '', condition: '' as const, body: '' }
+    return startWith ? { ...start, townId, condition: startWith } : start
   })
   const [isPosting, setIsPosting] = useState(false)
   const [hasFailed, setHasFailed] = useState(false)
@@ -247,7 +258,7 @@ export function Composer({
         ...(barangayLabel ? { barangayLabel } : {}),
         hazardType: CONDITIONS[condition].hazardType,
         condition,
-        body: draft.body.trim(),
+        body: bodyFor(draft.body, t(CONDITIONS[condition].labelKey)),
       })
       setDraft({ townId: draft.townId, barangayLabel: '', condition: '', body: '' })
       setIsPosting(false)
@@ -264,7 +275,7 @@ export function Composer({
       onSubmit={(event) => {
         void handleSubmit(event)
       }}
-      className="rounded-3xl bg-surface-100 p-4"
+      className="bg-white p-4"
     >
       <div className="flex items-start justify-between gap-3">
         <h2 className="m-0 font-display text-[1.375rem] font-extrabold leading-tight text-surface-900">

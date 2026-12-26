@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Check } from 'lucide-react'
+import { Check, Phone } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { LIFE_THREAT_LINE, WHILE_YOU_WAIT } from '../../content/while-you-wait.js'
 import { useLanguage } from '../../hooks/useLanguage.js'
@@ -89,9 +89,11 @@ function WhileYouWait({ reportType }: { reportType: MyReport['reportType'] }) {
       <h2 id="while-you-wait-heading" className={TITLE_CLASS}>
         {t('track.whileYouWait')}
       </h2>
-      <p className="m-0 mt-1.5 text-base font-bold leading-snug text-danger-600">
-        {t(LIFE_THREAT_LINE)}
-      </p>
+      <p className="m-0 mt-1.5 text-base font-bold leading-snug">{t(LIFE_THREAT_LINE)}</p>
+      <a href="tel:911" className="btn btn--red btn--full mt-3 min-h-14 no-underline">
+        <Phone size={20} aria-hidden="true" />
+        {t('fast.call911')}
+      </a>
       <ul className="m-0 mt-3 list-disc space-y-2 pl-5 text-base leading-snug">
         {WHILE_YOU_WAIT[reportType].map((tip) => (
           <li key={tip}>{t(tip)}</li>
@@ -101,7 +103,59 @@ function WhileYouWait({ reportType }: { reportType: MyReport['reportType'] }) {
   )
 }
 
-function Progress({ stages }: { stages: TrackingStage[] }) {
+const CLOCK = new Intl.DateTimeFormat('en-PH', { hour: 'numeric', minute: '2-digit' })
+
+const STAGE_TILE: Record<TrackingStage['state'], string> = {
+  upcoming: 'bg-surface-100 text-surface-500',
+  current: 'bg-surface-900 text-white',
+  reached: 'bg-brand-600 text-white',
+}
+
+function Stage({ stage, since, isLast }: { stage: TrackingStage; since: number; isLast: boolean }) {
+  const { t } = useLanguage()
+  const { icon: Icon, labelKey } = getOperationalStagePresentation(stage.id)
+  const isUpcoming = stage.state === 'upcoming'
+  return (
+    <li
+      aria-current={stage.state === 'current' ? 'step' : undefined}
+      className="relative flex gap-3 pb-4 last:pb-0"
+    >
+      {!isLast ? (
+        <span
+          aria-hidden="true"
+          className={`absolute bottom-0 left-[21px] top-11 w-1 ${
+            stage.state === 'reached' ? 'bg-brand-600' : 'bg-surface-200'
+          }`}
+        />
+      ) : null}
+      <span
+        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${
+          STAGE_TILE[stage.state]
+        }`}
+      >
+        {stage.state === 'reached' ? <Check size={22} strokeWidth={3} /> : <Icon size={22} />}
+      </span>
+      <span className="min-w-0 pt-0.5">
+        <span
+          className={`block text-base leading-tight ${isUpcoming ? 'font-semibold text-surface-700' : 'font-bold'}`}
+        >
+          {t(labelKey)}
+        </span>
+        {/* Only the step it is at now needs more words: the rest is in the picture. */}
+        {stage.detail ? (
+          <span className="block text-sm leading-snug text-surface-700">
+            {t(stage.detail) === t(labelKey) ? '' : `${t(stage.detail)}, `}
+            {CLOCK.format(since)}
+          </span>
+        ) : (
+          <span className="sr-only">{t(STATE_LABELS[stage.state])}</span>
+        )}
+      </span>
+    </li>
+  )
+}
+
+function Progress({ stages, since }: { stages: TrackingStage[]; since: number }) {
   const { t } = useLanguage()
   return (
     <section aria-labelledby="response-progress-heading" className="text-surface-900">
@@ -109,51 +163,9 @@ function Progress({ stages }: { stages: TrackingStage[] }) {
         {t('track.progress')}
       </h2>
       <ol className="m-0 mt-3 list-none p-0">
-        {stages.map((stage, index) => {
-          const { icon: Icon, labelKey } = getOperationalStagePresentation(stage.id)
-          const isUpcoming = stage.state === 'upcoming'
-          return (
-            <li
-              key={stage.id}
-              aria-current={stage.state === 'current' ? 'step' : undefined}
-              className="relative flex gap-3 pb-4 last:pb-0"
-            >
-              {index < stages.length - 1 ? (
-                <span
-                  aria-hidden="true"
-                  className={`absolute bottom-0 left-[21px] top-11 w-1 ${
-                    stage.state === 'reached' ? 'bg-brand-600' : 'bg-surface-200'
-                  }`}
-                />
-              ) : null}
-              <span
-                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${
-                  isUpcoming
-                    ? 'bg-surface-100 text-surface-500'
-                    : stage.state === 'current'
-                      ? 'bg-surface-900 text-white'
-                      : 'bg-brand-600 text-white'
-                }`}
-              >
-                {stage.state === 'reached' ? (
-                  <Check size={22} strokeWidth={3} />
-                ) : (
-                  <Icon size={22} />
-                )}
-              </span>
-              <span className="min-w-0 pt-0.5">
-                <span
-                  className={`block text-base leading-tight ${isUpcoming ? 'font-semibold text-surface-700' : 'font-bold'}`}
-                >
-                  {t(labelKey)}
-                </span>
-                <span className="block text-sm leading-snug text-surface-700">
-                  {t(stage.detail ?? STATE_LABELS[stage.state])}
-                </span>
-              </span>
-            </li>
-          )
-        })}
+        {stages.map((stage, index) => (
+          <Stage key={stage.id} stage={stage} since={since} isLast={index === stages.length - 1} />
+        ))}
       </ol>
     </section>
   )
@@ -241,7 +253,7 @@ export function ResponseThread() {
         </SceneHeader>
         <div className="grid grid-cols-1 gap-7 px-4 pt-5">
           {ADVICE_ENDS.has(report.status) ? null : <WhileYouWait reportType={report.reportType} />}
-          <Progress stages={timeline.stages} />
+          <Progress stages={timeline.stages} since={report.lastStatusAt ?? report.submittedAt} />
           <DatedUpdates events={timeline.events} />
           {canWithdraw(report) ? (
             <button

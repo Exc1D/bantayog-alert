@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router-dom'
 
 const {
   mockUpdates,
+  mockIncidents,
   mockAlerts,
   mockCreate,
   mockReport,
@@ -12,6 +13,7 @@ const {
   mockUseOnlineStatus,
 } = vi.hoisted(() => ({
   mockUpdates: vi.fn(),
+  mockIncidents: vi.fn(),
   mockAlerts: vi.fn(),
   mockCreate: vi.fn(),
   mockReport: vi.fn(),
@@ -21,6 +23,9 @@ const {
 
 vi.mock('../hooks/useSituationUpdates.js', () => ({
   useSituationUpdates: (filters: unknown) => mockUpdates(filters) as unknown,
+}))
+vi.mock('../hooks/usePublicIncidents.js', () => ({
+  usePublicIncidents: (...args: unknown[]) => mockIncidents(...args) as unknown,
 }))
 vi.mock('../hooks/useAlerts.js', () => ({ useAlerts: () => mockAlerts() as unknown }))
 vi.mock('../services/situation-updates.js', () => ({
@@ -98,7 +103,7 @@ function openComposer() {
 }
 
 function write(text: string) {
-  fireEvent.change(screen.getByLabelText('What do you see?'), { target: { value: text } })
+  fireEvent.change(screen.getByLabelText('Anything to add?'), { target: { value: text } })
 }
 
 const shareButton = () => screen.getByRole('button', { name: 'Share it' })
@@ -110,6 +115,7 @@ beforeEach(() => {
   mockHasFirebaseConfig.mockReturnValue(true)
   mockUseOnlineStatus.mockReturnValue({ isOnline: true, navigatorOnline: true })
   mockAlerts.mockReturnValue({ alerts: [], loading: false, error: null })
+  mockIncidents.mockReturnValue({ incidents: [] })
   mockCreate.mockResolvedValue(undefined)
   mockReport.mockResolvedValue(undefined)
   setFeed()
@@ -126,12 +132,12 @@ describe('FeedTab', () => {
     expect(screen.getByText('No posts from Daet in 24 hours.')).toBeInTheDocument()
   })
 
-  it('shows another town, or every town, from the town pill', () => {
+  it('shows another town, or every town, from the tabs', () => {
     renderFeed()
     const town = screen.getByRole('combobox', { name: 'Filter by municipality' })
     fireEvent.change(town, { target: { value: 'labo' } })
     expect(mockUpdates).toHaveBeenLastCalledWith({ municipality: 'Labo' })
-    fireEvent.click(screen.getByRole('button', { name: 'See all towns' }))
+    fireEvent.click(screen.getByRole('button', { name: 'All towns' }))
     expect(mockUpdates).toHaveBeenLastCalledWith({ municipality: '' })
     expect(screen.getByText(/No posts from Camarines Norte/)).toBeInTheDocument()
   })
@@ -203,11 +209,66 @@ describe('FeedTab', () => {
   it('sends a post to the moderators', async () => {
     setFeed({ updates: [post()] })
     renderFeed()
-    fireEvent.click(screen.getByRole('button', { name: 'Report post Flooding, Bagasbas, Daet' }))
+    fireEvent.click(screen.getByRole('button', { name: /^More about this post/ }))
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Flag this post: Flooding, Bagasbas, Daet' }),
+    )
     await waitFor(() => {
       expect(mockReport).toHaveBeenCalledWith('u1', 'Needs review')
     })
-    expect(await screen.findByText('Post reported for review')).toBeInTheDocument()
+    expect(await screen.findByText('Flagged. Staff will look at it.')).toBeInTheDocument()
+  })
+})
+
+describe('Posts people can act on', () => {
+  it('counts neighbors who say the same, not posts, and lets one more join in one tap', async () => {
+    setFeed({
+      updates: [
+        post(),
+        post({ id: 'u2', authorUid: 'someone', body: 'Still rising.' }),
+        post({ id: 'u3', authorUid: 'another', body: 'Flooding' }),
+      ],
+    })
+    renderFeed()
+    expect(screen.getAllByText('2 neighbors say this')).toHaveLength(3)
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Same here' })[0]!)
+    expect(screen.getByRole('button', { name: 'Flooding', pressed: true })).toBeInTheDocument()
+    fireEvent.click(shareButton())
+    await waitFor(() => {
+      expect(mockCreate).toHaveBeenCalledWith(
+        expect.objectContaining({ condition: 'flooding', body: 'Flooding' }),
+      )
+    })
+  })
+
+  it('sends a post that needs help to the rescue report', () => {
+    setFeed({ updates: [post({ condition: 'needs_help', body: 'We need a boat.' })] })
+    renderFeed()
+    expect(screen.getByRole('link', { name: 'Ask for help' })).toHaveAttribute('href', '/report')
+    expect(screen.queryByRole('button', { name: 'Same here' })).not.toBeInTheDocument()
+  })
+
+  it('shows reports staff have checked as cards that open the map', () => {
+    mockIncidents.mockReturnValue({
+      incidents: [
+        {
+          id: 'inc-1',
+          reportType: 'flood',
+          severity: 'high',
+          status: 'verified',
+          barangayId: 'unknown',
+          municipalityLabel: 'Daet',
+          publicLocation: { lat: 14.1, lng: 122.9 },
+          submittedAt: Date.now() - 5 * 60_000,
+        },
+      ],
+    })
+    renderFeed()
+    expect(screen.getByRole('link', { name: /^Flood in Daet, 5m ago/ })).toHaveAttribute(
+      'href',
+      '/map?municipality=Daet&pin=inc-1',
+    )
   })
 })
 
@@ -219,12 +280,9 @@ describe('Sharing an update', () => {
 
     openComposer()
     expect(screen.getByRole('group', { name: 'What is it like there?' })).toBeInTheDocument()
-    expect(screen.queryByLabelText('What do you see?')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Anything to add?')).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Flooding' }))
-    expect(screen.getByText('Last, write what you see.')).toBeInTheDocument()
-
-    write('Water is rising.')
     expect(shareButton()).toHaveAttribute('aria-disabled', 'false')
     expect(screen.getByText(/Everyone can read this/)).toBeInTheDocument()
   })
@@ -240,7 +298,7 @@ describe('Sharing an update', () => {
       </MemoryRouter>,
     )
     expect(screen.getByText('Knee-deep near the bridge.')).toBeInTheDocument()
-    expect(screen.getByLabelText('What do you see?')).toHaveValue('Water is')
+    expect(screen.getByLabelText('Anything to add?')).toHaveValue('Water is')
   })
 
   it('posts what was tapped and written, with the hazard worked out from the picture', async () => {
@@ -264,7 +322,7 @@ describe('Sharing an update', () => {
       })
     })
     expect(await screen.findByText('Shared. Your neighbors can see it now.')).toBeInTheDocument()
-    expect(screen.queryByLabelText('What do you see?')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Anything to add?')).not.toBeInTheDocument()
   })
 
   it('sends someone who needs help to the rescue report, not to the feed', () => {
@@ -287,7 +345,7 @@ describe('Sharing an update', () => {
 
     renderFeed()
     openComposer()
-    expect(screen.getByLabelText('What do you see?')).toHaveValue('Water is rising.')
+    expect(screen.getByLabelText('Anything to add?')).toHaveValue('Water is rising.')
     expect(screen.getByRole('button', { name: 'Flooding' })).toHaveAttribute('aria-pressed', 'true')
   })
 
@@ -300,7 +358,7 @@ describe('Sharing an update', () => {
     write('Water is rising.')
     fireEvent.click(shareButton())
     expect(await screen.findByText('That did not go through. Try again.')).toBeInTheDocument()
-    expect(screen.getByLabelText('What do you see?')).toHaveValue('Water is rising.')
+    expect(screen.getByLabelText('Anything to add?')).toHaveValue('Water is rising.')
     consoleError.mockRestore()
   })
 
@@ -327,7 +385,7 @@ describe('Sharing an update', () => {
     renderFeed()
     openComposer()
     fireEvent.click(screen.getByRole('button', { name: 'Flooding' }))
-    expect(screen.getByLabelText('What do you see?')).toHaveValue('')
+    expect(screen.getByLabelText('Anything to add?')).toHaveValue('')
   })
 })
 

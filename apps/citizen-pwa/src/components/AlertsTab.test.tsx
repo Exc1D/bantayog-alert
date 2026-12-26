@@ -253,7 +253,7 @@ describe('AlertsTab in Filipino', () => {
     expect(container.firstElementChild).toHaveAttribute('lang', 'fil')
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Mga Alerto')
     expect(screen.getByText('May umiiral na emergency alert')).toBeInTheDocument()
-    expect(screen.getByText('KRITIKAL')).toBeInTheDocument()
+    expect(screen.getByText('Kritikal ang panganib')).toBeInTheDocument()
     expect(screen.getByText('Inilabas ng: Daet MDRRMO')).toBeInTheDocument()
     expect(screen.getByText('5 min na')).toBeInTheDocument()
   })
@@ -271,7 +271,7 @@ describe('AlertsTab in Filipino', () => {
     const dialog = screen.getByRole('dialog', { name: 'Babala sa baha' })
     expect(dialog.closest('[lang]')).toHaveAttribute('lang', 'fil')
     expect(dialog).toHaveTextContent('Inilabas ng: Daet MDRRMO')
-    expect(dialog).toHaveTextContent('KRITIKAL')
+    expect(dialog).toHaveTextContent('Kritikal ang panganib')
     expect(screen.getAllByRole('button', { name: 'Isara' }).length).toBeGreaterThan(0)
   })
 

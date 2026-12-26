@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Bell, Siren } from 'lucide-react'
+import { Bell, ChevronRight, Siren } from 'lucide-react'
 import { setHomeTown } from '../../hooks/useHomeTown.js'
 import { usePageTitle } from '../../hooks/usePageTitle.js'
 import { useLanguage } from '../../hooks/useLanguage.js'
@@ -13,6 +13,7 @@ import { TownSelect } from '../TownSelect.js'
 import { Bantay, type BantayMood } from './Bantay.js'
 import { Backpack } from './Backpack.js'
 import type { TownGift } from './daily-questions.js'
+import { LivePins } from './LivePins.js'
 import { GO_BAG_ITEMS, GO_BAG_SECTION_ID, type GoBag } from './go-bag.js'
 import type { TownStatus } from './town-status.js'
 import { isCalmStatus, moodFor, statusMessage } from './town-message.js'
@@ -21,6 +22,7 @@ import { skyForHour, TownScene, type Sky } from './TownScene.js'
 function skyFor(status: TownStatus, now: number): Sky {
   if (status.kind === 'alert') return status.isEmergency ? 'emergency' : 'active'
   if (status.kind === 'active') return 'active'
+  if (status.kind === 'quiet' && status.alertElsewhere) return 'active'
   if (status.kind === 'unknown') return 'fog'
   return skyForHour(new Date(now).getHours())
 }
@@ -111,19 +113,29 @@ function StatusAction({
           </Link>
         </>
       )
-    case 'quiet':
-      return status.alertElsewhere ? (
-        <Link
-          to="/alerts"
-          className="mt-1 flex min-h-11 items-center gap-2 text-[0.9375rem] font-bold leading-tight text-danger-600"
-        >
-          <Siren size={20} aria-hidden="true" className="shrink-0" />
-          {status.alertElsewhere.title}
-        </Link>
-      ) : null
     default:
       return null
   }
+}
+
+/** A storm next door is news here too. */
+function NearbyAlertRow({ title }: { title: string }) {
+  const { t } = useLanguage()
+  return (
+    <Link
+      to="/alerts"
+      className="mt-3 flex min-h-[52px] items-center gap-2.5 rounded-2xl bg-[#FFE9E3] px-3 py-2 leading-tight text-surface-900 no-underline"
+    >
+      <Siren size={22} aria-hidden="true" className="shrink-0 text-danger-600" />
+      <span className="min-w-0 flex-1">
+        <span className="block text-[0.8125rem] font-bold text-danger-600">
+          {t('home.now.alertNearby')}
+        </span>
+        <span className="block text-[0.9375rem] font-bold">{title}</span>
+      </span>
+      <ChevronRight size={20} aria-hidden="true" className="shrink-0" />
+    </Link>
+  )
 }
 
 function StatusBubble({
@@ -157,6 +169,9 @@ function StatusBubble({
         </p>
       ) : null}
       <StatusAction status={status} place={place} hasBag={hasBag} />
+      {'alertElsewhere' in status && status.alertElsewhere ? (
+        <NearbyAlertRow title={status.alertElsewhere.title} />
+      ) : null}
       {/* The bubble's tail points at Bantay. */}
       <svg
         viewBox="0 0 30 22"
@@ -184,7 +199,7 @@ function PettableBantay({
   const { t } = useLanguage()
   const haptics = useHaptics()
   const [pets, setPets] = useState(0)
-  const size = `block h-[190px] w-auto ${mood === 'alarm' ? 'short:h-24' : 'short:h-[120px]'}`
+  const size = `block h-[150px] w-auto ${mood === 'alarm' ? 'short:h-24' : 'short:h-[120px]'}`
 
   if (!isCalm) {
     return <Bantay mood={mood} className={size} sky={sky} hasBag={hasBag} />
@@ -262,6 +277,7 @@ export function TownStatusScene({
   const sky = skyFor(status, now)
   const place = MUNICIPALITY_LABELS[townId ?? ''] ?? ''
   const hasBag = packed.length > 0
+  const active = status.kind === 'active' ? status.incidents : []
   return (
     <header
       data-testid="town-scene"
@@ -269,7 +285,11 @@ export function TownStatusScene({
       className="relative isolate overflow-hidden"
     >
       <div className="absolute inset-0 -z-10">
-        <TownScene sky={sky} gifts={isCalm ? gifts : []} />
+        <TownScene
+          sky={sky}
+          gifts={isCalm ? gifts : []}
+          isFlooded={active.some(({ reportType }) => reportType === 'flood')}
+        />
       </div>
       <div
         className="flex items-center justify-between px-4"
@@ -283,9 +303,12 @@ export function TownStatusScene({
         <AlertsBell unreadCount={unreadAlertCount} />
       </div>
       <StatusBubble status={status} place={place} now={now} checkedAt={checkedAt} hasBag={hasBag} />
-      <div className="mt-3 flex items-end justify-end pr-4 short:mt-1">
+      <div className="mt-3 flex min-h-[190px] items-end justify-end pr-4 short:mt-1 short:min-h-[120px] large:min-h-0 large:pt-4">
+        {active.length > 0 ? <LivePins incidents={active} place={place} /> : null}
         {isCalm && hasBag ? <BagOnTheHill packed={packed} /> : null}
-        <PettableBantay mood={moodFor(status)} isCalm={isCalm} sky={sky} hasBag={hasBag} />
+        <div className="shrink-0 large:hidden">
+          <PettableBantay mood={moodFor(status)} isCalm={isCalm} sky={sky} hasBag={hasBag} />
+        </div>
       </div>
     </header>
   )

@@ -9,51 +9,62 @@ import { pointToMissing } from '../point-to-missing.js'
 export function ReportHeader({
   title,
   step,
+  isUrgent = false,
   onBack,
   isBackDisabled = false,
   children,
 }: {
   title: string
-  /** Left out on the fast report: it is one screen, for someone in danger. */
+  /** Left out before the first question. */
   step?: 1 | 2 | 3
+  /** Someone is in danger: 911 is in the bottom bar, and the top stays small. */
+  isUrgent?: boolean
   onBack: () => void
   isBackDisabled?: boolean
   children?: ReactNode
 }) {
   const { t } = useLanguage()
+  const back = (
+    <button
+      type="button"
+      onClick={onBack}
+      disabled={isBackDisabled}
+      aria-label={t('common.back')}
+      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-0 bg-white text-surface-900 disabled:opacity-40"
+    >
+      <ArrowLeft size={22} aria-hidden="true" />
+    </button>
+  )
+  if (isUrgent) {
+    return (
+      <SceneHeader title={title} sky="emergency" mood="alarm" isCompact leading={back}>
+        {children}
+      </SceneHeader>
+    )
+  }
   return (
     <SceneHeader
       title={title}
-      sky={step ? 'active' : 'emergency'}
-      mood={step ? 'alert' : 'alarm'}
+      sky="active"
+      mood="alert"
       isCompact
       controls={
         <>
-          <button
-            type="button"
-            onClick={onBack}
-            disabled={isBackDisabled}
-            aria-label={t('common.back')}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-0 bg-white text-surface-900 disabled:opacity-40"
-          >
-            <ArrowLeft size={22} aria-hidden="true" />
-          </button>
+          {back}
           {step ? (
-            <>
-              <p className="m-0 mr-auto flex min-h-11 items-center whitespace-nowrap rounded-full bg-white px-4 text-sm font-bold text-surface-900">
-                <span className="sr-only">{t('wizard.stepOf', { step })}</span>
-                <span aria-hidden="true">{t('wizard.stepShort', { step })}</span>
-              </p>
-              <a
-                href="tel:911"
-                aria-label={t('fast.call911')}
-                className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-danger-600 px-4 text-base font-bold text-white no-underline"
-              >
-                <Phone size={18} aria-hidden="true" />
-                911
-              </a>
-            </>
+            <p className="m-0 mr-auto flex min-h-11 items-center whitespace-nowrap rounded-full bg-white px-4 text-sm font-bold text-surface-900">
+              <span className="sr-only">{t('wizard.stepOf', { step })}</span>
+              <span aria-hidden="true">{t('wizard.stepShort', { step })}</span>
+            </p>
           ) : null}
+          <a
+            href="tel:911"
+            aria-label={t('fast.call911')}
+            className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-danger-600 px-4 text-base font-bold text-white no-underline"
+          >
+            <Phone size={18} aria-hidden="true" />
+            911
+          </a>
         </>
       }
     >

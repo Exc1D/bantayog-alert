@@ -12,6 +12,7 @@ export function TownSelect({
   label,
   allLabel,
   isLarge = false,
+  isIcon = false,
   isDisabled = false,
 }: {
   /** '' means every town, or none chosen yet. */
@@ -21,6 +22,8 @@ export function TownSelect({
   /** Offers every town at once under this name. */
   allLabel?: string
   isLarge?: boolean
+  /** Beside tabs that already name the town. */
+  isIcon?: boolean
   isDisabled?: boolean
 }) {
   const { t } = useLanguage()
@@ -34,7 +37,7 @@ export function TownSelect({
       }`}
     >
       <MapPin size={18} aria-hidden="true" className="text-[#D93A22]" />
-      <span aria-hidden="true">
+      <span aria-hidden="true" hidden={isIcon}>
         {MUNI_LABELS_SORTED.find(({ id }) => id === townId)?.label ?? emptyLabel}
       </span>
       <ChevronDown size={18} aria-hidden="true" />

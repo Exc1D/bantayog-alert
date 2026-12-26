@@ -39,7 +39,12 @@ export type TownStatus =
   | { kind: 'unknown' }
   /** `alertElsewhere`: calm here, but another town has an official emergency. */
   | { kind: 'quiet'; alertElsewhere: AlertDoc | null }
-  | { kind: 'active'; incidents: PublicIncident[]; isStale: boolean }
+  | {
+      kind: 'active'
+      incidents: PublicIncident[]
+      isStale: boolean
+      alertElsewhere: AlertDoc | null
+    }
   | { kind: 'alert'; alert: AlertDoc; isEmergency: boolean }
 
 /** Alerts are never taken down, so one without an end time stops leading after a day. */
@@ -68,6 +73,22 @@ export function leadingAlert({
   return alerts
     .filter((alert) => isCurrentAlert(alert, now) && coversTown(alert, townId))
     .sort(byUrgency)[0]
+}
+
+/** An official emergency for other towns only. Storms do not stop at the town line. */
+export function nearbyAlert({
+  alerts,
+  now,
+  townId,
+}: Pick<TownStatusInput, 'alerts' | 'now' | 'townId'>): AlertDoc | null {
+  return (
+    alerts
+      .filter(
+        (alert) =>
+          isEmergencyAlert(alert) && isCurrentAlert(alert, now) && !coversTown(alert, townId),
+      )
+      .sort(byUrgency)[0] ?? null
+  )
 }
 
 /** The newest alert for this town from the past week that no longer leads Home. */
@@ -105,23 +126,22 @@ export function getTownStatus(input: TownStatusInput): TownStatus {
   }
   if (!input.townId && !input.isEveryTown) return { kind: 'choose' }
 
+  const alertElsewhere = nearbyAlert(input)
   const active = input.incidents
     .filter(isActiveIncident)
     .sort((a, b) => b.submittedAt - a.submittedAt)
   if (active.length > 0) {
-    return { kind: 'active', incidents: active, isStale: Boolean(input.incidentsError) }
+    return {
+      kind: 'active',
+      incidents: active,
+      isStale: Boolean(input.incidentsError),
+      alertElsewhere,
+    }
   }
 
   if (input.alertsLoading || input.incidentsLoading) return { kind: 'checking' }
   if (input.alertsError || input.incidentsError || !input.incidentsComplete) {
     return { kind: 'unknown' }
   }
-  // An alert that covered this town would have led above, so any left is elsewhere.
-  return {
-    kind: 'quiet',
-    alertElsewhere:
-      input.alerts
-        .filter((other) => isEmergencyAlert(other) && isCurrentAlert(other, input.now))
-        .sort(byUrgency)[0] ?? null,
-  }
+  return { kind: 'quiet', alertElsewhere }
 }

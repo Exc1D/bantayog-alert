@@ -6,6 +6,7 @@ import { useLanguage } from '../../hooks/useLanguage.js'
 import { getHazardTypePresentation } from '../../utils/status-registry.js'
 import { isActiveIncident } from '../HomeTab/town-status.js'
 import { isValidCoordinate } from './coordinates.js'
+import { NO_NUDGE } from './nudge-pins.js'
 import type { MyReport, PublicIncident } from './types.js'
 
 const SIZE = 52
@@ -19,6 +20,7 @@ function MapPin({
   lng,
   label,
   isOnTop = false,
+  nudge: [dx, dy] = NO_NUDGE,
   onTap,
   children,
 }: {
@@ -27,6 +29,8 @@ function MapPin({
   lng: number
   label: string
   isOnTop?: boolean
+  /** Pixels to move aside for a pin on the same street. */
+  nudge?: readonly [dx: number, dy: number] | undefined
   onTap: () => void
   children: ReactNode
 }) {
@@ -42,7 +46,7 @@ function MapPin({
         className: '',
         html: face,
         iconSize: [SIZE, TIP_Y],
-        iconAnchor: [SIZE / 2, TIP_Y],
+        iconAnchor: [SIZE / 2 - dx, TIP_Y - dy],
       }),
       title: label,
       zIndexOffset: isOnTop ? 1000 : 0,
@@ -54,7 +58,7 @@ function MapPin({
     return () => {
       marker.remove()
     }
-  }, [map, face, lat, lng, label, isOnTop])
+  }, [map, face, lat, lng, label, isOnTop, dx, dy])
 
   return createPortal(children, face)
 }
@@ -103,11 +107,13 @@ export function IncidentPins({
   map,
   incidents,
   selectedId,
+  nudgeById,
   onTap,
 }: {
   map: L.Map
   incidents: PublicIncident[]
   selectedId: string | null
+  nudgeById: ReadonlyMap<string, readonly [number, number]>
   onTap: (incident: PublicIncident) => void
 }) {
   const { t } = useLanguage()
@@ -124,7 +130,8 @@ export function IncidentPins({
         lat={location.lat}
         lng={location.lng}
         label={isActive ? hazard : `${hazard}, ${t('home.list.done')}`}
-        isOnTop={isActive}
+        isOnTop={isActive || selectedId === incident.id}
+        nudge={nudgeById.get(incident.id)}
         onTap={() => {
           onTap(incident)
         }}
@@ -143,11 +150,13 @@ export function MyReportPins({
   map,
   reports,
   selectedId,
+  nudgeById,
   onTap,
 }: {
   map: L.Map
   reports: MyReport[]
   selectedId: string | null
+  nudgeById: ReadonlyMap<string, readonly [number, number]>
   onTap: (report: MyReport) => void
 }) {
   const { t } = useLanguage()
@@ -163,6 +172,7 @@ export function MyReportPins({
           hazard: t(getHazardTypePresentation(report.reportType).labelKey),
         })}
         isOnTop
+        nudge={nudgeById.get(report.publicRef)}
         onTap={() => {
           onTap(report)
         }}

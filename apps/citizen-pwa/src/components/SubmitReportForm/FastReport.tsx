@@ -65,21 +65,23 @@ export function FastReport({
   return (
     <ReportScreen>
       {/* Leaving mid-save would drop the answers and hide a failed save. */}
-      <ReportHeader title={t('fast.title')} onBack={onBack} isBackDisabled={isSubmitting} />
-      <div className="grid grid-cols-1 gap-8 px-4 pb-8 pt-5">
-        <section aria-label={t('fast.callAria')} className="text-surface-900">
-          <a href="tel:911" className="btn btn--red btn--full min-h-16 text-xl no-underline">
-            <Phone size={24} aria-hidden="true" />
-            {t('fast.call911')}
-          </a>
-          <p className="m-0 mt-2 text-sm leading-snug">
-            <strong>{t('fast.callLead')}</strong> {t('fast.callBody')}
-          </p>
-        </section>
+      <ReportHeader
+        title={t('fast.title')}
+        isUrgent
+        onBack={onBack}
+        isBackDisabled={isSubmitting}
+      />
+      <div className="grid grid-cols-1 gap-6 px-4 pb-8 pt-3">
+        <p className="-mb-3 m-0 text-[0.9375rem] leading-snug text-surface-900">
+          <a href="tel:911" className="font-bold text-danger-600 underline underline-offset-2">
+            {t('fast.callLead')}
+          </a>{' '}
+          {t('fast.callBody')}
+        </p>
 
         <fieldset id="ask-people" className="m-0 min-w-0 border-0 p-0">
-          <legend className={QUESTION_CLASS}>{t('fast.who')}</legend>
-          <div className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-2">
+          <legend className="sr-only">{t('fast.who')}</legend>
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-2">
             <Choice
               isRed
               isChosen={said.trapped}
@@ -117,13 +119,12 @@ export function FastReport({
         missing={missing}
         label={isSubmitting ? t('common.sending') : t('fast.send')}
         onGo={send}
-        isRed
         isBusy={isSubmitting}
         beside={
           <a
             href="tel:911"
             aria-label={t('fast.call911')}
-            className="btn shrink-0 border-2 border-solid border-danger-600 bg-white text-danger-600 no-underline"
+            className="btn btn--red shrink-0 no-underline"
           >
             <Phone size={20} aria-hidden="true" />
             911

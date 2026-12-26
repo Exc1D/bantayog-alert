@@ -2,7 +2,6 @@ import { useRef } from 'react'
 import { Building2, Clock, MapPin, X } from 'lucide-react'
 import type { AlertDoc } from '@bantayog/shared-types'
 import { useFocusTrap } from '../hooks/useFocusTrap.js'
-import { severityMeta } from '../utils/alertUtils.js'
 import { useLanguage } from '../hooks/useLanguage.js'
 import { EmergencyCalls } from './EmergencyCalls.js'
 import { getSeverityPresentation } from '../utils/status-registry.js'
@@ -38,7 +37,7 @@ export function AlertDetailSheet({
 
   if (!open || !alert) return null
 
-  const { bg, color } = severityMeta(alert.severity)
+  const { bg, fg: color } = getSeverityPresentation(alert.severity)
   const label = t(getSeverityPresentation(alert.severity).labelKey)
 
   return (

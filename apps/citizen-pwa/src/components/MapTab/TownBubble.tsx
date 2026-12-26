@@ -67,7 +67,7 @@ export function TownBubble({
         {credit}
         <Bantay
           mood={moodFor(status)}
-          className="pointer-events-none -mb-3 mr-3 block h-[104px] w-auto shrink-0 short:h-20"
+          className="pointer-events-none -mb-3 mr-3 block h-[104px] w-auto shrink-0 short:h-20 large:hidden"
         />
       </div>
       <section
@@ -75,7 +75,9 @@ export function TownBubble({
         data-status={status.kind}
         className="relative rounded-[26px] bg-white px-5 pb-4 pt-3 text-surface-900 shadow-lg"
       >
-        <h1 className="m-0 font-display text-[1.375rem] font-extrabold leading-tight">{title}</h1>
+        <h1 className="m-0 font-display text-[min(1.375rem,7.5vw)] font-extrabold leading-tight">
+          {title}
+        </h1>
         {body && !isObvious ? (
           <p className="m-0 mt-0.5 line-clamp-2 text-[0.9375rem] leading-snug">{body}</p>
         ) : null}

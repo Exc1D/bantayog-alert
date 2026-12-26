@@ -17,7 +17,7 @@ export interface TownView {
   /** Fields and a river below the hill instead of the sea. */
   isInland?: boolean
   /** Left out when the landmark stands on Bantay's hill, in front of everything. */
-  stands?: 'horizon' | 'island' | 'water'
+  stands?: 'horizon' | 'water'
 }
 
 const STONE = '#FFF7E6'
@@ -49,7 +49,7 @@ function RizalMonument() {
 /** Surf at Bagasbas. */
 function Surf({ palette, hasPeople }: BackdropProps) {
   return (
-    <g>
+    <g transform="translate(88 4)">
       <path
         d="M96 212 Q104 186 126 190 Q142 194 136 206 Q130 200 124 206 Q126 212 142 212Z"
         fill={palette.wave}
@@ -165,20 +165,41 @@ function Headland({ palette }: BackdropProps) {
   )
 }
 
-function Lighthouse() {
+const BOARDWALK_LAMPS: readonly [x: number, y: number, height: number][] = [
+  [-39, -3, 46],
+  [39, -3, 46],
+  [-25, -22, 32],
+  [25, -22, 32],
+]
+
+/** The Boardwalk: planks over Mambulao Bay, out to a roofed deck. */
+function Boardwalk() {
   return (
     <g>
-      <path d="M-40 0 Q-30 -14 -12 -12 H14 Q32 -13 42 0Z" fill="#8C8577" />
-      <path d="M-13 -11 L-8 -62 H8 L13 -11Z" fill="#fff" />
-      <path d="M-9.3 -49 H9.3 L10.6 -36 H-10.6Z M-11.8 -24 H11.8 L13 -11 H-13Z" fill={RED} />
-      <path d="M-12 -62 H12 V-66 H-12Z" fill="#25292A" />
-      <path d="M-8 -66 H8 V-78 H-8Z" fill="#FFE27A" />
-      <path d="M-11 -77 L0 -89 L11 -77Z" fill={RED} />
-      <path d="M22 -6 q2 -16 -1 -26" fill="none" stroke={WOOD} strokeWidth="3.4" />
+      <path d="M-34 0 V10 M-20 0 V10 M20 0 V10 M34 0 V10" stroke="#5E3B1C" strokeWidth="5" />
+      <path d="M-42 0 L-13 -44 H13 L42 0 V5 H-42Z" fill="#C98B4B" />
       <path
-        d="M21 -32 q-12 -7 -17 3 q9 -4 17 -3 q10 -9 18 0 q-10 -2 -18 0 q11 2 11 11 q-6 -8 -11 -11Z"
-        fill={LEAF}
+        d="M-37 -7 H37 M-32.5 -14 H32.5 M-28 -21 H28 M-24 -27 H24 M-20.5 -32 H20.5 M-17.5 -37 H17.5"
+        stroke="#9A6330"
+        strokeWidth="1.8"
       />
+      <path d="M-42 0 H42 V5 H-42Z" fill={WOOD} />
+      <path d="M-16 -44 V-62 M16 -44 V-62 M-6 -44 V-62 M6 -44 V-62" stroke={WOOD} strokeWidth="3" />
+      <path d="M-19 -47 H19 V-43 H-19Z" fill={STONE} />
+      <path d="M-25 -60 L-9 -77 H9 L25 -60Z" fill={RED} />
+      <path d="M-9 -77 L0 -88 L9 -77Z" fill={GOLD} />
+      <path
+        d="M-42 -14 L-15 -51 M42 -14 L15 -51 M-42 -7 L-15 -47 M42 -7 L15 -47"
+        stroke={STONE}
+        strokeWidth="2.2"
+        strokeLinecap="round"
+      />
+      {BOARDWALK_LAMPS.map(([x, y, height]) => (
+        <g key={x} transform={`translate(${String(x)} ${String(y)})`}>
+          <path d={`M0 0 V-${String(height)}`} stroke="#25292A" strokeWidth="2.6" />
+          <circle cy={-height} r={height / 8} fill="#FFE27A" stroke="#25292A" strokeWidth="1.4" />
+        </g>
+      ))}
     </g>
   )
 }
@@ -439,7 +460,7 @@ export const TOWN_VIEWS: Record<string, TownView> = {
   basud: { Landmark: CoconutGrove, Backdrop: Forest },
   capalonga: { Landmark: Shrine, Backdrop: Mangroves },
   daet: { Landmark: RizalMonument, Backdrop: Surf },
-  'jose-panganiban': { Landmark: Lighthouse, Backdrop: LongIsland, stands: 'island' },
+  'jose-panganiban': { Landmark: Boardwalk, Backdrop: LongIsland },
   labo: { Landmark: MountLabo, Backdrop: RiceFields, isInland: true, stands: 'horizon' },
   mercedes: { Landmark: FishingBoat, Backdrop: SevenIslands, stands: 'water' },
   paracale: { Landmark: GoldAndChurch, Backdrop: Headland },

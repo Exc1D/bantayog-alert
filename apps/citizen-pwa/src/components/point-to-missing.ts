@@ -14,7 +14,6 @@ const ASKED_AT: Partial<Record<MessageKey, string>> = {
   'consent.missing': 'ask-consent',
   'feed.composer.missingCondition': 'ask-condition',
   'feed.composer.missingMunicipality': 'ask-post-town',
-  'feed.composer.missingBody': 'ask-post-words',
 }
 
 const RING = { outline: '3px solid #C21F1F', outlineOffset: '6px', borderRadius: '16px' }

@@ -37,24 +37,48 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 function SwitchRow({
   label,
-  hint,
   isOn,
-  isDisabled = false,
   onChange,
 }: {
   label: string
-  hint?: string
   isOn: boolean
-  isDisabled?: boolean
   onChange: (next: boolean) => void
 }) {
   return (
     <div className="flex min-h-14 items-center justify-between gap-3 py-1">
-      <span className="text-base font-bold leading-snug text-surface-900">
-        {label}
-        {hint ? <span className="block text-sm font-normal text-surface-700">{hint}</span> : null}
-      </span>
-      <Toggle checked={isOn} onChange={onChange} label={label} disabled={isDisabled} />
+      <span className="text-base font-bold leading-snug text-surface-900">{label}</span>
+      <Toggle checked={isOn} onChange={onChange} label={label} />
+    </div>
+  )
+}
+
+const UNBLOCK_STEPS = ['settings.pushStep1', 'settings.pushStep2', 'settings.pushStep3'] as const
+
+/** The app cannot ask again once the phone says no: only the person can undo it. */
+function BlockedAlerts() {
+  const { t } = useLanguage()
+  return (
+    <div className="py-3 text-surface-900">
+      <p className="m-0 text-base font-bold leading-snug">{t('settings.push')}</p>
+      <p className="m-0 text-[0.9375rem] leading-snug">{t('settings.pushBlocked')}</p>
+      <details className="group mt-2">
+        <summary className="btn btn--secondary btn--full list-none [&::-webkit-details-marker]:hidden">
+          {t('settings.pushHow')}
+        </summary>
+        <ol className="m-0 mt-3 grid list-none grid-cols-1 gap-3 p-0">
+          {UNBLOCK_STEPS.map((step, index) => (
+            <li key={step} className="flex items-center gap-3 text-base leading-snug">
+              <span
+                aria-hidden="true"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FFC93C] font-display text-lg font-extrabold"
+              >
+                {index + 1}
+              </span>
+              {t(step)}
+            </li>
+          ))}
+        </ol>
+      </details>
     </div>
   )
 }
@@ -140,6 +164,7 @@ export function SettingsPage() {
     }
   }, [navigate, t, toast, user])
 
+  const isRegistered = user !== null && !user.isAnonymous
   const isBlocked = typeof Notification !== 'undefined' && Notification.permission === 'denied'
 
   const handlePushToggle = async (next: boolean) => {
@@ -170,15 +195,17 @@ export function SettingsPage() {
           </Section>
 
           <Section title={t('settings.notifications')}>
-            <SwitchRow
-              label={t('settings.push')}
-              {...(isBlocked ? { hint: t('settings.pushBlocked') } : {})}
-              isOn={enabled}
-              isDisabled={isBlocked}
-              onChange={(next) => {
-                void handlePushToggle(next)
-              }}
-            />
+            {isBlocked ? (
+              <BlockedAlerts />
+            ) : (
+              <SwitchRow
+                label={t('settings.push')}
+                isOn={enabled}
+                onChange={(next) => {
+                  void handlePushToggle(next)
+                }}
+              />
+            )}
             <SwitchRow
               label={t('settings.alertSounds')}
               isOn={alertSounds}
@@ -209,7 +236,7 @@ export function SettingsPage() {
           </Section>
 
           <Section title={t('settings.account')}>
-            {user && !user.isAnonymous ? (
+            {isRegistered ? (
               <button type="button" className={ROW_CLASS} onClick={() => void handleDataExport()}>
                 {t('settings.export')}
                 <span className="block text-sm font-normal text-surface-700">
@@ -225,7 +252,7 @@ export function SettingsPage() {
             >
               {t('settings.privacyPolicy')}
             </a>
-            {user ? (
+            {isRegistered ? (
               <button
                 type="button"
                 className={ROW_CLASS}
@@ -247,7 +274,9 @@ export function SettingsPage() {
                 {t('settings.deleteSession')}
               </button>
             ) : null}
-            <DeleteAccountFlow onGoodbye={() => void navigate('/goodbye')} />
+            {isRegistered ? (
+              <DeleteAccountFlow onGoodbye={() => void navigate('/goodbye')} />
+            ) : null}
           </Section>
         </div>
       </div>

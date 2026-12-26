@@ -22,8 +22,14 @@ const SIGNALS = [
   },
 ] as const
 
+/** "Signal No. 3" in an alert's title. */
+export function signalIn(title: string): number | null {
+  const level = /signal\s*(?:no\.?|number|#)?\s*([1-5])\b/i.exec(title)?.[1]
+  return level ? Number(level) : null
+}
+
 /** What each typhoon signal means. Works with no signal, so it is always here. */
-export function SignalGuide() {
+export function SignalGuide({ inEffect }: { inEffect: number | null }) {
   const { t } = useLanguage()
   return (
     <section aria-labelledby="signal-guide-title" className="px-4 pt-7">
@@ -35,7 +41,13 @@ export function SignalGuide() {
       </h2>
       <ul className="m-0 mt-3 grid list-none grid-cols-1 gap-3 p-0">
         {SIGNALS.map(({ level, wind, hours, threatKey, tile }) => (
-          <li key={level} className="flex items-center gap-3 text-surface-900">
+          <li
+            key={level}
+            aria-current={level === inEffect ? 'true' : undefined}
+            className={`flex items-center gap-3 rounded-3xl text-surface-900 ${
+              level === inEffect ? '-mx-2 border-[3px] border-solid border-surface-900 p-2' : ''
+            }`}
+          >
             <span
               aria-hidden="true"
               className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl font-display text-[1.75rem] font-extrabold ${tile}`}
@@ -44,6 +56,11 @@ export function SignalGuide() {
             </span>
             <span className="min-w-0 text-[0.9375rem] leading-snug">
               <span className="sr-only">{t('signals.name', { level })}: </span>
+              {level === inEffect ? (
+                <span className="mb-0.5 inline-block rounded-full bg-surface-900 px-2.5 py-0.5 text-[0.8125rem] font-bold text-white">
+                  {t('alerts.currentTitle')}
+                </span>
+              ) : null}
               <span className="block font-bold">{t(threatKey)}</span>
               <span className="block text-surface-700">{t('signals.wind', { wind, hours })}</span>
             </span>

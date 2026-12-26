@@ -42,6 +42,21 @@ export function showPin(map: L.Map, pin: Spot, isAnimated: boolean): void {
   })
 }
 
+/** Redraws when the zoom settles, for anything measured in screen pixels. */
+export function useZoom(map: L.Map): number {
+  const [zoom, setZoom] = useState(() => map.getZoom())
+  useEffect(() => {
+    function read(): void {
+      setZoom(map.getZoom())
+    }
+    map.on('zoomend', read)
+    return () => {
+      map.off('zoomend', read)
+    }
+  }, [map])
+  return zoom
+}
+
 export function useLeafletMap(
   elementRef: RefObject<HTMLDivElement | null>,
   onBackgroundTap: () => void,

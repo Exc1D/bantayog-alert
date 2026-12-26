@@ -132,8 +132,9 @@ export function TownLandmark({ sky }: { sky: Sky }) {
     <svg
       viewBox="-48 -96 96 96"
       aria-hidden="true"
-      className="absolute left-[55%] top-2 -z-10 block h-[62px] w-[62px]"
+      className="absolute left-[52%] top-2 -z-10 block h-[72px] w-[72px] overflow-visible"
     >
+      <ellipse cy="20" rx="78" ry="26" fill={PALETTES[sky].hill} />
       <g style={{ filter: DIMMED[sky] }}>
         <Landmark />
       </g>
@@ -171,17 +172,22 @@ function RiverView({ palette: p }: { palette: Palette }) {
 
 const BRIGHT: readonly Sky[] = ['morning', 'day', 'sunset']
 
+// Left of Bantay and as tall as the space under the speech bubble allows.
 const PLACES: Record<NonNullable<TownView['stands']> | 'hill', string> = {
-  hill: 'translate(176 252)',
-  horizon: 'translate(172 206) scale(1.9 1.15)',
-  island: 'translate(172 194)',
-  water: 'translate(172 222)',
+  hill: 'translate(84 278) scale(1.8)',
+  horizon: 'translate(118 212) scale(2.3 1.25)',
+  water: 'translate(98 238) scale(1.55)',
 }
 
 function Watchtower({ lamp }: { lamp: string }) {
   return (
     <g>
-      <path className="tower-beam" d="M70 128 L400 72 L400 150 Z" fill={lamp} opacity=".28" />
+      {/* Fades out before Bantay, and passes under the sun or moon. */}
+      <linearGradient id="tower-beam">
+        <stop stopColor={lamp} stopOpacity=".5" />
+        <stop offset="1" stopColor={lamp} stopOpacity="0" />
+      </linearGradient>
+      <path d="M78 132 L236 184 V238 Z" fill="url(#tower-beam)" />
       <path d="M50 250 L57 152 H83 L90 250 Z" fill="#0D7377" />
       <path d="M70 152 H83 L90 250 H70 Z" fill="#095457" />
       <path d="M54 200 H86 L87 210 H53 Z" fill="#FFF1D6" />
@@ -344,20 +350,48 @@ function Distance({ sky, hasLandmark }: { sky: Sky; hasLandmark: boolean }) {
   )
 }
 
-/** The landmark, unless it is out in the distance or the header is too small for it. */
+/** The town's landmark, or the watchtower where there is none or no room for one. */
 function OnTheHill({ sky, hasLandmark }: { sky: Sky; hasLandmark: boolean }) {
   const view = TOWN_VIEWS[useHomeTown() ?? '']
-  if (!view || !hasLandmark || view.stands === 'horizon') return <PalmTree />
-  // A palm here would stand right in front of a boat or an island.
+  if (!view || !hasLandmark) {
+    return (
+      <>
+        <PalmTree />
+        {view ? null : <Watchtower lamp={PALETTES[sky].lamp} />}
+      </>
+    )
+  }
   return view.stands ? null : <PlacedLandmark view={view} sky={sky} />
 }
 
 function PlacedLandmark({ view, sky }: { view: TownView; sky: Sky }) {
   return (
     <g transform={PLACES[view.stands ?? 'hill']}>
-      <g style={{ filter: DIMMED[sky] }}>
+      <g
+        style={{ filter: DIMMED[sky] }}
+        className={view.stands === 'horizon' ? 'short:scale-[.4]' : 'short:scale-[.66]'}
+      >
         <view.Landmark />
       </g>
+    </g>
+  )
+}
+
+function FloodWater() {
+  return (
+    <g>
+      <path
+        d="M-20 262 q24 -9 48 0 t48 0 t48 0 t48 0 t48 0 t48 0 t48 0 t48 0 t48 0 V300 H-20Z"
+        fill="#2476D8"
+        opacity=".9"
+      />
+      <path
+        d="M20 278 q12 -6 24 0 t24 0 M150 284 q12 -6 24 0 t24 0 M290 276 q12 -6 24 0 t24 0"
+        fill="none"
+        stroke="#A9D6FF"
+        strokeWidth="3"
+        strokeLinecap="round"
+      />
     </g>
   )
 }
@@ -366,10 +400,13 @@ export function TownScene({
   sky,
   gifts,
   hasLandmark = true,
+  isFlooded = false,
 }: {
   sky: Sky
   gifts: readonly TownGift[]
   hasLandmark?: boolean
+  /** Staff have confirmed a flood in town: the picture shows it too. */
+  isFlooded?: boolean
 }) {
   const p = PALETTES[sky]
   return (
@@ -405,10 +442,12 @@ export function TownScene({
       <Distance sky={sky} hasLandmark={hasLandmark} />
       <path d="M0 232 Q70 206 150 226 Q250 250 390 214 V300 H0 Z" fill={p.hill} />
       <path d="M0 268 Q120 240 240 262 Q320 274 390 256 V300 H0 Z" fill={p.hillShade} />
+      <g style={{ filter: DIMMED[sky] }}>
+        <House x={174} y={238} roof="#2F7DE1" lamp={p.lamp} />
+        <House x={212} y={234} roof="#F2793D" lamp={p.lamp} />
+      </g>
       <OnTheHill sky={sky} hasLandmark={hasLandmark} />
-      <Watchtower lamp={p.lamp} />
-      <House x={6} y={226} roof="#F2793D" lamp={p.lamp} />
-      <House x={94} y={236} roof="#2F7DE1" lamp={p.lamp} />
+      {isFlooded ? <FloodWater /> : null}
       {gifts.map((gift) => {
         const Gift = GIFT_ART[gift]
         return <Gift key={gift} />

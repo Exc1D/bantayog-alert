@@ -13,7 +13,7 @@ import { byUrgency, isCurrentAlert, isEmergencyAlert } from './HomeTab/town-stat
 import { BackButton } from './BackButton.js'
 import { SceneHeader } from './SceneHeader.js'
 import { skyForHour, type Sky } from './HomeTab/TownScene.js'
-import { SignalGuide } from './SignalGuide.js'
+import { SignalGuide, signalIn } from './SignalGuide.js'
 import { MUNICIPALITY_LABELS } from './SubmitReportForm/location-constants.js'
 
 type ListedAlert = AlertDoc & { issuedBy?: string }
@@ -192,6 +192,36 @@ function WatchMessage({
   )
 }
 
+const STORM_STEPS = ['alerts.do.listen', 'alerts.do.away', 'alerts.do.ready'] as const
+
+/** The alert says what is coming. This says what to do, in three lines. */
+function WhatToDo({ isStorm }: { isStorm: boolean }) {
+  const { t } = useLanguage()
+  return (
+    <section aria-labelledby="alert-do-title" className="px-4 pt-7 text-surface-900">
+      <h2
+        id="alert-do-title"
+        className="m-0 font-display text-[1.375rem] font-extrabold leading-tight"
+      >
+        {t('alerts.do.title')}
+      </h2>
+      <ol className="m-0 mt-3 grid list-none grid-cols-1 gap-3 p-0">
+        {STORM_STEPS.slice(0, isStorm ? undefined : 1).map((step, index) => (
+          <li key={step} className="flex items-center gap-3 text-base font-semibold leading-snug">
+            <span
+              aria-hidden="true"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#FFC93C] font-display text-xl font-extrabold"
+            >
+              {index + 1}
+            </span>
+            {t(step)}
+          </li>
+        ))}
+      </ol>
+    </section>
+  )
+}
+
 export function AlertsTab() {
   const { alerts, loading, error, checkedAt } = useAlerts()
   const { language, t } = useLanguage()
@@ -206,6 +236,7 @@ export function AlertsTab() {
   const watch = watchFor(current, loading, Boolean(error))
   const onlyAlert = current.length === 1 ? current[0] : undefined
   const isQuiet = current.length === 0
+  const signal = current.map(({ title }) => signalIn(title)).find((level) => level !== null) ?? null
   const groups = [
     { titleKey: 'alerts.currentTitle', list: current, isCurrent: true },
     { titleKey: 'alerts.earlierTitle', list: earlier, isCurrent: false },
@@ -254,7 +285,8 @@ export function AlertsTab() {
             </section>
           ) : null,
         )}
-        <SignalGuide />
+        {watch === 'emergency' ? <WhatToDo isStorm={signal !== null} /> : null}
+        <SignalGuide inEffect={signal} />
       </div>
 
       <AlertDetailSheet

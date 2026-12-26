@@ -9,7 +9,7 @@ import {
 } from 'react'
 import type { Map as LeafletMap } from 'leaflet'
 import { useSearchParams } from 'react-router-dom'
-import { Crosshair } from 'lucide-react'
+import { Crosshair, List, Map as MapIcon } from 'lucide-react'
 import { useAlerts } from '../../hooks/useAlerts.js'
 import { useHomeTown } from '../../hooks/useHomeTown.js'
 import { useLanguage } from '../../hooks/useLanguage.js'
@@ -20,6 +20,7 @@ import { usePublicIncidents } from '../../hooks/usePublicIncidents.js'
 import { useReducedMotion } from '../../hooks/useReducedMotion.js'
 import { useWithdrawReport } from '../../hooks/useWithdrawReport.js'
 import { DeleteSheet } from '../DeleteSheet.js'
+import { IncidentRows, byNews } from '../HomeTab/HappeningList.js'
 import { getTownStatus, isActiveIncident } from '../HomeTab/town-status.js'
 import { MUNI_LABELS_SORTED, MUNICIPALITY_LABELS } from '../SubmitReportForm/location-constants.js'
 import { TownSelect } from '../TownSelect.js'
@@ -28,7 +29,8 @@ import { IncidentCard, MyReportCard } from './PinCard.js'
 import type { MyReport, PublicIncident } from './types.js'
 import { TownBubble } from './TownBubble.js'
 import { isValidCoordinate } from './coordinates.js'
-import { showPin, showTown, useLeafletMap } from './useLeafletMap.js'
+import { NO_NUDGE, nudgePins } from './nudge-pins.js'
+import { showPin, showTown, useLeafletMap, useZoom } from './useLeafletMap.js'
 import { canWithdraw } from './withdrawable.js'
 
 type SelectedPin = { type: 'incident' | 'myReport'; id: string } | null
@@ -43,7 +45,10 @@ function findPin(
 ): OpenPin | null {
   if (selected?.type === 'incident') {
     const incident = incidents.find(({ id }) => id === selected.id)
-    return incident ? { incident } : null
+    if (incident) return { incident }
+    // A link from Home can point at my own report, which has its own pin.
+    const mine = reports.find(({ id }) => id === selected.id)
+    return mine ? { report: mine } : null
   }
   const report = reports.find(({ publicRef }) => publicRef === selected?.id)
   return report ? { report } : null
@@ -57,6 +62,22 @@ interface PinOnMap {
   open: OpenPin
 }
 
+function keyOf(open: OpenPin): string {
+  return 'incident' in open ? open.incident.id : open.report.publicRef
+}
+
+/** The open pin and its place in the walk through them; -1 when it is not on it. */
+function whereIs(
+  selected: SelectedPin,
+  incidents: PublicIncident[],
+  reports: MyReport[],
+  pins: readonly PinOnMap[],
+): { openPin: OpenPin | null; openId: string | null; position: number } {
+  const openPin = findPin(selected, incidents, reports)
+  const openId = openPin && keyOf(openPin)
+  return { openPin, openId, position: pins.findIndex(({ open }) => keyOf(open) === openId) }
+}
+
 function spotOf({ publicLocation }: PublicIncident): PinOnMap['spot'] {
   // Old documents can lack a location, whatever the type says.
   const location = publicLocation as PublicIncident['publicLocation'] | null | undefined
@@ -65,10 +86,7 @@ function spotOf({ publicLocation }: PublicIncident): PinOnMap['spot'] {
 
 /** Every pin in the order the card walks through them: what is happening now first. */
 function listPins(incidents: PublicIncident[], reports: MyReport[]): PinOnMap[] {
-  const sorted = [...incidents].sort(
-    (a, b) =>
-      Number(isActiveIncident(b)) - Number(isActiveIncident(a)) || b.submittedAt - a.submittedAt,
-  )
+  const sorted = [...incidents].sort(byNews)
   const pins = [
     ...reports.map(
       (report): PinOnMap => ({
@@ -95,7 +113,7 @@ function MapCredit() {
       href="https://www.openstreetmap.org/copyright"
       target="_blank"
       rel="noopener noreferrer"
-      className="pointer-events-auto mb-2 inline-block rounded-full bg-white/90 px-2.5 py-1 text-[0.6875rem] leading-none text-surface-900 no-underline"
+      className="pointer-events-auto mb-2 inline-block rounded-full bg-white/90 px-2.5 py-1 text-[min(0.6875rem,3.2vw)] leading-none text-surface-900 no-underline"
     >
       © OpenStreetMap contributors
     </a>
@@ -106,21 +124,31 @@ function Pins({
   map,
   incidents,
   reports,
-  selected,
+  selectedId,
   onSelect,
 }: {
   map: LeafletMap
   incidents: PublicIncident[]
   reports: MyReport[]
-  selected: SelectedPin
+  selectedId: string | null
   onSelect: (pin: SelectedPin) => void
 }) {
-  const selectedId = selected?.id ?? null
+  // Two reports from one street would cover each other: nudge the later one aside.
+  const zoom = useZoom(map)
+  const pins = listPins(incidents, reports)
+  const nudges = nudgePins(
+    pins.map(({ spot }) => {
+      const { x, y } = map.project(spot, zoom)
+      return [x, y]
+    }),
+  )
+  const nudgeById = new Map(pins.map(({ open }, index) => [keyOf(open), nudges[index] ?? NO_NUDGE]))
   return (
     <>
       <IncidentPins
         map={map}
         incidents={incidents}
+        nudgeById={nudgeById}
         selectedId={selectedId}
         onTap={({ id }) => {
           onSelect({ type: 'incident', id })
@@ -129,6 +157,7 @@ function Pins({
       <MyReportPins
         map={map}
         reports={reports}
+        nudgeById={nudgeById}
         selectedId={selectedId}
         onTap={({ publicRef }) => {
           onSelect({ type: 'myReport', id: publicRef })
@@ -152,8 +181,8 @@ function NextPinButton({
   // Position 0: a pin from another town, which is not on this walk.
   if (count < 2 || position === 0) return null
   return (
-    <button type="button" onClick={onTap} className="btn btn--secondary btn--full mt-3">
-      {t('map.next', { position, count })}
+    <button type="button" onClick={onTap} className="btn btn--primary btn--full mt-3">
+      {position === count ? t('map.first') : t('map.next', { position, count })}
     </button>
   )
 }
@@ -256,6 +285,7 @@ function useTownView(
   townId: string,
   pins: readonly PinOnMap[],
   isLoading: boolean,
+  linkedPin: PinOnMap | undefined,
 ): { fitTown: () => void; moveTo: (pin: PinOnMap) => void } {
   const canGlide = !useReducedMotion()
   const hasShownTown = useRef(false)
@@ -264,12 +294,13 @@ function useTownView(
     if (!map) return
     const spots = isLoading ? [] : pins.map(({ spot }) => spot)
     // The first view appears in place; later moves glide.
-    showTown(map, townId, spots, hasShownTown.current && canGlide)
+    showTown(map, townId, spots, hasShownTown.current && canGlide && !linkedPin)
     hasShownTown.current = true
   }
 
   useEffect(() => {
     fitTown()
+    if (map && linkedPin) showPin(map, linkedPin.spot, false)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a new pin must not move the map under a finger
   }, [map, townId, isLoading])
 
@@ -281,12 +312,149 @@ function useTownView(
   }
 }
 
+/** The same pins as rows, for anyone who would rather read than aim. */
+function PinList({
+  incidents,
+  now,
+  place,
+}: {
+  incidents: PublicIncident[]
+  now: number
+  place: string
+}) {
+  const { t } = useLanguage()
+  return (
+    <section
+      aria-labelledby="map-list-title"
+      className="absolute inset-0 z-[700] overflow-y-auto bg-white px-4 pb-8 pt-20"
+    >
+      <h2
+        id="map-list-title"
+        className="m-0 font-display text-[1.375rem] font-extrabold leading-tight text-surface-900"
+      >
+        {t('home.list.title', { place })}
+      </h2>
+      {incidents.length > 0 ? (
+        <IncidentRows incidents={[...incidents].sort(byNews)} now={now} />
+      ) : (
+        <p className="m-0 mt-2 text-base text-surface-900">{t('map.noPins')}</p>
+      )}
+    </section>
+  )
+}
+
+function TopBar({
+  townId,
+  onTown,
+  isList,
+  onToggleList,
+  onRecenter,
+}: {
+  townId: string
+  onTown: (townId: string) => void
+  isList: boolean
+  onToggleList: () => void
+  onRecenter: () => void
+}) {
+  const { t } = useLanguage()
+  return (
+    <div
+      className="pointer-events-none absolute inset-x-0 top-0 z-[800] flex items-start px-4 [&>*]:pointer-events-auto [&>*]:shadow-lg"
+      style={{ paddingTop: 'max(12px, env(safe-area-inset-top, 0px))' }}
+    >
+      <TownSelect
+        townId={townId}
+        onChange={onTown}
+        label={t('map.filter.byMunicipality')}
+        allLabel={t('town.all')}
+      />
+      <button
+        type="button"
+        aria-pressed={isList}
+        onClick={onToggleList}
+        className="ml-auto flex min-h-11 items-center gap-2 rounded-full border-0 bg-white px-4 text-base font-bold text-surface-900"
+      >
+        {isList ? <MapIcon size={20} aria-hidden="true" /> : <List size={20} aria-hidden="true" />}
+        <span className="large:sr-only">{t(isList ? 'shell.tab.map' : 'map.list')}</span>
+      </button>
+      <button
+        type="button"
+        onClick={onRecenter}
+        aria-label={t('map.recenter')}
+        className="ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-0 bg-white text-surface-900"
+      >
+        <Crosshair size={22} aria-hidden="true" />
+      </button>
+    </div>
+  )
+}
+
+/** The open pin, or what Bantay says about the town. */
+function BottomCard({
+  openPin,
+  position,
+  pins,
+  summary,
+  onOpen,
+  onClose,
+  onWithdraw,
+}: {
+  openPin: OpenPin | null
+  position: number
+  pins: readonly PinOnMap[]
+  summary: ReturnType<typeof useTownReports>['summary']
+  onOpen: (index: number) => void
+  onClose: () => void
+  onWithdraw: (report: MyReport) => void
+}) {
+  if (!openPin) {
+    return (
+      <TownBubble
+        {...summary}
+        pinCount={pins.length}
+        onShowPins={() => {
+          onOpen(0)
+        }}
+        credit={<MapCredit />}
+      />
+    )
+  }
+  return (
+    <>
+      <MapCredit />
+      <PinCard
+        pin={openPin}
+        next={
+          <NextPinButton
+            position={position + 1}
+            count={pins.length}
+            onTap={() => {
+              onOpen((position + 1) % pins.length)
+            }}
+          />
+        }
+        onClose={onClose}
+        onWithdraw={onWithdraw}
+      />
+    </>
+  )
+}
+
+/** A new link opens its own pin, wherever the map was before. */
 export function MapTab() {
+  const [searchParams] = useSearchParams()
+  return <MapScreen key={searchParams.toString()} linkedPinId={searchParams.get('pin')} />
+}
+
+function MapScreen({ linkedPinId }: { linkedPinId: string | null }) {
   const { language, t } = useLanguage()
   usePageTitle(t('shell.tab.map'))
   const mapElementRef = useRef<HTMLDivElement | null>(null)
   const [townId, setTownId] = useMapTown()
-  const [selected, setSelected] = useState<SelectedPin>(null)
+  const [selected, setSelected] = useState<SelectedPin>(
+    linkedPinId ? { type: 'incident', id: linkedPinId } : null,
+  )
+  const [isList, setIsList] = useState(false)
   const withdrawal = useWithdrawReport()
   const closeCard = useCallback(() => {
     setSelected(null)
@@ -294,7 +462,8 @@ export function MapTab() {
   const map = useLeafletMap(mapElementRef, closeCard)
 
   const { incidents, reports, pins, isLoading, summary } = useTownReports(townId)
-  const { fitTown, moveTo } = useTownView(map, townId, pins, isLoading)
+  const { openPin, openId, position } = whereIs(selected, incidents, reports, pins)
+  const { fitTown, moveTo } = useTownView(map, townId, pins, isLoading, pins[position])
 
   function openPinAt(index: number): void {
     const pin = pins[index]
@@ -302,9 +471,6 @@ export function MapTab() {
     setSelected(pin.id)
     moveTo(pin)
   }
-
-  const openPin = findPin(selected, incidents, reports)
-  const position = pins.findIndex(({ id }) => id.id === selected?.id)
 
   return (
     <div lang={language} className="absolute inset-0 isolate">
@@ -314,67 +480,44 @@ export function MapTab() {
           map={map}
           incidents={incidents}
           reports={reports}
-          selected={selected}
+          selectedId={openId}
           onSelect={setSelected}
         />
       ) : null}
 
-      <div
-        className="pointer-events-none absolute inset-x-0 top-0 z-[800] flex items-start px-4 [&>*]:pointer-events-auto [&>*]:shadow-lg"
-        style={{ paddingTop: 'max(12px, env(safe-area-inset-top, 0px))' }}
-      >
-        <TownSelect
-          townId={townId}
-          onChange={(nextTownId) => {
-            setTownId(nextTownId)
-            setSelected(null)
-          }}
-          label={t('map.filter.byMunicipality')}
-          allLabel={t('town.all')}
-        />
-        <button
-          type="button"
-          onClick={() => {
-            setSelected(null)
-            fitTown()
-          }}
-          aria-label={t('map.recenter')}
-          className="ml-2 flex h-11 w-11 items-center justify-center rounded-full border-0 bg-white text-surface-900"
-        >
-          <Crosshair size={22} aria-hidden="true" />
-        </button>
-      </div>
+      <TopBar
+        townId={townId}
+        onTown={(nextTownId) => {
+          setTownId(nextTownId)
+          setSelected(null)
+        }}
+        isList={isList}
+        onToggleList={() => {
+          setSelected(null)
+          setIsList(!isList)
+        }}
+        onRecenter={() => {
+          setSelected(null)
+          setIsList(false)
+          fitTown()
+        }}
+      />
+      {isList ? <PinList incidents={incidents} now={summary.now} place={summary.place} /> : null}
 
-      <div className="pointer-events-none absolute inset-x-0 bottom-3 z-[1001] mx-auto max-w-lg px-3">
+      <div
+        hidden={isList}
+        className="pointer-events-none absolute inset-x-0 bottom-3 z-[1001] mx-auto max-w-lg px-3"
+      >
         <div className="[&_section]:pointer-events-auto">
-          {openPin ? (
-            <>
-              <MapCredit />
-              <PinCard
-                pin={openPin}
-                next={
-                  <NextPinButton
-                    position={position + 1}
-                    count={pins.length}
-                    onTap={() => {
-                      openPinAt((position + 1) % pins.length)
-                    }}
-                  />
-                }
-                onClose={closeCard}
-                onWithdraw={withdrawal.ask}
-              />
-            </>
-          ) : (
-            <TownBubble
-              {...summary}
-              pinCount={pins.length}
-              onShowPins={() => {
-                openPinAt(0)
-              }}
-              credit={<MapCredit />}
-            />
-          )}
+          <BottomCard
+            openPin={openPin}
+            position={position}
+            pins={pins}
+            summary={summary}
+            onOpen={openPinAt}
+            onClose={closeCard}
+            onWithdraw={withdrawal.ask}
+          />
         </div>
       </div>
 

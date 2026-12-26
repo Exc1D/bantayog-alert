@@ -50,7 +50,7 @@ afterEach(() => {
 describe('FastReport', () => {
   it('offers a call to 911 before any question, and beside Send', () => {
     renderFast()
-    const [call, stickyCall] = screen.getAllByRole('link', { name: 'Call 911' })
+    const [call, stickyCall] = screen.getAllByRole('link', { name: /Call 911/ })
     if (!call) throw new Error('no 911 link')
     expect(stickyCall?.nextElementSibling).toBe(send())
     expect(call).toHaveAttribute('href', 'tel:911')

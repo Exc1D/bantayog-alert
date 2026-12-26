@@ -10,7 +10,7 @@ const { mockToast, mockLinkWithPhoneNumber } = vi.hoisted(() => ({
   mockLinkWithPhoneNumber: vi.fn(),
 }))
 
-vi.mock('../hooks/useOfficialEmergency.js', () => ({ useOfficialEmergency: () => false }))
+vi.mock('../hooks/useOfficialEmergency.js', () => ({ useTownWatch: () => 'calm' }))
 vi.mock('firebase/auth', () => ({
   linkWithPhoneNumber: (...args: unknown[]) => mockLinkWithPhoneNumber(...args),
   // A function, not an arrow: the page constructs it with `new`.
@@ -40,7 +40,7 @@ describe('RegisterPage', () => {
       </MemoryRouter>,
     )
     expect(screen.getByPlaceholderText('+63XXXXXXXXXX')).toBeInTheDocument()
-    expect(screen.getByText('Send verification code')).toBeInTheDocument()
+    expect(screen.getByText('Text me a code')).toBeInTheDocument()
   })
 
   it('says what the screen is for', () => {
@@ -66,7 +66,7 @@ describe('RegisterPage', () => {
     fireEvent.change(screen.getByPlaceholderText('+63XXXXXXXXXX'), {
       target: { value: '+639171234567' },
     })
-    fireEvent.click(screen.getByText('Send verification code'))
+    fireEvent.click(screen.getByText('Text me a code'))
 
     await waitFor(() => {
       expect(mockToast).toHaveBeenCalledWith(
@@ -93,8 +93,6 @@ describe('RegisterPage in Filipino', () => {
     expect(container.querySelector('[lang="fil"]')).not.toBeNull()
     expect(screen.getByRole('heading', { name: 'Gumawa ng account' })).toBeInTheDocument()
     expect(screen.getByLabelText('Ilagay ang iyong numero ng telepono')).toBeInTheDocument()
-    expect(
-      screen.getByRole('button', { name: 'Ipadala ang verification code' }),
-    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'I-text ang code' })).toBeInTheDocument()
   })
 })

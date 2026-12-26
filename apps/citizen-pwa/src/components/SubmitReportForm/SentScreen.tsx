@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 import { MessageSquare, Phone, Share2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useFcmToken } from '../../hooks/useFcmToken.js'
@@ -6,6 +6,7 @@ import { useLanguage } from '../../hooks/useLanguage.js'
 import { hasOwnHotline, useMunicipalityContact } from '../../hooks/useMunicipalityContact.js'
 import type { SubmissionState } from '../../hooks/useSubmissionMachine.js'
 import { useToast } from '../../hooks/useToast.js'
+import { shareText } from '../../lib/share-text.js'
 import { useHaptics } from '../../lib/haptics.js'
 import type { Draft } from '../../services/draft-store.js'
 import { buildSmsReportBody } from '../../services/sms-report-body.js'
@@ -109,13 +110,12 @@ export function SentScreen({
           <Arrived draft={draft} secret={secret} isUrgent={isUrgent} contact={contact} />
         ) : (
           <>
-            <SendAnotherWay {...contact} smsBody={buildSmsReportBody(draft)}>
-              {outcome === 'failed_terminal' ? null : (
-                <button type="button" onClick={onRetry} className="btn btn--primary btn--full">
-                  {t('sent.tryNow')}
-                </button>
-              )}
-            </SendAnotherWay>
+            <SendAnotherWay
+              {...contact}
+              isUrgent={isUrgent}
+              smsBody={buildSmsReportBody(draft)}
+              onRetry={outcome === 'failed_terminal' ? null : onRetry}
+            />
             <Codes publicRef={draft.publicRef} secret={null} />
           </>
         )}
@@ -156,14 +156,23 @@ function Arrived({
   )
 }
 
-function CallNow({ hotline, label }: { hotline: string; label: string }) {
+function Call911({ isLarge = false }: { isLarge?: boolean }) {
   const { t } = useLanguage()
   return (
+    <a
+      href="tel:911"
+      className={`btn btn--red btn--full no-underline ${isLarge ? 'min-h-16 text-xl' : ''}`}
+    >
+      <Phone size={isLarge ? 24 : 20} aria-hidden="true" />
+      {t('fast.call911')}
+    </a>
+  )
+}
+
+function CallNow({ hotline, label }: { hotline: string; label: string }) {
+  return (
     <div className="-mb-4 grid grid-cols-1 gap-3">
-      <a href="tel:911" className="btn btn--red btn--full min-h-16 text-xl no-underline">
-        <Phone size={24} aria-hidden="true" />
-        {t('fast.call911')}
-      </a>
+      <Call911 isLarge />
       <CallOffice hotline={hotline} label={label} />
     </div>
   )
@@ -182,41 +191,84 @@ function CallOffice({ hotline, label }: { hotline: string; label: string }) {
   )
 }
 
-/** The app could not send it yet: a call or a text may still get through. */
+/**
+ * The app could not send it yet: a call or a text may still get through. When
+ * someone is hurt or trapped those come first, and trying the app again last.
+ */
 function SendAnotherWay({
   hotline,
   label,
+  isUrgent,
   smsBody,
-  children,
+  onRetry,
 }: {
   hotline: string
   label: string
+  isUrgent: boolean
   smsBody: string
-  children: ReactNode
+  onRetry: (() => void) | null
+}) {
+  const { t } = useLanguage()
+  const retry = onRetry ? (
+    <button
+      type="button"
+      onClick={onRetry}
+      className={`btn btn--full ${isUrgent ? 'btn--secondary' : 'btn--primary'}`}
+    >
+      {t('sent.tryNow')}
+    </button>
+  ) : null
+  const text = <TextOffice hotline={hotline} smsBody={smsBody} isMain={isUrgent} />
+  const call = <CallOffice hotline={hotline} label={label} />
+  if (isUrgent) {
+    return (
+      <div className="grid grid-cols-1 gap-3">
+        <Call911 isLarge />
+        {text}
+        {call}
+        {retry}
+      </div>
+    )
+  }
+  return (
+    <div className="grid grid-cols-1 gap-3">
+      {retry}
+      <Call911 />
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-3">
+        {call}
+        {text}
+      </div>
+    </div>
+  )
+}
+
+function TextOffice({
+  hotline,
+  smsBody,
+  isMain,
+}: {
+  hotline: string
+  smsBody: string
+  isMain: boolean
 }) {
   const { t } = useLanguage()
   const number = hotline.replace(/[^\d+]/g, '')
   // iPhones expect "&" before the text, every other phone "?".
   const separator = /iPad|iPhone|iPod/.test(navigator.userAgent) ? '&' : '?'
   return (
-    <div className="grid grid-cols-1 gap-3">
-      {children}
-      <a href="tel:911" className="btn btn--red btn--full no-underline">
-        <Phone size={20} aria-hidden="true" />
-        {t('fast.call911')}
-      </a>
-      <div className="grid grid-cols-2 gap-3">
-        <CallOffice hotline={hotline} label={label} />
-        <a
-          href={`sms:${number}${separator}body=${encodeURIComponent(smsBody)}`}
-          className="btn btn--secondary text-center no-underline"
-        >
-          <MessageSquare size={20} aria-hidden="true" className="shrink-0" />
-          {t('sent.sms')}
-        </a>
-      </div>
-    </div>
+    <a
+      href={`sms:${number}${separator}body=${encodeURIComponent(smsBody)}`}
+      className={`btn btn--full min-h-14 text-center no-underline ${isMain ? 'btn--primary' : 'btn--secondary'}`}
+    >
+      <MessageSquare size={20} aria-hidden="true" className="shrink-0" />
+      {t('sent.sms')}
+    </a>
   )
+}
+
+/** Easier to copy by hand. The lookup screen ignores the spaces. */
+function inFours(code: string): string {
+  return code.replace(/(.{4})(?=.)/g, '$1 ')
 }
 
 function Codes({ publicRef, secret }: { publicRef: string; secret: string | null }) {
@@ -229,22 +281,10 @@ function Codes({ publicRef, secret }: { publicRef: string; secret: string | null
       code,
       link: `${window.location.origin}/track/${encodeURIComponent(publicRef)}`,
     })
-    // The share sheet can send it to a relative or a notes app. Not every phone has one.
-    if ('share' in navigator) {
-      try {
-        await navigator.share({ text })
-        return
-      } catch (err: unknown) {
-        if (err instanceof DOMException && err.name === 'AbortError') return
-        console.warn('[SentScreen] could not open the share sheet', err)
-      }
-    }
-    try {
-      await navigator.clipboard.writeText(text)
-      toast(t('secret.copied'), 'success')
-    } catch {
-      toast(t('secret.copyFailed'), 'error')
-    }
+    // The share sheet can send it to a relative or a notes app.
+    const result = await shareText(text)
+    if (result === 'copied') toast(t('secret.copied'), 'success')
+    if (result === 'failed') toast(t('secret.copyFailed'), 'error')
   }
 
   return (
@@ -258,8 +298,8 @@ function Codes({ publicRef, secret }: { publicRef: string; secret: string | null
       {secret ? (
         <>
           <p className="mt-4 font-bold">{t('secret.title')}</p>
-          <code className="mt-1.5 flex min-h-12 items-center break-all rounded-2xl bg-white px-4 font-mono text-lg font-bold">
-            {secret}
+          <code className="mt-1.5 flex min-h-12 items-center break-all rounded-2xl bg-white px-4 font-mono text-[min(1.125rem,5vw)] font-bold">
+            {inFours(secret)}
           </code>
           <p className="mt-2 text-sm leading-snug text-surface-700">{t('secret.save')}</p>
           <button

@@ -43,7 +43,7 @@ describe('SettingsPage', () => {
       </MemoryRouter>,
     )
     expect(screen.getByText('Settings')).toBeInTheDocument()
-    expect(screen.getByText('Push notifications')).toBeInTheDocument()
+    expect(screen.getByText('Alerts on this phone')).toBeInTheDocument()
     expect(screen.getByText('Alert sounds')).toBeInTheDocument()
     expect(screen.getByText('Find my location for me')).toBeInTheDocument()
     expect(screen.getByText(/Reports you write are saved on this phone/)).toBeInTheDocument()

@@ -1,5 +1,5 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import type { MyReport, PublicIncident } from './types.js'
 
@@ -133,7 +133,7 @@ describe('MapTab', () => {
   it('tells everything about a pin in one tap, and offers a report of the same kind', () => {
     setIncidents([incident])
     renderMap()
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('1 active report in Daet')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Fire in Daet')
 
     tapPin('Fire')
     const card = screen.getByRole('region', { name: 'Fire' })
@@ -147,6 +147,18 @@ describe('MapTab', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
     expect(screen.queryByRole('region', { name: 'Fire' })).not.toBeInTheDocument()
+  })
+
+  it('opens the report a link points at, and lists every report as rows', () => {
+    setIncidents([incident])
+    renderMap('/map?pin=inc-1')
+    expect(screen.getByRole('region', { name: 'Fire' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'List' }))
+    expect(screen.queryByRole('region', { name: 'Fire' })).not.toBeInTheDocument()
+    const list = screen.getByRole('region', { name: 'This week in Daet' })
+    fireEvent.click(within(list).getByRole('link', { name: /Fire/ }))
+    expect(screen.getByRole('region', { name: 'Fire' })).toBeInTheDocument()
   })
 
   it('draws my own report once, even when it is also a public incident', () => {

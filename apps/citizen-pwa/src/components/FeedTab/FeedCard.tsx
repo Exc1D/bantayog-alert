@@ -1,15 +1,197 @@
-import { Flag, MapPin, UserRound } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+import {
+  Ellipsis,
+  Flag,
+  Globe,
+  Hand,
+  LifeBuoy,
+  Map as MapIcon,
+  Share2,
+  UserRound,
+} from 'lucide-react'
 import { useLanguage } from '../../hooks/useLanguage.js'
+import { useToast } from '../../hooks/useToast.js'
+import { shareText } from '../../lib/share-text.js'
 import { compactTimeKey } from '../../lib/time-ago.js'
-import type { SituationUpdate } from '../../services/situation-updates.js'
+import type { SituationCondition, SituationUpdate } from '../../services/situation-updates.js'
+import { MESSAGES } from '../../utils/translations.js'
 import { CONDITIONS } from './conditions.js'
+import { Neighbor } from './Neighbor.js'
 
 /** During an official alert one person's "no problem" must not look like an all-clear. */
 const ONE_VIEW = { labelKey: 'feed.card.oneView', icon: UserRound, color: '#50677A' } as const
 
+/** Short words fill the card in big letters, on the colour of what they are about. */
+const SHORT_BODY = 110
+
+const ACTION_CLASS =
+  'flex min-h-12 flex-1 items-center justify-center gap-2 border-0 bg-transparent px-1 text-[0.9375rem] font-bold leading-tight text-surface-700 no-underline active:bg-surface-100'
+
+/** Flagging sits behind the three dots, where people already look for it. */
+function PostMenu({
+  title,
+  isReporting,
+  onReport,
+}: {
+  title: string
+  isReporting: boolean
+  onReport: () => void
+}) {
+  const { t } = useLanguage()
+  const [isOpen, setIsOpen] = useState(false)
+  return (
+    <div className="relative -mr-2 shrink-0 self-start">
+      <button
+        type="button"
+        aria-expanded={isOpen}
+        aria-label={t('feed.more', { title })}
+        onClick={() => {
+          setIsOpen(!isOpen)
+        }}
+        className="flex h-11 w-11 items-center justify-center rounded-full border-0 bg-transparent text-surface-700 active:bg-surface-100"
+      >
+        <Ellipsis size={24} aria-hidden="true" />
+      </button>
+      {isOpen ? (
+        <button
+          type="button"
+          onClick={() => {
+            setIsOpen(false)
+            onReport()
+          }}
+          disabled={isReporting}
+          aria-label={t('feed.card.reportAria', { title })}
+          className="absolute right-0 top-11 z-float flex min-h-12 items-center gap-2 whitespace-nowrap rounded-2xl border-2 border-solid border-surface-200 bg-white px-4 text-base font-bold text-surface-900 shadow-lg"
+        >
+          <Flag size={18} aria-hidden="true" />
+          {t('feed.card.report')}
+        </button>
+      ) : null}
+    </div>
+  )
+}
+
+interface Presentation {
+  icon: (typeof CONDITIONS)[SituationCondition]['icon']
+  color: string
+  label: string
+}
+
+function BigWords({
+  shown: { icon: Icon, color, label },
+  words,
+}: {
+  shown: Presentation
+  words: string
+}) {
+  return (
+    <div
+      className="relative mt-3 flex min-h-[210px] flex-col items-center justify-center overflow-hidden px-6 py-7 text-center text-white"
+      style={{ backgroundColor: color }}
+    >
+      <Icon size={190} className="absolute -bottom-9 -right-7 opacity-15" />
+      <p className="relative m-0 whitespace-pre-wrap break-words font-display text-[min(1.75rem,8.5vw)] font-extrabold leading-[1.15]">
+        {words || label}
+      </p>
+      {words ? (
+        <p className="relative m-0 mt-4 inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-sm font-bold text-surface-900">
+          <span style={{ color }}>
+            <Icon size={17} />
+          </span>
+          {label}
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
+function LongWords({
+  shown: { icon: Icon, color, label },
+  words,
+}: {
+  shown: Presentation
+  words: string
+}) {
+  return (
+    <>
+      <p className="m-0 whitespace-pre-wrap break-words px-4 pt-3 text-[1.0625rem] leading-relaxed">
+        {words}
+      </p>
+      <p
+        className="m-0 mt-3 flex min-h-14 items-center gap-3 px-4 font-display text-xl font-extrabold text-white"
+        style={{ backgroundColor: color }}
+      >
+        <Icon size={26} />
+        {label}
+      </p>
+    </>
+  )
+}
+
+function Actions({
+  update,
+  shareWords,
+  canAgree,
+  onAgree,
+}: {
+  update: SituationUpdate
+  shareWords: string
+  canAgree: boolean
+  onAgree: () => void
+}) {
+  const { t } = useLanguage()
+  const { toast } = useToast()
+
+  async function share(): Promise<void> {
+    const result = await shareText(shareWords)
+    if (result === 'copied') toast(t('secret.copied'), 'success')
+    if (result === 'failed') toast(t('feed.notice.reportFailed'), 'error')
+  }
+
+  return (
+    <div className="mt-1 flex border-t border-surface-200">
+      {update.condition === 'needs_help' ? (
+        <Link to="/report" className={`${ACTION_CLASS} text-danger-600`}>
+          <LifeBuoy size={20} aria-hidden="true" />
+          {t('feed.composer.askForHelp')}
+        </Link>
+      ) : null}
+      {canAgree ? (
+        <button type="button" onClick={onAgree} className={ACTION_CLASS}>
+          <Hand size={20} aria-hidden="true" />
+          {t('feed.same')}
+        </button>
+      ) : null}
+      <Link
+        to={`/map?municipality=${encodeURIComponent(update.municipalityLabel)}`}
+        className={ACTION_CLASS}
+      >
+        <MapIcon size={20} aria-hidden="true" />
+        {t('feed.map')}
+      </Link>
+      <button type="button" onClick={() => void share()} className={ACTION_CLASS}>
+        <Share2 size={20} aria-hidden="true" />
+        {t('feed.share')}
+      </button>
+    </div>
+  )
+}
+
+/** The words, unless the post was one tap and they only repeat the condition. */
+function ownWords(update: SituationUpdate, labelKey: keyof (typeof MESSAGES)['en']): string {
+  const isOnlyTheCondition = Object.values(MESSAGES).some(
+    (messages) => messages[labelKey] === update.body,
+  )
+  return isOnlyTheCondition ? '' : update.body
+}
+
+/** One neighbor's post, laid out the way people know from other apps. */
 export function FeedCard({
   update,
   isEmergency,
+  sameCount,
+  onAgree,
   onReport,
   isReporting,
   position,
@@ -17,6 +199,9 @@ export function FeedCard({
 }: {
   update: SituationUpdate
   isEmergency: boolean
+  /** How many neighbors in this town posted the same thing, this one included. */
+  sameCount: number
+  onAgree: () => void
   onReport: () => void
   isReporting: boolean
   position: number
@@ -26,64 +211,63 @@ export function FeedCard({
   // A post written by a newer app version can carry a condition this one does not know.
   const known = (CONDITIONS as Partial<typeof CONDITIONS>)[update.condition] ?? CONDITIONS.other
   const condition = isEmergency && update.condition === 'safe' ? ONE_VIEW : known
+  const shown: Presentation = { ...condition, label: t(condition.labelKey) }
   const place = [update.barangayLabel, update.municipalityLabel].filter(Boolean).join(', ')
-  const heading = t('feed.card.heading', { condition: t(condition.labelKey), location: place })
+  const heading = t('feed.card.heading', { condition: shown.label, location: place })
   const createdAgo = compactTimeKey(update.createdAt)
+  const words = ownWords(update, known.labelKey)
   const headingId = `feed-post-${update.id}`
+  const isShort = words.length <= SHORT_BODY
+  const body: ReactNode = isShort ? (
+    <BigWords shown={shown} words={words} />
+  ) : (
+    <LongWords shown={shown} words={words} />
+  )
 
   return (
     <article
       aria-labelledby={headingId}
       aria-posinset={position}
       aria-setsize={setSize}
-      className={`rounded-3xl p-4 text-surface-900 ${
-        update.condition === 'needs_help' ? 'bg-[#FFE9E3]' : 'bg-surface-100'
-      }`}
+      className="bg-white pt-3 text-surface-900"
     >
-      <div className="flex items-center gap-3">
-        <span
-          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-white"
-          style={{ backgroundColor: condition.color }}
-        >
-          <condition.icon size={24} />
-        </span>
+      <div className="flex items-center gap-3 px-4">
+        <Neighbor badge={condition} />
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <h2
-              id={headingId}
-              aria-label={heading}
-              className="m-0 font-display text-xl font-extrabold leading-tight"
-            >
-              {t(condition.labelKey)}
-            </h2>
-            <span className="rounded-full bg-[#D5DEDD] px-2.5 py-0.5 text-[0.8125rem] font-bold">
-              {t('feed.card.unverified')}
-            </span>
-          </div>
-          <p className="m-0 flex items-start gap-1 text-sm font-semibold leading-snug">
-            <MapPin size={15} aria-hidden="true" className="mt-0.5 shrink-0" />
-            {place}
+          <h2 id={headingId} aria-label={heading} className="m-0 text-base font-bold leading-tight">
+            {t('feed.neighborIn', { place })}
+          </h2>
+          <p className="m-0 mt-0.5 flex flex-wrap items-center gap-x-1.5 text-sm leading-snug text-surface-700">
+            {t(createdAgo.key, { count: createdAgo.count })}
+            <Globe size={14} aria-hidden="true" />
+            <span className="font-bold">{t('feed.card.unverified')}</span>
           </p>
         </div>
+        <PostMenu title={heading} isReporting={isReporting} onReport={onReport} />
       </div>
-      <p className="m-0 mt-3 whitespace-pre-wrap break-words text-base leading-relaxed">
-        {update.body}
-      </p>
-      <div className="mt-1 flex items-center justify-between gap-2">
-        <span className="text-sm text-surface-700">
-          {t(createdAgo.key, { count: createdAgo.count })}
-        </span>
-        <button
-          type="button"
-          onClick={onReport}
-          disabled={isReporting}
-          aria-label={t('feed.card.reportAria', { title: heading })}
-          className="-mr-2 inline-flex min-h-11 items-center gap-1.5 border-0 bg-transparent px-2 text-sm font-semibold text-surface-700"
-        >
-          <Flag size={15} aria-hidden="true" />
-          {t(isReporting ? 'feed.card.reporting' : 'feed.card.report')}
-        </button>
-      </div>
+      {body}
+      {sameCount > 1 ? (
+        <p className="m-0 flex items-center gap-2 px-4 pt-2.5 text-sm font-semibold">
+          <span
+            className="flex h-6 w-6 items-center justify-center rounded-full text-white"
+            style={{ backgroundColor: condition.color }}
+          >
+            <Hand size={14} aria-hidden="true" />
+          </span>
+          {t('feed.othersSame', { count: sameCount })}
+        </p>
+      ) : null}
+      <Actions
+        update={update}
+        shareWords={t('feed.shareText', {
+          condition: shown.label,
+          place,
+          body: update.body,
+          link: `${window.location.origin}/feed`,
+        })}
+        canAgree={update.condition !== 'needs_help' && condition !== ONE_VIEW}
+        onAgree={onAgree}
+      />
     </article>
   )
 }

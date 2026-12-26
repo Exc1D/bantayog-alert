@@ -10,7 +10,7 @@ const { mockLoadReports, mockHttpsCallable, mockUseOnlineStatus } = vi.hoisted((
   mockHttpsCallable: vi.fn(),
   mockUseOnlineStatus: vi.fn(),
 }))
-vi.mock('../hooks/useOfficialEmergency.js', () => ({ useOfficialEmergency: () => false }))
+vi.mock('../hooks/useOfficialEmergency.js', () => ({ useTownWatch: () => 'calm' }))
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom')
   return { ...actual, useNavigate: () => mockNavigate }
@@ -252,7 +252,7 @@ describe('LookupScreen', () => {
       const user = userEvent.setup()
       renderScreen()
       expect(screen.getByRole('heading', { name: 'Hanapin ang ulat' })).toBeInTheDocument()
-      await user.type(screen.getByPlaceholderText('Ang iyong secret code'), 'anycode')
+      await user.type(screen.getByPlaceholderText('Ang lihim na code mo'), 'anycode')
       await user.click(screen.getByRole('button', { name: 'Hanapin ang ulat ko' }))
       await waitFor(() => {
         expect(screen.getByRole('alert')).toHaveTextContent(/offline ka/i)

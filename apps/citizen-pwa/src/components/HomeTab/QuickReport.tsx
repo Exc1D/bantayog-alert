@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { HeartPulse, LifeBuoy, Phone } from 'lucide-react'
 import { hasOwnHotline, type MunicipalityContact } from '../../hooks/useMunicipalityContact.js'
@@ -61,10 +62,13 @@ export function QuickReport({
   contact,
   townId,
   isEmergency,
+  children,
 }: {
   contact: MunicipalityContact
   townId: string | undefined
   isEmergency: boolean
+  /** What is happening now: after the calls for help, before the ordinary reports. */
+  children?: ReactNode
 }) {
   const { t } = useLanguage()
   return (
@@ -92,6 +96,7 @@ export function QuickReport({
         ))}
       </div>
       <CallRow contact={contact} townId={townId} />
+      <div className="mt-6 empty:hidden">{children}</div>
 
       <ul className="m-0 mt-5 grid list-none grid-cols-4 gap-x-2 gap-y-4 p-0">
         {REPORT_TYPES.map((type) => (

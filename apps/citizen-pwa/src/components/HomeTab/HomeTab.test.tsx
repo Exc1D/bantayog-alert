@@ -112,8 +112,12 @@ describe('Home', () => {
     answerWith({ incidents: [flood] })
     renderHome()
 
-    expect(headline()).toHaveTextContent('1 active report in Daet')
-    expect(screen.getByText('Latest: Flood, 25 minutes ago')).toBeInTheDocument()
+    expect(headline()).toHaveTextContent('Flood in Daet')
+    expect(screen.getByText('1 active report, 25 minutes ago')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Flood: 1. See on the map' })).toHaveAttribute(
+      'href',
+      '/map?municipality=Daet&pin=i1',
+    )
     expect(screen.getByRole('link', { name: 'See it on the map' })).toHaveAttribute(
       'href',
       '/map?municipality=Daet',
@@ -145,11 +149,21 @@ describe('Home', () => {
     renderHome({ alerts: [{ ...stormAlert, municipalityIds: ['basud'] }], unreadAlertCount: 1 })
 
     expect(headline()).toHaveTextContent('No active reports in Daet')
-    expect(screen.getByRole('link', { name: 'Signal No. 3 over Daet' })).toHaveAttribute(
-      'href',
-      '/alerts',
-    )
+    expect(
+      screen.getByRole('link', { name: /Official alert nearby.*Signal No. 3 over Daet/ }),
+    ).toHaveAttribute('href', '/alerts')
     expect(isCalm()).toBe('false')
+    expect(screen.queryByText("Bantay's question today")).not.toBeInTheDocument()
+  })
+
+  it('puts what is happening now after the calls for help, before the ordinary reports', () => {
+    answerWith({ incidents: [flood] })
+    renderHome({ alerts: [stormAlert] })
+    const news = screen.getByRole('region', { name: 'Happening now in Daet' })
+    const call = screen.getByRole('link', { name: 'Call 911' })
+    const tile = screen.getByRole('link', { name: 'Fire' })
+    expect(call.compareDocumentPosition(news)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(news.compareDocumentPosition(tile)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 
   it("offers Daet's hotline in Daet, and only 911 in a town without its own", () => {
@@ -247,9 +261,10 @@ describe('go-bag', () => {
     expect(screen.getByRole('heading', { name: /^Your go.bag is ready!$/ })).toBeInTheDocument()
   })
 
-  it('becomes a plain checklist in an emergency', () => {
+  it('becomes a plain checklist in an emergency, one tap away', () => {
     localStorage.setItem('bantayog_go_bag', JSON.stringify(['water', 'food']))
     renderHome({ alerts: [stormAlert] })
+    fireEvent.click(screen.getByRole('button', { name: /Have these ready/ }))
 
     expect(screen.getByRole('heading', { name: 'Have these ready' })).toBeInTheDocument()
     expect(screen.getByText(/^Not packed yet: Flashlight, Medicine/)).toBeInTheDocument()
