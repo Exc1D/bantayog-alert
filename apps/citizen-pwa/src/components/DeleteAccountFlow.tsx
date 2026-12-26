@@ -65,7 +65,7 @@ export function DeleteAccountFlow({ onGoodbye }: Props) {
           setTyped('')
           setError(null)
         }}
-        className="min-h-11 flex items-center text-sm font-medium bg-transparent border-none p-0 cursor-pointer text-left text-danger-600"
+        className="block min-h-14 w-full border-0 bg-transparent px-0 py-3.5 text-left text-base font-bold text-danger-600"
       >
         {t('account.delete')}
       </button>
@@ -86,18 +86,25 @@ export function DeleteAccountFlow({ onGoodbye }: Props) {
           role="dialog"
           aria-modal="true"
           aria-labelledby="delete-warn-title"
-          className="bg-white rounded-t-2xl sm:rounded-2xl w-full sm:max-w-sm p-6 shadow-xl"
+          className="bg-white rounded-t-3xl sm:rounded-3xl w-full sm:max-w-sm p-6 shadow-xl"
         >
-          <h2 id="delete-warn-title" className="text-base font-bold text-surface-900 mb-3">
+          <h2
+            id="delete-warn-title"
+            className="m-0 mb-3 font-display text-2xl font-extrabold leading-tight text-surface-900"
+          >
             {t('account.deleteTitle')}
           </h2>
-          <p className="text-sm text-surface-600 mb-2">{t('account.deleteIntro')}</p>
-          <ul className="text-sm text-surface-600 mb-4 pl-5 space-y-1 list-disc">
+          <p className="text-[15px] leading-snug text-surface-900 mb-2">
+            {t('account.deleteIntro')}
+          </p>
+          <ul className="text-[15px] leading-snug text-surface-900 mb-4 pl-5 space-y-1 list-disc">
             <li>{t('account.deleteRemovesContact')}</li>
             <li>{t('account.deleteAnonymizes')}</li>
             <li>{t('account.deleteSignsOut')}</li>
           </ul>
-          <p className="text-sm text-surface-500 mb-6">{t('account.deleteFinal')}</p>
+          <p className="text-[15px] leading-snug text-surface-900 mb-6">
+            {t('account.deleteFinal')}
+          </p>
           <div className="flex flex-col gap-2">
             <button
               type="button"
@@ -106,7 +113,7 @@ export function DeleteAccountFlow({ onGoodbye }: Props) {
                 setTyped('')
                 setError(null)
               }}
-              className="w-full h-12 rounded-xl bg-danger-600 text-white font-semibold text-sm border-none cursor-pointer"
+              className="btn btn--red btn--full"
             >
               {t('account.deleteContinue')}
             </button>
@@ -115,7 +122,7 @@ export function DeleteAccountFlow({ onGoodbye }: Props) {
               autoFocus
               type="button"
               onClick={goIdle}
-              className="w-full h-12 rounded-xl bg-surface-100 text-surface-700 font-semibold text-sm border-none cursor-pointer"
+              className="btn btn--secondary btn--full"
             >
               {t('common.cancel')}
             </button>
@@ -126,14 +133,17 @@ export function DeleteAccountFlow({ onGoodbye }: Props) {
           role="dialog"
           aria-modal="true"
           aria-labelledby="delete-confirm-title"
-          className="bg-white rounded-t-2xl sm:rounded-2xl w-full sm:max-w-sm p-6 shadow-xl"
+          className="bg-white rounded-t-3xl sm:rounded-3xl w-full sm:max-w-sm p-6 shadow-xl"
         >
-          <h2 id="delete-confirm-title" className="text-base font-bold text-surface-900 mb-4">
+          <h2
+            id="delete-confirm-title"
+            className="m-0 mb-3 font-display text-2xl font-extrabold leading-tight text-surface-900"
+          >
             {t('account.deleteSure')}
           </h2>
           <label
             htmlFor="delete-confirm"
-            className="block text-sm font-medium text-surface-700 mb-2"
+            className="block mb-2 text-base font-bold text-surface-900"
           >
             {t('account.deleteTypeLabel')}
           </label>
@@ -147,10 +157,10 @@ export function DeleteAccountFlow({ onGoodbye }: Props) {
               setTyped(e.target.value)
             }}
             autoComplete="off"
-            className="w-full h-12 rounded-xl border-2 border-surface-200 px-4 text-sm font-mono focus:border-danger-500 focus:outline-none mb-4 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="min-h-[52px] w-full rounded-2xl border-2 border-surface-200 px-4 text-base font-mono focus:border-danger-500 focus:outline-none mb-4 disabled:opacity-50 disabled:cursor-not-allowed"
           />
           {error && (
-            <p role="alert" className="text-xs text-danger-600 mb-4">
+            <p role="alert" className="mb-4 text-[15px] font-bold text-danger-600">
               {error}
             </p>
           )}
@@ -159,7 +169,7 @@ export function DeleteAccountFlow({ onGoodbye }: Props) {
               type="button"
               disabled={typed !== 'DELETE' || step === 'submitting'}
               onClick={handleConfirm}
-              className="w-full h-12 rounded-xl bg-danger-600 text-white font-semibold text-sm border-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="btn btn--red btn--full"
             >
               {step === 'submitting' ? t('account.deleting') : t('account.deleteConfirm')}
             </button>
@@ -170,7 +180,7 @@ export function DeleteAccountFlow({ onGoodbye }: Props) {
               onClick={() => {
                 if (step !== 'submitting') goIdle()
               }}
-              className="w-full h-12 rounded-xl bg-surface-100 text-surface-700 font-semibold text-sm border-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="btn btn--secondary btn--full"
             >
               {t('common.cancel')}
             </button>

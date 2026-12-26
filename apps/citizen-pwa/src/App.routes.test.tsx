@@ -3,7 +3,6 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 const useMyActiveReportsMock = vi.hoisted(() => vi.fn())
-const splashShown = vi.hoisted(() => vi.fn())
 const onboarding = vi.hoisted(() => ({ isComplete: true }))
 
 vi.mock('./components/MapTab/index.js', () => ({
@@ -26,10 +25,6 @@ vi.mock('./components/AlertsTab.js', () => ({
   AlertsTab: () => <div>Alerts tab</div>,
 }))
 
-vi.mock('./components/IncidentDetailPage.js', () => ({
-  IncidentDetailPage: () => <div>Incident detail</div>,
-}))
-
 vi.mock('./pages/RegisterPage.js', () => ({
   RegisterPage: () => <div>Register page</div>,
 }))
@@ -37,19 +32,6 @@ vi.mock('./pages/RegisterPage.js', () => ({
 vi.mock('./pages/SettingsPage.js', () => ({
   SettingsPage: () => <div>Settings page</div>,
 }))
-
-vi.mock('./pages/SplashScreen.js', async () => {
-  const { useEffect } = await import('react')
-  return {
-    SplashScreen: ({ onDone }: { onDone?: () => void }) => {
-      splashShown()
-      useEffect(() => {
-        onDone?.()
-      }, [onDone])
-      return null
-    },
-  }
-})
 
 vi.mock('./pages/Onboarding.js', () => ({
   Onboarding: () => <div>Onboarding</div>,
@@ -128,23 +110,21 @@ afterEach(() => {
 })
 
 describe('App routes', () => {
-  it('opens a deep link straight away, without the splash', async () => {
+  it('opens a deep link straight away, even on a first visit', async () => {
+    onboarding.isComplete = false
     await renderAppAt('/report')
     expect(await screen.findByText('Report form')).toBeInTheDocument()
-    expect(splashShown).not.toHaveBeenCalled()
   })
 
-  it('shows the splash on the very first visit', async () => {
+  it('says hello on the very first visit', async () => {
     onboarding.isComplete = false
     await renderAppAt('/')
     expect(await screen.findByText('Onboarding')).toBeInTheDocument()
-    expect(splashShown).toHaveBeenCalled()
   })
 
   it('opens straight on Home for someone coming back', async () => {
     await renderAppAt('/')
     expect(screen.getByTestId('home-tab')).toBeInTheDocument()
-    expect(splashShown).not.toHaveBeenCalled()
   })
 
   it('shows Home instead of Map at the index route', async () => {
@@ -193,10 +173,9 @@ describe('App routes', () => {
     })
   })
 
-  it('shows incident detail without shell chrome at /incidents/:id', async () => {
+  it('sends an old incident link to the map', async () => {
     await renderAppAt('/incidents/test-id')
-    expect(await screen.findByText('Incident detail')).toBeInTheDocument()
-    expect(screen.queryByRole('navigation', { name: /main navigation/i })).not.toBeInTheDocument()
+    expect(await screen.findByText('Map tab')).toBeInTheDocument()
   })
 
   it('shows the Response Thread without bottom navigation', async () => {
@@ -222,17 +201,11 @@ describe('App routes', () => {
 
     await renderAppAt('/track/report-123')
 
-    expect(await screen.findByRole('heading', { name: 'Response thread' })).toBeInTheDocument()
-    expect(screen.getByText('report-123')).toBeInTheDocument()
     expect(
-      screen.getByRole('heading', { name: 'Help is on the way', level: 2 }),
+      await screen.findByRole('heading', { name: 'Help is on the way', level: 1 }),
     ).toBeInTheDocument()
-    const currentStage = screen.getByRole('button', {
-      name: /Response coordinated Current/,
-    })
-    expect(currentStage).toHaveAttribute('aria-expanded', 'false')
-    fireEvent.click(currentStage)
-    expect(currentStage).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText('report-123')).toBeInTheDocument()
+    expect(document.querySelector('[aria-current="step"]')).toHaveTextContent('Help arranged')
     expect(screen.queryByRole('navigation', { name: /main navigation/i })).not.toBeInTheDocument()
   })
 

@@ -1,13 +1,17 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import type { MyReport } from '../MapTab/types.js'
 
-const { mockReports, mockHistory, mockError } = vi.hoisted(() => ({
-  mockReports: { current: [] as MyReport[] },
-  mockHistory: { current: [] as { status: string; at: number }[] },
-  mockError: { current: null as string | null },
-}))
+const { mockReports, mockHistory, mockError, mockCancelReport, mockDeleteReport } = vi.hoisted(
+  () => ({
+    mockCancelReport: vi.fn().mockResolvedValue(undefined),
+    mockDeleteReport: vi.fn().mockResolvedValue(undefined),
+    mockReports: { current: [] as MyReport[] },
+    mockHistory: { current: [] as { status: string; at: number }[] },
+    mockError: { current: null as string | null },
+  }),
+)
 
 vi.mock('../../hooks/useMyActiveReports.js', () => ({
   useMyActiveReports: () => ({
@@ -20,6 +24,13 @@ vi.mock('../../hooks/useMyActiveReports.js', () => ({
 }))
 vi.mock('../../hooks/useReportHistory.js', () => ({
   useReportHistory: () => mockHistory.current,
+}))
+
+vi.mock('../../services/callables.js', () => ({
+  cancelReport: (id: string) => mockCancelReport(id) as unknown,
+}))
+vi.mock('../../services/localForageReports.js', () => ({
+  deleteReport: (ref: string) => mockDeleteReport(ref) as unknown,
 }))
 
 import { ResponseThread } from './index.js'
@@ -40,6 +51,7 @@ function renderThread() {
     <MemoryRouter initialEntries={['/reports/ABC123DE']}>
       <Routes>
         <Route path="/reports/:id" element={<ResponseThread />} />
+        <Route path="/profile" element={<p>Profile</p>} />
       </Routes>
     </MemoryRouter>,
   )
@@ -98,6 +110,32 @@ describe('ResponseThread', () => {
   })
 })
 
+describe('Withdrawing a report', () => {
+  const withdrawable: MyReport = { ...flood, id: 'report-1', status: 'awaiting_verify' }
+
+  it('withdraws it after asking, then goes back to Profile', async () => {
+    mockReports.current = [withdrawable]
+    renderThread()
+    fireEvent.click(screen.getByRole('button', { name: 'Withdraw report' }))
+    expect(mockCancelReport).not.toHaveBeenCalled()
+    fireEvent.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Withdraw report' }),
+    )
+    expect(await screen.findByText('Profile')).toBeInTheDocument()
+    expect(mockCancelReport).toHaveBeenCalledWith('report-1')
+    expect(mockDeleteReport).toHaveBeenCalledWith('ABC123DE')
+  })
+
+  it.each([
+    ['responders have taken it up', { ...withdrawable, status: 'assigned' as const }],
+    ['the server has not told us its id', { ...flood, status: 'new' as const }],
+  ])('is not offered once %s', (_, report) => {
+    mockReports.current = [report]
+    renderThread()
+    expect(screen.queryByRole('button', { name: 'Withdraw report' })).not.toBeInTheDocument()
+  })
+})
+
 describe('ResponseThread in Filipino', () => {
   beforeEach(() => {
     setLanguage('fil')
@@ -111,10 +149,9 @@ describe('ResponseThread in Filipino', () => {
     mockHistory.current = [{ status: 'awaiting_verify', at: flood.submittedAt + 120_000 }]
     renderThread()
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Takbo ng tugon' })).toBeInTheDocument()
-    expect(screen.getByText('Ulat ng Baha')).toBeInTheDocument()
+    expect(screen.getByText(/Ulat ng Baha/)).toHaveTextContent('ABC123DE')
     expect(
-      screen.getByRole('heading', { level: 2, name: 'May naitalagang responder' }),
+      screen.getByRole('heading', { level: 1, name: 'May naitalagang responder' }),
     ).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Nakita na ng MDRRMO' })).toBeInTheDocument()
 
@@ -127,7 +164,7 @@ describe('ResponseThread in Filipino', () => {
     mockReports.current = []
     renderThread()
 
-    expect(screen.getByRole('heading', { name: 'Hindi makita ang ulat' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Hindi ko makita ang ulat' })).toBeInTheDocument()
   })
 
   it('says reports could not load, in Filipino', () => {
@@ -135,6 +172,8 @@ describe('ResponseThread in Filipino', () => {
     mockError.current = "We can't load your reports right now"
     renderThread()
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Hindi makuha ang iyong mga ulat ngayon')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
+      'Hindi makuha ang iyong mga ulat ngayon',
+    )
   })
 })

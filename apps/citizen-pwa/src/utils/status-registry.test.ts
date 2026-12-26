@@ -10,7 +10,6 @@ import {
 describe('status registry', () => {
   it('provides an icon and label for every operational stage', () => {
     for (const stage of [
-      'saved',
       'received',
       'being_reviewed',
       'response_coordinated',

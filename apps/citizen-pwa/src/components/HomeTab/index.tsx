@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronRight, Siren } from 'lucide-react'
 import type { AlertDoc } from '@bantayog/shared-types'
 import { useHomeTown } from '../../hooks/useHomeTown.js'
+import { useNow } from '../../hooks/useNow.js'
 import { useLanguage } from '../../hooks/useLanguage.js'
 import { useMunicipalityContact } from '../../hooks/useMunicipalityContact.js'
 import { usePublicIncidents } from '../../hooks/usePublicIncidents.js'
@@ -31,19 +31,6 @@ const NOT_ASKED: IncidentResult = {
   checkedAt: null,
   loading: false,
   error: null,
-}
-
-function useNow(): number {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      setNow(Date.now())
-    }, 60_000)
-    return () => {
-      window.clearInterval(timer)
-    }
-  }, [])
-  return now
 }
 
 /** The town picked on this phone, or else where the person last reported from. */

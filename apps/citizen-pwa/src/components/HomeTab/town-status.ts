@@ -29,6 +29,8 @@ export interface TownStatusInput {
   incidentsLoading: boolean
   now: number
   townId: string | undefined
+  /** The whole province at once, as the Map can show. */
+  isEveryTown?: boolean
 }
 
 export type TownStatus =
@@ -58,7 +60,11 @@ export function byUrgency(a: AlertDoc, b: AlertDoc): number {
   return SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] || b.publishedAt - a.publishedAt
 }
 
-function leadingAlert({ alerts, now, townId }: TownStatusInput): AlertDoc | undefined {
+export function leadingAlert({
+  alerts,
+  now,
+  townId,
+}: Pick<TownStatusInput, 'alerts' | 'now' | 'townId'>): AlertDoc | undefined {
   return alerts
     .filter((alert) => isCurrentAlert(alert, now) && coversTown(alert, townId))
     .sort(byUrgency)[0]
@@ -97,7 +103,7 @@ export function getTownStatus(input: TownStatusInput): TownStatus {
       isEmergency: isEmergencyAlert(alert),
     }
   }
-  if (!input.townId) return { kind: 'choose' }
+  if (!input.townId && !input.isEveryTown) return { kind: 'choose' }
 
   const active = input.incidents
     .filter(isActiveIncident)

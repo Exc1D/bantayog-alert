@@ -53,7 +53,7 @@ vi.mock('framer-motion', async () => {
 })
 
 beforeEach(() => {
-  // Mock localStorage for ReportStatusPill
+  // Mock localStorage for ResponderNotice
   const storage = new Map<string, string>()
   vi.stubGlobal('localStorage', {
     getItem: (key: string) => storage.get(key) ?? null,
@@ -212,57 +212,52 @@ describe('CitizenShell', () => {
 
   it('shows offline banner when navigatorOnline is false', () => {
     renderShell('/', { offline: true, queueCount: 3 })
-    expect(screen.getByText('Offline. 3 reports queued')).toBeInTheDocument()
+    expect(screen.getByText('No signal. 3 reports are waiting to send.')).toBeInTheDocument()
   })
 
   it('hides offline banner when online', () => {
     renderShell('/')
-    expect(screen.queryByText(/offline/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/no signal/i)).not.toBeInTheDocument()
   })
 
-  it('renders the report status pill when there is an active report', () => {
-    renderShell('/', {
-      activeReports: [
-        {
-          publicRef: 'a1b2c3d4',
-          reportType: 'flood',
-          severity: 'high',
-          lat: 14.11,
-          lng: 122.95,
-          submittedAt: 1713350400000,
-          status: 'awaiting_verify',
-          municipalityLabel: 'Daet',
-        },
-      ],
-    })
-    expect(screen.getByRole('button', { name: /active report/i })).toBeInTheDocument()
-  })
+  const assignedReport = {
+    publicRef: 'a1b2c3d4',
+    reportType: 'flood',
+    severity: 'high',
+    lat: 14.11,
+    lng: 122.95,
+    submittedAt: 1713350400000,
+    status: 'assigned',
+    municipalityLabel: 'Daet',
+  }
 
-  it('shows a centered notification when responders are on their way', () => {
-    renderShell('/', {
-      activeReports: [
-        {
-          publicRef: 'a1b2c3d4',
-          reportType: 'flood',
-          severity: 'high',
-          lat: 14.11,
-          lng: 122.95,
-          submittedAt: 1713350400000,
-          status: 'assigned',
-          municipalityLabel: 'Daet',
-        },
-      ],
-    })
-
+  it('says once per report that responders are on their way', () => {
+    const { unmount } = renderShell('/', { activeReports: [assignedReport] })
     const dialog = screen.getByRole('dialog', { name: /responders are on their way/i })
-    expect(dialog).toHaveTextContent('Flood')
-    expect(dialog.className).toContain('top-1/2')
+    expect(dialog).toHaveTextContent('Flood in Daet has been assigned to responders.')
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    unmount()
+
+    // The next visit stays quiet about it, but not about another report.
+    renderShell('/', {
+      activeReports: [
+        assignedReport,
+        { ...assignedReport, publicRef: 'e5f6a7b8', reportType: 'fire', status: 'en_route' },
+      ],
+    })
+    expect(screen.getByRole('dialog')).toHaveTextContent('Fire in Daet')
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
-  it('does not render the status pill when no active reports', () => {
-    renderShell('/')
-    expect(screen.queryByRole('button', { name: /active report/i })).not.toBeInTheDocument()
-  })
+  it.each(['new', 'awaiting_verify', 'resolved'])(
+    'does not interrupt for a %s report',
+    (status) => {
+      renderShell('/', { activeReports: [{ ...assignedReport, status }] })
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    },
+  )
 
   const floodAlert = {
     id: 'alert-1',
@@ -278,7 +273,6 @@ describe('CitizenShell', () => {
 
     const dialog = screen.getByRole('dialog', { name: /flood alert/i })
     expect(dialog).toHaveTextContent('Responders are on their way')
-    expect(dialog.className).toContain('top-1/2')
   })
 
   it.each([
@@ -313,7 +307,7 @@ describe('CitizenShell in Filipino', () => {
 
   it('shows the offline banner in Filipino', () => {
     renderShell('/', { offline: true, queueCount: 3 })
-    expect(screen.getByText('Offline. 3 ulat ang naghihintay maipadala')).toBeInTheDocument()
+    expect(screen.getByText('Walang signal. 3 ulat ang naghihintay maipadala.')).toBeInTheDocument()
   })
 
   it('tells the responder notice in Filipino', () => {

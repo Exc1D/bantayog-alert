@@ -22,9 +22,9 @@ describe('Toggle', () => {
     expect(screen.getByRole('switch')).toHaveAttribute('aria-checked', 'true')
   })
 
-  it('gives the switch a 44px touch target around the small track', () => {
+  it('gives the switch a 44px touch target around the track', () => {
     render(<Toggle checked={false} onChange={() => {}} label="Test" />)
-    expect(screen.getByRole('switch')).toHaveClass('w-11', 'h-11')
+    expect(screen.getByRole('switch')).toHaveClass('w-14', 'h-11')
   })
 
   it('toggles on click', () => {

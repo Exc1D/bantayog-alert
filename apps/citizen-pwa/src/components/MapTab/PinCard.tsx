@@ -1,0 +1,159 @@
+import type { ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+import { MapPin, X } from 'lucide-react'
+import { useLanguage } from '../../hooks/useLanguage.js'
+import { relativeTimeKey } from '../../lib/time-ago.js'
+import { statusMeta } from '../../utils/incident-meta.js'
+import {
+  getHazardTypePresentation,
+  getOperationalStagePresentation,
+  getSeverityPresentation,
+} from '../../utils/status-registry.js'
+import { buildTrackingTimeline } from '../../utils/tracking-timeline.js'
+import { isActiveIncident } from '../HomeTab/town-status.js'
+import type { MyReport, PublicIncident } from './types.js'
+
+const BUTTON_CLASS =
+  'chunky flex min-h-[52px] items-center justify-center rounded-2xl px-4 pb-1 text-center text-base font-bold leading-tight no-underline'
+
+/** Everything about one pin in one card, so a tap on the map is enough. */
+function CardShell({
+  reportType,
+  title,
+  place,
+  time,
+  onClose,
+  children,
+}: {
+  reportType: string
+  title: string
+  place: string
+  time: string
+  onClose: () => void
+  children: ReactNode
+}) {
+  const { language, t } = useLanguage()
+  const hazard = getHazardTypePresentation(reportType)
+  return (
+    <section
+      aria-label={title}
+      lang={language}
+      className="relative rounded-[26px] bg-white p-4 text-surface-900 shadow-lg"
+    >
+      <button
+        type="button"
+        aria-label={t('common.close')}
+        onClick={onClose}
+        className="absolute right-2.5 top-2.5 flex h-11 w-11 items-center justify-center rounded-full border-0 bg-surface-100 text-surface-900"
+      >
+        <X size={20} aria-hidden="true" />
+      </button>
+      <div className="flex items-start gap-3 pr-12">
+        <span
+          className="flex h-14 w-14 shrink-0 items-center justify-center rounded-[18px] text-white"
+          style={{ backgroundColor: hazard.colorToken }}
+        >
+          <hazard.icon size={30} />
+        </span>
+        <div className="min-w-0">
+          <h2 className="m-0 font-display text-[22px] font-extrabold leading-tight">{title}</h2>
+          <p className="m-0 mt-0.5 flex items-start gap-1 text-[15px] font-semibold leading-snug">
+            <MapPin size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
+            {place}
+          </p>
+          <p className="m-0 text-sm text-surface-700">{time}</p>
+        </div>
+      </div>
+      {children}
+    </section>
+  )
+}
+
+export function IncidentCard({
+  incident,
+  onClose,
+}: {
+  incident: PublicIncident
+  onClose: () => void
+}) {
+  const { t } = useLanguage()
+  const severity = getSeverityPresentation(incident.severity)
+  const reported = relativeTimeKey(incident.submittedAt)
+  return (
+    <CardShell
+      reportType={incident.reportType}
+      title={t(getHazardTypePresentation(incident.reportType).labelKey)}
+      place={[incident.barangayId, incident.municipalityLabel].filter(Boolean).join(', ')}
+      time={t('map.detail.reported', { time: t(reported.key, { count: reported.count }) })}
+      onClose={onClose}
+    >
+      <p className="m-0 mt-3 flex flex-wrap items-center gap-2 text-sm font-bold">
+        {isActiveIncident(incident) ? (
+          <span
+            className="inline-flex items-center gap-1 rounded-full px-3 py-1.5"
+            style={{ backgroundColor: severity.bg, color: severity.fg }}
+          >
+            <severity.icon size={15} />
+            {t(severity.labelKey)}
+          </span>
+        ) : null}
+        <span className="rounded-full bg-surface-100 px-3 py-1.5">
+          {t(statusMeta(incident.status).labelKey)}
+        </span>
+      </p>
+      <Link
+        to={`/report?type=${encodeURIComponent(incident.reportType)}`}
+        className={`${BUTTON_CLASS} mt-4 bg-brand-600 text-white`}
+      >
+        {t('map.detail.reportSimilar')}
+      </Link>
+    </CardShell>
+  )
+}
+
+export function MyReportCard({
+  report,
+  onClose,
+  onWithdraw,
+}: {
+  report: MyReport
+  onClose: () => void
+  /** Absent once responders have taken the report up. */
+  onWithdraw: (() => void) | null
+}) {
+  const { t } = useLanguage()
+  const timeline = buildTrackingTimeline(report)
+  const stage = getOperationalStagePresentation(timeline.currentStage)
+  const reported = relativeTimeKey(report.submittedAt)
+  return (
+    <CardShell
+      reportType={report.reportType}
+      title={t('map.detail.yourReport', {
+        hazard: t(getHazardTypePresentation(report.reportType).labelKey),
+      })}
+      place={report.municipalityLabel ?? t('town.province')}
+      time={t('map.detail.reported', { time: t(reported.key, { count: reported.count }) })}
+      onClose={onClose}
+    >
+      <p className="m-0 mt-3 flex items-start gap-2 rounded-2xl bg-brand-100 px-3.5 py-3 text-[15px] font-bold leading-snug">
+        <stage.icon size={19} className="mt-px shrink-0 text-brand-600" />
+        {t(timeline.headline)}
+      </p>
+      <Link
+        to={`/track/${encodeURIComponent(report.publicRef)}`}
+        className={`${BUTTON_CLASS} mt-3 bg-brand-600 text-white`}
+      >
+        {t('map.detail.viewFullResponse')}
+      </Link>
+      {onWithdraw ? (
+        <button
+          type="button"
+          onClick={onWithdraw}
+          className="mt-1 min-h-11 w-full border-0 bg-transparent text-[15px] font-bold text-danger-600"
+        >
+          {t('map.peek.withdrawLabel')}
+        </button>
+      ) : null}
+    </CardShell>
+  )
+}

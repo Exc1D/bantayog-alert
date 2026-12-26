@@ -1,30 +1,21 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Bell, ChevronDown, MapPin, Siren } from 'lucide-react'
+import { Bell, Siren } from 'lucide-react'
 import { setHomeTown } from '../../hooks/useHomeTown.js'
 import { useLanguage } from '../../hooks/useLanguage.js'
 import { useHaptics } from '../../lib/haptics.js'
-import { compactTimeKey, relativeTimeKey } from '../../lib/time-ago.js'
-import { getHazardTypePresentation, getSeverityPresentation } from '../../utils/status-registry.js'
+import { compactTimeKey } from '../../lib/time-ago.js'
+import { getSeverityPresentation } from '../../utils/status-registry.js'
 import type { MessageKey } from '../../utils/translations.js'
-import { MUNI_LABELS_SORTED } from '../SubmitReportForm/location-constants.js'
+import { MUNICIPALITY_LABELS } from '../SubmitReportForm/location-constants.js'
+import { TownSelect } from '../TownSelect.js'
 import { Bantay, type BantayMood } from './Bantay.js'
 import { Backpack } from './Backpack.js'
 import type { TownGift } from './daily-questions.js'
 import { GO_BAG_ITEMS, GO_BAG_SECTION_ID, type GoBag } from './go-bag.js'
 import type { TownStatus } from './town-status.js'
+import { isCalmStatus, moodFor, statusMessage } from './town-message.js'
 import { skyForHour, TownScene, type Sky } from './TownScene.js'
-
-/** Nothing known to be wrong anywhere: only then may Bantay play. */
-function isCalmStatus(status: TownStatus): boolean {
-  return status.kind === 'choose' || (status.kind === 'quiet' && !status.alertElsewhere)
-}
-
-function moodFor(status: TownStatus): BantayMood {
-  if (status.kind === 'alert' && status.isEmergency) return 'alarm'
-  if (status.kind === 'unknown') return 'lost'
-  return isCalmStatus(status) ? 'happy' : 'alert'
-}
 
 function skyFor(status: TownStatus, now: number): Sky {
   if (status.kind === 'alert') return status.isEmergency ? 'emergency' : 'active'
@@ -38,49 +29,6 @@ function greetingKey(now: number): MessageKey {
   if (hour < 12) return 'home.greeting.morning'
   if (hour < 18) return 'home.greeting.afternoon'
   return 'home.greeting.evening'
-}
-
-/** The phone's own list picker: familiar, and works with every screen reader. */
-function TownPicker({
-  townId,
-  isLarge = false,
-}: {
-  townId: string | undefined
-  isLarge?: boolean
-}) {
-  const { t } = useLanguage()
-  return (
-    <label
-      className={`relative inline-flex items-center gap-1.5 font-bold text-surface-900 focus-within:ring-4 focus-within:ring-surface-900 ${
-        isLarge
-          ? 'chunky mt-3 min-h-12 w-full justify-center rounded-2xl bg-[#FFC93C] px-4 text-lg'
-          : 'min-h-11 rounded-full bg-white px-3.5 text-base'
-      }`}
-    >
-      <MapPin size={18} aria-hidden="true" className="text-[#D93A22]" />
-      <span aria-hidden="true">
-        {MUNI_LABELS_SORTED.find(({ id }) => id === townId)?.label ?? t('home.town.choose')}
-      </span>
-      <ChevronDown size={18} aria-hidden="true" />
-      <select
-        aria-label={t('home.town.label')}
-        value={townId ?? ''}
-        onChange={(event) => {
-          setHomeTown(event.target.value)
-        }}
-        className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-      >
-        <option value="" disabled>
-          {t('home.town.choose')}
-        </option>
-        {MUNI_LABELS_SORTED.map(({ id, label }) => (
-          <option key={id} value={id}>
-            {label}
-          </option>
-        ))}
-      </select>
-    </label>
-  )
 }
 
 function AlertsBell({ unreadCount }: { unreadCount: number }) {
@@ -102,58 +50,6 @@ function AlertsBell({ unreadCount }: { unreadCount: number }) {
       ) : null}
     </Link>
   )
-}
-
-interface Message {
-  title: string
-  body?: string
-}
-
-type Translate = ReturnType<typeof useLanguage>['t']
-
-function activeMessage(
-  { incidents, isStale }: Extract<TownStatus, { kind: 'active' }>,
-  place: string,
-  now: number,
-  t: Translate,
-): Message {
-  const count = incidents.length
-  const title = t(count === 1 ? 'home.now.activeOne' : 'home.now.activeMany', { count, place })
-  const newest = incidents[0]
-  if (!newest) return { title }
-  if (isStale) return { title, body: t('home.now.stale') }
-  const hazard = t(getHazardTypePresentation(newest.reportType).labelKey)
-  const ago = relativeTimeKey(newest.submittedAt, now)
-  return {
-    title,
-    body: t('home.now.latest', { hazard, time: t(ago.key, { count: ago.count }) }),
-  }
-}
-
-const CLOCK = new Intl.DateTimeFormat('en-PH', { hour: 'numeric', minute: '2-digit' })
-
-function statusMessage(
-  status: TownStatus,
-  { place, now, checkedAt }: { place: string; now: number; checkedAt: number | null },
-  t: Translate,
-): Message {
-  switch (status.kind) {
-    case 'alert':
-      return { title: status.alert.title, body: status.alert.body }
-    case 'choose':
-      return { title: t('home.now.chooseTitle'), body: t('home.now.chooseBody') }
-    case 'checking':
-      return { title: t('home.now.checking', { place }) }
-    case 'unknown':
-      return { title: t('home.now.unknownTitle', { place }), body: t('home.now.unknownBody') }
-    case 'quiet':
-      return {
-        title: t('home.now.quietTitle', { place }),
-        body: t('home.now.quietBody', { time: CLOCK.format(checkedAt ?? now) }),
-      }
-    case 'active':
-      return activeMessage(status, place, now, t)
-  }
 }
 
 function Eyebrow({ status, now }: { status: TownStatus; now: number }) {
@@ -191,7 +87,7 @@ function StatusAction({
   const { t } = useLanguage()
   switch (status.kind) {
     case 'choose':
-      return <TownPicker townId={undefined} isLarge />
+      return <TownSelect townId="" onChange={setHomeTown} label={t('home.town.label')} isLarge />
     case 'active':
       return (
         <Link
@@ -359,9 +255,10 @@ export function TownStatusScene({
   packed: GoBag['packed']
   gifts: readonly TownGift[]
 }) {
+  const { t } = useLanguage()
   const isCalm = isCalmStatus(status)
   const sky = skyFor(status, now)
-  const place = MUNI_LABELS_SORTED.find(({ id }) => id === townId)?.label ?? ''
+  const place = MUNICIPALITY_LABELS[townId ?? ''] ?? ''
   const hasBag = packed.length > 0
   return (
     <header
@@ -376,7 +273,11 @@ export function TownStatusScene({
         className="flex items-center justify-between px-4"
         style={{ paddingTop: 'max(12px, env(safe-area-inset-top, 0px))' }}
       >
-        {townId ? <TownPicker townId={townId} /> : <span />}
+        {townId ? (
+          <TownSelect townId={townId} onChange={setHomeTown} label={t('home.town.label')} />
+        ) : (
+          <span />
+        )}
         <AlertsBell unreadCount={unreadAlertCount} />
       </div>
       <StatusBubble status={status} place={place} now={now} checkedAt={checkedAt} hasBag={hasBag} />

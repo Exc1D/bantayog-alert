@@ -6,25 +6,18 @@ const LANGUAGE_OPTIONS: readonly { value: Language; label: string }[] = [
   { value: 'fil', label: 'Filipino' },
 ]
 
-/**
- * English / Filipino choice. The heading is in both languages and each option
- * is written in its own language, so either reader can find it.
- */
+/** English / Filipino choice. Each option is written in its own language. */
 export function LanguagePicker() {
   const { language, setLanguage, t } = useLanguage()
   return (
-    <fieldset className="m-0 p-0 border-0">
-      <legend className="text-xs font-semibold uppercase tracking-wider px-4 pt-6 pb-2 text-surface-600">
-        {t('language.heading')}
-      </legend>
-      <div className="bg-white px-4 py-3 flex gap-2">
+    <fieldset className="m-0 border-0 p-0">
+      <legend className="sr-only">{t('language.heading')}</legend>
+      <div className="flex gap-1 rounded-full bg-white p-1 ring-1 ring-surface-200">
         {LANGUAGE_OPTIONS.map((option) => (
           <label
             key={option.value}
-            className={`flex-1 min-h-11 flex items-center justify-center rounded-xl border-2 text-sm font-semibold cursor-pointer has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand-600 ${
-              language === option.value
-                ? 'border-brand-600 bg-brand-50 text-brand-600'
-                : 'border-surface-200 text-[#25292a]'
+            className={`flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-full px-4 text-base font-bold has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-600 ${
+              language === option.value ? 'bg-surface-900 text-white' : 'text-surface-900'
             }`}
           >
             <input

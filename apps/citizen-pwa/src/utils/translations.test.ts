@@ -18,11 +18,9 @@ describe('translations', () => {
   })
 
   it('fills placeholders and leaves unknown ones visible', () => {
-    expect(translate('en', 'settings.storageUsage', { used: '1.5', total: 200 })).toBe(
-      'Using 1.5 MB of 200 MB',
+    expect(translate('en', 'profile.ready.bag', { count: 3, total: 12 })).toBe(
+      'Go-bag: 3 of 12 packed.',
     )
-    expect(translate('en', 'settings.storageUsage', { used: '1.5' })).toBe(
-      'Using 1.5 MB of {total} MB',
-    )
+    expect(translate('en', 'profile.ready.bag', { count: 3 })).toBe('Go-bag: 3 of {total} packed.')
   })
 })

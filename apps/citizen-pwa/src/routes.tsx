@@ -1,16 +1,14 @@
 import {
   createBrowserRouter,
   RouterProvider,
+  Navigate,
   Outlet,
-  useNavigate,
   useLocation,
 } from 'react-router-dom'
-import { useState, useCallback, lazy, Suspense, type ComponentType } from 'react'
-import { AnimatePresence } from 'framer-motion'
+import { lazy, Suspense, type ComponentType } from 'react'
 import { CitizenShell } from './components/CitizenShell.js'
 import { HomeTab } from './components/HomeTab/index.js'
 import { SubmitReportForm } from './components/SubmitReportForm/index.js'
-import { SplashScreen } from './pages/SplashScreen.js'
 import { useUIStore } from './lib/store.js'
 import { ErrorBoundary } from './components/ErrorBoundary.js'
 import { useResumeRegistration } from './hooks/useResumeRegistration.js'
@@ -41,9 +39,6 @@ const Onboarding = lazyWithRetry(() =>
 )
 const FeedTab = lazyWithRetry(() =>
   import('./components/FeedTab.js').then((m) => ({ default: m.FeedTab })),
-)
-const IncidentDetailPage = lazyWithRetry(() =>
-  import('./components/IncidentDetailPage.js').then((m) => ({ default: m.IncidentDetailPage })),
 )
 const ProfileTab = lazyWithRetry(() =>
   import('./components/ProfileTab.js').then((m) => ({ default: m.ProfileTab })),
@@ -87,35 +82,14 @@ function RouteFallback() {
 }
 
 function RootLayout() {
-  const navigate = useNavigate()
   const { pathname } = useLocation()
   const hasCompletedOnboarding = useUIStore((s) => s.hasCompletedOnboarding)
-  // The splash is a 2.5 s hello for the very first visit. Someone coming back
-  // to check on their town, or arriving by a deep link, never waits behind it.
-  const [showSplash, setShowSplash] = useState(() => pathname === '/' && !hasCompletedOnboarding)
   useResumeRegistration()
 
-  const onSplashDone = useCallback(() => {
-    setShowSplash(false)
-    const isAuthPage = pathname === '/login' || pathname === '/register'
-    if (!hasCompletedOnboarding && !isAuthPage) {
-      void navigate('/onboarding', { replace: true })
-    }
-  }, [hasCompletedOnboarding, navigate, pathname])
-
-  const onReportNow = useCallback(() => {
-    setShowSplash(false)
-    void navigate('/report')
-  }, [navigate])
-
-  return (
-    <>
-      <AnimatePresence>
-        {showSplash && <SplashScreen onDone={onSplashDone} onReportNow={onReportNow} />}
-      </AnimatePresence>
-      <Outlet />
-    </>
-  )
+  // Only the front door says hello first: a deep link, or someone who came to
+  // report, goes straight to what they need.
+  if (pathname === '/' && !hasCompletedOnboarding) return <Navigate to="/onboarding" replace />
+  return <Outlet />
 }
 
 const router = createBrowserRouter([
@@ -169,15 +143,8 @@ const router = createBrowserRouter([
           </CitizenShell>
         ),
       },
-      {
-        path: 'incidents/:id',
-        element: (
-          <Suspense fallback={<RouteFallback />}>
-            <IncidentDetailPage />
-          </Suspense>
-        ),
-        handle: { hideBottomNav: true },
-      },
+      // The map's card shows everything the old incident page did.
+      { path: 'incidents/:id', element: <Navigate to="/map" replace /> },
       {
         path: 'track/:id',
         element: (

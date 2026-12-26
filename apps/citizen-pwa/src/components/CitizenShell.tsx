@@ -2,25 +2,16 @@ import type { ReactNode } from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
-import {
-  House,
-  Map,
-  MessagesSquare,
-  Megaphone,
-  User,
-  WifiOff,
-  FileText,
-  X,
-  Siren,
-} from 'lucide-react'
+import { House, Map, MessagesSquare, Megaphone, User, WifiOff, FileText } from 'lucide-react'
 import { useOfflineQueueCount } from '../hooks/useOfflineQueueCount.js'
-import { ReportStatusPill } from './ReportStatusPill.js'
+import { ResponderNotice } from './ResponderNotice.js'
 import { useAlertReadState } from '../hooks/useAlertReadState.js'
 import { useAlerts } from '../hooks/useAlerts.js'
 import { useMyActiveReports } from '../hooks/useMyActiveReports.js'
 import { useUIStore } from '../lib/store.js'
 import { useReducedMotion } from '../hooks/useReducedMotion.js'
 import { wizardSnapshot } from '../services/wizard-snapshot.js'
+import { Bantay } from './HomeTab/Bantay.js'
 import { isCurrentAlert } from './HomeTab/town-status.js'
 import { HomeDataProvider } from './HomeTab/HomeDataContext.js'
 import { useLanguage } from '../hooks/useLanguage.js'
@@ -232,43 +223,34 @@ export function CitizenShell({ children }: { children: ReactNode }) {
                 aria-modal="true"
                 aria-labelledby="foreground-alert-title"
                 lang={language}
-                className="absolute left-1/2 top-1/2 w-[min(92vw,24rem)] -translate-x-1/2 -translate-y-1/2 rounded-2xl bg-white p-5 shadow-2xl"
+                className="absolute left-1/2 top-1/2 max-h-[85dvh] w-[min(92vw,24rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-[26px] bg-white p-5 text-center text-surface-900"
               >
-                <div className="mb-3 flex items-start gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-danger-600/10 text-danger-600">
-                    <Siren size={20} aria-hidden="true" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <h2
-                      id="foreground-alert-title"
-                      className="m-0 text-lg font-bold text-surface-900"
-                    >
-                      {modalAlert.title}
-                    </h2>
-                    <p className="mt-1 text-sm leading-relaxed text-surface-700">
-                      {modalAlert.body}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    aria-label={t('shell.alert.dismiss')}
-                    className="rounded-full p-2 text-surface-500 active:bg-surface-100"
-                    onClick={() => {
-                      markAsRead(modalAlert.id)
-                    }}
-                  >
-                    <X size={18} />
-                  </button>
-                </div>
+                <Bantay mood="alarm" className="mx-auto block h-32 w-auto" />
+                <h2
+                  id="foreground-alert-title"
+                  className="m-0 mt-2 text-balance font-display text-[27px] font-extrabold leading-tight"
+                >
+                  {modalAlert.title}
+                </h2>
+                <p className="m-0 mt-1 text-base leading-snug">{modalAlert.body}</p>
                 <button
                   type="button"
-                  className="mt-2 h-11 w-full rounded-lg border-none bg-brand-600 text-sm font-bold text-white"
+                  className="btn btn--red btn--full mt-4"
                   onClick={() => {
                     markAsRead(modalAlert.id)
                     handleNav('/alerts')
                   }}
                 >
                   {t('shell.alert.view')}
+                </button>
+                <button
+                  type="button"
+                  className="mt-1 min-h-11 w-full border-0 bg-transparent text-base font-bold text-surface-900"
+                  onClick={() => {
+                    markAsRead(modalAlert.id)
+                  }}
+                >
+                  {t('common.close')}
                 </button>
               </div>
             </div>
@@ -279,14 +261,14 @@ export function CitizenShell({ children }: { children: ReactNode }) {
             {showOfflineBanner && (
               <motion.div
                 {...bannerMotion}
-                className="shrink-0 z-toast bg-warning-400/10 border-b border-warning-400/30 px-4 py-2 flex items-center justify-center gap-2"
+                className="shrink-0 z-toast flex items-center justify-center gap-2 bg-[#FFC93C] px-4 py-2 text-surface-900"
                 role="status"
                 aria-live="polite"
                 aria-atomic="true"
                 lang={language}
               >
-                <WifiOff size={16} className="text-warning-500" />
-                <span className="text-sm font-medium text-warning-500">
+                <WifiOff size={18} aria-hidden="true" className="shrink-0" />
+                <span className="text-[15px] font-bold leading-snug">
                   {queueCount > 0
                     ? t(queueCount === 1 ? 'shell.offline.queuedOne' : 'shell.offline.queuedMany', {
                         count: queueCount,
@@ -303,30 +285,22 @@ export function CitizenShell({ children }: { children: ReactNode }) {
             {showDraftBanner && (
               <motion.div
                 {...bannerMotion}
-                className="shrink-0 z-toast bg-brand-50 border-b border-brand-200 px-4 py-2 flex flex-wrap items-center gap-2"
+                className="shrink-0 z-toast flex flex-wrap items-center gap-x-3 gap-y-1 bg-brand-100 px-4 py-2 text-surface-900"
                 role="status"
                 aria-label={t('shell.draft.label')}
                 aria-live="polite"
                 aria-atomic="true"
                 lang={language}
               >
-                <FileText size={16} className="text-brand-600 shrink-0" aria-hidden="true" />
+                <FileText size={20} className="shrink-0" aria-hidden="true" />
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-surface-900 m-0">
+                  <p className="m-0 text-[15px] font-bold leading-snug">
                     {t(
                       isConfirmingDiscard ? 'shell.draft.discardTitle' : 'shell.draft.resumeTitle',
                     )}
                   </p>
                   {isConfirmingDiscard ? (
-                    <p className="text-xs text-surface-600 italic m-0">
-                      {t('shell.draft.cannotUndo')}
-                    </p>
-                  ) : language === 'en' ? (
-                    // The Filipino gloss for English readers; Filipino readers
-                    // already have it in the line above.
-                    <p lang="fil" className="text-xs text-surface-600 italic m-0">
-                      Hindi pa natapos ang ulat
-                    </p>
+                    <p className="m-0 text-sm leading-snug">{t('shell.draft.cannotUndo')}</p>
                   ) : null}
                 </div>
                 {isConfirmingDiscard ? (
@@ -336,14 +310,14 @@ export function CitizenShell({ children }: { children: ReactNode }) {
                       onClick={() => {
                         setIsConfirmingDiscard(false)
                       }}
-                      className="text-xs font-semibold text-brand-700 px-2 py-1.5 rounded-md min-h-11"
+                      className="min-h-11 border-0 bg-transparent px-3 text-[15px] font-bold"
                     >
                       {t('shell.draft.keep')}
                     </button>
                     <button
                       type="button"
                       onClick={handleDiscardDraft}
-                      className="text-xs font-semibold text-white bg-danger-600 px-3 py-1.5 rounded-md min-h-11"
+                      className="min-h-11 rounded-full border-0 bg-danger-600 px-4 text-[15px] font-bold text-white"
                     >
                       {t('shell.draft.discardReport')}
                     </button>
@@ -353,7 +327,7 @@ export function CitizenShell({ children }: { children: ReactNode }) {
                     <button
                       type="button"
                       onClick={handleResumeDraft}
-                      className="text-xs font-semibold text-white bg-brand-600 px-3 py-1.5 rounded-md min-h-11"
+                      className="min-h-11 rounded-full border-0 bg-surface-900 px-4 text-[15px] font-bold text-white"
                     >
                       {t('shell.draft.resume')}
                     </button>
@@ -362,7 +336,7 @@ export function CitizenShell({ children }: { children: ReactNode }) {
                       onClick={() => {
                         setIsConfirmingDiscard(true)
                       }}
-                      className="text-xs font-medium text-surface-600 px-2 py-1.5 rounded-md min-h-11"
+                      className="min-h-11 border-0 bg-transparent px-1 text-[15px] font-bold"
                       aria-label={t('shell.draft.discardLabel')}
                     >
                       {t('shell.draft.discard')}
@@ -403,7 +377,7 @@ export function CitizenShell({ children }: { children: ReactNode }) {
             </AnimatePresence>
           </main>
 
-          <ReportStatusPill suppressResponderNotice={modalAlert !== null} />
+          {modalAlert ? null : <ResponderNotice reports={reports} />}
 
           {/* Bottom nav — in flex flow so its height is subtracted from main.
           The FAB's -mt-6 intentionally overlaps into main; that's fine since

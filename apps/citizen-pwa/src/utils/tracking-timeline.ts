@@ -2,7 +2,6 @@ import type { MyReport } from '../components/MapTab/types.js'
 import type { MessageKey } from './translations.js'
 
 const TRACKING_STAGE_IDS = [
-  'saved',
   'received',
   'being_reviewed',
   'response_coordinated',
@@ -70,24 +69,17 @@ const DEFAULT_CONFIG: StatusConfig = {
   fineStatus: 'track.fine.unavailable',
   headline: 'track.head.received',
   nextStep: 'track.next.checkAgain',
-  reachedStages: ['saved'],
+  reachedStages: [],
 }
 
 const STATUS_CONFIG: Record<string, StatusConfig> = {
-  queued: {
-    currentStage: 'saved',
-    explanation: 'track.explain.autoSend',
-    fineStatus: 'track.fine.savedOffline',
-    headline: 'track.head.savedPhone',
-    nextStep: 'track.next.keepDevice',
-    reachedStages: [],
-  },
+  // Still in the server's inbox: received, not opened yet.
   draft_inbox: {
-    currentStage: 'saved',
-    explanation: 'track.explain.autoSend',
-    fineStatus: 'track.fine.savedOffline',
-    headline: 'track.head.savedPhone',
-    nextStep: 'track.next.keepDevice',
+    currentStage: 'received',
+    explanation: 'track.explain.reachedSystem',
+    fineStatus: 'track.fine.received',
+    headline: 'track.head.received',
+    nextStep: 'track.next.watchVerify',
     reachedStages: [],
   },
   new: {
@@ -96,7 +88,7 @@ const STATUS_CONFIG: Record<string, StatusConfig> = {
     fineStatus: 'track.fine.received',
     headline: 'track.head.received',
     nextStep: 'track.next.watchVerify',
-    reachedStages: ['saved'],
+    reachedStages: [],
   },
   awaiting_verify: {
     currentStage: 'being_reviewed',
@@ -104,7 +96,7 @@ const STATUS_CONFIG: Record<string, StatusConfig> = {
     fineStatus: 'track.fine.awaitingVerify',
     headline: 'track.head.received',
     nextStep: 'track.next.watchVerify',
-    reachedStages: ['saved', 'received'],
+    reachedStages: ['received'],
   },
   verified: {
     currentStage: 'being_reviewed',
@@ -112,7 +104,7 @@ const STATUS_CONFIG: Record<string, StatusConfig> = {
     fineStatus: 'track.fine.verified',
     headline: 'track.head.verified',
     nextStep: 'track.next.watchResponder',
-    reachedStages: ['saved', 'received'],
+    reachedStages: ['received'],
   },
   reopened: {
     currentStage: 'being_reviewed',
@@ -120,7 +112,7 @@ const STATUS_CONFIG: Record<string, StatusConfig> = {
     fineStatus: 'track.fine.reopened',
     headline: 'track.head.reviewAgain',
     nextStep: 'track.next.watchNext',
-    reachedStages: ['saved', 'received'],
+    reachedStages: ['received'],
   },
   assigned: {
     currentStage: 'response_coordinated',
@@ -128,7 +120,7 @@ const STATUS_CONFIG: Record<string, StatusConfig> = {
     fineStatus: 'track.fine.assigned',
     headline: 'track.head.assigned',
     nextStep: 'track.next.callIfChanges',
-    reachedStages: ['saved', 'received', 'being_reviewed'],
+    reachedStages: ['received', 'being_reviewed'],
   },
   acknowledged: {
     currentStage: 'response_coordinated',
@@ -136,7 +128,7 @@ const STATUS_CONFIG: Record<string, StatusConfig> = {
     fineStatus: 'track.fine.acknowledged',
     headline: 'track.head.assigned',
     nextStep: 'track.next.callIfChanges',
-    reachedStages: ['saved', 'received', 'being_reviewed'],
+    reachedStages: ['received', 'being_reviewed'],
   },
   en_route: {
     currentStage: 'response_coordinated',
@@ -144,7 +136,7 @@ const STATUS_CONFIG: Record<string, StatusConfig> = {
     fineStatus: 'track.fine.enRoute',
     headline: 'track.head.onTheWay',
     nextStep: 'track.next.keepCode',
-    reachedStages: ['saved', 'received', 'being_reviewed'],
+    reachedStages: ['received', 'being_reviewed'],
   },
   on_scene: {
     currentStage: 'response_coordinated',
@@ -152,7 +144,7 @@ const STATUS_CONFIG: Record<string, StatusConfig> = {
     fineStatus: 'track.fine.onScene',
     headline: 'track.head.onScene',
     nextStep: 'track.next.stayClear',
-    reachedStages: ['saved', 'received', 'being_reviewed'],
+    reachedStages: ['received', 'being_reviewed'],
   },
   resolved: {
     currentStage: 'addressed',
@@ -160,7 +152,7 @@ const STATUS_CONFIG: Record<string, StatusConfig> = {
     fineStatus: 'track.fine.resolved',
     headline: 'track.head.resolved',
     nextStep: 'track.next.helped',
-    reachedStages: ['saved', 'received', 'being_reviewed', 'response_coordinated'],
+    reachedStages: ['received', 'being_reviewed', 'response_coordinated'],
   },
   closed: {
     currentStage: 'addressed',
@@ -168,7 +160,7 @@ const STATUS_CONFIG: Record<string, StatusConfig> = {
     fineStatus: 'track.fine.closed',
     headline: 'track.head.resolved',
     nextStep: 'track.next.helped',
-    reachedStages: ['saved', 'received', 'being_reviewed', 'response_coordinated'],
+    reachedStages: ['received', 'being_reviewed', 'response_coordinated'],
   },
   rejected: {
     currentStage: 'not_accepted',
@@ -176,7 +168,7 @@ const STATUS_CONFIG: Record<string, StatusConfig> = {
     fineStatus: 'track.fine.notAccepted',
     headline: 'track.head.notVerified',
     nextStep: 'track.next.resubmitClearer',
-    reachedStages: ['saved', 'received', 'being_reviewed'],
+    reachedStages: ['received', 'being_reviewed'],
   },
   cancelled: {
     currentStage: 'addressed',
@@ -184,7 +176,7 @@ const STATUS_CONFIG: Record<string, StatusConfig> = {
     fineStatus: 'track.fine.withdrawn',
     headline: 'track.head.withdrawn',
     nextStep: 'track.next.resubmitNew',
-    reachedStages: ['saved', 'received'],
+    reachedStages: ['received'],
   },
   cancelled_false_report: {
     currentStage: 'addressed',
@@ -192,7 +184,7 @@ const STATUS_CONFIG: Record<string, StatusConfig> = {
     fineStatus: 'track.fine.withdrawn',
     headline: 'track.head.withdrawn',
     nextStep: 'track.next.resubmitNew',
-    reachedStages: ['saved', 'received'],
+    reachedStages: ['received'],
   },
   merged_as_duplicate: {
     currentStage: 'addressed',
@@ -200,14 +192,14 @@ const STATUS_CONFIG: Record<string, StatusConfig> = {
     fineStatus: 'track.fine.merged',
     headline: 'track.head.merged',
     nextStep: 'track.next.mainRecord',
-    reachedStages: ['saved', 'received', 'being_reviewed'],
+    reachedStages: ['received', 'being_reviewed'],
   },
 }
 
 function buildStages(config: StatusConfig): TrackingStage[] {
   const stageIds: readonly TrackingStageId[] =
     config.currentStage === 'not_accepted'
-      ? ['saved', 'received', 'being_reviewed', 'not_accepted']
+      ? ['received', 'being_reviewed', 'not_accepted']
       : TRACKING_STAGE_IDS
   const reached = new Set(config.reachedStages)
 
@@ -240,12 +232,11 @@ function buildEvents(
   config: StatusConfig,
   history: readonly StatusHistoryEntry[],
 ): TrackingNarrativeEvent[] {
-  const isSaved = config.currentStage === 'saved'
   const events: TrackingNarrativeEvent[] = [
     {
       at: report.submittedAt,
-      detail: isSaved ? 'track.event.storedSafely' : 'track.event.recorded',
-      title: isSaved ? 'track.head.savedPhone' : 'track.event.received',
+      detail: 'track.event.recorded',
+      title: 'track.event.received',
     },
   ]
 

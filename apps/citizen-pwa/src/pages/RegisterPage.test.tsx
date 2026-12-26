@@ -31,10 +31,6 @@ vi.mock('../hooks/useToast.js', () => ({
   useToast: () => ({ show: false, message: '', type: 'info', toast: mockToast }),
 }))
 
-vi.mock('../components/Toast.js', () => ({
-  Toast: () => null,
-}))
-
 describe('RegisterPage', () => {
   it('renders Step 1 phone input', () => {
     render(
@@ -46,13 +42,13 @@ describe('RegisterPage', () => {
     expect(screen.getByText('Send verification code')).toBeInTheDocument()
   })
 
-  it('shows navy header with Register title', () => {
+  it('says what the screen is for', () => {
     render(
       <MemoryRouter>
         <RegisterPage />
       </MemoryRouter>,
     )
-    expect(screen.getByText('Register')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Create account' })).toBeInTheDocument()
   })
 
   it('explains a failed code send instead of showing the raw Firebase error', async () => {
@@ -94,7 +90,7 @@ describe('RegisterPage in Filipino', () => {
       </MemoryRouter>,
     )
     expect(container.querySelector('[lang="fil"]')).not.toBeNull()
-    expect(screen.getByRole('heading', { name: 'Magparehistro' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Gumawa ng account' })).toBeInTheDocument()
     expect(screen.getByLabelText('Ilagay ang iyong numero ng telepono')).toBeInTheDocument()
     expect(
       screen.getByRole('button', { name: 'Ipadala ang verification code' }),

@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 
@@ -95,14 +95,9 @@ describe('LookupScreen', () => {
     expect(screen.queryByPlaceholderText('BA-2026-XXXXX')).not.toBeInTheDocument()
   })
 
-  it('renders the Find My Report submit button', () => {
+  it('renders the submit button', () => {
     renderScreen()
     expect(screen.getByRole('button', { name: /find my report/i })).toBeInTheDocument()
-  })
-
-  it('shows teal header with Track your Report heading', () => {
-    renderScreen()
-    expect(screen.getByText('Track your Report')).toBeInTheDocument()
   })
 
   it('marks the form as the main landmark with a full-size back button', () => {
@@ -125,17 +120,27 @@ describe('LookupScreen', () => {
     })
   })
 
-  it('navigates to the selected report on successful lookup', async () => {
+  // A report sent from another phone has no tracking page here: the answer
+  // must be on this screen.
+  it('shows where a report from another phone stands', async () => {
     const input = await submitSecretCode('mysecretcode')
-    await waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith('/map', {
-        state: {
-          selectedReportPublicRef: 'a1b2c3d4',
-        },
-      })
-    })
+    const answer = await screen.findByRole('status')
+    expect(answer).toHaveTextContent('Found it. This is where it stands:')
+    expect(within(answer).getByRole('heading')).toHaveTextContent('Received')
+    expect(answer).toHaveTextContent('Daet · a1b2c3d4')
+    expect(answer).toHaveTextContent('Last update:')
     expect(callableSecret).toBe('MYSECRETCODE')
     expect(input).toHaveValue('mysecretcode')
+    expect(mockNavigate).not.toHaveBeenCalled()
+  })
+
+  it('refuses an answer it cannot read instead of showing half of it', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    mockHttpsCallable.mockImplementationOnce(() => () => Promise.resolve({ data: { status: 1 } }))
+    await submitSecretCode('mysecretcode')
+    expect(await screen.findByRole('alert')).toHaveTextContent(/something went wrong/i)
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    consoleError.mockRestore()
   })
 
   it('shows friendly error when lookup returns not-found', async () => {
@@ -217,7 +222,7 @@ describe('LookupScreen', () => {
     }
   })
 
-  it('navigates to locally saved report when a local match exists', async () => {
+  it('opens the tracking page for a report saved on this phone', async () => {
     mockLoadReports.mockResolvedValue([
       {
         publicRef: 'loc12345',
@@ -233,11 +238,7 @@ describe('LookupScreen', () => {
     const input = await submitSecretCode('localsecret')
 
     await waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith('/map', {
-        state: {
-          selectedReportPublicRef: 'loc12345',
-        },
-      })
+      expect(mockNavigate).toHaveBeenCalledWith('/track/loc12345')
     })
     expect(mockHttpsCallable).not.toHaveBeenCalled()
     expect(input).toHaveValue('localsecret')
@@ -249,9 +250,9 @@ describe('LookupScreen', () => {
       mockUseOnlineStatus.mockReturnValue({ isOnline: false, navigatorOnline: false })
       const user = userEvent.setup()
       renderScreen()
-      expect(screen.getByRole('heading', { name: 'Subaybayan ang Ulat' })).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: 'Hanapin ang ulat' })).toBeInTheDocument()
       await user.type(screen.getByPlaceholderText('Ang iyong secret code'), 'anycode')
-      await user.click(screen.getByRole('button', { name: 'Hanapin ang Aking Ulat' }))
+      await user.click(screen.getByRole('button', { name: 'Hanapin ang ulat ko' }))
       await waitFor(() => {
         expect(screen.getByRole('alert')).toHaveTextContent(/offline ka/i)
       })

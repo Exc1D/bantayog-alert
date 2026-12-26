@@ -1,15 +1,14 @@
 import { useEffect } from 'react'
-import { OUTBOX_SENT_EVENT } from '../services/citizen-outbox'
-import { useToast } from '../hooks/useToast'
-import { useLanguage } from '../hooks/useLanguage'
-import { Toast } from './Toast'
+import { OUTBOX_SENT_EVENT } from '../services/citizen-outbox.js'
+import { useLanguage } from './useLanguage.js'
+import { useToast } from './useToast.js'
 
 /**
  * Tells the citizen when a report they queued offline reaches the MDRRMO.
  * Silent on /report: the submission screen already shows its own success.
  */
-export function OutboxSentToast() {
-  const { show, message, type, toast } = useToast()
+export function useOutboxSentToast(): void {
+  const { toast } = useToast()
   const { t } = useLanguage()
 
   useEffect(() => {
@@ -23,6 +22,4 @@ export function OutboxSentToast() {
       window.removeEventListener(OUTBOX_SENT_EVENT, onSent)
     }
   }, [toast, t])
-
-  return <Toast show={show} message={message} type={type} />
 }

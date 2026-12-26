@@ -329,9 +329,9 @@ test.describe('reliability spine', () => {
       await citizenPage.goto(`${env.citizenBaseUrl}/lookup`, { waitUntil: 'domcontentloaded' })
       await citizenPage.getByPlaceholder('Your secret code').fill(citizenReport.secret)
       await citizenPage.getByRole('button', { name: /find my report/i }).click()
-      await expect(citizenPage.getByText('Report found — tracking enabled')).toBeVisible({
-        timeout: 15_000,
-      })
+      // This phone sent the report, so its code opens the tracking page.
+      await citizenPage.waitForURL(`**/track/${citizenReport.publicRef}`, { timeout: 15_000 })
+      await expect(citizenPage.getByText(citizenReport.publicRef)).toBeVisible({ timeout: 15_000 })
       logCheckpoint({
         testRunId: ledger.testRunId,
         checkpoint: 'C01',

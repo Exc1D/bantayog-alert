@@ -1,10 +1,14 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, type SyntheticEvent } from 'react'
 import { httpsCallable } from 'firebase/functions'
-import { ArrowLeft, KeyRound } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { useOnlineStatus } from '../hooks/useOnlineStatus.js'
 import { useLanguage } from '../hooks/useLanguage.js'
 import type { MessageKey } from '../utils/translations.js'
+import { statusMeta } from '../utils/incident-meta.js'
+import { BackButton } from './BackButton.js'
+import { FIELD_CLASS } from './field-class.js'
+import { skyForHour } from './HomeTab/TownScene.js'
+import { SceneHeader } from './SceneHeader.js'
 import { loadReports } from '../services/localForageReports.js'
 import {
   fns,
@@ -24,20 +28,10 @@ const LOOKUP_ERROR_MAP: Record<string, MessageKey> = {
   'permission-denied': 'lookup.notFound',
   'functions/unavailable': 'lookup.offline',
   unavailable: 'lookup.offline',
-  offline: 'lookup.offline',
   'functions/unauthenticated': 'lookup.refresh',
   unauthenticated: 'lookup.refresh',
   'functions/resource-exhausted': 'lookup.rateLimited',
   'resource-exhausted': 'lookup.rateLimited',
-}
-
-class LookupError extends Error {
-  readonly code: string
-  constructor(message: string, code: string) {
-    super(message)
-    this.name = 'LookupError'
-    this.code = code
-  }
 }
 
 function isNetworkTypeError(err: unknown): boolean {
@@ -60,39 +54,56 @@ function lookupProblemFor(err: unknown): LookupProblem {
   return LOOKUP_ERROR_MAP[code] ?? 'lookup.failed'
 }
 
-async function performLookup(
-  trimmedSecret: string,
-  isOnline: boolean,
-  navigatorOnline: boolean,
-): Promise<string> {
-  const localReports = await loadReports()
-  const localMatch = localReports.find((report) => report.secret === trimmedSecret)
-  if (localMatch) {
-    return localMatch.publicRef
-  }
-  if (!isOnline || !navigatorOnline) {
-    throw new LookupError('offline', 'offline')
-  }
-  if (!hasFirebaseConfig()) {
-    throw new Error(FIREBASE_ENV_ERROR_MESSAGE)
-  }
+/** What the server tells about a report this phone does not have. */
+interface FoundReport {
+  publicRef: string
+  status: string
+  lastStatusAt: number
+  municipalityLabel: string
+}
+
+function isFoundReport(data: unknown): data is FoundReport {
+  if (!data || typeof data !== 'object') return false
+  const { publicRef, status, lastStatusAt, municipalityLabel } = data as Record<string, unknown>
+  return (
+    typeof publicRef === 'string' &&
+    typeof status === 'string' &&
+    typeof lastStatusAt === 'number' &&
+    typeof municipalityLabel === 'string'
+  )
+}
+
+async function lookUpOnServer(secret: string): Promise<FoundReport> {
+  if (!hasFirebaseConfig()) throw new Error(FIREBASE_ENV_ERROR_MESSAGE)
   await ensureSignedIn()
-  const res = await httpsCallable(fns(), 'requestLookup')({ secret: trimmedSecret })
-  const data = res.data
-  if (
-    !data ||
-    typeof data !== 'object' ||
-    !('publicRef' in data) ||
-    typeof data.publicRef !== 'string'
-  ) {
+  const { data } = await httpsCallable(fns(), 'requestLookup')({ secret })
+  if (!isFoundReport(data)) {
     console.error('[LookupScreen] Invalid lookup response:', data)
     throw new Error('Invalid server response.')
   }
-  return data.publicRef
+  return data
 }
 
-function navigateToTrackedReport(navigate: ReturnType<typeof useNavigate>, publicRef: string) {
-  void navigate('/map', { state: { selectedReportPublicRef: publicRef } })
+const FOUND_DATE = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+
+/** The answer for a report sent from another phone, which has no tracking page here. */
+function FoundReportCard({ report }: { report: FoundReport }) {
+  const { t } = useLanguage()
+  const status = statusMeta(report.status)
+  return (
+    <section role="status" className="mt-6 rounded-3xl bg-brand-100 p-5 text-surface-900">
+      <p className="m-0 text-sm font-bold">{t('lookup.foundTitle')}</p>
+      <h2 className="m-0 mt-1 font-display text-2xl font-extrabold leading-tight">
+        {t(status.labelKey)}
+      </h2>
+      <p className="m-0 mt-2 text-[15px] leading-snug">
+        {report.municipalityLabel} · {report.publicRef}
+      </p>
+      <p className="m-0 text-[15px] leading-snug">
+        {t('lookup.foundUpdated', { time: FOUND_DATE.format(new Date(report.lastStatusAt)) })}
+      </p>
+    </section>
+  )
 }
 
 export function LookupScreen() {
@@ -101,105 +112,85 @@ export function LookupScreen() {
   const [secret, setSecret] = useState('')
   const { language, t } = useLanguage()
   const [error, setError] = useState<LookupProblem | null>(null)
-  const [loading, setLoading] = useState(false)
-  const isMountedRef = useRef(true)
+  const [found, setFound] = useState<FoundReport | null>(null)
+  const [isLoading, setIsLoading] = useState(false)
 
-  useEffect(() => {
-    isMountedRef.current = true
-    return () => {
-      isMountedRef.current = false
-    }
-  }, [])
-
-  async function handleSubmit(e: React.SyntheticEvent): Promise<void> {
-    e.preventDefault()
+  async function handleSubmit(event: SyntheticEvent): Promise<void> {
+    event.preventDefault()
     setError(null)
-    const trimmedSecret = normalizeSecretCode(secret)
-    if (!trimmedSecret) {
+    setFound(null)
+    const code = normalizeSecretCode(secret)
+    if (!code) {
       setError('lookup.empty')
       return
     }
-    setLoading(true)
+    setIsLoading(true)
     try {
-      const publicRef = await performLookup(trimmedSecret, isOnline, navigatorOnline)
-      if (!isMountedRef.current) return
-      navigateToTrackedReport(navigate, publicRef)
-    } catch (e: unknown) {
-      console.error('[LookupScreen] requestLookup failed:', e)
-      if (isMountedRef.current) {
-        setError(lookupProblemFor(e))
+      const saved = (await loadReports()).find((report) => report.secret === code)
+      if (saved) {
+        void navigate(`/track/${encodeURIComponent(saved.publicRef)}`)
+        return
       }
+      if (!isOnline || !navigatorOnline) {
+        setError('lookup.offline')
+        return
+      }
+      setFound(await lookUpOnServer(code))
+    } catch (err: unknown) {
+      console.error('[LookupScreen] requestLookup failed:', err)
+      setError(lookupProblemFor(err))
     } finally {
-      if (isMountedRef.current) {
-        setLoading(false)
-      }
+      setIsLoading(false)
     }
   }
 
   return (
-    <div lang={language} className="flex flex-col min-h-[100dvh] bg-surface-100">
-      <header className="flex items-center gap-1 px-1 pt-12 pb-6 bg-brand-500 text-white">
-        <button
-          type="button"
-          onClick={() => {
-            window.history.back()
-          }}
-          className="w-11 h-11 flex items-center justify-center rounded-full border-0 bg-transparent cursor-pointer p-0"
-          aria-label={t('common.back')}
+    <main id="main-content" lang={language} className="min-h-[100dvh] bg-white">
+      <div className="mx-auto max-w-lg pb-10">
+        <SceneHeader
+          title={t('lookup.heading')}
+          sky={skyForHour(new Date().getHours())}
+          mood="lost"
+          isCompact
+          controls={<BackButton />}
         >
-          <ArrowLeft size={20} color="#fff" />
-        </button>
-        <h1 className="m-0 font-bold text-xl">{t('lookup.title')}</h1>
-      </header>
-
-      <main className="flex-1 px-4 pt-6">
-        <h2 className="mb-1 text-xl font-extrabold text-surface-900">{t('lookup.heading')}</h2>
-        <p className="mb-6 text-sm text-surface-600">{t('lookup.intro')}</p>
-
+          <p className="mt-1">{t('lookup.intro')}</p>
+        </SceneHeader>
         <form
-          onSubmit={(e) => {
-            void handleSubmit(e)
+          className="px-4 pt-5"
+          onSubmit={(event) => {
+            void handleSubmit(event)
           }}
         >
-          <label className="block mb-6">
-            <span className="flex items-center gap-1 text-xs font-semibold mb-2 text-brand-600">
-              <KeyRound size={14} />
-              {t('lookup.codeLabel')}
-            </span>
+          <label className="block text-base font-bold text-surface-900">
+            {t('lookup.codeLabel')}
             <input
-              type="password"
-              autoComplete="new-password"
+              type="text"
+              autoComplete="off"
               autoCorrect="off"
-              autoCapitalize="off"
+              autoCapitalize="characters"
               spellCheck={false}
               value={secret}
-              onChange={(e) => {
-                setSecret(e.target.value)
+              onChange={(event) => {
+                setSecret(event.target.value)
               }}
               required
               maxLength={64}
-              className="font-mono tracking-widest w-full h-12 rounded-xl px-4 text-base bg-white border border-surface-200 outline-none focus:border-brand-500 motion-safe:transition-colors motion-safe:duration-200"
               placeholder={t('lookup.codePlaceholder')}
+              className={`${FIELD_CLASS} font-mono uppercase tracking-widest placeholder:normal-case placeholder:tracking-normal`}
             />
           </label>
-
-          <button
-            type="submit"
-            disabled={loading}
-            className={`w-full h-14 rounded-xl text-white font-semibold text-base border-0 bg-brand-600 hover:bg-brand-700 transition-colors ${loading ? 'opacity-70 cursor-not-allowed' : 'cursor-pointer'}`}
-          >
-            {loading ? t('lookup.searching') : t('lookup.submit')}
+          <button type="submit" disabled={isLoading} className="btn btn--primary btn--full mt-4">
+            {t(isLoading ? 'lookup.searching' : 'lookup.submit')}
           </button>
-        </form>
-
-        {error && (
-          <div role="alert" className="mt-4">
-            <p className="text-danger-600 text-sm font-semibold">
+          {error ? (
+            <p role="alert" className="m-0 mt-4 text-base font-bold leading-snug text-danger-600">
               {error === 'config' ? FIREBASE_ENV_ERROR_MESSAGE : t(error)}
             </p>
-          </div>
-        )}
-      </main>
-    </div>
+          ) : null}
+          {found ? <FoundReportCard report={found} /> : null}
+        </form>
+      </div>
+    </main>
   )
 }

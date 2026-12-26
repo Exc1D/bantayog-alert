@@ -1,23 +1,18 @@
 import { useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { Trash2 } from 'lucide-react'
 import { useFocusTrap } from '../hooks/useFocusTrap.js'
 import { useLanguage } from '../hooks/useLanguage.js'
+import type { useWithdrawReport } from '../hooks/useWithdrawReport.js'
+import { getHazardTypePresentation } from '../utils/status-registry.js'
 
-interface Props {
-  open: boolean
-  publicRef: string
-  reportType: string
-  onConfirm: () => void
-  onCancel: () => void
-}
-
-export function DeleteSheet({ open, publicRef, reportType, onConfirm, onCancel }: Props) {
+/** "Are you sure?" before a report is withdrawn. Shown while a report is being asked about. */
+export function DeleteSheet({ withdrawal }: { withdrawal: ReturnType<typeof useWithdrawReport> }) {
+  const { asking, cancel: onCancel, confirm } = withdrawal
   const sheetRef = useRef<HTMLDivElement>(null)
   const { language, t } = useLanguage()
-  useFocusTrap(sheetRef, open)
+  useFocusTrap(sheetRef, asking !== null)
 
-  if (!open || typeof document === 'undefined') return null
+  if (!asking || typeof document === 'undefined') return null
 
   return createPortal(
     <div lang={language} className="fixed inset-0" style={{ zIndex: 9999 }}>
@@ -44,34 +39,27 @@ export function DeleteSheet({ open, publicRef, reportType, onConfirm, onCancel }
           <div className="w-8 h-1 rounded-full bg-surface-300" />
         </div>
 
-        <div className="flex items-center gap-3 mb-3">
-          <div className="w-10 h-10 rounded-full bg-danger-500/10 flex items-center justify-center flex-shrink-0">
-            <Trash2 size={20} className="text-danger-500" />
-          </div>
-          <h2 id="delete-title" className="text-lg font-bold text-surface-900">
-            {t('withdraw.title')}
-          </h2>
-        </div>
-
-        <p className="text-sm text-surface-700 mb-4">{t('withdraw.body')}</p>
-
-        <div className="bg-surface-50 rounded-lg p-3 mb-5">
-          <p className="text-sm font-medium text-surface-900">{reportType}</p>
-          <p className="text-xs text-surface-500 font-mono">{publicRef}</p>
-        </div>
-
+        <h2
+          id="delete-title"
+          className="m-0 font-display text-2xl font-extrabold leading-tight text-surface-900"
+        >
+          {t('withdraw.title')}
+        </h2>
+        <p className="m-0 mt-2 text-[15px] leading-snug text-surface-900">{t('withdraw.body')}</p>
+        <p className="m-0 mt-4 rounded-2xl bg-surface-100 px-4 py-3 text-base font-bold text-surface-900">
+          {t(getHazardTypePresentation(asking.reportType).labelKey)}
+          <span className="block text-sm font-normal">{asking.publicRef}</span>
+        </p>
         <button
           type="button"
-          onClick={onConfirm}
-          className="w-full py-3 px-4 rounded-lg bg-danger-500 text-white font-medium text-sm mb-2 active:bg-danger-600 transition-colors"
+          onClick={() => {
+            void confirm()
+          }}
+          className="btn btn--red btn--full mt-5"
         >
           {t('withdraw.confirm')}
         </button>
-        <button
-          type="button"
-          onClick={onCancel}
-          className="w-full py-3 px-4 rounded-lg bg-surface-100 text-surface-900 font-medium text-sm active:bg-surface-200 transition-colors"
-        >
+        <button type="button" onClick={onCancel} className="btn btn--secondary btn--full mt-3">
           {t('withdraw.keep')}
         </button>
       </div>
