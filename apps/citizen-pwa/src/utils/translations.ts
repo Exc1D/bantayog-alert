@@ -571,7 +571,17 @@ const EN = {
   'signals.threat3': 'Moderate to significant threat',
   'signals.threat4': 'Significant to severe threat',
   'signals.threat5': 'Extreme threat',
-  'signals.source': 'Threat to life and property, from PAGASA.',
+  'signals.windOnly':
+    'Signals are only about wind. Floods and landslides can happen at any signal.',
+  'signals.can5': 'Strong houses can lose roofs and walls. Power and phones can go out.',
+  'signals.can4': 'Many trees and power lines can fall. Houses can be badly damaged.',
+  'signals.can3': 'Trees can fall. Roofs can come off. Power can go out.',
+  'signals.can2': 'Branches break. Roof sheets can come loose.',
+  'signals.can1': 'Whole trees sway. Walking is hard. Weak roofs can be damaged.',
+  'signals.picture': 'A picture of what Signal No. {level} wind can do',
+  'signals.windCan': 'What Signal No. {level} wind can do',
+  'signals.source':
+    'Wind speeds and threat levels are from PAGASA. What the wind can do follows the Beaufort wind scale that PAGASA uses.',
   'alerts.issuedBy': 'Issued by: {issuer}',
   'agoShort.justNow': 'just now',
   'agoShort.minutes': '{count}m ago',
@@ -1341,7 +1351,18 @@ const FIL: Record<MessageKey, string> = {
   'signals.threat3': 'Katamtaman hanggang malaking banta',
   'signals.threat4': 'Malaki hanggang matinding banta',
   'signals.threat5': 'Sukdulang banta',
-  'signals.source': 'Banta sa buhay at ari-arian, ayon sa PAGASA.',
+  'signals.windOnly':
+    'Hangin lang ang sinasabi ng signal. Puwedeng bumaha o gumuho ang lupa sa kahit anong signal.',
+  'signals.can5':
+    'Puwedeng magiba kahit matibay na bahay. Puwedeng mawala ang kuryente at signal ng phone.',
+  'signals.can4': 'Maraming puno at poste ang puwedeng bumagsak. Puwedeng magiba ang mga bahay.',
+  'signals.can3': 'Puwedeng bumagsak ang puno, matanggal ang bubong, at mawalan ng kuryente.',
+  'signals.can2': 'Nababali ang mga sanga. Puwedeng matuklap ang mga yero.',
+  'signals.can1': 'Umuuga ang mga puno. Mahirap maglakad. Puwedeng masira ang mahinang bubong.',
+  'signals.picture': 'Larawan ng kaya ng hangin sa Signal No. {level}',
+  'signals.windCan': 'Kaya ng hangin sa Signal No. {level}',
+  'signals.source':
+    'Galing sa PAGASA ang bilis ng hangin at antas ng banta. Ang kaya ng hangin ay ayon sa Beaufort scale na gamit ng PAGASA.',
   'alerts.issuedBy': 'Inilabas ng: {issuer}',
   'agoShort.justNow': 'ngayon lang',
   'agoShort.minutes': '{count} min na',

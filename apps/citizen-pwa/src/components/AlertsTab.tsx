@@ -13,7 +13,8 @@ import { byUrgency, isCurrentAlert, isEmergencyAlert } from './HomeTab/town-stat
 import { BackButton } from './BackButton.js'
 import { SceneHeader } from './SceneHeader.js'
 import { skyForHour, type Sky } from './HomeTab/TownScene.js'
-import { SignalGuide, signalIn } from './SignalGuide.js'
+import { SignalGuide, SignalNote } from './SignalGuide.js'
+import { signalOf } from '../lib/wind-signal.js'
 import { MUNICIPALITY_LABELS } from './SubmitReportForm/location-constants.js'
 
 type ListedAlert = AlertDoc & { issuedBy?: string }
@@ -119,6 +120,7 @@ function OnlyAlert({ alert }: { alert: ListedAlert }) {
   return (
     <article className="rounded-3xl bg-[#FFE9E3] p-4 text-surface-900">
       <AlertFacts alert={alert} isUnread={false} isWhole />
+      <SignalNote alert={alert} />
       <EmergencyCalls />
     </article>
   )
@@ -236,7 +238,7 @@ export function AlertsTab() {
   const watch = watchFor(current, loading, Boolean(error))
   const onlyAlert = current.length === 1 ? current[0] : undefined
   const isQuiet = current.length === 0
-  const signal = current.map(({ title }) => signalIn(title)).find((level) => level !== null) ?? null
+  const signal = current.map(signalOf).find((level) => level !== null) ?? null
   const groups = [
     { titleKey: 'alerts.currentTitle', list: current, isCurrent: true },
     { titleKey: 'alerts.earlierTitle', list: earlier, isCurrent: false },

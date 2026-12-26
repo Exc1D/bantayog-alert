@@ -76,6 +76,22 @@ describe('ShareTown', () => {
     })
   })
 
+  it('says that a picture of storm damage is not news of damage', async () => {
+    drawTownCard.mockResolvedValue(undefined)
+    show({
+      kind: 'alert',
+      alert: { title: 'Signal No. 4', body: 'Stay inside.', publishedAt: CHECKED_AT } as never,
+      isEmergency: true,
+      signal: 4,
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Share this' }))
+    await waitFor(() => {
+      expect(drawTownCard).toHaveBeenCalledWith(
+        expect.objectContaining({ notMap: 'A picture of what Signal No. 4 wind can do' }),
+      )
+    })
+  })
+
   it('still sends the words when the picture cannot be drawn', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     drawTownCard.mockRejectedValue(new Error('no canvas'))

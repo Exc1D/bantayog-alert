@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { House, Map, MessagesSquare, Megaphone, User, WifiOff, FileText } from 'lucide-react'
 import { useOfflineQueueCount } from '../hooks/useOfflineQueueCount.js'
+import { SignalNote } from './SignalGuide.js'
 import { ResponderNotice } from './ResponderNotice.js'
 import { useAlertReadState } from '../hooks/useAlertReadState.js'
 import { useAlerts } from '../hooks/useAlerts.js'
@@ -233,6 +234,7 @@ export function CitizenShell({ children }: { children: ReactNode }) {
                   {modalAlert.title}
                 </h2>
                 <p className="m-0 mt-1 text-base leading-snug">{modalAlert.body}</p>
+                <SignalNote alert={modalAlert} />
                 <button
                   type="button"
                   className="btn btn--red btn--full mt-4"

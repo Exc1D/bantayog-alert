@@ -4,6 +4,7 @@ import type { AlertDoc } from '@bantayog/shared-types'
 import { useFocusTrap } from '../hooks/useFocusTrap.js'
 import { useLanguage } from '../hooks/useLanguage.js'
 import { EmergencyCalls } from './EmergencyCalls.js'
+import { SignalNote } from './SignalGuide.js'
 import { getSeverityPresentation } from '../utils/status-registry.js'
 import type { Language } from '../utils/translations.js'
 
@@ -127,7 +128,12 @@ export function AlertDetailSheet({
               {alert.body}
             </p>
           </div>
-          {isCurrent ? <EmergencyCalls /> : null}
+          {isCurrent ? (
+            <>
+              <SignalNote alert={alert} />
+              <EmergencyCalls />
+            </>
+          ) : null}
         </div>
       </div>
     </div>

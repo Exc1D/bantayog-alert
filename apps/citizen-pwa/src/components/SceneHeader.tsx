@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { useHomeTown } from '../hooks/useHomeTown.js'
 import { useTownWatch, type TownWatch } from '../hooks/useTownWatch.js'
 import { usePageTitle } from '../hooks/usePageTitle.js'
+import { stormSky } from '../lib/wind-signal.js'
 import { Bantay, type BantayMood } from './HomeTab/Bantay.js'
 import { AlertRow } from './HomeTab/AlertRow.js'
 import { MUNICIPALITY_LABELS } from './SubmitReportForm/location-constants.js'
@@ -14,10 +15,11 @@ const TITLE_CLASS =
   'm-0 text-balance font-display text-[min(1.6875rem,8vw)] font-extrabold leading-[1.1] large:text-[10vw]'
 
 /** Every screen shares the sky of an official alert, here or in the next town. */
-function shareSky({ sky, mood, gifts }: Look, watch: TownWatch['level']): Look {
-  if (watch === 'calm') return { sky, mood, gifts }
+function shareSky({ sky, mood, gifts }: Look, { level, signal }: TownWatch): Look {
+  if (level === 'calm') return { sky, mood, gifts }
+  const isEmergency = level === 'emergency' || sky === 'emergency'
   return {
-    sky: watch === 'emergency' || sky === 'emergency' ? 'emergency' : 'active',
+    sky: signal ? stormSky(signal) : isEmergency ? 'emergency' : 'active',
     mood: mood === 'happy' ? 'alert' : mood,
     gifts: NO_GIFTS,
   }
@@ -145,7 +147,7 @@ function WholeHeader({ title, shown, hasBag, controls, children }: HeaderProps) 
 /** The sky is never red without saying why. */
 function WhyTheSky({ watch, townId = '' }: { watch: TownWatch; townId: string | undefined }) {
   if (!watch.title) return null
-  const place = watch.level === 'emergency' ? MUNICIPALITY_LABELS[townId] : undefined
+  const place = watch.level === 'nearby' ? undefined : MUNICIPALITY_LABELS[townId]
   return (
     // Words under a compact header are a div, and need room below them.
     <div className="[div+&]:mt-4">
@@ -190,7 +192,7 @@ export function SceneHeader({
   usePageTitle(title)
   const homeTown = useHomeTown()
   const watch = useTownWatch(homeTown)
-  const shown = shareSky({ sky, mood, gifts }, watch.level)
+  const shown = shareSky({ sky, mood, gifts }, watch)
   if (isSlim) return <SlimHeader title={title} shown={shown} />
   const props = { title, shown, hasBag, controls, children }
   return (

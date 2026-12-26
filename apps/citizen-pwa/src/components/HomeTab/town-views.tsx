@@ -10,6 +10,7 @@ interface BackdropProps {
   palette: Palette
   /** People are only drawn outside on a calm, bright day. */
   hasPeople: boolean
+  isStorm: boolean
 }
 
 export interface TownView {
@@ -23,6 +24,8 @@ export interface TownView {
   Lights?: () => ReactElement
   /** Instead of Bantay's usual hill and its two houses. */
   Shore?: (props: { palette: Palette }) => ReactElement
+  /** Where the landmark is in a typhoon: boats come ashore, and umbrellas are taken in. */
+  inStorm?: 'ashore' | 'palms'
   /** Left out when the landmark stands on Bantay's hill, in front of everything. */
   stands?: 'horizon' | 'water' | 'pier'
 }
@@ -54,7 +57,9 @@ function RizalMonument() {
 }
 
 /** Surf at Bagasbas. */
-function Surf({ palette, hasPeople }: BackdropProps) {
+function Surf({ palette, hasPeople, isStorm }: BackdropProps) {
+  // The storm brings its own waves.
+  if (isStorm) return <g />
   return (
     <g transform="translate(88 4)">
       <path
@@ -519,11 +524,11 @@ function WideFalls() {
   )
 }
 
-function RidgeOfTrees({ palette }: BackdropProps) {
+function RidgeOfTrees({ palette, isStorm }: BackdropProps) {
   return (
     <g>
       <path d="M86 200 L128 146 L168 178 L206 138 L252 200Z" fill={palette.hillShade} />
-      <Forest palette={palette} hasPeople={false} />
+      <Forest palette={palette} hasPeople={false} isStorm={isStorm} />
     </g>
   )
 }
@@ -561,6 +566,7 @@ export const TOWN_VIEWS: Record<string, TownView> = {
   basud: {
     name: { en: 'Coconut groves', fil: 'Mga niyugan' },
     Landmark: CoconutGrove,
+    inStorm: 'palms',
     Backdrop: Forest,
   },
   capalonga: {
@@ -593,6 +599,7 @@ export const TOWN_VIEWS: Record<string, TownView> = {
     Landmark: FishingBoat,
     Backdrop: SevenIslands,
     stands: 'water',
+    inStorm: 'ashore',
   },
   paracale: {
     name: { en: 'Gold in the pabirik', fil: 'Ginto sa pabirik' },
@@ -625,6 +632,7 @@ export const TOWN_VIEWS: Record<string, TownView> = {
   vinzons: {
     name: { en: 'Calaguas', fil: 'Calaguas' },
     Landmark: IslandCamp,
+    inStorm: 'palms',
     Backdrop: WhiteSandIsland,
   },
 }

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, act, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setHomeTown } from '../../hooks/useHomeTown.js'
@@ -143,6 +143,25 @@ describe('Home', () => {
     expect(isCalm()).toBe('false')
     expect(screen.queryByRole('button', { name: 'Pet Bantay' })).not.toBeInTheDocument()
     expect(screen.queryByText("Bantay's question today")).not.toBeInTheDocument()
+  })
+
+  it('shows the storm the signal stands for, and says what its wind can do', () => {
+    renderHome({ alerts: [stormAlert] })
+    expect(document.querySelector('header [data-sky]')).toHaveAttribute('data-sky', 'storm3')
+    expect(
+      screen.getByRole('link', { name: /What Signal No. 3 wind can do.*Trees can fall/ }),
+    ).toHaveAttribute('href', '/alerts')
+  })
+
+  it("never draws another town's signal, or damage no signal was raised for", () => {
+    renderHome({ alerts: [{ ...stormAlert, municipalityIds: ['basud'] }] })
+    expect(document.querySelector('header [data-sky]')).toHaveAttribute('data-sky', 'active')
+    expect(screen.queryByText(/wind can do/)).not.toBeInTheDocument()
+
+    cleanup()
+    renderHome({ alerts: [{ ...stormAlert, title: 'Flood warning' }] })
+    expect(document.querySelector('header [data-sky]')).toHaveAttribute('data-sky', 'emergency')
+    expect(screen.queryByText(/wind can do/)).not.toBeInTheDocument()
   })
 
   it('mentions an emergency in another town instead of looking carefree', () => {

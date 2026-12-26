@@ -162,7 +162,8 @@ describe('ProfileTab', () => {
     })
     const { container } = renderProfile()
     expect(container.querySelector('header')).toHaveAttribute('data-calm', 'false')
-    // The red sky says why, in words.
+    // The sky is the storm itself, and says why in words.
+    expect(container.querySelector('header [data-sky]')).toHaveAttribute('data-sky', 'storm3')
     expect(
       screen.getByRole('link', { name: 'Official alert in Daet Signal No. 3' }),
     ).toHaveAttribute('href', '/alerts')

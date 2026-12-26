@@ -82,13 +82,15 @@ export function ShareTown({
   if (!source) return null
 
   const { title, body = '', warning = '' } = statusMessage(status, { place, now, checkedAt }, t)
+  const signal = status.kind === 'alert' ? status.signal : null
   const card = {
     town: `${place}, Camarines Norte`,
     title,
     warning,
     body: detailsOf(status, body, t),
     source: t(source.key, { time: WHEN.format(source.at), shared: WHEN.format(now) }),
-    notMap: t('home.scene.notMap'),
+    // Broken roofs in a chat must not be read as news.
+    notMap: signal ? t('signals.picture', { level: signal }) : t('home.scene.notMap'),
     checkAgain: t('home.share.check'),
   }
 
@@ -100,7 +102,7 @@ export function ShareTown({
     try {
       return await drawTownCard({
         ...card,
-        notMap: scene.dataset.flooded ? card.notMap : '',
+        notMap: signal || scene.dataset.flooded ? card.notMap : '',
         scene,
         bantay,
       })

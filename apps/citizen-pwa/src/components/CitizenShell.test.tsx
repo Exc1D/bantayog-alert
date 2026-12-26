@@ -268,6 +268,16 @@ describe('CitizenShell', () => {
     publishedBy: 'admin-1',
   }
 
+  it('explains a wind signal in the notification itself', () => {
+    renderShell('/feed', {
+      alerts: [{ ...floodAlert, title: 'Signal No. 2 in Daet' }],
+      unreadAlerts: 1,
+    })
+    expect(screen.getByRole('dialog')).toHaveTextContent(
+      'What Signal No. 2 wind can doBranches break. Roof sheets can come loose.',
+    )
+  })
+
   it('shows a centered modal notification for a new alert', () => {
     renderShell('/feed', { alerts: [floodAlert], unreadAlerts: 1 })
 

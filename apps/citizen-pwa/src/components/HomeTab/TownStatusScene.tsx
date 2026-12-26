@@ -19,10 +19,15 @@ import { LivePins } from './LivePins.js'
 import { GO_BAG_ITEMS, GO_BAG_SECTION_ID, type GoBag } from './go-bag.js'
 import type { TownStatus } from './town-status.js'
 import { isCalmStatus, moodFor, statusMessage } from './town-message.js'
+import { SignalCaption } from '../SignalGuide.js'
+import { stormSky } from '../../lib/wind-signal.js'
 import { skyForHour, TownScene, type Sky } from './TownScene.js'
 
 function skyFor(status: TownStatus, now: number): Sky {
-  if (status.kind === 'alert') return status.isEmergency ? 'emergency' : 'active'
+  if (status.kind === 'alert') {
+    if (status.signal) return stormSky(status.signal)
+    return status.isEmergency ? 'emergency' : 'active'
+  }
   if (status.kind === 'active') return 'active'
   if (status.kind === 'quiet' && status.alertElsewhere) return 'active'
   if (status.kind === 'unknown') return 'fog'
@@ -273,40 +278,49 @@ export function TownStatusScene({
   const hasBag = packed.length > 0
   const active = status.kind === 'active' ? status.incidents : []
   return (
-    <header
-      data-testid="town-scene"
-      data-calm={isCalm}
-      className="relative isolate overflow-hidden"
-    >
-      <div className="absolute inset-0 -z-10">
-        <TownScene
-          sky={sky}
-          gifts={isCalm ? gifts : []}
-          isFlooded={active.some(({ reportType }) => reportType === 'flood')}
-        />
-      </div>
-      <div
-        className="flex items-center justify-between gap-2 px-4 large:flex-wrap"
-        style={{ paddingTop: 'max(12px, env(safe-area-inset-top, 0px))' }}
+    <>
+      <header
+        data-testid="town-scene"
+        data-calm={isCalm}
+        className="relative isolate overflow-hidden"
       >
-        {townId ? (
-          <TownSelect townId={townId} onChange={setHomeTown} label={t('home.town.label')} />
-        ) : (
-          <span />
-        )}
-        <div className="flex shrink-0 gap-2">
-          <ShareTown status={status} place={place} now={now} checkedAt={checkedAt} />
-          <AlertsBell unreadCount={unreadAlertCount} />
+        <div className="absolute inset-0 -z-10">
+          <TownScene
+            sky={sky}
+            gifts={isCalm ? gifts : []}
+            isFlooded={active.some(({ reportType }) => reportType === 'flood')}
+          />
         </div>
-      </div>
-      <StatusBubble status={status} place={place} now={now} checkedAt={checkedAt} hasBag={hasBag} />
-      <div className="mt-3 flex min-h-[190px] items-end justify-end pr-4 short:mt-1 short:min-h-[120px] large:min-h-0 large:pt-4">
-        {active.length > 0 ? <LivePins incidents={active} place={place} /> : null}
-        {isCalm && hasBag ? <BagOnTheHill packed={packed} /> : null}
-        <div className="shrink-0 large:hidden">
-          <PettableBantay mood={moodFor(status)} isCalm={isCalm} sky={sky} hasBag={hasBag} />
+        <div
+          className="flex items-center justify-between gap-2 px-4 large:flex-wrap"
+          style={{ paddingTop: 'max(12px, env(safe-area-inset-top, 0px))' }}
+        >
+          {townId ? (
+            <TownSelect townId={townId} onChange={setHomeTown} label={t('home.town.label')} />
+          ) : (
+            <span />
+          )}
+          <div className="flex shrink-0 gap-2">
+            <ShareTown status={status} place={place} now={now} checkedAt={checkedAt} />
+            <AlertsBell unreadCount={unreadAlertCount} />
+          </div>
         </div>
-      </div>
-    </header>
+        <StatusBubble
+          status={status}
+          place={place}
+          now={now}
+          checkedAt={checkedAt}
+          hasBag={hasBag}
+        />
+        <div className="mt-3 flex min-h-[190px] items-end justify-end pr-4 short:mt-1 short:min-h-[120px] large:min-h-0 large:pt-4">
+          {active.length > 0 ? <LivePins incidents={active} place={place} /> : null}
+          {isCalm && hasBag ? <BagOnTheHill packed={packed} /> : null}
+          <div className="shrink-0 large:hidden">
+            <PettableBantay mood={moodFor(status)} isCalm={isCalm} sky={sky} hasBag={hasBag} />
+          </div>
+        </div>
+      </header>
+      {status.kind === 'alert' && status.signal ? <SignalCaption level={status.signal} /> : null}
+    </>
   )
 }

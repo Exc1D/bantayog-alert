@@ -1,4 +1,5 @@
 import { ACTIVE_REPORT_STATUSES, type AlertDoc } from '@bantayog/shared-types'
+import { signalOf, type SignalLevel } from '../../lib/wind-signal.js'
 import type { PublicIncident } from '../MapTab/types.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -45,7 +46,8 @@ export type TownStatus =
       isStale: boolean
       alertElsewhere: AlertDoc | null
     }
-  | { kind: 'alert'; alert: AlertDoc; isEmergency: boolean }
+  /** `signal`: the PAGASA wind signal this alert names, if it names one. */
+  | { kind: 'alert'; alert: AlertDoc; isEmergency: boolean; signal: SignalLevel | null }
 
 /** Alerts are never taken down, so one without an end time stops leading after a day. */
 export function isCurrentAlert(alert: AlertDoc, now: number): boolean {
@@ -122,6 +124,7 @@ export function getTownStatus(input: TownStatusInput): TownStatus {
       kind: 'alert',
       alert,
       isEmergency: isEmergencyAlert(alert),
+      signal: signalOf(alert),
     }
   }
   if (!input.townId && !input.isEveryTown) return { kind: 'choose' }

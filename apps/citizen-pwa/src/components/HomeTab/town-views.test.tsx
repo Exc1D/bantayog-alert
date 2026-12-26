@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { render } from '@testing-library/react'
 import { setHomeTown } from '../../hooks/useHomeTown.js'
 import { MUNICIPALITY_LABELS } from '../SubmitReportForm/location-constants.js'
+import { SIGNAL_LEVELS, stormSky } from '../../lib/wind-signal.js'
 import { TownScene, type Sky } from './TownScene.js'
 import { TOWN_VIEWS } from './town-views.js'
 
@@ -25,5 +26,17 @@ describe('the view of each town', () => {
     for (const sky of ['active', 'emergency', 'fog', 'night'] as const) {
       expect(drawing(sky)).not.toContain(surfer)
     }
+  })
+
+  it('draws every signal differently, with the boats ashore and the camp packed up', () => {
+    const storms = SIGNAL_LEVELS.map(stormSky)
+    for (const town of Object.keys(TOWN_VIEWS)) {
+      setHomeTown(town)
+      expect(new Set(storms.map(drawing)).size).toBe(storms.length)
+    }
+    const umbrella = 'M-44 -48 Q-20 -86 22 -57'
+    setHomeTown('vinzons')
+    expect(drawing('day')).toContain(umbrella)
+    expect(drawing('storm1')).not.toContain(umbrella)
   })
 })
