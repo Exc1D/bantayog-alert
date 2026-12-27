@@ -208,3 +208,9 @@ it('leaves reports, and sign-in pages, alone', async () => {
   const elsewhere = { url: 'https://firestore.test/reports', method: 'GET', mode: 'cors' }
   expect(await fire('fetch', elsewhere)).toBeUndefined()
 })
+
+it('shows nothing late because another server is silent', () => {
+  // The browser draws nothing until every stylesheet and script of the page is here.
+  const elsewhere = /<(link|script)[^>]*(href|src)="(https?:)?\/\/[^>]*>/g
+  expect(readFileSync('index.html', 'utf8').match(elsewhere)).toBeNull()
+})
