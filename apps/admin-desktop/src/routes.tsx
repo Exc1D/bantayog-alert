@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { createBrowserRouter, Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '@bantayog/shared-ui'
 import { LiveData, useLive } from './data/LiveData'
@@ -10,6 +10,7 @@ import { scopeFrom } from './lib/scope'
 // is first opened cannot be opened without a line, or after a new version went out.
 import IncidentsScreen from './screens/incidents/IncidentsScreen'
 import { NAV } from './screens/office'
+import { NotLoaded } from './screens/NotLoaded'
 import PublicScreen from './screens/PublicScreen'
 import RespondersScreen from './screens/RespondersScreen'
 import { Shell } from './screens/Shell'
@@ -29,16 +30,41 @@ function NoAccess() {
   )
 }
 
+const ASK_AGAIN_MS = 5_000
+
+/** Until the server says what this account may do, nothing is known about it. */
+function Opening() {
+  const { loading, refreshClaims } = useAuth()
+  useEffect(() => {
+    if (loading) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let isOpen = true
+    const askAgain = () => {
+      timer = setTimeout(() => {
+        void refreshClaims().finally(() => {
+          if (isOpen) askAgain()
+        })
+      }, ASK_AGAIN_MS)
+    }
+    askAgain()
+    return () => {
+      isOpen = false
+      clearTimeout(timer)
+    }
+  }, [loading, refreshClaims])
+  return (
+    <NoticesProvider>
+      <div className="flex h-dvh flex-col">
+        <NotLoaded doing="Opening…" onRetry={refreshClaims} />
+      </div>
+    </NoticesProvider>
+  )
+}
+
 function SignedIn() {
   const { user, claims, loading } = useAuth()
   const scope = useMemo(() => (user ? scopeFrom(user.uid, claims) : null), [user, claims])
-  if (loading) {
-    return (
-      <main id="main-content" className="grid h-dvh place-items-center text-soft">
-        <p role="status">Opening…</p>
-      </main>
-    )
-  }
+  if (loading || (user && !claims)) return <Opening />
   if (!user) return <Navigate to="/login" replace />
   if (!scope) return <NoAccess />
   return (

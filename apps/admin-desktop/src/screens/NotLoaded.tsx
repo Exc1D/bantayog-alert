@@ -7,7 +7,13 @@ import { Button } from '../ui/ui'
 const PATIENCE_MS = 10_000
 
 /** Before the first answer nothing is known, and nothing may look calm. */
-export function NotLoaded() {
+export function NotLoaded({
+  doing = 'Getting the latest reports…',
+  onRetry = reconnect,
+}: {
+  doing?: string
+  onRetry?: () => Promise<void>
+}) {
   const notices = useNotices()
   const [tries, setTries] = useState(0)
   const [slowTry, setSlowTry] = useState(-1)
@@ -34,7 +40,7 @@ export function NotLoaded() {
             className="mt-5"
             onClick={() => {
               setTries(tries + 1)
-              reconnect().catch(notices.failed)
+              onRetry().catch(notices.failed)
             }}
           >
             Try again
@@ -42,7 +48,7 @@ export function NotLoaded() {
         </div>
       ) : (
         <p role="status" className="text-soft">
-          Getting the latest reports…
+          {doing}
         </p>
       )}
     </main>

@@ -1,6 +1,7 @@
 {
   "entry": [
     "apps/citizen-pwa/public/sw.js",
+    "apps/admin-desktop/public/sw.js",
     "e2e-tests/k6/scenarios/*.js",
     "e2e-tests/k6/seed.ts",
     "functions/scripts/*.ts",
