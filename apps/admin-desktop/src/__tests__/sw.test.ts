@@ -214,3 +214,7 @@ it('shows nothing late because another server is silent', () => {
   const elsewhere = /<(link|script)[^>]*(href|src)="(https?:)?\/\/[^>]*>/g
   expect(readFileSync('index.html', 'utf8').match(elsewhere)).toBeNull()
 })
+
+it('names its letters in the page, so they are saved with the rest', () => {
+  expect(readFileSync('index.html', 'utf8')).toMatch(/rel="preload"[^>]*inter-latin\.woff2/)
+})
