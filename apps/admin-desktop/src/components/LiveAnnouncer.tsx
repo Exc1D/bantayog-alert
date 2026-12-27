@@ -3,6 +3,8 @@ import { useEffect, useRef, useState, useCallback } from 'react'
 let announceFn: ((msg: string) => void) | null = null
 
 const MIN_INTERVAL_MS = 3000
+/** Long enough to be read out. After that it is only old text on a new page. */
+const STAYS_MS = 10_000
 
 export function announce(message: string) {
   announceFn?.(message)
@@ -41,6 +43,16 @@ export function LiveAnnouncer() {
       announceFn = null
     }
   }, [scheduleFlush])
+
+  useEffect(() => {
+    if (!announcement) return
+    const timer = setTimeout(() => {
+      setAnnouncement('')
+    }, STAYS_MS)
+    return () => {
+      clearTimeout(timer)
+    }
+  }, [announcement])
 
   return (
     <div aria-live="polite" aria-atomic="true" className="sr-only" role="status">

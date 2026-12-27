@@ -33,6 +33,21 @@ describe('LiveAnnouncer', () => {
     expect(region).toHaveTextContent('New alert received')
   })
 
+  it('says a thing once, and leaves nothing old on the page', () => {
+    render(<LiveAnnouncer />)
+    act(() => {
+      announce('Verifying admin privileges.')
+    })
+    act(() => {
+      vi.advanceTimersByTime(0)
+    })
+    expect(screen.getByRole('status')).toHaveTextContent('Verifying admin privileges.')
+    act(() => {
+      vi.advanceTimersByTime(10_000)
+    })
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+  })
+
   it('rate-limits announcements to minimum 3 seconds between', () => {
     render(<LiveAnnouncer />)
 

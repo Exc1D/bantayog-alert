@@ -1,6 +1,6 @@
 import { act, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { ErrorBoundary } from './ErrorBoundary'
+import { ErrorBoundary, WindowGuard } from './ErrorBoundary'
 
 let broken = true
 function Part() {
@@ -42,4 +42,18 @@ it('does not carry the trouble to another page', () => {
   broken = false
   rerender(page('/b'))
   expect(screen.getByText('The part')).toBeVisible()
+})
+
+it('closes a broken window and says so, instead of taking the page along', () => {
+  const onBroken = vi.fn()
+  render(
+    <>
+      <p>SOS</p>
+      <WindowGuard onBroken={onBroken}>
+        <Part />
+      </WindowGuard>
+    </>,
+  )
+  expect(screen.getByText('SOS')).toBeVisible()
+  expect(onBroken).toHaveBeenCalledOnce()
 })

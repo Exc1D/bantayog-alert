@@ -9,6 +9,7 @@ import { useSeen } from '../data/useSeen'
 import { useWaiting } from '../data/useWaiting'
 import { townName } from '../lib/scope'
 import { clockTime, countdown } from '../lib/words'
+import { WindowGuard } from '../providers/ErrorBoundary'
 import { Button } from '../ui/ui'
 import { NoticeBar, useNotices } from '../ui/Notices'
 import { NAV, OfficeContext, type Office } from './office'
@@ -217,20 +218,36 @@ export function Shell() {
         <Tabs waiting={waiting} place="bottom" />
       </div>
       {searching && (
-        <SearchBox
-          onClose={() => {
+        <WindowGuard
+          onBroken={() => {
             setSearching(false)
+            notices.failed('Find stopped working. Everything else still works.')
           }}
-          onSignOut={leave}
-        />
+        >
+          <SearchBox
+            onClose={() => {
+              setSearching(false)
+            }}
+            onSignOut={leave}
+          />
+        </WindowGuard>
       )}
       {warning && (
-        <WarnDialog
-          about={warning}
-          onClose={() => {
+        <WindowGuard
+          onBroken={() => {
             setWarning(null)
+            notices.failed(
+              'The warning window stopped working. Look at Public info to see if your warning went out.',
+            )
           }}
-        />
+        >
+          <WarnDialog
+            about={warning}
+            onClose={() => {
+              setWarning(null)
+            }}
+          />
+        </WindowGuard>
       )}
     </OfficeContext.Provider>
   )
