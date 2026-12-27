@@ -4,7 +4,7 @@ import { failure } from '../../lib/words'
 import { useNotices } from '../../ui/Notices'
 
 /**
- * Sends people and says exactly who was reached. A way to stop them is offered
+ * Sends people, says exactly who was reached and gives back who may not have been. A way to stop them is offered
  * right away, because a wrong tap here sends a person into danger.
  */
 export function useSend(names: (uids: string[]) => string) {
@@ -29,20 +29,21 @@ export function useSend(names: (uids: string[]) => string) {
     else said(reached, `${who} was sent. It went through.`)
   }
 
-  return async (incidentId: string, uids: string[], requestId?: string): Promise<boolean> => {
+  return async (incidentId: string, uids: string[], requestId?: string): Promise<string[]> => {
     const { sent, failed, unknown } = await sendTeams(incidentId, uids, requestId)
     if (unknown.length > 0) void findOut(unknown)
     if (failed.length > 0) {
       const why = failed.map(({ uid, error }) => `${names([uid])} was not sent. ${failure(error)}`)
       const reached = sent.length > 0 ? `${names(sent.map(({ uid }) => uid))} was sent. ` : ''
       notices.failed(reached + why.join(' '))
-      return sent.length > 0
     }
-    if (unknown.length > 0) return false
+    if (failed.length > 0 || unknown.length > 0) {
+      return [...failed, ...unknown].map(({ uid }) => uid)
+    }
     said(
       sent.map(({ dispatchId }) => dispatchId),
       `Sent ${names(uids)}.`,
     )
-    return true
+    return []
   }
 }

@@ -224,7 +224,7 @@ function OverviewMap({ townId, selectedId }: { townId: string | undefined; selec
     (r) => r.active && r.availability === 'available' && r.townId === nearTown,
   )
   const places = useWhereabouts([...going, ...free.map((r) => r.uid)], Math.floor(now / 60_000))
-  const people = [...places].map(([uid, place]) => ({
+  const people = [...(places ?? [])].map(([uid, place]) => ({
     uid,
     place,
     name: responder(uid)?.name ?? 'Responder',

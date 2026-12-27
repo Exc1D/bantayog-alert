@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { AlertTriangle } from 'lucide-react'
 import { replaceTeam, stopTeam } from '../../data/actions'
 import { useLive } from '../../data/LiveData'
@@ -14,10 +14,11 @@ import {
 } from '../../lib/incidents'
 import { ago, countdown, teamNow } from '../../lib/words'
 import { Button, Dialog, DialogButtons, Tag, type Tone } from '../../ui/ui'
-import { useAction } from '../../ui/Notices'
+import { useAction, useNotices } from '../../ui/Notices'
 import { CallResponder } from './CallResponder'
-import { ChooseTeam, useChoices, usePicked } from './ChooseTeam'
+import { ChooseTeam, useChoices } from './ChooseTeam'
 import { SentUnsure, type Going } from './SentUnsure'
+import { usePicked } from './usePicked'
 
 type About = Pick<Incident, 'id' | 'type' | 'place' | 'doubt' | 'townId'>
 
@@ -31,20 +32,31 @@ function ReplaceDialog({
   team,
   incident,
   name,
+  over,
   onClose,
 }: {
   team: Team
   incident: About
   name: string
+  /** What to say when they are no longer on this job, so nobody has to replace them. */
+  over: string | null
   onClose: () => void
 }) {
-  const { choices, names } = useChoices(incident)
-  const [picked, pick] = usePicked(choices)
+  const { choices, located, names } = useChoices(incident)
+  const { picked, pick, paused } = usePicked(choices, located)
   const [busy, run] = useAction()
   const [going, setGoing] = useState<Going | null>(null)
   const { stale } = useLive()
+  const notices = useNotices()
+  const isOver = over !== null && !going
+  useEffect(() => {
+    if (!isOver) return
+    notices.done(over)
+    onClose()
+  }, [isOver, over, notices, onClose])
   const uid = picked[0]
   const title = `Send someone in place of ${name}`
+  if (isOver) return null
   // The list updates while the change is made, so it is not shown any more.
   if (going) {
     return (
@@ -67,6 +79,7 @@ function ReplaceDialog({
         <Button
           look="act"
           busy={busy}
+          paused={paused}
           disabled={!uid}
           onClick={() => {
             if (!uid) return
@@ -208,11 +221,22 @@ export function Teams({ teams, incident }: { teams: Team[]; incident: About }) {
   const names = useNames()
   // Kept here, because the row of whoever is replaced changes before the answer comes.
   const [replacing, setReplacing] = useState<{ team: Team; name: string } | null>(null)
+  const close = useCallback(() => {
+    setReplacing(null)
+  }, [])
   if (teams.length === 0) return null
   // Everyone who was ever sent stays, so it is always clear who was asked.
   const nextOf = ({ replacedBy }: Team) =>
     replacedBy &&
     names.team(teams.find((one) => one.responderUid === replacedBy.responderUid) ?? replacedBy)
+  const overNow = () => {
+    const now = teams.find(({ dispatchId }) => dispatchId === replacing?.team.dispatchId)
+    if (!replacing || !now || isWorking(now)) return null
+    const next = nextOf(now)
+    return next
+      ? `${next} is going in place of ${replacing.name}.`
+      : `${replacing.name} is no longer on this job.`
+  }
   const rows = [...teams.filter(isWorking), ...teams.filter((team) => !isWorking(team))]
   return (
     <section aria-label="Teams">
@@ -230,13 +254,7 @@ export function Teams({ teams, incident }: { teams: Team[]; incident: About }) {
         ))}
       </ul>
       {replacing && (
-        <ReplaceDialog
-          {...replacing}
-          incident={incident}
-          onClose={() => {
-            setReplacing(null)
-          }}
-        />
+        <ReplaceDialog {...replacing} incident={incident} over={overNow()} onClose={close} />
       )}
     </section>
   )

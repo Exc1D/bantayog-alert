@@ -24,22 +24,28 @@ export function Button({
   look = 'plain',
   big = false,
   busy = false,
+  paused = false,
   children,
   className = '',
   disabled,
+  onClick,
   ...rest
 }: ButtonHTMLAttributes<HTMLButtonElement> & {
   look?: keyof typeof BUTTON
   big?: boolean
   busy?: boolean
+  /** Does nothing for a moment, without losing the keyboard's place. */
+  paused?: boolean
 }) {
   return (
     <button
       type="button"
       {...rest}
+      onClick={paused ? undefined : onClick}
+      aria-disabled={paused || undefined}
       disabled={Boolean(disabled) || busy}
       aria-busy={busy || undefined}
-      className={`inline-flex items-center justify-center gap-2 rounded-lg px-4 font-semibold leading-tight transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${big ? 'min-h-14 text-[17px]' : 'min-h-11 text-[15px]'} ${BUTTON[look]} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-lg px-4 font-semibold leading-tight transition-colors disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-wait aria-disabled:opacity-50 ${big ? 'min-h-14 text-[17px]' : 'min-h-11 text-[15px]'} ${BUTTON[look]} ${className}`}
     >
       {busy && (
         <span
@@ -301,18 +307,21 @@ export function Tick({
   id,
   name,
   checked,
+  disabled = false,
   onChange,
 }: {
   type: 'checkbox' | 'radio'
   id?: string
   name?: string
   checked: boolean
+  disabled?: boolean
   onChange: () => void
 }) {
   return (
     <>
       <input
         type={type}
+        disabled={disabled}
         id={id}
         name={name}
         checked={checked}

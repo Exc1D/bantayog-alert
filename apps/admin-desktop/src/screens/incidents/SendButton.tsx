@@ -5,12 +5,14 @@ import { Button } from '../../ui/ui'
 export function SendButton({
   label,
   busy,
+  paused,
   disabled = false,
   onSend,
 }: {
   /** Empty while nobody is chosen. */
   label: string
   busy: boolean
+  paused: boolean
   disabled?: boolean
   onSend: () => void
 }) {
@@ -21,6 +23,7 @@ export function SendButton({
         big
         className="w-full shadow-lg"
         busy={busy}
+        paused={paused}
         disabled={disabled || !label}
         onClick={onSend}
       >

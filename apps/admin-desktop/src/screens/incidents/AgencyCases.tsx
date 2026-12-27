@@ -27,7 +27,7 @@ import { CallTown } from '../CallTown'
 import { Nothing } from '../Nothing'
 import { useOffice } from '../office'
 import { CallSilent } from './CallResponder'
-import { ChooseTeam, useChoices, usePicked } from './ChooseTeam'
+import { ChooseTeam, useChoices } from './ChooseTeam'
 import { DetailHead, DetailPane, InlineMap, RiskBanner } from './Detail'
 import { History } from './History'
 import { PlaceDoubt } from './PlaceDoubt'
@@ -36,6 +36,7 @@ import { Teams } from './Teams'
 import { TellTeam } from './TellTeam'
 import { SendButton } from './SendButton'
 import { SentUnsure, type Going } from './SentUnsure'
+import { usePicked } from './usePicked'
 import { useSend } from './useSend'
 import { ListLayout } from './ListLayout'
 
@@ -163,8 +164,8 @@ const STEP = 'rounded-2xl border-2 border-info/70 bg-panel p-4'
 
 function Answer({ found }: { found: Case }) {
   const now = useNow()
-  const { choices, names } = useChoices(found)
-  const [picked, pick] = usePicked(choices)
+  const { choices, located, names } = useChoices(found)
+  const { picked, pick, paused } = usePicked(choices, located)
   const [busy, run] = useAction()
   const [going, setGoing] = useState<Going | null>(null)
   const { stale } = useLive()
@@ -191,6 +192,7 @@ function Answer({ found }: { found: Case }) {
       <SendButton
         label={who && `${open?.status === 'pending' ? 'Yes. ' : ''}Send ${who}`}
         busy={busy}
+        paused={paused}
         onSend={() => {
           setGoing({ uids: picked, who })
           void run(() => send(found.id, picked, open?.id))

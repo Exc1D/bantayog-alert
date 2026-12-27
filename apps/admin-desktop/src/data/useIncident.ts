@@ -116,15 +116,16 @@ export function useJoined(incident: Pick<Incident, 'id' | 'townId'>): Incident[]
 
 // An older position says where someone was, not where they are.
 const POSITION_MAX_AGE_MS = 60 * 60_000
-const NOWHERE = new Map<string, Place>()
+/** After this long people are listed without a distance. */
+const GIVE_UP_MS = 8_000
 
 /**
  * Where these responders are, read once when an incident is opened. Listening
  * would cost a message for every step they take.
  */
-export function useWhereabouts(uids: string[], round: number): Map<string, Place> {
+export function useWhereabouts(uids: string[], round: number): Map<string, Place> | undefined {
   const wanted = [...uids].sort().join(',')
-  const [found, setFound] = useState<Map<string, Place>>(NOWHERE)
+  const [found, setFound] = useState<Map<string, Place>>()
   useEffect(() => {
     if (!wanted) return
     let current = true
@@ -144,8 +145,12 @@ export function useWhereabouts(uids: string[], round: number): Map<string, Place
     void Promise.all(reads).then((places) => {
       if (current) setFound(new Map(places.filter((place) => place !== null)))
     })
+    const timer = setTimeout(() => {
+      setFound((before) => before ?? new Map())
+    }, GIVE_UP_MS)
     return () => {
       current = false
+      clearTimeout(timer)
     }
   }, [wanted, round])
   return found

@@ -28,11 +28,12 @@ import {
 import { Button, Tag, TextArea, Tick, type Tone } from '../../ui/ui'
 import { useAction } from '../../ui/Notices'
 import { CallResponder, CallSilent } from './CallResponder'
-import { ChooseTeam, useChoices, usePicked } from './ChooseTeam'
+import { ChooseTeam, useChoices } from './ChooseTeam'
 import { AskAgencyDialog, CloseDialog, JoinDialog, NotRealDialog, ReopenDialog } from './dialogs'
 import { SendButton } from './SendButton'
 import { SentUnsure, type Going } from './SentUnsure'
 import { TellTeam } from './TellTeam'
+import { usePicked } from './usePicked'
 import { useSend } from './useSend'
 
 type Asking = 'notReal' | 'join' | 'agency' | 'close' | 'reopen' | null
@@ -181,6 +182,15 @@ function OtherWays({ ways }: { ways: Other[] }) {
   )
 }
 
+interface Sending {
+  /** Confirming and sending are two steps. The card must not change between them. */
+  start: () => void
+  /** With the people who were chosen but not reached. */
+  end: (unsent: string[]) => void
+  /** They stay ticked, also when the page has moved on to its next step. */
+  unsent: string[]
+}
+
 interface SendCardProps {
   incident: Incident
   teams: Team[]
@@ -193,14 +203,18 @@ interface SendCardProps {
   /** Other ways out, besides sending someone from here. */
   ways: (confirm: Other) => Other[]
   onSent?: () => void
-  /** Confirming and sending are two steps. The card must not change between them. */
-  onSending: (sending: boolean) => void
+  sending: Sending
 }
 
 function SendCard(props: SendCardProps) {
-  const { incident, teams, check, title, hint, troubles, ways, onSent, onSending } = props
-  const { choices, names } = useChoices(incident)
-  const [picked, pick] = usePicked(choices)
+  const { incident, teams, check, title, hint, troubles, ways, onSent, sending } = props
+  const { choices, located, names } = useChoices(incident)
+  const { unsent } = sending
+  const { picked, pick, paused } = usePicked(
+    choices,
+    located,
+    unsent.length > 0 ? unsent : undefined,
+  )
   const [publicText, setPublicText] = useState<string | null>(null)
   const [busy, run] = useAction()
   const [going, setGoing] = useState<Going | null>(null)
@@ -228,13 +242,15 @@ function SendCard(props: SendCardProps) {
     )
   }
   const go = () => {
-    onSending(true)
+    let left = picked
+    sending.start()
     setGoing({ uids: picked, who })
     void run(async () => {
       if (check) await confirm()
-      if (await send(incident.id, picked)) onSent?.()
+      left = await send(incident.id, picked)
+      if (left.length < picked.length) onSent?.()
     }).finally(() => {
-      onSending(false)
+      sending.end(left)
       setGoing(null)
     })
   }
@@ -248,6 +264,7 @@ function SendCard(props: SendCardProps) {
       <SendButton
         label={who && (check ? `It is real. Send ${who}` : `Send ${who}`)}
         busy={busy}
+        paused={paused}
         disabled={blank}
         onSend={go}
       />
@@ -436,13 +453,7 @@ const askAgencyWay = (ask: StepProps['ask'], check = false): Other => ({
   onClick: ask('agency'),
 })
 
-function CheckOrSend({
-  incident,
-  teams,
-  look,
-  ask,
-  onSending,
-}: StepProps & { onSending: (sending: boolean) => void }) {
+function CheckOrSend({ incident, teams, look, ask, sending }: StepProps & { sending: Sending }) {
   const { around } = useLive()
   const names = useNames()
   const now = useNow()
@@ -474,19 +485,13 @@ function CheckOrSend({
               { label: 'No team needed', Icon: CheckCircle2, onClick: ask('close') },
             ]
       }
-      onSending={onSending}
+      sending={sending}
     />
   )
 }
 
 /** Teams are out. Only trouble, or a wish to send more, brings the list of people back. */
-function WhileMoving({
-  incident,
-  teams,
-  look,
-  ask,
-  onSending,
-}: StepProps & { onSending: (sending: boolean) => void }) {
+function WhileMoving({ incident, teams, look, ask, sending }: StepProps & { sending: Sending }) {
   const names = useNames()
   const [adding, setAdding] = useState(false)
   const dismiss = useDismiss(look.troubles)
@@ -526,7 +531,7 @@ function WhileMoving({
         askAgencyWay(ask),
         trouble ? dismiss : { label: 'Go back', Icon: XCircle, onClick: stopAdding },
       ]}
-      onSending={onSending}
+      sending={sending}
       onSent={stopAdding}
     />
   )
@@ -546,6 +551,7 @@ export function NextStep({ incident, teams }: { incident: Incident; teams: Team[
   const now = useNow()
   const [asking, setAsking] = useState<Asking>(null)
   const [held, setHeld] = useState<Look | null>(null)
+  const [unsent, setUnsent] = useState<string[]>([])
   const live = lookAt(incident, { ...around(incident.id), teams }, now)
   const all = held ?? live
   // News for a team has its own box. It never brings the list of people back.
@@ -558,13 +564,20 @@ export function NextStep({ incident, teams }: { incident: Incident; teams: Team[
       setAsking(what)
     },
   }
-  const onSending = (sending: boolean) => {
-    setHeld(sending ? live : null)
+  const sending: Sending = {
+    start: () => {
+      setHeld(live)
+    },
+    end: (left) => {
+      setUnsent(left)
+      setHeld(null)
+    },
+    unsent,
   }
   const card: Record<Stage, ReactNode> = {
-    check: <CheckOrSend {...step} onSending={onSending} />,
-    send: <CheckOrSend {...step} onSending={onSending} />,
-    moving: <WhileMoving {...step} onSending={onSending} />,
+    check: <CheckOrSend {...step} sending={sending} />,
+    send: <CheckOrSend {...step} sending={sending} />,
+    moving: <WhileMoving {...step} sending={sending} />,
     close: (
       <Card title="The team says it is finished" hint="Read their note, then close it.">
         <Button look="act" big className="w-full" onClick={step.ask('close')}>

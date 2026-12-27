@@ -1,22 +1,24 @@
-import { useEffect, useMemo, useState, type FocusEvent } from 'react'
+import { useMemo, useState, type FocusEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { PhoneCall } from 'lucide-react'
 import { useLive } from '../../data/LiveData'
 import { useNow } from '../../data/useNow'
 import { useTeamsSentTo, useWhereabouts } from '../../data/useIncident'
-import { rankChoices, safeToSuggest, type Choice, type Incident } from '../../lib/incidents'
+import { rankChoices, type Choice, type Incident, type Place } from '../../lib/incidents'
 import { townName, type Scope } from '../../lib/scope'
 import { distance, teamStatus } from '../../lib/words'
 import { Button, Tag, Tick } from '../../ui/ui'
 
 const SHOWN = 3
-const SETTLE_MS = 1_500
+const NOWHERE = new Map<string, Place>()
 
 /** Who can go, best first, with their distance if their phone shares it. */
 export function useChoices(
   incident: Pick<Incident, 'type' | 'id' | 'place' | 'doubt' | 'townId'>,
 ): {
   choices: Choice[]
+  /** False while the distances may still come, and with them another order. */
+  located: boolean
   names: (uids: string[]) => string
 } {
   const { responders, teams, agencies, responder } = useLive()
@@ -31,13 +33,15 @@ export function useChoices(
   const choices = useMemo(
     () =>
       rankChoices({
-        ...{ incident, responders, agencies, places, now },
+        ...{ incident, responders, agencies, now },
+        places: places ?? NOWHERE,
         teams: [...teams, ...before],
       }),
     [incident, responders, teams, before, agencies, places, now],
   )
   return {
     choices,
+    located: places !== undefined,
     names: (uids) => uids.map((uid) => responder(uid)?.name ?? 'Responder').join(' and '),
   }
 }
@@ -56,12 +60,14 @@ function ChoiceRow({
   picked,
   reason,
   one,
+  gone,
   onToggle,
 }: {
   choice: Choice
   picked: boolean
   reason: string | null
   one: boolean
+  gone: boolean
   onToggle: () => void
 }) {
   const { responder, code, km, before, local } = choice
@@ -70,9 +76,14 @@ function ChoiceRow({
     : `from ${townName(responder.townId)}, distance not known`
   return (
     <label
-      className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 ${picked ? 'border-info bg-info/10' : 'border-line hover:bg-raised'}`}
+      className={`flex min-h-14 items-center gap-3 rounded-lg border px-3 py-2 ${gone ? 'border-line text-quiet' : 'cursor-pointer'} ${picked ? 'border-info bg-info/10' : 'border-line hover:bg-raised'}`}
     >
-      <Tick type={one ? 'radio' : 'checkbox'} checked={picked} onChange={onToggle} />
+      <Tick
+        type={one ? 'radio' : 'checkbox'}
+        checked={picked}
+        disabled={gone}
+        onChange={onToggle}
+      />
       <span className="min-w-0 flex-1">
         <span className="block truncate font-semibold">{responder.name}</span>
         <span className="block text-[14px] text-soft">
@@ -80,6 +91,7 @@ function ChoiceRow({
         </span>
       </span>
       <span className="flex shrink-0 flex-col items-end gap-1">
+        {gone && <Tag>No longer free</Tag>}
         {reason && <Tag tone="good">{reason}</Tag>}
         {before && <Tag tone="warn">{teamStatus(before)}</Tag>}
         {!responder.canReceiveAlerts && (
@@ -95,23 +107,23 @@ function ChoiceRow({
 /**
  * The best choice changes while distances and answers arrive. The list may not
  * move under a finger, so it keeps its order while it is pointed at or has the
- * focus. Whoever is new comes last.
+ * focus. Whoever is new comes last, and whoever left keeps their row for now.
  */
 function useSteady(choices: Choice[]) {
-  const [held, setHeld] = useState<string[] | null>(null)
-  const steady = () => {
-    if (!held) return choices
-    const at = ({ responder }: Choice) => {
-      const place = held.indexOf(responder.uid)
-      return place === -1 ? held.length : place
-    }
-    return [...choices].sort((a, b) => at(a) - at(b))
-  }
+  const [held, setHeld] = useState<Choice[] | null>(null)
+  const uidOf = ({ responder }: Choice) => responder.uid
+  const find = (list: Choice[], uid: string) => list.find((one) => uidOf(one) === uid)
+  const steady = held
+    ? [
+        ...held.map((one) => find(choices, uidOf(one)) ?? one),
+        ...choices.filter((one) => !find(held, uidOf(one))),
+      ]
+    : choices
   const hold = () => {
-    setHeld((before) => before ?? choices.map(({ responder }) => responder.uid))
+    setHeld((before) => before ?? choices)
   }
   return {
-    steady: steady(),
+    steady,
     handlers: {
       onPointerEnter: hold,
       onFocus: hold,
@@ -139,7 +151,7 @@ export function ChooseTeam({
   const { scope } = useLive()
   const [all, setAll] = useState(false)
   const { steady, handlers } = useSteady(choices)
-  if (choices.length === 0) {
+  if (steady.length === 0) {
     return (
       <div className="rounded-lg border border-dashed border-line p-4">
         <p className="font-semibold">Nobody is free right now.</p>
@@ -153,7 +165,10 @@ export function ChooseTeam({
       </div>
     )
   }
-  const shown = all ? steady : steady.slice(0, SHOWN)
+  // Nobody is ever ticked out of sight.
+  const shown = steady.filter(
+    ({ responder }, i) => all || i < SHOWN || picked.includes(responder.uid),
+  )
   const toggle = (uid: string) => {
     if (one) onPick([uid])
     else onPick(picked.includes(uid) ? picked.filter((id) => id !== uid) : [...picked, uid])
@@ -167,6 +182,7 @@ export function ChooseTeam({
             key={choice.responder.uid}
             choice={choice}
             one={one}
+            gone={!choices.includes(choice)}
             reason={choice === choices[0] ? reasonFor(choice, scope.level) : null}
             picked={picked.includes(choice.responder.uid)}
             onToggle={() => {
@@ -175,7 +191,7 @@ export function ChooseTeam({
           />
         ))}
       </div>
-      {!all && choices.length > SHOWN && (
+      {steady.length > shown.length && (
         <Button
           look="bare"
           className="mt-1 w-full"
@@ -183,30 +199,9 @@ export function ChooseTeam({
             setAll(true)
           }}
         >
-          Show {choices.length - SHOWN} more
+          Show {steady.length - shown.length} more
         </Button>
       )}
     </fieldset>
   )
-}
-
-/** What is ticked, starting from the first choice when it is safe, and never holding someone who left. */
-export function usePicked(choices: Choice[]): [string[], (uids: string[]) => void] {
-  const [touched, setTouched] = useState<string[] | null>(null)
-  const [settled, setSettled] = useState<string>()
-  const here = (uid: string | undefined) => choices.some((c) => c.responder.uid === uid)
-  const start = here(settled) ? settled : safeToSuggest(choices)
-
-  // Distances arrive a moment after the names. After that the tick stays on the
-  // same person, so the send button never changes under someone's finger.
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setSettled(start)
-    }, SETTLE_MS)
-    return () => {
-      clearTimeout(timer)
-    }
-  }, [start])
-
-  return [(touched ?? (start ? [start] : [])).filter(here), setTouched]
 }
