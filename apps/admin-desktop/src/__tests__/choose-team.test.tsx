@@ -1,12 +1,18 @@
-import { render, screen } from '@testing-library/react'
+import { render, renderHook, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, it, vi } from 'vitest'
-import type { Choice } from '../lib/incidents'
-import { ChooseTeam } from '../screens/incidents/ChooseTeam'
-import { live, person, TOWN } from './office'
+import type { Choice, Incident, Place } from '../lib/incidents'
+import { ChooseTeam, useChoices } from '../screens/incidents/ChooseTeam'
+import { incident, live, person, TOWN } from './office'
 
 vi.mock('../app/firebase', () => ({ db: {}, rtdb: {}, auth: {}, functions: {} }))
-vi.mock('../data/LiveData', () => ({ useLive: () => live(TOWN, {}) }))
+let known: Partial<ReturnType<typeof live>> = {}
+vi.mock('../data/LiveData', () => ({ useLive: () => ({ ...live(TOWN, {}), ...known }) }))
+let places: Map<string, Place> | undefined
+vi.mock('../data/useIncident', () => ({
+  useTeamsSentTo: () => [],
+  useWhereabouts: () => places,
+}))
 
 const choice = (uid: string, change: Partial<Choice> = {}): Choice => ({
   responder: person(uid),
@@ -76,4 +82,23 @@ it('says that a distance is still coming, not that it is unknown', () => {
   expect(names()[0]).toContain('Getting the distance…')
   rerender(<ChooseTeam choices={far} located picked={[]} onPick={vi.fn()} />)
   expect(names()[0]).toContain('distance not known')
+})
+
+it('does not settle on anyone before the report, the agencies and the distances are in', () => {
+  const isSettled = (change: Partial<Incident> = {}) =>
+    renderHook(() => useChoices(incident(change))).result.current.located
+  places = undefined
+  expect(isSettled()).toBe(false)
+  places = new Map()
+  expect(isSettled()).toBe(true)
+  // Half loaded, a report has no place yet. That is not the same as having none.
+  const { place: _, ...noPlace } = incident()
+  const half = renderHook(() => useChoices({ ...noPlace, partial: true }))
+  expect(half.result.current.located).toBe(false)
+  places = undefined
+  expect(renderHook(() => useChoices(noPlace)).result.current.located).toBe(true)
+  known = { agencies: new Map() }
+  places = new Map()
+  expect(isSettled()).toBe(false)
+  known = {}
 })

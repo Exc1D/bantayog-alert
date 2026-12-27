@@ -57,6 +57,8 @@ function useCases(): Case[] {
   )
 }
 
+const SAID_NO = 'Your agency already said no.'
+
 /** Why nobody has to say no any more. */
 function alreadyAnswered({ request, teams }: Case, now: number): string | null {
   const state = request && requestState(request, now)
@@ -65,7 +67,7 @@ function alreadyAnswered({ request, teams }: Case, now: number): string | null {
     return teams.some(isWorking) ? 'Your agency already sent someone.' : null
   return (
     {
-      declined: 'Your agency already said no.',
+      declined: SAID_NO,
       withdrawn: 'The town took this request back.',
       fulfilled: 'The town closed this incident.',
     }[state ?? ''] ?? 'The time to answer is over.'
@@ -105,6 +107,7 @@ function NoDialog({
             void act(
               () => declineRequest(request.id, reason.trim()),
               'The town was told. They will ask someone else.',
+              SAID_NO,
             )
           }}
         >

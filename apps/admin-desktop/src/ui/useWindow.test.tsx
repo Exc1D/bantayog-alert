@@ -57,8 +57,21 @@ it('stays when it did not work', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => undefined)
   const { result } = start()
   await act(async () => {
-    await result.current.act(() => Promise.reject(new Error('no')))
+    await result.current.act(() => Promise.reject(new Error('no')), 'Closed.')
   })
   expect(onClose).not.toHaveBeenCalled()
   expect(result.current.busy).toBe(false)
+})
+
+it('does not call it someone else’s when our own late try went through', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => undefined)
+  const { result, rerender } = start()
+  const lost = Object.assign(new Error('internal'), { code: 'functions/internal' })
+  await act(async () => {
+    await result.current.act(() => Promise.reject(lost), 'Closed.', 'It was already closed.')
+  })
+  rerender({ over: 'It was already closed.' })
+  expect(onClose).toHaveBeenCalledOnce()
+  expect(document.body).toHaveTextContent('Closed.')
+  expect(document.body).not.toHaveTextContent('already')
 })

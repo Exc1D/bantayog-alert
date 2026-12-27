@@ -15,9 +15,9 @@ import { incident, live, person, request, team, TOWN } from './office'
 
 const people = [person('ana'), person('ben'), person('cel')]
 vi.mock('../app/firebase', () => ({ db: {}, rtdb: {}, auth: {}, functions: {} }))
-let known: Parameters<typeof live>[1] = {}
+let known: Partial<ReturnType<typeof live>> = {}
 vi.mock('../data/LiveData', () => ({
-  useLive: () => live(TOWN, { responders: people, ...known }),
+  useLive: () => ({ ...live(TOWN, { responders: people, ...known }), ...known }),
 }))
 vi.mock('../data/useIncident', () => ({
   useTeamsSentTo: () => [],
@@ -196,4 +196,11 @@ it('never turns “Pause the account” into its opposite', async () => {
   rerender(page(<RespondersScreen />))
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(screen.getByText('Responder ana is already paused.')).toBeVisible()
+})
+
+it('never says that every agency was asked when it does not know them yet', () => {
+  known = { agencies: new Map() }
+  open('agency', 'verified')
+  expect(screen.getByText(/Getting the agencies…/)).toBeVisible()
+  expect(screen.queryByText(/already asked/)).toBeNull()
 })

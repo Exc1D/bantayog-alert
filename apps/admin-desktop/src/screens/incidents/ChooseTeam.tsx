@@ -14,10 +14,10 @@ const NOWHERE = new Map<string, Place>()
 
 /** Who can go, best first, with their distance if their phone shares it. */
 export function useChoices(
-  incident: Pick<Incident, 'type' | 'id' | 'place' | 'doubt' | 'townId'>,
+  incident: Pick<Incident, 'type' | 'id' | 'place' | 'doubt' | 'townId' | 'partial'>,
 ): {
   choices: Choice[]
-  /** False while the distances may still come, and with them another order. */
+  /** False while something is still coming that can change the order. */
   located: boolean
   names: (uids: string[]) => string
 } {
@@ -41,7 +41,8 @@ export function useChoices(
   )
   return {
     choices,
-    located: places !== undefined || !incident.place,
+    // A half-loaded report has no place yet. That is not the same as having none.
+    located: !incident.partial && agencies.size > 0 && (places !== undefined || !incident.place),
     names: (uids) => uids.map((uid) => responder(uid)?.name ?? 'Responder').join(' and '),
   }
 }

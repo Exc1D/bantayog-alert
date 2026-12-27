@@ -7,7 +7,8 @@ const data = vi.hoisted<{
   live: unknown
   actions: Record<string, unknown>
   joined: unknown[]
-}>(() => ({ live: {}, actions: {}, joined: [] }))
+  caller: { value?: string | null; refused?: boolean }
+}>(() => ({ live: {}, actions: {}, joined: [], caller: {} }))
 
 vi.mock('../app/firebase', () => ({ db: {}, rtdb: {}, auth: {}, functions: {} }))
 vi.mock('../data/LiveData', () => ({
@@ -19,14 +20,14 @@ vi.mock('../data/useLiveQuery', () => ({
   useLiveQuery: () => ({ items: [], ready: true, failed: false }),
 }))
 vi.mock('../data/useTownContact', () => ({
-  useTownContact: () => ({ office: '', hotline: '0917 555 0101' }),
+  useTownContact: () => ({ value: { office: '', hotline: '0917 555 0101' } }),
 }))
-vi.mock('../hooks/useReporterContact', () => ({ useReporterContact: () => '+639175550199' }))
+vi.mock('../hooks/useReporterContact', () => ({ useReporterContact: () => data.caller }))
 vi.mock('../data/useIncident', () => ({
   useIncident: (id: string) =>
     (data.live as ReturnType<typeof live>).incidents.find((one) => one.id === id) ?? null,
   useTeamsSentTo: () => (data.live as ReturnType<typeof live>).teams,
-  usePhotos: () => ({ photos: [], failed: false }),
+  usePhotos: () => ({ value: [] }),
   useWhereabouts: () => new Map(),
   useJoined: () => data.joined,
 }))
@@ -87,6 +88,7 @@ vi.mock('../screens/incidents/PlaceMap', () => ({
 
 beforeEach(() => {
   vi.clearAllMocks()
+  data.caller = { value: '+639175550199' }
   // The sound itself is tested in useAlarm.test.ts.
   vi.stubGlobal(
     'AudioContext',

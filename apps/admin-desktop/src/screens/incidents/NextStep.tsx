@@ -398,7 +398,6 @@ function TakeBack({ requestId, agency }: { requestId: string; agency: string }) 
   const [busy, run] = useAction()
   return (
     <Button
-      look="bare"
       className="px-3"
       busy={busy}
       onClick={() => {

@@ -33,7 +33,7 @@ import {
   typeName,
   whereLine,
 } from '../../lib/words'
-import { Button, DangerWord, Dialog, Empty, TypeIcon } from '../../ui/ui'
+import { Button, DangerWord, Dialog, Empty, Getting, TypeIcon } from '../../ui/ui'
 import { useWide } from '../../ui/useWide'
 import { CallTown } from '../CallTown'
 import { useOffice } from '../office'
@@ -140,9 +140,9 @@ export function DetailHead({
 }
 
 function Photos({ incidentId }: { incidentId: string }) {
-  const { photos, failed } = usePhotos(incidentId)
+  const { value: photos = [], failing } = usePhotos(incidentId)
   const [open, setOpen] = useState<string | null>(null)
-  if (failed) return <p className="text-[14px] text-warn">The photos could not be loaded.</p>
+  if (failing) return <Getting>Getting the photos, if there are any…</Getting>
   if (photos.length === 0) return null
   return (
     <>

@@ -265,6 +265,15 @@ export function DialogButtons({
   )
 }
 
+/** Where something belongs that the server has not told us yet. */
+export function Getting({ children }: { children: ReactNode }) {
+  return (
+    <p role="status" className="flex min-h-11 items-center text-[14px] text-soft">
+      {children}
+    </p>
+  )
+}
+
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <div className="rounded-xl border border-dashed border-line px-5 py-8 text-center">

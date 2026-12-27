@@ -2,13 +2,16 @@ import { DONE_STATUSES, isWorking, requestState, stageOf, type Incident } from '
 import type { Around } from './troubles'
 import { doneStatus, type Names } from './words'
 
+export const NOT_REAL_ALREADY = 'It was already marked as not real.'
+export const CLOSED_ALREADY = 'It was already closed.'
+
 type About = Pick<Incident, 'status' | 'mergedInto'>
 
 /** What became of an incident that is over, for whoever was still deciding about it. */
 export function alreadyOver({ status, mergedInto }: About): string | null {
   if (mergedInto) return 'It was already joined with another report.'
-  if (status === 'cancelled_false_report') return 'It was already marked as not real.'
-  if (status === 'closed') return 'It was already closed.'
+  if (status === 'cancelled_false_report') return NOT_REAL_ALREADY
+  if (status === 'closed') return CLOSED_ALREADY
   return DONE_STATUSES.includes(status) ? `It is already over: ${doneStatus(status)}.` : null
 }
 

@@ -1,10 +1,12 @@
 import { Phone } from 'lucide-react'
 import { useReporterContact } from '../../hooks/useReporterContact'
 import { phoneNumber } from '../../lib/words'
+import { Getting } from '../../ui/ui'
 
 export function Reporter({ incidentId }: { incidentId: string }) {
-  const phone = useReporterContact(incidentId)
-  if (phone === undefined) return null
+  const { value: phone, refused } = useReporterContact(incidentId)
+  if (refused) return null
+  if (phone === undefined) return <Getting>Getting the citizen’s number…</Getting>
   if (phone === null) return <p className="text-[14px] text-quiet">The caller left no number.</p>
   return (
     <a

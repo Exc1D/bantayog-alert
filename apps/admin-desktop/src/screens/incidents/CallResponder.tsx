@@ -1,34 +1,24 @@
-import { useEffect, useState } from 'react'
 import { doc, getDoc } from 'firebase/firestore'
 import { Phone } from 'lucide-react'
 import { db } from '../../app/firebase'
 import { useLive } from '../../data/LiveData'
+import { useRead, type Read } from '../../data/useRead'
 import type { Team } from '../../lib/incidents'
 import type { Trouble } from '../../lib/troubles'
 import { phoneNumber } from '../../lib/words'
+import { Getting } from '../../ui/ui'
 
 type Person = NonNullable<Team['person']>
 
 /** Older accounts keep the number on the user record, which agencies cannot read. */
-function usePhone(responder: Person): string | undefined {
+function usePhone({ phone, uid }: Person): Read<string | null> {
   const { scope } = useLive()
-  const [found, setFound] = useState<string>()
-  const lookUp = responder.phone === undefined && scope.level !== 'agency'
-  useEffect(() => {
-    if (!lookUp) return
-    let current = true
-    getDoc(doc(db, 'users', responder.uid)).then(
-      (snapshot) => {
-        const phone: unknown = snapshot.data()?.phone
-        if (current && typeof phone === 'string') setFound(phone)
-      },
-      () => undefined,
-    )
-    return () => {
-      current = false
-    }
-  }, [lookUp, responder.uid])
-  return responder.phone ?? found
+  const lookUp = phone === undefined && scope.level !== 'agency'
+  const read = useRead(lookUp ? `users/${uid}` : null, async () => {
+    const found: unknown = (await getDoc(doc(db, 'users', uid))).data()?.phone
+    return typeof found === 'string' ? found : null
+  })
+  return lookUp ? read : { ...read, value: phone ?? null }
 }
 
 /** `big` makes it the main button of a page. `named` says who, where nothing else does. */
@@ -41,7 +31,8 @@ export function CallResponder({
   big?: boolean
   named?: boolean
 }) {
-  const phone = usePhone(responder)
+  const { value: phone, refused } = usePhone(responder)
+  if (phone === undefined && !refused) return <Getting>Getting the number…</Getting>
   if (!phone) return <span className="self-center text-[13px] text-quiet">No phone number</span>
   return (
     <a

@@ -11,10 +11,11 @@ import {
   type Team,
 } from '../lib/incidents'
 import { withLine } from '../lib/line'
-import { resolveReportMedia, type MediaItem } from '../utils/media-fetch'
+import { readPhotos, type MediaItem } from '../utils/media-fetch'
 import { DISPATCH_FIELDS, useLive, within } from './LiveData'
 import { useLiveQuery } from './useLiveQuery'
 import { useOps } from './useOps'
+import { useRead, type Read } from './useRead'
 
 /** One incident, open or finished. Undefined while loading, null if it is gone. */
 export function useIncident(id: string): Incident | null | undefined {
@@ -79,20 +80,8 @@ export function useTeamsSentTo(incidentId: string): Team[] {
   )
 }
 
-export function usePhotos(incidentId: string): { photos: MediaItem[]; failed: boolean } {
-  const [loaded, setLoaded] = useState<{ id: string; photos: MediaItem[]; failed: boolean }>()
-  useEffect(() => {
-    let current = true
-    void resolveReportMedia(db, [incidentId]).then(({ byReport, failedCount }) => {
-      if (!current) return
-      setLoaded({ id: incidentId, photos: byReport[incidentId] ?? [], failed: failedCount > 0 })
-    })
-    return () => {
-      current = false
-    }
-  }, [incidentId])
-  return loaded?.id === incidentId ? loaded : { photos: [], failed: false }
-}
+export const usePhotos = (incidentId: string): Read<MediaItem[]> =>
+  useRead(`photos/${incidentId}`, () => readPhotos(db, incidentId))
 
 /** Reports that were joined into this one. Only equality filters, so no index is needed. */
 export function useJoined(incident: Pick<Incident, 'id' | 'townId'>): Incident[] {
@@ -116,12 +105,25 @@ export function useJoined(incident: Pick<Incident, 'id' | 'townId'>): Incident[]
 
 // An older position says where someone was, not where they are.
 const POSITION_MAX_AGE_MS = 60 * 60_000
-/** After this long people are listed without a distance. */
-const GIVE_UP_MS = 8_000
+const ASK_AGAIN_MS = 2_000
+
+/** Null when they do not share it. Without a line it fails: that is not a "no". */
+async function readPlace(uid: string): Promise<Place | null> {
+  try {
+    const value: unknown = (await get(ref(rtdb, `responder_locations/${uid}`))).val()
+    const { lat, lng, capturedAt } = (value ?? {}) as Partial<Place & { capturedAt: number }>
+    const recent = Date.now() - (capturedAt ?? 0) < POSITION_MAX_AGE_MS
+    return typeof lat === 'number' && typeof lng === 'number' && recent ? { lat, lng } : null
+  } catch (err) {
+    if (err instanceof Error && /permission/i.test(err.message)) return null
+    throw err
+  }
+}
 
 /**
  * Where these responders are, read once when an incident is opened. Listening
- * would cost a message for every step they take.
+ * would cost a message for every step they take. Undefined until every answer is
+ * in, however long that takes: half of the distances make the wrong one nearest.
  */
 export function useWhereabouts(uids: string[], round: number): Map<string, Place> | undefined {
   const wanted = [...uids].sort().join(',')
@@ -129,28 +131,28 @@ export function useWhereabouts(uids: string[], round: number): Map<string, Place
   useEffect(() => {
     if (!wanted) return
     let current = true
-    const reads = wanted.split(',').map(async (uid): Promise<[string, Place] | null> => {
-      try {
-        const value: unknown = (await get(ref(rtdb, `responder_locations/${uid}`))).val()
-        const { lat, lng, capturedAt } = (value ?? {}) as Partial<Place & { capturedAt: number }>
-        const recent = Date.now() - (capturedAt ?? 0) < POSITION_MAX_AGE_MS
-        return typeof lat === 'number' && typeof lng === 'number' && recent
-          ? [uid, { lat, lng }]
-          : null
-      } catch {
-        // Not sharing a location is normal. They are listed without a distance.
-        return null
-      }
-    })
-    void Promise.all(reads).then((places) => {
-      if (current) setFound(new Map(places.filter((place) => place !== null)))
-    })
-    const timer = setTimeout(() => {
-      setFound((before) => before ?? new Map())
-    }, GIVE_UP_MS)
+    let again: ReturnType<typeof setTimeout> | undefined
+    const known = new Map<string, Place>()
+    const read = async (all: string[]) => {
+      const failed: string[] = []
+      await Promise.all(
+        all.map(async (uid) => {
+          try {
+            const place = await readPlace(uid)
+            if (place) known.set(uid, place)
+          } catch {
+            failed.push(uid)
+          }
+        }),
+      )
+      if (!current) return
+      if (failed.length === 0) setFound(new Map(known))
+      else again = setTimeout(() => void read(failed), ASK_AGAIN_MS)
+    }
+    void read(wanted.split(','))
     return () => {
       current = false
-      clearTimeout(timer)
+      clearTimeout(again)
     }
   }, [wanted, round])
   return found

@@ -1,13 +1,5 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import {
-  collection,
-  getDocs,
-  limit,
-  orderBy,
-  query,
-  where,
-  type QueryConstraint,
-} from 'firebase/firestore'
+import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react'
+import { collection, limit, orderBy, query, where, type QueryConstraint } from 'firebase/firestore'
 import { db } from '../app/firebase'
 import {
   isWaitingForAnswer,
@@ -85,35 +77,16 @@ export function within(scope: Scope, fields: { town: string; agency: string }): 
 
 export const DISPATCH_FIELDS = { town: 'municipalityId', agency: 'assignedTo.agencyId' }
 
+const toAgency = (id: string, data: Record<string, unknown>): Agency => ({
+  id,
+  name: typeof data.displayName === 'string' ? data.displayName : id,
+  code: typeof data.shortCode === 'string' ? data.shortCode : 'OTHER',
+})
+
+/** Empty until the server has answered. There is always at least one. */
 function useAgencies(): Map<string, Agency> {
-  const [agencies, setAgencies] = useState<Map<string, Agency>>(() => new Map())
-  useEffect(() => {
-    let current = true
-    getDocs(collection(db, 'agencies'))
-      .then((snapshot) => {
-        if (!current) return
-        const entries = snapshot.docs.map((d): [string, Agency] => {
-          const data = d.data()
-          return [
-            d.id,
-            {
-              id: d.id,
-              name: typeof data.displayName === 'string' ? data.displayName : d.id,
-              code: typeof data.shortCode === 'string' ? data.shortCode : 'OTHER',
-            },
-          ]
-        })
-        setAgencies(new Map(entries))
-      })
-      .catch((err: unknown) => {
-        // Names fall back to the agency's ID, so nothing is blocked.
-        console.error('[live] agencies', err)
-      })
-    return () => {
-      current = false
-    }
-  }, [])
-  return agencies
+  const { items } = useLiveQuery('agencies', () => query(collection(db, 'agencies')), toAgency)
+  return useMemo(() => new Map(items.map((agency) => [agency.id, agency])), [items])
 }
 
 const answerBy = (team: Team) => (isWaitingForAnswer(team) ? team.answerBy : undefined)

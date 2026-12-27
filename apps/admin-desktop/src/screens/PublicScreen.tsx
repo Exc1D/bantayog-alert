@@ -263,7 +263,8 @@ function OnMap() {
 }
 
 function HideAllDialog({ posts, onClose }: { posts: Post[]; onClose: () => void }) {
-  const over = posts.length === 0 ? 'They are already hidden.' : null
+  const already = 'They are already hidden.'
+  const over = posts.length === 0 ? already : null
   const { act, busy, isOver } = useWindow(onClose, over)
   if (isOver) return null
   return (
@@ -275,10 +276,14 @@ function HideAllDialog({ posts, onClose }: { posts: Post[]; onClose: () => void 
           look="stop"
           busy={busy}
           onClick={() => {
-            void act(async () => {
-              // One at a time: the server allows 60 changes a minute.
-              for (const post of posts) await showToCitizens('feed', post.id, false)
-            }, 'Hidden from citizens.')
+            void act(
+              async () => {
+                // One at a time: the server allows 60 changes a minute.
+                for (const post of posts) await showToCitizens('feed', post.id, false)
+              },
+              'Hidden from citizens.',
+              already,
+            )
           }}
         >
           Hide them all
@@ -406,7 +411,7 @@ function HotlineDialog({
 function HotlineRow({ townId }: { townId: string }) {
   const [round, setRound] = useState(0)
   const [editing, setEditing] = useState(false)
-  const contact = useTownContact(townId, round)
+  const { value: contact } = useTownContact(townId, round)
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-line bg-panel px-4 py-3">
       <span className="min-w-0 flex-1 basis-40">

@@ -16,12 +16,13 @@ import { CallResponder } from './incidents/CallResponder'
 function AnswerDialog({ team, name, onClose }: { team: Team; name: string; onClose: () => void }) {
   const { responder, sos } = useLive()
   const isOpen = sos.some(({ dispatchId }) => dispatchId === team.dispatchId)
-  const over = isOpen ? null : `The SOS of ${name} was already answered.`
+  const already = `The SOS of ${name} was already answered.`
+  const over = isOpen ? null : already
   const { act, busy, isOver } = useWindow(onClose, over)
   if (isOver) return null
   const person = responder(team.sosByUid ?? team.responderUid)
   const answer = (outcome: 'safe' | 'help_there') => {
-    void act(() => answerSos(team.dispatchId, outcome), `The SOS of ${name} is answered.`)
+    void act(() => answerSos(team.dispatchId, outcome), `The SOS of ${name} is answered.`, already)
   }
   return (
     <Dialog title={`Is ${name} safe?`} onClose={onClose}>

@@ -23,16 +23,26 @@ it('says whether it knows where people are', async () => {
   expect(result.current?.get('ana')).toEqual(place)
 })
 
-it('stops waiting for a line that does not answer', () => {
+it('keeps asking where people are after the line was gone', async () => {
   vi.useFakeTimers()
-  vi.mocked(get).mockReturnValue(new Promise(() => undefined))
+  const value = { val: () => ({ lat: 14.1, lng: 122.9, capturedAt: Date.now() }) }
+  vi.mocked(get)
+    .mockReset()
+    .mockRejectedValueOnce(new Error('Error: Client is offline.'))
+    .mockResolvedValue(value as never)
   const { result } = renderHook(() => useWhereabouts(uids, 0))
-  act(() => {
-    vi.advanceTimersByTime(7_000)
-  })
+  await act(() => vi.advanceTimersByTimeAsync(500))
+  // Not known is not the same as not shared.
   expect(result.current).toBeUndefined()
-  act(() => {
-    vi.advanceTimersByTime(1_500)
+  await act(() => vi.advanceTimersByTimeAsync(2_000))
+  expect(result.current?.size).toBe(1)
+})
+
+it('takes no for an answer when someone does not share their place', async () => {
+  vi.mocked(get).mockReset().mockRejectedValue(new Error('Permission denied'))
+  const { result } = renderHook(() => useWhereabouts(uids, 0))
+  await act(async () => {
+    await Promise.resolve()
   })
   expect(result.current?.size).toBe(0)
 })

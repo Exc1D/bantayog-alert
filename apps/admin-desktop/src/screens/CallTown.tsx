@@ -2,12 +2,14 @@ import { Link } from 'react-router-dom'
 import { Phone } from 'lucide-react'
 import { useLive } from '../data/LiveData'
 import { useTownContact } from '../data/useTownContact'
+import { Getting } from '../ui/ui'
 
 /** The town's own hotline, for the province and for the agencies it asks. */
 export function CallTown({ townId, label }: { townId: string; label: string }) {
   const { scope } = useLive()
-  const contact = useTownContact(townId)
-  if (!contact) return null
+  const { value: contact, refused } = useTownContact(townId)
+  if (refused) return null
+  if (!contact) return <Getting>Getting the number of {label}…</Getting>
   const { hotline } = contact
   if (!hotline && scope.level === 'agency') {
     return (
