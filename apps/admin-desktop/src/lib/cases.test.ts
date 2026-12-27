@@ -89,3 +89,8 @@ describe('its own team, sent by the town without asking', () => {
     expect(sent({ status: 'declined' }, 25 * 60)).toBeUndefined()
   })
 })
+
+it('says when the town took its request back', () => {
+  expect(only('withdrawn').group).toBe('past')
+  expect(pastWord(only('withdrawn'), NOW)).toBe('The town took this request back')
+})

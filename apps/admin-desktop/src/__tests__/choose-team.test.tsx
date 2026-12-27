@@ -23,7 +23,7 @@ it('does not move anyone while a finger or the keyboard is on the list', async (
   const onPick = vi.fn()
   const list = (choices: Choice[]) => (
     <>
-      <ChooseTeam choices={choices} picked={[]} onPick={onPick} />
+      <ChooseTeam choices={choices} located picked={[]} onPick={onPick} />
       <button type="button">Elsewhere</button>
     </>
   )
@@ -47,7 +47,7 @@ it('does not move anyone while a finger or the keyboard is on the list', async (
 
 it('always shows whoever is ticked, also beyond the first three', () => {
   const all = ['ana', 'ben', 'cel', 'dan', 'eve'].map((uid) => choice(uid))
-  render(<ChooseTeam choices={all} picked={['eve']} onPick={vi.fn()} />)
+  render(<ChooseTeam choices={all} located picked={['eve']} onPick={vi.fn()} />)
   expect(names()).toHaveLength(4)
   expect(screen.getByRole('checkbox', { name: /Responder eve/ })).toBeChecked()
   expect(screen.getByRole('button', { name: 'Show 1 more' })).toBeVisible()
@@ -55,7 +55,9 @@ it('always shows whoever is ticked, also beyond the first three', () => {
 
 it('keeps the row of someone who is no longer free, so the next one does not slip under', async () => {
   const user = userEvent.setup()
-  const list = (choices: Choice[]) => <ChooseTeam choices={choices} picked={[]} onPick={vi.fn()} />
+  const list = (choices: Choice[]) => (
+    <ChooseTeam choices={choices} located picked={[]} onPick={vi.fn()} />
+  )
   const { rerender } = render(list([choice('ana'), choice('ben')]))
   await user.hover(screen.getByRole('checkbox', { name: /Responder ben/ }))
   rerender(list([choice('ben')]))
@@ -64,4 +66,14 @@ it('keeps the row of someone who is no longer free, so the next one does not sli
   expect(names()[0]).toContain('No longer free')
   await user.unhover(gone)
   expect(names()).toHaveLength(1)
+})
+
+it('says that a distance is still coming, not that it is unknown', () => {
+  const far = [choice('ana')]
+  const { rerender } = render(
+    <ChooseTeam choices={far} located={false} picked={[]} onPick={vi.fn()} />,
+  )
+  expect(names()[0]).toContain('Getting the distance…')
+  rerender(<ChooseTeam choices={far} located picked={[]} onPick={vi.fn()} />)
+  expect(names()[0]).toContain('distance not known')
 })

@@ -1,21 +1,24 @@
-import { useState, type ReactNode } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { collection, or, query, where } from 'firebase/firestore'
 import { Eye, EyeOff, Megaphone, Phone } from 'lucide-react'
 import { db } from '../app/firebase'
-import { showToCitizens, takeOffMap } from '../data/actions'
+import { showToCitizens } from '../data/actions'
 import { useLive } from '../data/LiveData'
 import { useLiveQuery } from '../data/useLiveQuery'
 import { useNow } from '../data/useNow'
 import { useTownContact, type TownContact } from '../data/useTownContact'
 import { normalizeHotlineForm, validateHotlineForm } from '../lib/hotline-form'
 import { callables } from '../services/callables'
-import { toMillis } from '../lib/incidents'
+import { toMillis, type Incident } from '../lib/incidents'
 import { TOWNS, townName } from '../lib/scope'
 import { ago, count, placeLine, typeName } from '../lib/words'
 import { Button, Dialog, DialogButtons, Field, Page, Tag } from '../ui/ui'
 import { Nothing } from './Nothing'
 import { useAction } from '../ui/Notices'
+import { usePaused } from '../ui/usePaused'
+import { useWindow } from '../ui/useWindow'
+import { OffMapDialog } from './incidents/dialogs'
 import { useOffice } from './office'
 
 const TABS = [
@@ -122,9 +125,11 @@ function ShowHide({
   about: string
 }) {
   const [busy, run] = useAction()
+  const [paused] = usePaused(String(shown))
   return (
     <Button
       busy={busy}
+      paused={paused}
       aria-label={`${shown ? 'Hide from citizens' : 'Show again'}: ${about}`}
       onClick={() => {
         void run(
@@ -208,14 +213,13 @@ function Warnings({ items, ready }: { items: Warning[]; ready: boolean }) {
 function OnMap() {
   const { incidents } = useLive()
   const now = useNow(60_000)
-  const [asking, setAsking] = useState<string>()
-  const [busy, run] = useAction()
+  const [asking, setAsking] = useState<Incident>()
   const shown = incidents
     .filter((incident) => incident.isPublic)
     .sort((a, b) => b.reportedAt - a.reportedAt)
-  const close = () => {
+  const close = useCallback(() => {
     setAsking(undefined)
-  }
+  }, [])
   return (
     <>
       {shown.length === 0 && (
@@ -234,7 +238,7 @@ function OnMap() {
           >
             <Button
               onClick={() => {
-                setAsking(incident.id)
+                setAsking(incident)
               }}
             >
               Take off the map
@@ -249,23 +253,38 @@ function OnMap() {
         ))}
       </ul>
       {asking && (
-        <Dialog title="Take this off the citizens’ map?" onClose={close}>
-          <p className="text-soft">Your team keeps working on it. It cannot be put back.</p>
-          <DialogButtons>
-            <Button onClick={close}>Keep it on the map</Button>
-            <Button
-              look="stop"
-              busy={busy}
-              onClick={() => {
-                void run(() => takeOffMap(asking), 'Citizens no longer see it.').then(close)
-              }}
-            >
-              Take it off
-            </Button>
-          </DialogButtons>
-        </Dialog>
+        <OffMapDialog
+          incident={incidents.find(({ id }) => id === asking.id) ?? asking}
+          onClose={close}
+        />
       )}
     </>
+  )
+}
+
+function HideAllDialog({ posts, onClose }: { posts: Post[]; onClose: () => void }) {
+  const over = posts.length === 0 ? 'They are already hidden.' : null
+  const { act, busy, isOver } = useWindow(onClose, over)
+  if (isOver) return null
+  return (
+    <Dialog title={`Hide ${count(posts.length, 'post')} from this person?`} onClose={onClose}>
+      <p className="text-soft">You can show each post again later.</p>
+      <DialogButtons>
+        <Button onClick={onClose}>Keep them</Button>
+        <Button
+          look="stop"
+          busy={busy}
+          onClick={() => {
+            void act(async () => {
+              // One at a time: the server allows 60 changes a minute.
+              for (const post of posts) await showToCitizens('feed', post.id, false)
+            }, 'Hidden from citizens.')
+          }}
+        >
+          Hide them all
+        </Button>
+      </DialogButtons>
+    </Dialog>
   )
 }
 
@@ -273,7 +292,6 @@ function Posts() {
   const towns = useMyTowns()
   const now = useNow(60_000)
   const [author, setAuthor] = useState<string>()
-  const [busy, run] = useAction()
   const { items, ready } = useLiveQuery(
     'posts',
     () => query(collection(db, 'situation_updates'), where('municipalityId', 'in', towns)),
@@ -282,9 +300,9 @@ function Posts() {
   // What citizens flagged comes first: that is what needs a decision.
   const sorted = [...items].sort((a, b) => b.flags - a.flags || b.postedAt - a.postedAt)
   const theirs = sorted.filter((post) => post.author === author && post.shown)
-  const close = () => {
+  const close = useCallback(() => {
     setAuthor(undefined)
-  }
+  }, [])
   return (
     <>
       {ready && sorted.length === 0 && <Nothing title="No community posts yet." />}
@@ -316,26 +334,7 @@ function Posts() {
           </Item>
         ))}
       </ul>
-      {author && (
-        <Dialog title={`Hide ${count(theirs.length, 'post')} from this person?`} onClose={close}>
-          <p className="text-soft">You can show each post again later.</p>
-          <DialogButtons>
-            <Button onClick={close}>Keep them</Button>
-            <Button
-              look="stop"
-              busy={busy}
-              onClick={() => {
-                void run(async () => {
-                  // One at a time: the server allows 60 changes a minute.
-                  for (const post of theirs) await showToCitizens('feed', post.id, false)
-                }, 'Hidden from citizens.').then(close)
-              }}
-            >
-              Hide them all
-            </Button>
-          </DialogButtons>
-        </Dialog>
-      )}
+      {author && <HideAllDialog posts={theirs} onClose={close} />}
     </>
   )
 }

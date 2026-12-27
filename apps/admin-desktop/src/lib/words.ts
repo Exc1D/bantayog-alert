@@ -276,6 +276,8 @@ export function rescueDetails(life: DispatchLifeSafety | undefined): string[] {
   ]
 }
 
+const CHANGED = 'Someone else just changed this. Check it again.'
+
 // The server's own wording is written for developers.
 const FAILURES: [RegExp, string][] = [
   [/already on this incident/i, 'This person is already on this incident.'],
@@ -288,13 +290,11 @@ const FAILURES: [RegExp, string][] = [
   [/more news for this team/i, 'There is more news for them. Read it first.'],
   [/place was changed again/i, 'The place was changed again after that. Look at it first.'],
   [/not available|off.?shift|not active/i, 'This person just went off duty. Choose someone else.'],
+  [/already withdrawn|request is withdrawn/i, 'The town took this request back.'],
   [/ran out of time|expired/i, 'This request ran out of time. The town has to ask again.'],
   [/not one of yours|not your|not in your|not for your/i, 'This is outside your area.'],
   [/already exists|phone/i, 'This phone number already belongs to an account.'],
-  [
-    /cannot (advance|dispatch|cancel|escalate)|only valid|is already/i,
-    'Someone else just changed this. Check it again.',
-  ],
+  [/cannot (advance|dispatch|cancel|escalate)|only valid|is already/i, CHANGED],
   [/rate|resource.?exhausted/i, 'Too many at once. Wait a minute and try again.'],
 ]
 
@@ -315,5 +315,9 @@ export function failure(err: unknown): string {
   }
   const message = err instanceof Error ? err.message : String(err)
   const known = FAILURES.find(([pattern]) => pattern.test(message))
-  return known?.[1] ?? 'It did not work. Nothing was changed. Try again.'
+  if (known) return known[1]
+  // The server only refuses this way when things are not as this page showed them.
+  return (err as { code?: unknown } | null)?.code === 'functions/failed-precondition'
+    ? CHANGED
+    : 'It did not work. Nothing was changed. Try again.'
 }

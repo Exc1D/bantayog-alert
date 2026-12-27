@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { XCircle } from 'lucide-react'
 import { declineRequest, markHandled } from '../../data/actions'
@@ -22,6 +22,7 @@ import {
 } from '../../lib/words'
 import { Button, Dialog, DialogButtons, Empty, TextArea } from '../../ui/ui'
 import { useAction } from '../../ui/Notices'
+import { useWindow } from '../../ui/useWindow'
 import { useWide } from '../../ui/useWide'
 import { CallTown } from '../CallTown'
 import { Nothing } from '../Nothing'
@@ -56,9 +57,33 @@ function useCases(): Case[] {
   )
 }
 
-function NoDialog({ request, onClose }: { request: HelpRequest; onClose: () => void }) {
+/** Why nobody has to say no any more. */
+function alreadyAnswered({ request, teams }: Case, now: number): string | null {
+  const state = request && requestState(request, now)
+  if (state === 'pending') return null
+  if (state === 'accepted')
+    return teams.some(isWorking) ? 'Your agency already sent someone.' : null
+  return (
+    {
+      declined: 'Your agency already said no.',
+      withdrawn: 'The town took this request back.',
+      fulfilled: 'The town closed this incident.',
+    }[state ?? ''] ?? 'The time to answer is over.'
+  )
+}
+
+function NoDialog({
+  found,
+  request,
+  onClose,
+}: {
+  found: Case
+  request: HelpRequest
+  onClose: () => void
+}) {
   const [reason, setReason] = useState('')
-  const [busy, run] = useAction()
+  const { act, busy, isOver } = useWindow(onClose, alreadyAnswered(found, useNow()))
+  if (isOver) return null
   return (
     <Dialog title="We cannot send anyone" onClose={onClose}>
       <TextArea
@@ -77,12 +102,10 @@ function NoDialog({ request, onClose }: { request: HelpRequest; onClose: () => v
           busy={busy}
           disabled={reason.trim() === ''}
           onClick={() => {
-            void run(
+            void act(
               () => declineRequest(request.id, reason.trim()),
               'The town was told. They will ask someone else.',
-            ).then((ok) => {
-              if (ok) onClose()
-            })
+            )
           }}
         >
           Tell the town no
@@ -122,8 +145,15 @@ function AnswerHead({ found }: { found: Case }) {
 }
 
 /** "We have nobody": a request is refused in words, a team of our own is let go. */
-function CannotSend({ found, open }: { found: Case; open: HelpRequest | undefined }) {
-  const [refusing, setRefusing] = useState(false)
+function CannotSend({
+  found,
+  open,
+  onRefuse,
+}: {
+  found: Case
+  open: HelpRequest | undefined
+  onRefuse: () => void
+}) {
   const [busy, run] = useAction()
   const lost = needsSomeone(found).flatMap(({ kind, team }) =>
     team && kind !== 'sos' ? [{ kind: 'team' as const, id: team.dispatchId }] : [],
@@ -131,26 +161,16 @@ function CannotSend({ found, open }: { found: Case; open: HelpRequest | undefine
   // Nobody can be excused from an SOS. It ends when someone answers it.
   if (!open && lost.length === 0) return null
   return (
-    <>
-      <Button
-        className="w-full"
-        busy={busy}
-        onClick={() => {
-          if (open) setRefusing(true)
-          else void run(() => markHandled(lost), 'Noted. The town still has to send someone else.')
-        }}
-      >
-        <XCircle size={18} aria-hidden="true" /> We cannot send anyone
-      </Button>
-      {refusing && open && (
-        <NoDialog
-          request={open}
-          onClose={() => {
-            setRefusing(false)
-          }}
-        />
-      )}
-    </>
+    <Button
+      className="w-full"
+      busy={busy}
+      onClick={() => {
+        if (open) onRefuse()
+        else void run(() => markHandled(lost), 'Noted. The town still has to send someone else.')
+      }}
+    >
+      <XCircle size={18} aria-hidden="true" /> We cannot send anyone
+    </Button>
   )
 }
 
@@ -162,7 +182,12 @@ function openRequest({ request }: Case, now: number): HelpRequest | undefined {
 
 const STEP = 'rounded-2xl border-2 border-info/70 bg-panel p-4'
 
-function Answer({ found }: { found: Case }) {
+interface StepProps {
+  found: Case
+  onRefuse: () => void
+}
+
+function Answer({ found, onRefuse }: StepProps) {
   const now = useNow()
   const { choices, located, names } = useChoices(found)
   const { picked, pick, paused } = usePicked(choices, located)
@@ -186,7 +211,7 @@ function Answer({ found }: { found: Case }) {
         <AnswerHead found={found} />
         <div className="mt-3">
           <CallSilent troubles={needsSomeone(found)} />
-          <ChooseTeam choices={choices} picked={picked} onPick={pick} />
+          <ChooseTeam choices={choices} located={located} picked={picked} onPick={pick} />
         </div>
       </section>
       <SendButton
@@ -200,6 +225,7 @@ function Answer({ found }: { found: Case }) {
       />
       <CannotSend
         found={found}
+        onRefuse={onRefuse}
         open={open?.status === 'accepted' && found.teams.some(isWorking) ? undefined : open}
       />
     </>
@@ -219,7 +245,7 @@ function useHeard({ id, request }: Case) {
   }, [keys, markSeen])
 }
 
-function CaseStep({ found }: { found: Case }) {
+function CaseStep({ found, onRefuse }: StepProps) {
   const now = useNow()
   const { request, group, teams } = found
   const lost = needsSomeone(found)
@@ -234,7 +260,9 @@ function CaseStep({ found }: { found: Case }) {
   // Our team is going, and only has to be told something. That has its own box.
   const asked = request && requestState(request, now) === 'pending'
   if (group === 'answer' && !asked && lost.length === 0) return null
-  if (group === 'answer') return <Answer key={request?.id ?? found.id} found={found} />
+  if (group === 'answer') {
+    return <Answer key={request?.id ?? found.id} found={found} onRefuse={onRefuse} />
+  }
   if (group !== 'past') return null
   return (
     <p className="rounded-xl border border-line bg-panel px-4 py-3 font-semibold">
@@ -249,6 +277,11 @@ function CaseDetail({ found }: { found: Case }) {
   const now = useNow()
   const teams = useTeamsSentTo(found.id)
   const { request } = found
+  // Kept here, because the button leaves the page as soon as the request is over.
+  const [refusing, setRefusing] = useState(false)
+  const close = useCallback(() => {
+    setRefusing(false)
+  }, [])
   const words = request?.incident?.description
   return (
     <DetailPane>
@@ -262,7 +295,13 @@ function CaseDetail({ found }: { found: Case }) {
       <PlaceDoubt incident={found} askTown={`${townName(found.townId)} MDRRMO`} />
       <TellTeam teams={teams} />
       {words && <p className="whitespace-pre-wrap text-[17px]">“{words}”</p>}
-      <CaseStep found={found} />
+      <CaseStep
+        found={found}
+        onRefuse={() => {
+          setRefusing(true)
+        }}
+      />
+      {refusing && request && <NoDialog found={found} request={request} onClose={close} />}
       <Teams teams={teams} incident={found} />
       <InlineMap incident={found} />
       <History incidentId={found.id} />

@@ -129,6 +129,14 @@ describe('one team fails while another works', () => {
 })
 
 describe('agencies', () => {
+  it('counts a request that was taken back as never asked', () => {
+    const back = request({ createdAt: NOW + 1, status: 'withdrawn' })
+    expect(kinds({ requests: [back] }, 31)).toEqual([])
+    expect(kinds({ teams: [team({ status: 'declined' })], requests: [back] }, 1)).toEqual([
+      'said_no',
+    ])
+  })
+
   it('says when an agency refused or let the time run out', () => {
     const no = request({ status: 'declined', answeredAt: NOW + MIN })
     expect(kinds({ requests: [no] }, 2)).toEqual(['agency_no'])

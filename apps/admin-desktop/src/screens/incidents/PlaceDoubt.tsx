@@ -3,26 +3,34 @@ import { MapPin, MapPinOff } from 'lucide-react'
 import { MAX_LANDMARK } from '@bantayog/shared-validators'
 import { putPlaceBack, setPlace } from '../../data/actions'
 import { DONE_STATUSES, type Incident, type Place } from '../../lib/incidents'
+import { alreadyOver } from '../../lib/over'
 import { outsideTown, townName } from '../../lib/scope'
 import { PLACE_DOUBT } from '../../lib/words'
 import { Button, Dialog, DialogButtons, TextArea, Tick } from '../../ui/ui'
-import { useAction, useNotices } from '../../ui/Notices'
+import { useNotices } from '../../ui/Notices'
+import { useWindow } from '../../ui/useWindow'
 
 const PlaceMap = lazy(() => import('./PlaceMap'))
 
-type Placed = Pick<Incident, 'id' | 'townId' | 'place' | 'doubt' | 'landmark'>
+/** The place as it was when the window opened, to notice that someone else changed it. */
+const placeKey = ({ place, doubt, landmark }: Incident) =>
+  JSON.stringify([place?.lat, place?.lng, doubt, landmark])
 
 const savedWords = (newPin: Place | undefined, doubt: unknown) =>
   newPin ? 'Place saved.' : `Words saved.${doubt ? ' The pin is still not sure.' : ''}`
 
-function SetPlaceDialog({ incident, onClose }: { incident: Placed; onClose: () => void }) {
+export function SetPlaceDialog({ incident, onClose }: { incident: Incident; onClose: () => void }) {
   const [landmark, setLandmark] = useState(incident.landmark ?? '')
   const [place, setPlaceTo] = useState(incident.place)
   const [moved, setMoved] = useState(false)
   // Only a person says that the pin is right. A map moves by accident too.
   const [sure, setSure] = useState(!incident.doubt)
   const [asking, setAsking] = useState(false)
-  const [busy, run] = useAction()
+  const [before] = useState(placeKey(incident))
+  const isMoved = placeKey(incident) !== before
+  const over =
+    alreadyOver(incident) ?? (isMoved ? 'The place was just changed. Look at it first.' : null)
+  const { act, busy, isOver } = useWindow(onClose, over)
   const notices = useNotices()
   const move = (to: Place) => {
     setPlaceTo(to)
@@ -35,17 +43,18 @@ function SetPlaceDialog({ incident, onClose }: { incident: Placed; onClose: () =
 
   async function save() {
     let change = ''
-    const ok = await run(async () => {
+    const { doubt } = incident
+    const ok = await act(async () => {
       change = (await setPlace(incident.id, landmark, newPin)).eventId
     })
     if (!ok) return
-    notices.done(savedWords(newPin, incident.doubt), {
+    notices.done(savedWords(newPin, doubt), {
       label: 'Put it back',
       run: () => putPlaceBack(incident.id, change),
     })
-    onClose()
   }
 
+  if (isOver) return null
   if (asking && farOff) {
     return (
       <Dialog title="Is this place right?" onClose={onClose}>
@@ -136,38 +145,6 @@ function SetPlaceDialog({ incident, onClose }: { incident: Placed; onClose: () =
   )
 }
 
-export function SetPlace({
-  incident,
-  label,
-  look = 'plain',
-}: {
-  incident: Placed
-  label: string
-  look?: 'plain' | 'warn'
-}) {
-  const [open, setOpen] = useState(false)
-  return (
-    <>
-      <Button
-        look={look}
-        onClick={() => {
-          setOpen(true)
-        }}
-      >
-        <MapPin size={18} aria-hidden="true" /> {label}
-      </Button>
-      {open && (
-        <SetPlaceDialog
-          incident={incident}
-          onClose={() => {
-            setOpen(false)
-          }}
-        />
-      )}
-    </>
-  )
-}
-
 /**
  * A team sent to the caller's pin goes to the caller, not to the people. Says so
  * before anyone is chosen, and never stands in the way of sending.
@@ -175,10 +152,12 @@ export function SetPlace({
 export function PlaceDoubt({
   incident,
   askTown,
+  onSet,
 }: {
-  incident: Placed & { status?: string }
+  incident: Pick<Incident, 'doubt'> & { status?: string }
   /** For an agency, which asks the town instead of the caller. */
   askTown?: string
+  onSet?: () => void
 }) {
   if (!incident.doubt || DONE_STATUSES.includes(incident.status ?? '')) return null
   const callWhom = askTown
@@ -198,7 +177,11 @@ export function PlaceDoubt({
           {PLACE_DOUBT[incident.doubt]} {callWhom} and ask where they are.
         </p>
       </div>
-      {!askTown && <SetPlace incident={incident} label="Set the place" look="warn" />}
+      {onSet && (
+        <Button look="warn" onClick={onSet}>
+          <MapPin size={18} aria-hidden="true" /> Set the place
+        </Button>
+      )}
     </section>
   )
 }

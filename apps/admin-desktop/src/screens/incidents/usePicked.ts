@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react'
 import { safeToSuggest, type Choice } from '../../lib/incidents'
+import { usePaused } from '../../ui/usePaused'
 
 const SETTLE_MS = 1_500
-/** Long enough to see that the button names someone else now. */
-const PAUSE_MS = 1_000
 
 interface Picked {
   picked: string[]
@@ -37,24 +36,14 @@ export function usePicked(choices: Choice[], located: boolean, unsent?: string[]
   }, [start, located])
 
   const picked = (touched ?? (start ? [start] : [])).filter(here)
-  const now = picked.join()
-  const [seen, setSeen] = useState(now)
-  useEffect(() => {
-    if (now === seen) return
-    const timer = setTimeout(() => {
-      setSeen(now)
-    }, PAUSE_MS)
-    return () => {
-      clearTimeout(timer)
-    }
-  }, [now, seen])
+  const [paused, accept] = usePaused(picked.join())
 
   return {
     picked,
     pick: (uids) => {
       setTouched(uids)
-      setSeen(uids.join())
+      accept(uids.join())
     },
-    paused: now !== seen,
+    paused,
   }
 }

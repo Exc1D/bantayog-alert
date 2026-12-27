@@ -124,6 +124,10 @@ export const callables = {
     { requestId: string; reason: string; idempotencyKey: IdempotencyKey },
     { requestId: string }
   >('declineAgencyHelp'),
+  withdrawAgencyHelp: callable<
+    { requestId: string; idempotencyKey: IdempotencyKey },
+    { requestId: string }
+  >('withdrawAgencyHelp'),
   markHandled: callable<
     { id: string; idempotencyKey: IdempotencyKey } & (
       | { kind: 'team' | 'request' }

@@ -56,6 +56,7 @@ const LINES: Record<string, Words> = {
   landmark_set: ({ who }) => `${who} wrote down the place`,
   agency_asked: ({ who, agency }) => `${who} asked ${agency} for a team`,
   agency_declined: ({ who, agency }) => `${agency} said no (${who})`,
+  agency_withdrawn: ({ who, agency }) => `${who} took the request to ${agency} back`,
   agency_answer_handled: ({ who, agency }) => `${who} decided to go on without ${agency}`,
   pending: ({ who, team, agency }) => `${who} sent ${team} (${agency})`,
   handed_over: ({ who, team, agency, insteadOf }) =>

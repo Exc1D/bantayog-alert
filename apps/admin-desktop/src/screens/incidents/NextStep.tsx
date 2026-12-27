@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, Check, CheckCircle2, Copy, HandHelping, Siren, XCircle } from 'lucide-react'
-import { confirmReal, markHandled, separateReport } from '../../data/actions'
+import { confirmReal, markHandled, separateReport, takeBackRequest } from '../../data/actions'
 import { useLive } from '../../data/LiveData'
 import { useNames } from '../../data/useLook'
 import { useNow } from '../../data/useNow'
@@ -29,14 +29,12 @@ import { Button, Tag, TextArea, Tick, type Tone } from '../../ui/ui'
 import { useAction } from '../../ui/Notices'
 import { CallResponder, CallSilent } from './CallResponder'
 import { ChooseTeam, useChoices } from './ChooseTeam'
-import { AskAgencyDialog, CloseDialog, JoinDialog, NotRealDialog, ReopenDialog } from './dialogs'
+import type { Ask } from './IncidentWindow'
 import { SendButton } from './SendButton'
 import { SentUnsure, type Going } from './SentUnsure'
 import { TellTeam } from './TellTeam'
 import { usePicked } from './usePicked'
 import { useSend } from './useSend'
-
-type Asking = 'notReal' | 'join' | 'agency' | 'close' | 'reopen' | null
 
 function Card({
   title,
@@ -72,6 +70,7 @@ function answerOf(request: HelpRequest, teams: Team[], now: number): { tone: Ton
     return { tone: 'warn', text: request.unheard ? ANSWER_UNKNOWN : 'Did not answer' }
   }
   if (state === 'pending') return { tone: 'info', text: 'Asked, waiting' }
+  if (state === 'withdrawn') return { tone: 'quiet', text: 'Taken back' }
   // An agency says yes by sending someone. It counts once that person says yes.
   const going = own.filter(isWorking)
   if (going.some((team) => !isWaitingForAnswer(team))) return { tone: 'good', text: 'Said yes' }
@@ -107,6 +106,9 @@ function AskedAgencies({ incidentId, teams }: { incidentId: string; teams: Team[
                 <span className="tnum">{countdown(request.expiresAt, now)}</span>
               )}
             </Tag>
+            {requestState(request, now) === 'pending' && (
+              <TakeBack requestId={request.id} agency={names.agency(request.agencyId)} />
+            )}
             {request.declinedReason && (
               <span className="text-soft">“{request.declinedReason}”</span>
             )}
@@ -258,7 +260,7 @@ function SendCard(props: SendCardProps) {
     <>
       <Card title={title} hint={hint}>
         <CallSilent troubles={troubles} />
-        <ChooseTeam choices={choices} picked={picked} onPick={pick} />
+        <ChooseTeam choices={choices} located={located} picked={picked} onPick={pick} />
         {check && <PublicMapChoice text={publicText} onText={setPublicText} />}
       </Card>
       <SendButton
@@ -392,6 +394,22 @@ function SentCard({
   )
 }
 
+function TakeBack({ requestId, agency }: { requestId: string; agency: string }) {
+  const [busy, run] = useAction()
+  return (
+    <Button
+      look="bare"
+      className="px-3"
+      busy={busy}
+      onClick={() => {
+        void run(() => takeBackRequest(requestId), `The request to ${agency} is taken back.`)
+      }}
+    >
+      Take it back<span className="sr-only"> from {agency}</span>
+    </Button>
+  )
+}
+
 function DoneCard({ incident, onReopen }: { incident: Incident; onReopen: () => void }) {
   const [busy, run] = useAction()
   const title = doneStatus(incident.status)
@@ -444,7 +462,7 @@ interface StepProps {
   incident: Incident
   teams: Team[]
   look: Look
-  ask: (what: Exclude<Asking, null>) => () => void
+  ask: Ask
 }
 
 const askAgencyWay = (ask: StepProps['ask'], check = false): Other => ({
@@ -537,33 +555,17 @@ function WhileMoving({ incident, teams, look, ask, sending }: StepProps & { send
   )
 }
 
-const DIALOGS = {
-  notReal: NotRealDialog,
-  join: JoinDialog,
-  agency: AskAgencyDialog,
-  close: CloseDialog,
-  reopen: ReopenDialog,
-}
-
 /** The one thing to do now. Everything else on the page supports this decision. */
-export function NextStep({ incident, teams }: { incident: Incident; teams: Team[] }) {
+export function NextStep({ incident, teams, ask }: Omit<StepProps, 'look'>) {
   const { around } = useLive()
   const now = useNow()
-  const [asking, setAsking] = useState<Asking>(null)
   const [held, setHeld] = useState<Look | null>(null)
   const [unsent, setUnsent] = useState<string[]>([])
   const live = lookAt(incident, { ...around(incident.id), teams }, now)
   const all = held ?? live
   // News for a team has its own box. It never brings the list of people back.
   const look = { ...all, troubles: all.troubles.filter((one) => !isNews(one)) }
-  const step: StepProps = {
-    incident,
-    teams,
-    look,
-    ask: (what) => () => {
-      setAsking(what)
-    },
-  }
+  const step: StepProps = { incident, teams, look, ask }
   const sending: Sending = {
     start: () => {
       setHeld(live)
@@ -587,19 +589,10 @@ export function NextStep({ incident, teams }: { incident: Incident; teams: Team[
     ),
     done: <DoneCard incident={incident} onReopen={step.ask('reopen')} />,
   }
-  const Asked = asking && DIALOGS[asking]
   return (
     <>
       <TellTeam teams={teams} />
       {card[look.stage]}
-      {Asked && (
-        <Asked
-          incident={incident}
-          onClose={() => {
-            setAsking(null)
-          }}
-        />
-      )}
     </>
   )
 }

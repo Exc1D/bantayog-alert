@@ -9,8 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, Eye, Megaphone } from 'lucide-react'
-import { takeOffMap } from '../../data/actions'
+import { ArrowLeft, Eye, MapPin, Megaphone } from 'lucide-react'
 import { useLive } from '../../data/LiveData'
 import { useNow } from '../../data/useNow'
 import { useIncident, usePhotos, useTeamsSentTo } from '../../data/useIncident'
@@ -34,16 +33,15 @@ import {
   typeName,
   whereLine,
 } from '../../lib/words'
-import { Button, DangerWord, Dialog, DialogButtons, Empty, TypeIcon } from '../../ui/ui'
-import { useAction } from '../../ui/Notices'
+import { Button, DangerWord, Dialog, Empty, TypeIcon } from '../../ui/ui'
 import { useWide } from '../../ui/useWide'
 import { CallTown } from '../CallTown'
 import { useOffice } from '../office'
-import { CloseDialog, JoinDialog } from './dialogs'
+import { IncidentWindow, type Ask, type Question } from './IncidentWindow'
 import { History } from './History'
 import { Joined } from './Joined'
 import { NextStep } from './NextStep'
-import { PlaceDoubt, SetPlace } from './PlaceDoubt'
+import { PlaceDoubt } from './PlaceDoubt'
 import { Reporter } from './Reporter'
 import { Teams } from './Teams'
 
@@ -180,49 +178,9 @@ function Photos({ incidentId }: { incidentId: string }) {
   )
 }
 
-function MapStatus({ incident }: { incident: Incident }) {
-  const [asking, setAsking] = useState(false)
-  const [busy, run] = useAction()
-  if (!incident.isPublic) return null
-  const close = () => {
-    setAsking(false)
-  }
-  return (
-    <>
-      <Button
-        onClick={() => {
-          setAsking(true)
-        }}
-      >
-        <Eye size={18} aria-hidden="true" /> Citizens can see this. Take it off their map
-      </Button>
-      {asking && (
-        <Dialog title="Take this off the citizens’ map?" onClose={close}>
-          <p className="text-soft">
-            Your team keeps working on it. It cannot be put back on the citizens’ map.
-          </p>
-          <DialogButtons>
-            <Button onClick={close}>Keep it on the map</Button>
-            <Button
-              look="stop"
-              busy={busy}
-              onClick={() => {
-                void run(() => takeOffMap(incident.id), 'Citizens no longer see it.').then(close)
-              }}
-            >
-              Take it off
-            </Button>
-          </DialogButtons>
-        </Dialog>
-      )}
-    </>
-  )
-}
-
-function SameIncidentHint({ incident }: { incident: Incident }) {
+function SameIncidentHint({ incident, onJoin }: { incident: Incident; onJoin: () => void }) {
   const { incidents } = useLive()
   const now = useNow()
-  const [joining, setJoining] = useState(false)
   const alike = likelySame(incident, incidents)
   const same = alike[0]
   if (!same || (incident.status !== 'new' && incident.status !== 'awaiting_verify')) return null
@@ -244,21 +202,7 @@ function SameIncidentHint({ incident }: { incident: Incident }) {
           </>
         )}
       </p>
-      <Button
-        onClick={() => {
-          setJoining(true)
-        }}
-      >
-        Compare and join
-      </Button>
-      {joining && (
-        <JoinDialog
-          incident={incident}
-          onClose={() => {
-            setJoining(false)
-          }}
-        />
-      )}
+      <Button onClick={onJoin}>Compare and join</Button>
     </div>
   )
 }
@@ -309,9 +253,8 @@ function useAttention(incident: Incident | null | undefined) {
   return { acknowledge, attention: { onPointerDown: acknowledge, onKeyDown: acknowledge } }
 }
 
-function MoreActions({ incident, teams }: { incident: Incident; teams: Team[] }) {
+function MoreActions({ incident, teams, ask }: { incident: Incident; teams: Team[]; ask: Ask }) {
   const { warnPublic } = useOffice()
-  const [closing, setClosing] = useState(false)
   const stage = stageOf(incident, teams)
   if (stage === 'done') return null
   return (
@@ -324,26 +267,16 @@ function MoreActions({ incident, teams }: { incident: Incident; teams: Team[] })
         <Megaphone size={18} aria-hidden="true" /> Warn the public about this
       </Button>
       {!incident.doubt && !incident.partial && (
-        <SetPlace incident={incident} label="Move the pin" />
-      )}
-      <MapStatus incident={incident} />
-      {stage === 'moving' && (
-        <Button
-          onClick={() => {
-            setClosing(true)
-          }}
-        >
-          Close it now
+        <Button onClick={ask('place')}>
+          <MapPin size={18} aria-hidden="true" /> Move the pin
         </Button>
       )}
-      {closing && (
-        <CloseDialog
-          incident={incident}
-          onClose={() => {
-            setClosing(false)
-          }}
-        />
+      {incident.isPublic && (
+        <Button onClick={ask('offMap')}>
+          <Eye size={18} aria-hidden="true" /> Citizens can see this. Take it off their map
+        </Button>
       )}
+      {stage === 'moving' && <Button onClick={ask('close')}>Close it now</Button>}
     </section>
   )
 }
@@ -357,6 +290,13 @@ export function Detail({ id }: { id: string }) {
   // on the screen does not, so a new problem still rings.
   const { acknowledge, attention } = useAttention(incident)
   useEffect(acknowledge, [acknowledge])
+  const [asking, setAsking] = useState<Question | null>(null)
+  const ask: Ask = (what) => () => {
+    setAsking(what)
+  }
+  const close = useCallback(() => {
+    setAsking(null)
+  }, [])
 
   if (incident === undefined) {
     return (
@@ -395,8 +335,8 @@ export function Detail({ id }: { id: string }) {
         </p>
       )}
       <RiskBanner life={incident.lifeSafety} />
-      <PlaceDoubt incident={incident} />
-      <SameIncidentHint incident={incident} />
+      <PlaceDoubt incident={incident} onSet={ask('place')} />
+      <SameIncidentHint incident={incident} onJoin={ask('join')} />
       <div className="space-y-3">
         <p className="whitespace-pre-wrap text-[17px]">
           {incident.description ? `“${incident.description}”` : 'The caller wrote nothing more.'}
@@ -409,12 +349,13 @@ export function Detail({ id }: { id: string }) {
         </div>
         <Photos incidentId={id} />
       </div>
-      <NextStep incident={incident} teams={teams} />
+      <NextStep incident={incident} teams={teams} ask={ask} />
       <Teams teams={teams} incident={incident} />
       <Joined incident={incident} />
       <InlineMap incident={incident} />
-      <MoreActions incident={incident} teams={teams} />
+      <MoreActions incident={incident} teams={teams} ask={ask} />
       <History incidentId={id} canChange={!DONE_STATUSES.includes(incident.status)} />
+      {asking && <IncidentWindow what={asking} incident={incident} onClose={close} />}
     </DetailPane>
   )
 }

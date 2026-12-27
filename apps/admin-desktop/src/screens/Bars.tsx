@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { AlertTriangle, Siren } from 'lucide-react'
 import { answerSos } from '../data/actions'
@@ -8,21 +8,20 @@ import { useNow } from '../data/useNow'
 import type { Team } from '../lib/incidents'
 import { ago, count, headline, placeLine, typeName } from '../lib/words'
 import { Button, Dialog } from '../ui/ui'
-import { useAction } from '../ui/Notices'
+import { useWindow } from '../ui/useWindow'
 import { CallResponder } from './incidents/CallResponder'
 
 /** The two bars above every page: an SOS, and an incident that is stuck. */
 
 function AnswerDialog({ team, name, onClose }: { team: Team; name: string; onClose: () => void }) {
-  const { responder } = useLive()
-  const [busy, run] = useAction()
+  const { responder, sos } = useLive()
+  const isOpen = sos.some(({ dispatchId }) => dispatchId === team.dispatchId)
+  const over = isOpen ? null : `The SOS of ${name} was already answered.`
+  const { act, busy, isOver } = useWindow(onClose, over)
+  if (isOver) return null
   const person = responder(team.sosByUid ?? team.responderUid)
   const answer = (outcome: 'safe' | 'help_there') => {
-    void run(() => answerSos(team.dispatchId, outcome), `The SOS of ${name} is answered.`).then(
-      (ok) => {
-        if (ok) onClose()
-      },
-    )
+    void act(() => answerSos(team.dispatchId, outcome), `The SOS of ${name} is answered.`)
   }
   return (
     <Dialog title={`Is ${name} safe?`} onClose={onClose}>
@@ -63,6 +62,9 @@ export function SosBar() {
   const names = useNames()
   const now = useNow()
   const [answering, setAnswering] = useState<Team>()
+  const close = useCallback(() => {
+    setAnswering(undefined)
+  }, [])
   const nameOf = (team: Team) =>
     names.team({ ...team, responderUid: team.sosByUid ?? team.responderUid })
   return (
@@ -103,15 +105,7 @@ export function SosBar() {
           </div>
         )
       })}
-      {answering && (
-        <AnswerDialog
-          team={answering}
-          name={nameOf(answering)}
-          onClose={() => {
-            setAnswering(undefined)
-          }}
-        />
-      )}
+      {answering && <AnswerDialog team={answering} name={nameOf(answering)} onClose={close} />}
     </>
   )
 }

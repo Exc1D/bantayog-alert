@@ -171,6 +171,10 @@ export const askAgency = (incidentId: string, agencyId: string, message: string)
     }),
   )
 
+/** Asked by mistake, or not needed any more. */
+export const takeBackRequest = (requestId: string) =>
+  once((key) => callables.withdrawAgencyHelp({ requestId, ...key }))
+
 export const declineRequest = (requestId: string, reason: string) =>
   once((key) => callables.declineAgencyHelp({ requestId, reason, ...key }))
 

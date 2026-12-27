@@ -65,6 +65,19 @@ describe('words on screen', () => {
     expect(failure(new Error('something odd'))).toContain('Try again')
   })
 
+  it('never says “try again” when the incident is not what it was', () => {
+    const refused = (message: string) =>
+      failure(Object.assign(new Error(message), { code: 'functions/failed-precondition' }))
+    for (const message of [
+      'Cannot ask for help on a cancelled_false_report report',
+      'reopenReport requires status closed or cancelled_false_report (got: reopened)',
+      'invalid transition',
+    ]) {
+      expect(refused(message)).toBe('Someone else just changed this. Check it again.')
+    }
+    expect(refused('This request is already withdrawn')).toContain('took this request back')
+  })
+
   it('gives the landmark when there is no barangay', () => {
     const at = { town: 'Daet', landmark: 'Shell' }
     expect(placeLine({ ...at, barangay: '' })).toBe('Near Shell, Daet')

@@ -41,7 +41,7 @@ export function useChoices(
   )
   return {
     choices,
-    located: places !== undefined,
+    located: places !== undefined || !incident.place,
     names: (uids) => uids.map((uid) => responder(uid)?.name ?? 'Responder').join(' and '),
   }
 }
@@ -61,6 +61,7 @@ function ChoiceRow({
   reason,
   one,
   gone,
+  located,
   onToggle,
 }: {
   choice: Choice
@@ -68,12 +69,12 @@ function ChoiceRow({
   reason: string | null
   one: boolean
   gone: boolean
+  located: boolean
   onToggle: () => void
 }) {
   const { responder, code, km, before, local } = choice
-  const where = local
-    ? 'distance not known'
-    : `from ${townName(responder.townId)}, distance not known`
+  const missing = located ? 'distance not known' : 'Getting the distance…'
+  const where = local ? missing : `from ${townName(responder.townId)}, ${missing}`
   return (
     <label
       className={`flex min-h-14 items-center gap-3 rounded-lg border px-3 py-2 ${gone ? 'border-line text-quiet' : 'cursor-pointer'} ${picked ? 'border-info bg-info/10' : 'border-line hover:bg-raised'}`}
@@ -139,11 +140,13 @@ function useSteady(choices: Choice[]) {
 
 export function ChooseTeam({
   choices,
+  located,
   picked,
   onPick,
   one = false,
 }: {
   choices: Choice[]
+  located: boolean
   picked: string[]
   onPick: (uids: string[]) => void
   one?: boolean
@@ -183,6 +186,7 @@ export function ChooseTeam({
             choice={choice}
             one={one}
             gone={!choices.includes(choice)}
+            located={located}
             reason={choice === choices[0] ? reasonFor(choice, scope.level) : null}
             picked={picked.includes(choice.responder.uid)}
             onToggle={() => {

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { UserPlus } from 'lucide-react'
 import { MsisdnInvalidError, normalizeMsisdn } from '@bantayog/shared-validators'
@@ -12,6 +12,7 @@ import { teamNow } from '../lib/words'
 import { Button, Dialog, DialogButtons, Field, Page, Select, Tag } from '../ui/ui'
 import { Nothing } from './Nothing'
 import { useAction } from '../ui/Notices'
+import { useWindow } from '../ui/useWindow'
 import { CallResponder } from './incidents/CallResponder'
 
 type Place = 'out' | 'ready' | 'busy' | 'off' | 'paused'
@@ -31,15 +32,17 @@ function placeOf(responder: Responder, team: Team | undefined): Place {
   return responder.availability === 'busy' ? 'busy' : 'off'
 }
 
+/** `responder` stays as it was when this opened, so no button changes its meaning. */
 function AccountDialog({ responder, onClose }: { responder: Responder; onClose: () => void }) {
+  const { responders } = useLive()
   const [removing, setRemoving] = useState(false)
-  const [busy, run] = useAction()
   const { name, uid, paused } = responder
-  const act = (action: () => Promise<unknown>, done: string) => {
-    void run(action, done).then((ok) => {
-      if (ok) onClose()
-    })
-  }
+  const now = responders.find((one) => one.uid === uid)
+  const changed = now?.paused ? `${name} is already paused.` : `${name} can already sign in again.`
+  const isThere = now && (now.active || now.paused)
+  const over = !isThere ? `${name} was already removed.` : now.paused === paused ? null : changed
+  const { act, busy, isOver } = useWindow(onClose, over)
+  if (isOver) return null
   if (removing) {
     return (
       <Dialog title={`Remove ${name} for good?`} onClose={onClose}>
@@ -53,7 +56,7 @@ function AccountDialog({ responder, onClose }: { responder: Responder; onClose: 
             look="stop"
             busy={busy}
             onClick={() => {
-              act(() => removeAccount(uid), `${name} was removed.`)
+              void act(() => removeAccount(uid), `${name} was removed.`)
             }}
           >
             Remove for good
@@ -69,8 +72,8 @@ function AccountDialog({ responder, onClose }: { responder: Responder; onClose: 
           className="w-full"
           busy={busy}
           onClick={() => {
-            if (paused) act(() => resumeAccount(uid), `${name} can sign in again.`)
-            else act(() => pauseAccount(uid), `${name} is paused.`)
+            if (paused) void act(() => resumeAccount(uid), `${name} can sign in again.`)
+            else void act(() => pauseAccount(uid), `${name} is paused.`)
           }}
         >
           {paused ? 'Turn the account back on' : 'Pause the account'}
@@ -142,9 +145,16 @@ function Who({ responder, place }: { responder: Responder; place: Place }) {
   )
 }
 
-function Row({ responder, team }: { responder: Responder; team: Team | undefined }) {
+function Row({
+  responder,
+  team,
+  onManage,
+}: {
+  responder: Responder
+  team: Team | undefined
+  onManage: () => void
+}) {
   const now = useNow()
-  const [managing, setManaging] = useState(false)
   const place = placeOf(responder, team)
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-line bg-panel p-3">
@@ -157,24 +167,10 @@ function Row({ responder, team }: { responder: Responder; team: Team | undefined
       <div className="flex flex-wrap gap-2">
         <CallResponder responder={responder} />
         <DutyButton responder={responder} place={place} />
-        <Button
-          look="bare"
-          className="px-3"
-          onClick={() => {
-            setManaging(true)
-          }}
-        >
+        <Button look="bare" className="px-3" onClick={onManage}>
           Account<span className="sr-only"> of {responder.name}</span>
         </Button>
       </div>
-      {managing && (
-        <AccountDialog
-          responder={responder}
-          onClose={() => {
-            setManaging(false)
-          }}
-        />
-      )}
     </li>
   )
 }
@@ -273,6 +269,11 @@ export default function RespondersScreen() {
   const { scope, responders, teams, agencies } = useLive()
   const [params, setParams] = useSearchParams()
   const [adding, setAdding] = useState(false)
+  // Kept here, because a row moves to another list when the account is paused.
+  const [managing, setManaging] = useState<Responder | null>(null)
+  const close = useCallback(() => {
+    setManaging(null)
+  }, [])
   const find = params.get('find') ?? ''
   const town = params.get('town') ?? ''
   const teamOf = useMemo(
@@ -355,12 +356,20 @@ export default function RespondersScreen() {
             </h2>
             <ul className="space-y-2">
               {rows.map((responder) => (
-                <Row key={responder.uid} responder={responder} team={teamOf.get(responder.uid)} />
+                <Row
+                  key={responder.uid}
+                  responder={responder}
+                  team={teamOf.get(responder.uid)}
+                  onManage={() => {
+                    setManaging(responder)
+                  }}
+                />
               ))}
             </ul>
           </section>
         )
       })}
+      {managing && <AccountDialog responder={managing} onClose={close} />}
       {adding && (
         <AddDialog
           onClose={() => {

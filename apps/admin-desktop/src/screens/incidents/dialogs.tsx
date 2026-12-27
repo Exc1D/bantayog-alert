@@ -7,6 +7,7 @@ import {
   joinReports,
   markNotReal,
   reopenIncident,
+  takeOffMap,
   type NotRealReason,
 } from '../../data/actions'
 import { useLive } from '../../data/LiveData'
@@ -16,18 +17,22 @@ import { kmBetween } from '@bantayog/shared-validators'
 import {
   agencyCode,
   bestAgencies,
+  DONE_STATUSES,
   isLifeAtRisk,
   isWorking,
   keepFirst,
   likelySame,
   placesToChoose,
+  requestState,
   safeToJoin,
   worstOf,
   type Incident,
 } from '../../lib/incidents'
+import { alreadyOver, alreadyReal } from '../../lib/over'
 import { ago, distance, peopleAtRisk, placeLine, typeName } from '../../lib/words'
 import { Button, Dialog, DialogButtons, Select, TextArea, Tick } from '../../ui/ui'
-import { useAction } from '../../ui/Notices'
+import { usePaused } from '../../ui/usePaused'
+import { useWindow } from '../../ui/useWindow'
 import { PlaceNotSure } from './PlaceNotSure'
 
 interface Props {
@@ -79,8 +84,13 @@ const NOT_REAL: { value: NotRealReason; label: string }[] = [
 ]
 
 export function NotRealDialog({ incident, onClose }: Props) {
+  const { around } = useLive()
+  const names = useNames()
+  const now = useNow()
   const [reason, setReason] = useState<NotRealReason>()
-  const [busy, run] = useAction()
+  const over = alreadyOver(incident) ?? alreadyReal(incident, around(incident.id), names, now)
+  const { act, busy, isOver } = useWindow(onClose, over)
+  if (isOver) return null
   return (
     <Dialog title="Mark this report as not real?" onClose={onClose}>
       <Options name="Why?" options={NOT_REAL} value={reason} onChange={setReason} />
@@ -95,9 +105,7 @@ export function NotRealDialog({ incident, onClose }: Props) {
           disabled={!reason}
           onClick={() => {
             if (!reason) return
-            void run(() => markNotReal(incident.id, reason), 'Marked as not real.').then((ok) => {
-              if (ok) onClose()
-            })
+            void act(() => markNotReal(incident.id, reason), 'Marked as not real.')
           }}
         >
           Mark as not real
@@ -232,10 +240,12 @@ export function JoinDialog(props: Props) {
   const { incidents } = useLive()
   const { id, townId } = props.incident
   const waiting = incidents.some((one) => one.partial && (one.id === id || one.townId === townId))
+  const mine = useWindow(props.onClose, alreadyOver(props.incident))
   // A report that arrives later must not take the ticks away.
   const [started, setStarted] = useState(!waiting)
   if (!waiting && !started) setStarted(true)
-  if (started) return <JoinForm {...props} />
+  if (mine.isOver) return null
+  if (started) return <JoinForm {...props} {...mine} />
   return (
     <Dialog title="Which reports are the same?" onClose={props.onClose}>
       <p role="status" className="py-4 text-[17px]">
@@ -248,10 +258,14 @@ export function JoinDialog(props: Props) {
   )
 }
 
-function JoinForm({ incident, onClose }: Props) {
+function JoinForm({
+  incident,
+  act,
+  busy,
+  onClose,
+}: Props & Pick<ReturnType<typeof useWindow>, 'act' | 'busy'>) {
   const { incidents, teamsOn } = useLive()
   const navigate = useNavigate()
-  const [busy, run] = useAction()
   const likely = likelySame(incident, incidents)
   const [ticked, setTicked] = useState(
     () => new Set(safeToJoin(incident, likely).map((other) => other.id)),
@@ -298,8 +312,7 @@ function JoinForm({ incident, onClose }: Props) {
   const join = async (placeFrom?: string) => {
     if (!keep) return
     const ids = gone.map((one) => one.id)
-    if (await run(() => joinReports(keep.id, ids, placeFrom), 'Joined into one incident.')) {
-      onClose()
+    if (await act(() => joinReports(keep.id, ids, placeFrom), 'Joined into one incident.')) {
       void navigate(`/incidents/${keep.id}`)
     }
   }
@@ -378,26 +391,36 @@ function JoinForm({ incident, onClose }: Props) {
 export function AskAgencyDialog({ incident, onClose }: Props) {
   const { agencies, requests } = useLive()
   const now = useNow()
-  const waiting = requests
-    .filter((r) => r.incidentId === incident.id && r.status === 'pending' && r.expiresAt > now)
-    .map((r) => r.agencyId)
+  const over =
+    alreadyOver(incident) ?? (incident.status === 'resolved' ? 'The team already finished.' : null)
+  const { act, busy, isOver } = useWindow(onClose, over)
+  // An agency that was asked, or that said yes, cannot be asked again.
+  const asked = new Map(
+    requests
+      .filter((one) => one.incidentId === incident.id)
+      .map((one) => [one.agencyId, requestState(one, now)] as const)
+      .filter(([, state]) => state === 'pending' || state === 'accepted'),
+  )
   const best = bestAgencies(incident.type)
   const rank = (id: string) => {
     const at = best.indexOf(agencyCode(agencies.get(id), id))
     return at === -1 ? best.length : at
   }
+  const [chosen, setChosen] = useState<string>()
   const options = [...agencies.values()]
-    .filter((agency) => !agency.id.includes('mdrrmo') && !waiting.includes(agency.id))
+    .filter((one) => !one.id.includes('mdrrmo') && (one.id === chosen || !asked.has(one.id)))
     .sort((a, b) => rank(a.id) - rank(b.id) || a.name.localeCompare(b.name))
     .map((agency) => ({ value: agency.id, label: agency.name }))
-  const [chosen, setChosen] = useState<string>()
   const [message, setMessage] = useState('')
-  const [busy, run] = useAction()
   const agencyId = chosen ?? options[0]?.value
+  // From here on only a person changes it, whoever else is asked meanwhile.
+  if (!chosen && agencyId) setChosen(agencyId)
+  const answer = agencyId && !busy ? asked.get(agencyId) : undefined
   const name = agencyId ? (agencies.get(agencyId)?.name ?? agencyId) : ''
   const short = agencyId ? agencyCode(agencies.get(agencyId), agencyId) : ''
   // An agency is only asked about something the town has confirmed.
   const check = incident.status === 'new' || incident.status === 'awaiting_verify'
+  if (isOver) return null
   return (
     <Dialog title="Ask an agency to send its own team" onClose={onClose}>
       {options.length === 0 ? (
@@ -420,20 +443,23 @@ export function AskAgencyDialog({ incident, onClose }: Props) {
           </p>
         </div>
       )}
-      <DialogButtons>
+      <DialogButtons
+        missing={
+          answer &&
+          `${short} ${answer === 'pending' ? 'was already asked. Wait for their answer' : 'already said yes'}, or choose another agency.`
+        }
+      >
         <Button onClick={onClose}>Go back</Button>
         <Button
           look="act"
           busy={busy}
-          disabled={!agencyId}
+          disabled={!agencyId || answer !== undefined}
           onClick={() => {
             if (!agencyId) return
-            void run(async () => {
+            void act(async () => {
               await confirmReal(incident)
               await askAgency(incident.id, agencyId, message)
-            }, `Asked ${name}.`).then((ok) => {
-              if (ok) onClose()
-            })
+            }, `Asked ${name}.`)
           }}
         >
           {check ? `It is real. Ask ${short}` : `Ask ${short}`}
@@ -447,10 +473,15 @@ export function CloseDialog({ incident, onClose }: Props) {
   const { around, teamsOn } = useLive()
   const names = useNames()
   const [note, setNote] = useState('')
-  const [busy, run] = useAction()
+  const { act, busy, isOver } = useWindow(onClose, alreadyOver(incident))
   const finished = incident.status === 'resolved'
-  const working = teamsOn(incident.id).filter(isWorking).length
+  const working = teamsOn(incident.id).filter(isWorking)
+  const ids = working.map(({ dispatchId }) => dispatchId)
+  const [known] = useState(ids)
+  // Closing stops them. Whoever was sent this very moment has to be seen first.
+  const [paused] = usePaused(ids.join())
   const { sos } = around(incident.id)
+  if (isOver) return null
   return (
     <Dialog title="Close this incident?" onClose={onClose}>
       <TextArea
@@ -468,20 +499,22 @@ export function CloseDialog({ incident, onClose }: Props) {
           and nobody has answered it. Closing does not end the SOS.
         </p>
       ))}
-      {working > 0 && (
-        <p className="mt-3 text-[14px] text-warn">Everyone still on it will be told to stop.</p>
-      )}
+      {working.map((team) => (
+        <p key={team.dispatchId} className="mt-3 font-semibold text-warn">
+          {names.team(team)} {!known.includes(team.dispatchId) && 'was just sent and '}
+          will be told to stop.
+        </p>
+      ))}
       <p className="mt-2 text-[14px] text-soft">You can open it again later.</p>
       <DialogButtons missing={!finished && note.trim() === '' && 'Write why it is over first.'}>
         <Button onClick={onClose}>Keep open</Button>
         <Button
           look="act"
           busy={busy}
+          paused={paused}
           disabled={!finished && note.trim() === ''}
           onClick={() => {
-            void run(() => closeIncident(incident.id, note), 'Closed.').then((ok) => {
-              if (ok) onClose()
-            })
+            void act(() => closeIncident(incident.id, note), 'Closed.')
           }}
         >
           Close incident
@@ -493,8 +526,10 @@ export function CloseDialog({ incident, onClose }: Props) {
 
 export function ReopenDialog({ incident, onClose }: Props) {
   const [reason, setReason] = useState('')
-  const [busy, run] = useAction()
-  const wasNotReal = incident.status !== 'closed'
+  const [wasNotReal] = useState(incident.status !== 'closed')
+  const over = DONE_STATUSES.includes(incident.status) ? null : 'It was already opened again.'
+  const { act, busy, isOver } = useWindow(onClose, over)
+  if (isOver) return null
   return (
     <Dialog title="Open this incident again?" onClose={onClose}>
       <TextArea
@@ -513,15 +548,38 @@ export function ReopenDialog({ incident, onClose }: Props) {
           busy={busy}
           disabled={reason.trim() === ''}
           onClick={() => {
-            void run(
+            void act(
               () => reopenIncident(incident.id, reason.trim()),
               `Open again. ${wasNotReal ? 'It needs to be checked.' : 'It needs a team.'}`,
-            ).then((ok) => {
-              if (ok) onClose()
-            })
+            )
           }}
         >
           Open again
+        </Button>
+      </DialogButtons>
+    </Dialog>
+  )
+}
+
+export function OffMapDialog({ incident, onClose }: Props) {
+  const over = incident.isPublic ? null : 'It was already taken off the citizens’ map.'
+  const { act, busy, isOver } = useWindow(onClose, over)
+  if (isOver) return null
+  return (
+    <Dialog title="Take this off the citizens’ map?" onClose={onClose}>
+      <p className="text-soft">
+        Your team keeps working on it. It cannot be put back on the citizens’ map.
+      </p>
+      <DialogButtons>
+        <Button onClick={onClose}>Keep it on the map</Button>
+        <Button
+          look="stop"
+          busy={busy}
+          onClick={() => {
+            void act(() => takeOffMap(incident.id), 'Citizens no longer see it.')
+          }}
+        >
+          Take it off
         </Button>
       </DialogButtons>
     </Dialog>

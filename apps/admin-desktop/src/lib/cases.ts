@@ -99,6 +99,7 @@ export function pastWord({ request, teams }: Case, now: number): string {
   const state = request && requestState(request, now)
   if (state === 'declined') return 'We said no'
   if (state === 'expired') return 'We did not answer in time'
+  if (state === 'withdrawn') return 'The town took this request back'
   if (state === 'fulfilled') return 'The town closed this incident'
   return teams.length > 0 ? 'Our team did not go. The town goes on without us' : 'Our team is done'
 }

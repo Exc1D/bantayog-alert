@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 import { AlertTriangle } from 'lucide-react'
 import { replaceTeam, stopTeam } from '../../data/actions'
 import { useLive } from '../../data/LiveData'
@@ -14,7 +14,7 @@ import {
 } from '../../lib/incidents'
 import { ago, countdown, teamNow } from '../../lib/words'
 import { Button, Dialog, DialogButtons, Tag, type Tone } from '../../ui/ui'
-import { useAction, useNotices } from '../../ui/Notices'
+import { useWindow } from '../../ui/useWindow'
 import { CallResponder } from './CallResponder'
 import { ChooseTeam, useChoices } from './ChooseTeam'
 import { SentUnsure, type Going } from './SentUnsure'
@@ -28,37 +28,26 @@ function tone(team: Team, late: boolean): Tone {
   return isWorking(team) ? 'info' : 'quiet'
 }
 
-function ReplaceDialog({
-  team,
-  incident,
-  name,
-  over,
-  onClose,
-}: {
+interface AboutTeam {
   team: Team
   incident: About
   name: string
-  /** What to say when they are no longer on this job, so nobody has to replace them. */
+  /** What to say when they are no longer on this job, so nobody has to decide about them. */
   over: string | null
   onClose: () => void
-}) {
+}
+
+function ReplaceDialog({ team, incident, name, over, onClose }: AboutTeam) {
   const { choices, located, names } = useChoices(incident)
   const { picked, pick, paused } = usePicked(choices, located)
-  const [busy, run] = useAction()
+  const { act, busy, isOver } = useWindow(onClose, over)
   const [going, setGoing] = useState<Going | null>(null)
   const { stale } = useLive()
-  const notices = useNotices()
-  const isOver = over !== null && !going
-  useEffect(() => {
-    if (!isOver) return
-    notices.done(over)
-    onClose()
-  }, [isOver, over, notices, onClose])
   const uid = picked[0]
   const title = `Send someone in place of ${name}`
   if (isOver) return null
   // The list updates while the change is made, so it is not shown any more.
-  if (going) {
+  if (busy && going) {
     return (
       <Dialog title={title} onClose={onClose}>
         {stale ? (
@@ -73,24 +62,18 @@ function ReplaceDialog({
   }
   return (
     <Dialog title={title} onClose={onClose}>
-      <ChooseTeam choices={choices} picked={picked} onPick={pick} one />
+      <ChooseTeam choices={choices} located={located} picked={picked} onPick={pick} one />
       <DialogButtons missing={!uid && choices.length > 0 && 'Choose who goes instead.'}>
         <Button onClick={onClose}>Keep {name}</Button>
         <Button
           look="act"
-          busy={busy}
           paused={paused}
           disabled={!uid}
           onClick={() => {
             if (!uid) return
             const next = names([uid])
             setGoing({ uids: [uid], who: next })
-            void run(() => replaceTeam(team, uid), `Sent ${next} in place of ${name}.`).then(
-              (ok) => {
-                if (ok) onClose()
-                else setGoing(null)
-              },
-            )
+            void act(() => replaceTeam(team, uid), `Sent ${next} in place of ${name}.`)
           }}
         >
           {uid ? `Send ${names([uid])}` : 'Choose someone'}
@@ -100,8 +83,9 @@ function ReplaceDialog({
   )
 }
 
-function StopDialog({ team, name, onClose }: { team: Team; name: string; onClose: () => void }) {
-  const [busy, run] = useAction()
+function StopDialog({ team, name, over, onClose }: AboutTeam) {
+  const { act, busy, isOver } = useWindow(onClose, over)
+  if (isOver) return null
   return (
     <Dialog title={`Stop ${name}?`} onClose={onClose}>
       <p className="text-soft">
@@ -114,7 +98,7 @@ function StopDialog({ team, name, onClose }: { team: Team; name: string; onClose
           look="stop"
           busy={busy}
           onClick={() => {
-            void run(() => stopTeam(team.dispatchId), `${name} was told to stop.`).then(onClose)
+            void act(() => stopTeam(team.dispatchId), `${name} was told to stop.`)
           }}
         >
           Stop {name}
@@ -135,12 +119,11 @@ function Warning({ children }: { children: ReactNode }) {
 interface RowProps {
   team: Team
   onReplace: () => void
+  onStop: () => void
 }
 
-function TeamButtons({ team, onReplace, late }: RowProps & { late: boolean }) {
+function TeamButtons({ team, onReplace, onStop, late }: RowProps & { late: boolean }) {
   const { responder } = useLive()
-  const name = useNames().team(team)
-  const [stopping, setStopping] = useState(false)
   const person = responder(team.responderUid) ?? team.person
   return (
     <div className="mt-2 flex flex-wrap gap-2">
@@ -148,23 +131,9 @@ function TeamButtons({ team, onReplace, late }: RowProps & { late: boolean }) {
       <Button look={late ? 'act' : 'plain'} className="px-3" onClick={onReplace}>
         Replace
       </Button>
-      <Button
-        className="px-3"
-        onClick={() => {
-          setStopping(true)
-        }}
-      >
+      <Button className="px-3" onClick={onStop}>
         Stop this team
       </Button>
-      {stopping && (
-        <StopDialog
-          team={team}
-          name={name}
-          onClose={() => {
-            setStopping(false)
-          }}
-        />
-      )}
     </div>
   )
 }
@@ -193,7 +162,7 @@ function TeamWarnings({ team }: { team: Team }) {
   )
 }
 
-function TeamRow({ team, next, onReplace }: RowProps & { next: string | undefined }) {
+function TeamRow({ team, next, ...buttons }: RowProps & { next: string | undefined }) {
   const names = useNames()
   const now = useNow()
   const late = isLate(team, now)
@@ -212,30 +181,39 @@ function TeamRow({ team, next, onReplace }: RowProps & { next: string | undefine
       </p>
       <TeamWarnings team={team} />
       {team.note && <p className="mt-1 text-[14px] text-soft">“{team.note}”</p>}
-      {isWorking(team) && <TeamButtons team={team} onReplace={onReplace} late={late} />}
+      {isWorking(team) && <TeamButtons team={team} {...buttons} late={late} />}
     </li>
   )
 }
 
+interface Asking {
+  Window: typeof ReplaceDialog | typeof StopDialog
+  team: Team
+  name: string
+}
+
 export function Teams({ teams, incident }: { teams: Team[]; incident: About }) {
   const names = useNames()
-  // Kept here, because the row of whoever is replaced changes before the answer comes.
-  const [replacing, setReplacing] = useState<{ team: Team; name: string } | null>(null)
+  // Kept here, because the buttons leave the row as soon as the team is off the job.
+  const [asking, setAsking] = useState<Asking | null>(null)
   const close = useCallback(() => {
-    setReplacing(null)
+    setAsking(null)
   }, [])
+  const ask = (Window: Asking['Window'], team: Team) => () => {
+    setAsking({ Window, team, name: names.team(team) })
+  }
   if (teams.length === 0) return null
   // Everyone who was ever sent stays, so it is always clear who was asked.
   const nextOf = ({ replacedBy }: Team) =>
     replacedBy &&
     names.team(teams.find((one) => one.responderUid === replacedBy.responderUid) ?? replacedBy)
   const overNow = () => {
-    const now = teams.find(({ dispatchId }) => dispatchId === replacing?.team.dispatchId)
-    if (!replacing || !now || isWorking(now)) return null
+    const now = teams.find(({ dispatchId }) => dispatchId === asking?.team.dispatchId)
+    if (!asking || !now || isWorking(now)) return null
     const next = nextOf(now)
     return next
-      ? `${next} is going in place of ${replacing.name}.`
-      : `${replacing.name} is no longer on this job.`
+      ? `${next} is going in place of ${asking.name}.`
+      : `${asking.name} is no longer on this job.`
   }
   const rows = [...teams.filter(isWorking), ...teams.filter((team) => !isWorking(team))]
   return (
@@ -247,14 +225,19 @@ export function Teams({ teams, incident }: { teams: Team[]; incident: About }) {
             key={team.dispatchId}
             team={team}
             next={nextOf(team)}
-            onReplace={() => {
-              setReplacing({ team, name: names.team(team) })
-            }}
+            onReplace={ask(ReplaceDialog, team)}
+            onStop={ask(StopDialog, team)}
           />
         ))}
       </ul>
-      {replacing && (
-        <ReplaceDialog {...replacing} incident={incident} over={overNow()} onClose={close} />
+      {asking && (
+        <asking.Window
+          team={asking.team}
+          name={asking.name}
+          incident={incident}
+          over={overNow()}
+          onClose={close}
+        />
       )}
     </section>
   )

@@ -72,7 +72,7 @@ const TEAM_STATUSES = [
   'unable_to_complete',
   'timed_out',
 ]
-const REQUEST_STATUSES = ['pending', 'accepted', 'declined', 'fulfilled']
+const REQUEST_STATUSES = ['pending', 'accepted', 'declined', 'withdrawn', 'fulfilled']
 const NO_TEAMS: Team[] = []
 const NOTHING: Around = { teams: [], requests: [], sos: [] }
 
