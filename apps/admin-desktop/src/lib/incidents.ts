@@ -565,13 +565,18 @@ const RECENT = 30 * MINUTE
 // someone from another town to be far.
 const LOCAL_KM = 6
 const AWAY_KM = 30
+// Only a call may find them: worth trying after someone who is known to be near.
+const OUT_OF_REACH = 25
 
-function choiceScore(choice: Choice, order: string[], now: number): number {
+function choiceScore(choice: Choice, order: string[], now: number, isSure: boolean): number {
   const rank = order.indexOf(choice.code)
+  // Without a sure pin nobody has a distance, which says nothing about their phone.
+  const outOfReach = isSure && choice.km === undefined && !choice.responder.canReceiveAlerts
   return (
     (rank === -1 ? 40 : rank * 8) +
     (choice.km ?? (choice.local ? LOCAL_KM : AWAY_KM)) +
     (choice.responder.canReceiveAlerts ? 0 : 25) +
+    (outOfReach ? OUT_OF_REACH : 0) +
     (now - choice.responder.lastSeenAt > RECENT ? 4 : 0)
   )
 }
@@ -596,6 +601,7 @@ export function rankChoices(input: {
       .map((team) => [team.responderUid, team.wentSilent ? 'timed_out' : team.status]),
   )
   const order = bestAgencies(incident.type)
+  const isSure = incident.place !== undefined && !incident.doubt
   const choices = responders
     .filter((r) => r.active && r.availability === 'available' && !busy.has(r.uid))
     .map((responder): Choice => {
@@ -609,7 +615,7 @@ export function rankChoices(input: {
         local: responder.townId === incident.townId,
         nearest: false,
         // Distance to a pin that may be wrong would be a made-up number.
-        ...(incident.place && !incident.doubt && where && { km: kmBetween(incident.place, where) }),
+        ...(incident.place && isSure && where && { km: kmBetween(incident.place, where) }),
         ...(earlier !== undefined && { before: earlier }),
       }
     })
@@ -620,7 +626,7 @@ export function rankChoices(input: {
       (a, b) =>
         // Whoever has not been tried yet comes first, however far they are.
         Number(a.before !== undefined) - Number(b.before !== undefined) ||
-        choiceScore(a, order, now) - choiceScore(b, order, now),
+        choiceScore(a, order, now, isSure) - choiceScore(b, order, now, isSure),
     )
 }
 

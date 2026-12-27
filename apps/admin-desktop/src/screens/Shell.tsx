@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { BellOff, BellRing, LogOut, Megaphone, Search, WifiOff } from 'lucide-react'
 import { useAuth } from '@bantayog/shared-ui'
@@ -14,9 +14,8 @@ import { NoticeBar, useNotices } from '../ui/Notices'
 import { NAV, OfficeContext, type Office } from './office'
 import { SosBar, TroubleBar } from './Bars'
 import { NotLoaded } from './NotLoaded'
+import SearchBox from './SearchBox'
 import { WarnDialog } from './WarnDialog'
-
-const SearchBox = lazy(() => import('./SearchBox'))
 
 function useOfficeName(): { name: string; level: string } {
   const { scope, agencies } = useLive()
@@ -218,14 +217,12 @@ export function Shell() {
         <Tabs waiting={waiting} place="bottom" />
       </div>
       {searching && (
-        <Suspense>
-          <SearchBox
-            onClose={() => {
-              setSearching(false)
-            }}
-            onSignOut={leave}
-          />
-        </Suspense>
+        <SearchBox
+          onClose={() => {
+            setSearching(false)
+          }}
+          onSignOut={leave}
+        />
       )}
       {warning && (
         <WarnDialog

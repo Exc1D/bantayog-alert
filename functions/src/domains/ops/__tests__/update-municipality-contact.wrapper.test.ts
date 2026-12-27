@@ -3,13 +3,14 @@ import type { CallableRequest } from 'firebase-functions/v2/https'
 
 const mockCheckRateLimit = vi.hoisted(() => vi.fn())
 const mockAdminDb = vi.hoisted(() => {
-  const update = vi.fn().mockResolvedValue(undefined)
-  const set = vi.fn().mockResolvedValue(undefined)
+  const update = vi.fn()
+  const set = vi.fn()
   const get = vi.fn().mockResolvedValue({ exists: true, data: () => ({}) })
-  const doc = vi.fn(() => ({ get, update, set }))
+  const ref = {}
+  const doc = vi.fn(() => ref)
   const collection = vi.fn(() => ({ doc }))
-  const runTransaction = vi.fn(() => Promise.resolve(undefined))
-  return { collection, runTransaction, _update: update, _set: set, _doc: doc }
+  const runTransaction = vi.fn((run: (tx: unknown) => unknown) => run({ get, update, set }))
+  return { collection, runTransaction, _update: update, _set: set, _ref: ref }
 })
 
 vi.mock('../../../admin-init.js', () => ({ adminDb: mockAdminDb }))
@@ -131,6 +132,7 @@ describe('updateMunicipalityContact handler rate limiting', () => {
       updatedAt: expect.any(Number),
     })
     expect(mockAdminDb._update).toHaveBeenCalledWith(
+      mockAdminDb._ref,
       expect.objectContaining({
         mdrrmoLabel: 'Daet MDRRMO',
         mdrrmoHotline: '(054) 721-1216',

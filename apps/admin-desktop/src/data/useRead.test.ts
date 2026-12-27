@@ -24,14 +24,17 @@ it('asks again until there is an answer, and does not call that “none”', asy
   expect(read).toHaveBeenCalledTimes(2)
 })
 
-it('takes no for an answer', async () => {
-  const no = Object.assign(new Error('no'), { code: 'permission-denied' })
-  const read = vi.fn(() => Promise.reject(no))
-  const { result } = renderHook(() => useRead('a', read))
-  await pass(60_000)
-  expect(result.current.refused).toBe(true)
-  expect(read).toHaveBeenCalledOnce()
-})
+it.each(['permission-denied', 'storage/unauthorized'])(
+  'takes no for an answer: %s',
+  async (code) => {
+    const no = Object.assign(new Error('no'), { code })
+    const read = vi.fn(() => Promise.reject(no))
+    const { result } = renderHook(() => useRead('a', read))
+    await pass(60_000)
+    expect(result.current.refused).toBe(true)
+    expect(read).toHaveBeenCalledOnce()
+  },
+)
 
 it('never shows one answer under another name, and reads nothing without one', async () => {
   const read = vi.fn(() => Promise.resolve('0917'))

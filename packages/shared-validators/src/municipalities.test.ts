@@ -91,6 +91,15 @@ describe('updateMunicipalityContactInputSchema', () => {
     }
   })
 
+  it('takes what was on the screen, and works without it', () => {
+    const seen = { mdrrmoLabel: '', mdrrmoHotline: '' }
+    expect(updateMunicipalityContactInputSchema.safeParse({ ...VALID_INPUT, seen }).success).toBe(
+      true,
+    )
+    const part = { ...VALID_INPUT, seen: { mdrrmoLabel: '' } }
+    expect(updateMunicipalityContactInputSchema.safeParse(part).success).toBe(false)
+  })
+
   it('rejects missing fields and unknown keys', () => {
     expect(updateMunicipalityContactInputSchema.safeParse({ municipalityId: 'daet' }).success).toBe(
       false,

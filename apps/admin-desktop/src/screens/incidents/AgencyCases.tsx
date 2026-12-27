@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { XCircle } from 'lucide-react'
 import { declineRequest, markHandled } from '../../data/actions'
@@ -20,6 +20,7 @@ import {
   teamNow,
   type Names,
 } from '../../lib/words'
+import { MapGuard } from '../../providers/ErrorBoundary'
 import { Button, Dialog, DialogButtons, Empty, TextArea } from '../../ui/ui'
 import { useAction } from '../../ui/Notices'
 import { useWindow } from '../../ui/useWindow'
@@ -27,6 +28,7 @@ import { useWide } from '../../ui/useWide'
 import { CallTown } from '../CallTown'
 import { Nothing } from '../Nothing'
 import { useOffice } from '../office'
+import IncidentMap from './IncidentMap'
 import { CallSilent } from './CallResponder'
 import { ChooseTeam, useChoices } from './ChooseTeam'
 import { DetailHead, DetailPane, InlineMap, RiskBanner } from './Detail'
@@ -40,8 +42,6 @@ import { SentUnsure, type Going } from './SentUnsure'
 import { usePicked } from './usePicked'
 import { useSend } from './useSend'
 import { ListLayout } from './ListLayout'
-
-const IncidentMap = lazy(() => import('./IncidentMap'))
 
 function useCases(): Case[] {
   const { requests, teams, sos, around } = useLive()
@@ -381,9 +381,9 @@ export function AgencyCases() {
       list={(desktop || !id) && <CaseList cases={cases} selectedId={id} />}
       map={
         ((desktop && !id) || wide) && (
-          <Suspense>
+          <MapGuard>
             <IncidentMap pins={cases} selectedId={id} townId={homeTown} />
-          </Suspense>
+          </MapGuard>
         )
       }
       detail={

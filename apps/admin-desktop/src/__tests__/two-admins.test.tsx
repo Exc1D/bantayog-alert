@@ -2,14 +2,16 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, expect, it, vi } from 'vitest'
-import { askAgency, sendTeams, takeBackRequest, wasSent } from '../data/actions'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { askAgency, pauseAccount, sendTeams, takeBackRequest, wasSent } from '../data/actions'
 import type { Incident, Team } from '../lib/incidents'
 import { IncidentWindow, type Question } from '../screens/incidents/IncidentWindow'
 import { SosBar } from '../screens/Bars'
 import { NextStep } from '../screens/incidents/NextStep'
 import { Teams } from '../screens/incidents/Teams'
+import PublicScreen from '../screens/PublicScreen'
 import RespondersScreen from '../screens/RespondersScreen'
+import { callables } from '../services/callables'
 import { NoticeBar, NoticesProvider } from '../ui/Notices'
 import { incident, live, person, request, team, TOWN } from './office'
 
@@ -26,17 +28,27 @@ vi.mock('../data/useIncident', () => ({
 vi.mock('../data/actions', () => ({
   askAgency: vi.fn(() => Promise.resolve()),
   confirmReal: vi.fn(() => Promise.resolve()),
+  pauseAccount: vi.fn(),
   sendTeams: vi.fn(),
   takeBackRequest: vi.fn(() => Promise.resolve()),
   wasSent: vi.fn(() => Promise.resolve(null)),
 }))
 
+const OLD = { office: 'Daet MDRRMO', hotline: '0917 555 0101' }
+let contact = OLD
+vi.mock('../data/useTownContact', () => ({ useTownContact: () => contact }))
+vi.mock('../data/useLiveQuery', () => ({ useLiveQuery: () => ({ items: [], ready: true }) }))
+vi.mock('../services/callables', () => ({ callables: { updateMunicipalityContact: vi.fn() } }))
+
 beforeEach(() => {
   known = {}
+  contact = OLD
 })
+const noAnswer = () =>
+  Promise.reject(Object.assign(new Error('internal'), { code: 'functions/internal' }))
 
-const page = (what: ReactNode) => (
-  <MemoryRouter>
+const page = (what: ReactNode, at = '/') => (
+  <MemoryRouter initialEntries={[at]}>
     <NoticesProvider>
       {what}
       <NoticeBar />
@@ -196,6 +208,56 @@ it('never turns “Pause the account” into its opposite', async () => {
   rerender(page(<RespondersScreen />))
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(screen.getByText('Responder ana is already paused.')).toBeVisible()
+})
+
+it('does not call your own pause someone else’s when only the answer was lost', async () => {
+  const user = userEvent.setup()
+  vi.spyOn(console, 'error').mockImplementation(() => undefined)
+  vi.mocked(pauseAccount).mockImplementation(noAnswer)
+  const { rerender } = render(page(<RespondersScreen />))
+  await user.click(screen.getByRole('button', { name: 'Account of Responder ana' }))
+  await user.click(screen.getByRole('button', { name: 'Pause the account' }))
+  known = { responders: [person('ana', { paused: true })] }
+  rerender(page(<RespondersScreen />))
+  expect(await screen.findByText('Responder ana is paused.')).toBeVisible()
+})
+
+describe('the hotline', () => {
+  const HOTLINE = '/public?show=hotline'
+  const start = async () => {
+    const user = userEvent.setup()
+    const { rerender } = render(page(<PublicScreen />, HOTLINE))
+    await user.click(screen.getByRole('button', { name: /the hotline of Daet/ }))
+    const change = (now: Partial<typeof OLD>) => {
+      contact = { ...OLD, ...now }
+      rerender(page(<PublicScreen />, HOTLINE))
+    }
+    return { user, change }
+  }
+
+  it('closes an old window when someone else saved a newer number', async () => {
+    const { change } = await start()
+    change({ hotline: '0917 555 9999' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(
+      screen.getByText('The hotline was just changed to 0917 555 9999. Look at it first.'),
+    ).toBeVisible()
+  })
+
+  it('tells the server which number was on the screen', async () => {
+    vi.mocked(callables.updateMunicipalityContact).mockResolvedValue({} as never)
+    const { user } = await start()
+    await user.clear(screen.getByLabelText(/^Number/))
+    await user.type(screen.getByLabelText(/^Number/), '0917 555 9999')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(callables.updateMunicipalityContact).toHaveBeenCalledWith({
+      municipalityId: 'daet',
+      mdrrmoLabel: 'Daet MDRRMO',
+      mdrrmoHotline: '0917 555 9999',
+      seen: { mdrrmoLabel: 'Daet MDRRMO', mdrrmoHotline: '0917 555 0101' },
+    })
+    expect(await screen.findByText('Saved. Citizens see it now.')).toBeVisible()
+  })
 })
 
 it('never says that every agency was asked when it does not know them yet', () => {

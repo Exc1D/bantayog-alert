@@ -137,6 +137,12 @@ export const updateMunicipalityContactInputSchema = z
     }),
     mdrrmoLabel: mdrrmoLabelSchema,
     mdrrmoHotline: mdrrmoHotlineSchema,
+    // What was on the screen when the edit began, empty when nothing was saved. An
+    // edit of an older number is refused. Optional: older admin apps do not send it.
+    seen: z
+      .object({ mdrrmoLabel: z.string().max(80), mdrrmoHotline: z.string().max(40) })
+      .strict()
+      .optional(),
   })
   .strict()
 

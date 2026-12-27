@@ -1,6 +1,4 @@
 import {
-  lazy,
-  Suspense,
   useCallback,
   useEffect,
   useRef,
@@ -33,10 +31,12 @@ import {
   typeName,
   whereLine,
 } from '../../lib/words'
+import { MapGuard } from '../../providers/ErrorBoundary'
 import { Button, DangerWord, Dialog, Empty, Getting, TypeIcon } from '../../ui/ui'
 import { useWide } from '../../ui/useWide'
 import { CallTown } from '../CallTown'
 import { useOffice } from '../office'
+import IncidentMap from './IncidentMap'
 import { IncidentWindow, type Ask, type Question } from './IncidentWindow'
 import { History } from './History'
 import { Joined } from './Joined'
@@ -44,8 +44,6 @@ import { NextStep } from './NextStep'
 import { PlaceDoubt } from './PlaceDoubt'
 import { Reporter } from './Reporter'
 import { Teams } from './Teams'
-
-const IncidentMap = lazy(() => import('./IncidentMap'))
 
 const STEPS = ['Reported', 'Checked', 'Team sent', 'At the scene', 'Finished']
 
@@ -140,9 +138,16 @@ export function DetailHead({
 }
 
 function Photos({ incidentId }: { incidentId: string }) {
-  const { value: photos = [], failing } = usePhotos(incidentId)
+  const { value: photos = [], failing, refused } = usePhotos(incidentId)
   const [open, setOpen] = useState<string | null>(null)
   if (failing) return <Getting>Getting the photos, if there are any…</Getting>
+  if (refused) {
+    return (
+      <p className="text-[14px] text-warn">
+        There may be photos, but this account cannot open the photos of this town. Ask the town.
+      </p>
+    )
+  }
   if (photos.length === 0) return null
   return (
     <>
@@ -227,9 +232,9 @@ export function InlineMap({ incident }: { incident: What & { id: string } }) {
   if (wide || !incident.place) return null
   return (
     <div className="h-56 overflow-hidden rounded-xl border border-line">
-      <Suspense>
+      <MapGuard>
         <IncidentMap pins={[incident]} selectedId={incident.id} />
-      </Suspense>
+      </MapGuard>
     </div>
   )
 }

@@ -38,9 +38,11 @@ function AccountDialog({ responder, onClose }: { responder: Responder; onClose: 
   const [removing, setRemoving] = useState(false)
   const { name, uid, paused } = responder
   const now = responders.find((one) => one.uid === uid)
-  const changed = now?.paused ? `${name} is already paused.` : `${name} can already sign in again.`
+  const isPaused = `${name} is already paused.`
+  const isBack = `${name} can already sign in again.`
   const isThere = now && (now.active || now.paused)
   const gone = `${name} was already removed.`
+  const changed = now?.paused ? isPaused : isBack
   const over = !isThere ? gone : now.paused === paused ? null : changed
   const { act, busy, isOver } = useWindow(onClose, over)
   if (isOver) return null
@@ -73,8 +75,8 @@ function AccountDialog({ responder, onClose }: { responder: Responder; onClose: 
           className="w-full"
           busy={busy}
           onClick={() => {
-            if (paused) void act(() => resumeAccount(uid), `${name} can sign in again.`, changed)
-            else void act(() => pauseAccount(uid), `${name} is paused.`, changed)
+            if (paused) void act(() => resumeAccount(uid), `${name} can sign in again.`, isBack)
+            else void act(() => pauseAccount(uid), `${name} is paused.`, isPaused)
           }}
         >
           {paused ? 'Turn the account back on' : 'Pause the account'}

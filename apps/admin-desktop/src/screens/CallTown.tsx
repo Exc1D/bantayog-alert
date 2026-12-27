@@ -7,8 +7,7 @@ import { Getting } from '../ui/ui'
 /** The town's own hotline, for the province and for the agencies it asks. */
 export function CallTown({ townId, label }: { townId: string; label: string }) {
   const { scope } = useLive()
-  const { value: contact, refused } = useTownContact(townId)
-  if (refused) return null
+  const contact = useTownContact(townId)
   if (!contact) return <Getting>Getting the number of {label}…</Getting>
   const { hotline } = contact
   if (!hotline && scope.level === 'agency') {

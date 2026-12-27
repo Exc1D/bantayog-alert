@@ -344,22 +344,38 @@ function Posts() {
   )
 }
 
+/** What someone else changed since the window opened. */
+function justChanged(before: TownContact, now: TownContact): string | null {
+  if (now.hotline !== before.hotline)
+    return `The hotline was just changed to ${now.hotline}. Look at it first.`
+  return now.office === before.office
+    ? null
+    : `Who answers was just changed to “${now.office}”. Look at it first.`
+}
+
 function HotlineDialog({
   townId,
   contact,
   onClose,
-  onSaved,
 }: {
   townId: string
   contact: TownContact
   onClose: () => void
-  onSaved: () => void
 }) {
+  // An old window must never put an old number back.
+  const [before] = useState(contact)
   const [office, setOffice] = useState(contact.office || `${townName(townId)} MDRRMO`)
   const [hotline, setHotline] = useState(contact.hotline)
-  const [busy, run] = useAction()
-  const values = { mdrrmoLabel: office, mdrrmoHotline: hotline }
+  const { act, busy, isOver } = useWindow(onClose, justChanged(before, contact))
+  const values = normalizeHotlineForm({ mdrrmoLabel: office, mdrrmoHotline: hotline })
   const missing = Object.values(validateHotlineForm(values))[0]
+  const save = () =>
+    callables.updateMunicipalityContact({
+      municipalityId: townId,
+      ...values,
+      seen: { mdrrmoLabel: before.office, mdrrmoHotline: before.hotline },
+    })
+  if (isOver) return null
   return (
     <Dialog title={`Hotline of ${townName(townId)}`} onClose={onClose}>
       <div className="space-y-4">
@@ -388,16 +404,8 @@ function HotlineDialog({
           busy={busy}
           disabled={missing !== undefined}
           onClick={() => {
-            void run(
-              () =>
-                callables.updateMunicipalityContact({
-                  municipalityId: townId,
-                  ...normalizeHotlineForm(values),
-                }),
-              'Saved. Citizens see it now.',
-            ).then((ok) => {
-              if (ok) onSaved()
-            })
+            const mine = { office: values.mdrrmoLabel, hotline: values.mdrrmoHotline }
+            void act(save, 'Saved. Citizens see it now.', justChanged(before, mine) ?? undefined)
           }}
         >
           Save
@@ -409,9 +417,11 @@ function HotlineDialog({
 }
 
 function HotlineRow({ townId }: { townId: string }) {
-  const [round, setRound] = useState(0)
   const [editing, setEditing] = useState(false)
-  const { value: contact } = useTownContact(townId, round)
+  const contact = useTownContact(townId)
+  const close = useCallback(() => {
+    setEditing(false)
+  }, [])
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-line bg-panel px-4 py-3">
       <span className="min-w-0 flex-1 basis-40">
@@ -429,19 +439,7 @@ function HotlineRow({ townId }: { townId: string }) {
         <Phone size={18} aria-hidden="true" /> {contact?.hotline ? 'Change' : 'Add'}
         <span className="sr-only"> the hotline of {townName(townId)}</span>
       </Button>
-      {editing && contact && (
-        <HotlineDialog
-          townId={townId}
-          contact={contact}
-          onClose={() => {
-            setEditing(false)
-          }}
-          onSaved={() => {
-            setEditing(false)
-            setRound(round + 1)
-          }}
-        />
-      )}
+      {editing && contact && <HotlineDialog townId={townId} contact={contact} onClose={close} />}
     </li>
   )
 }

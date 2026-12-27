@@ -1,4 +1,4 @@
-import { Fragment, lazy, Suspense, useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { collection, limit, orderBy, query, where } from 'firebase/firestore'
 import { Download, List, Map as MapIcon } from 'lucide-react'
@@ -21,16 +21,16 @@ import { GROUPS, isSos } from '../../lib/troubles'
 import { TOWNS } from '../../lib/scope'
 import { saveFile, toSpreadsheet } from '../../lib/spreadsheet'
 import { ago, count, doneStatus, headline, teamNow } from '../../lib/words'
+import { MapGuard } from '../../providers/ErrorBoundary'
 import { Button, Select } from '../../ui/ui'
 import { useWide } from '../../ui/useWide'
 import { Nothing } from '../Nothing'
 import { useOffice } from '../office'
+import IncidentMap from './IncidentMap'
 import { AgencyCases } from './AgencyCases'
 import { Detail } from './Detail'
 import { ListLayout } from './ListLayout'
 import { Alike, QueueGroup, QueueItem } from './Queue'
-
-const IncidentMap = lazy(() => import('./IncidentMap'))
 
 const SHOWN_TEAMS = 2
 const SHOWN_DONE = 50
@@ -231,7 +231,7 @@ function OverviewMap({ townId, selectedId }: { townId: string | undefined; selec
     going: going.has(uid),
   }))
   return (
-    <Suspense>
+    <MapGuard>
       <IncidentMap
         pins={pins}
         people={people}
@@ -239,7 +239,7 @@ function OverviewMap({ townId, selectedId }: { townId: string | undefined; selec
         townId={townId}
         onPick={(id) => void navigate(`/incidents/${id}`)}
       />
-    </Suspense>
+    </MapGuard>
   )
 }
 

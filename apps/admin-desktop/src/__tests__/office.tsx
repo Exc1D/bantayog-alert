@@ -1,4 +1,3 @@
-import { Suspense } from 'react'
 import { render } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, Navigate, RouterProvider } from 'react-router-dom'
@@ -155,10 +154,6 @@ export function open(path: string) {
     ],
     { initialEntries: [path] },
   )
-  render(
-    <Suspense>
-      <RouterProvider router={router} />
-    </Suspense>,
-  )
+  render(<RouterProvider router={router} />)
   return { user: userEvent.setup(), router }
 }

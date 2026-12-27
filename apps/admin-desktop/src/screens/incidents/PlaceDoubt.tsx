@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react'
+import { useState } from 'react'
 import { MapPin, MapPinOff } from 'lucide-react'
 import { MAX_LANDMARK } from '@bantayog/shared-validators'
 import { putPlaceBack, setPlace } from '../../data/actions'
@@ -6,11 +6,11 @@ import { DONE_STATUSES, type Incident, type Place } from '../../lib/incidents'
 import { alreadyOver } from '../../lib/over'
 import { outsideTown, townName } from '../../lib/scope'
 import { PLACE_DOUBT } from '../../lib/words'
+import { MapGuard } from '../../providers/ErrorBoundary'
 import { Button, Dialog, DialogButtons, TextArea, Tick } from '../../ui/ui'
 import { useNotices } from '../../ui/Notices'
 import { useWindow } from '../../ui/useWindow'
-
-const PlaceMap = lazy(() => import('./PlaceMap'))
+import PlaceMap from './PlaceMap'
 
 /** The place as it was when the window opened, to notice that someone else changed it. */
 const placeKey = ({ place, doubt, landmark }: Incident) =>
@@ -101,9 +101,9 @@ export function SetPlaceDialog({ incident, onClose }: { incident: Incident; onCl
       />
       <p className="mb-1.5 mt-4 font-semibold">Move the map until the pin stands on the place.</p>
       <div className="isolate h-[clamp(10rem,34dvh,16rem)] overflow-hidden rounded-lg border border-line">
-        <Suspense>
+        <MapGuard>
           <PlaceMap start={place} townId={incident.townId} onMove={move} />
-        </Suspense>
+        </MapGuard>
       </div>
       <DialogButtons
         confirm={

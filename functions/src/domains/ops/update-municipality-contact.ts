@@ -17,6 +17,8 @@ export interface UpdateMunicipalityContactDeps {
   municipalityId: string
   mdrrmoLabel: string
   mdrrmoHotline: string
+  /** What the editor saw when they began. An edit of anything older is refused. */
+  seen?: { mdrrmoLabel: string; mdrrmoHotline: string } | undefined
   actor: {
     uid: string
     claims: {
@@ -58,23 +60,33 @@ export async function updateMunicipalityContactCore(
   assertActorCanEditContact(deps)
 
   const ref = db.collection('municipalities').doc(deps.municipalityId)
-  const snap = await ref.get()
-  if (!snap.exists) {
+  // Two offices may edit one hotline at once, and citizens in danger call the result.
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref)
+    const contact = {
+      mdrrmoLabel: deps.mdrrmoLabel,
+      mdrrmoHotline: deps.mdrrmoHotline,
+      contactUpdatedAt: deps.now,
+      contactUpdatedBy: deps.actor.uid,
+    }
+    const { seen } = deps
+    const stored = snap.data() ?? {}
+    const holds = (value: { mdrrmoLabel: string; mdrrmoHotline: string }) =>
+      (stored.mdrrmoLabel ?? '') === value.mdrrmoLabel &&
+      (stored.mdrrmoHotline ?? '') === value.mdrrmoHotline
+    // A second try after a lost answer finds its own values, which is fine.
+    if (seen && !holds(seen) && !holds(deps)) {
+      throw new HttpsError('failed-precondition', 'the hotline was changed in the meantime')
+    }
+    if (snap.exists) {
+      tx.update(ref, contact)
+      return
+    }
     const municipality = CAMARINES_NORTE_MUNICIPALITIES.find((m) => m.id === deps.municipalityId)
     if (!municipality) {
       throw new HttpsError('not-found', 'municipality not found')
     }
-    await ref.set({
-      ...municipality,
-      schemaVersion: 1,
-    })
-  }
-
-  await ref.update({
-    mdrrmoLabel: deps.mdrrmoLabel,
-    mdrrmoHotline: deps.mdrrmoHotline,
-    contactUpdatedAt: deps.now,
-    contactUpdatedBy: deps.actor.uid,
+    tx.set(ref, { ...municipality, schemaVersion: 1, ...contact })
   })
 
   void streamAuditEvent({
@@ -132,6 +144,7 @@ export const updateMunicipalityContact = onCall(
       municipalityId: parsed.data.municipalityId,
       mdrrmoLabel: parsed.data.mdrrmoLabel,
       mdrrmoHotline: parsed.data.mdrrmoHotline,
+      seen: parsed.data.seen,
       actor: { uid, claims: actorClaims },
       now: Date.now(),
     })

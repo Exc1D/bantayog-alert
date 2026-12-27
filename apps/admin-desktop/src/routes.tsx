@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo } from 'react'
+import { useMemo } from 'react'
 import { createBrowserRouter, Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '@bantayog/shared-ui'
 import { LiveData, useLive } from './data/LiveData'
@@ -6,15 +6,16 @@ import { LoginPage } from './pages/LoginPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { ErrorBoundary } from './providers/ErrorBoundary'
 import { scopeFrom } from './lib/scope'
+// Everything is loaded before anyone signs in. A part that is only fetched when it
+// is first opened cannot be opened without a line, or after a new version went out.
+import IncidentsScreen from './screens/incidents/IncidentsScreen'
 import { NAV } from './screens/office'
+import PublicScreen from './screens/PublicScreen'
+import RespondersScreen from './screens/RespondersScreen'
 import { Shell } from './screens/Shell'
+import TownsScreen from './screens/TownsScreen'
 import { NoticesProvider } from './ui/Notices'
 import { Button, Empty } from './ui/ui'
-
-const IncidentsScreen = lazy(() => import('./screens/incidents/IncidentsScreen'))
-const RespondersScreen = lazy(() => import('./screens/RespondersScreen'))
-const PublicScreen = lazy(() => import('./screens/PublicScreen'))
-const TownsScreen = lazy(() => import('./screens/TownsScreen'))
 
 function NoAccess() {
   const { signOut } = useAuth()
@@ -41,7 +42,10 @@ function SignedIn() {
   if (!user) return <Navigate to="/login" replace />
   if (!scope) return <NoAccess />
   return (
-    <ErrorBoundary>
+    <ErrorBoundary
+      title="The app stopped working."
+      hint="There may be reports you cannot see. Use radio or phone."
+    >
       <NoticesProvider>
         <LiveData scope={scope}>
           <Shell />
@@ -59,17 +63,13 @@ function Allowed() {
   if (!NAV[scope.level].some(({ to }) => pathname.startsWith(to)))
     return <Navigate to={home} replace />
   return (
-    <Suspense
-      fallback={
-        <main id="main-content" className="flex-1">
-          <p role="status" className="sr-only">
-            Opening…
-          </p>
-        </main>
-      }
+    <ErrorBoundary
+      title="This page stopped working."
+      hint="The rest of the app still works."
+      where={pathname}
     >
       <Outlet />
-    </Suspense>
+    </ErrorBoundary>
   )
 }
 

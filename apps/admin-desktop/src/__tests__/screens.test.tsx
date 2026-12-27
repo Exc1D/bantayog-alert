@@ -8,7 +8,8 @@ const data = vi.hoisted<{
   actions: Record<string, unknown>
   joined: unknown[]
   caller: { value?: string | null; refused?: boolean }
-}>(() => ({ live: {}, actions: {}, joined: [], caller: {} }))
+  photos: { value?: unknown[]; refused?: boolean }
+}>(() => ({ live: {}, actions: {}, joined: [], caller: {}, photos: {} }))
 
 vi.mock('../app/firebase', () => ({ db: {}, rtdb: {}, auth: {}, functions: {} }))
 vi.mock('../data/LiveData', () => ({
@@ -20,14 +21,14 @@ vi.mock('../data/useLiveQuery', () => ({
   useLiveQuery: () => ({ items: [], ready: true, failed: false }),
 }))
 vi.mock('../data/useTownContact', () => ({
-  useTownContact: () => ({ value: { office: '', hotline: '0917 555 0101' } }),
+  useTownContact: () => ({ office: '', hotline: '0917 555 0101' }),
 }))
 vi.mock('../hooks/useReporterContact', () => ({ useReporterContact: () => data.caller }))
 vi.mock('../data/useIncident', () => ({
   useIncident: (id: string) =>
     (data.live as ReturnType<typeof live>).incidents.find((one) => one.id === id) ?? null,
   useTeamsSentTo: () => (data.live as ReturnType<typeof live>).teams,
-  usePhotos: () => ({ value: [] }),
+  usePhotos: () => data.photos,
   useWhereabouts: () => new Map(),
   useJoined: () => data.joined,
 }))
@@ -89,6 +90,7 @@ vi.mock('../screens/incidents/PlaceMap', () => ({
 beforeEach(() => {
   vi.clearAllMocks()
   data.caller = { value: '+639175550199' }
+  data.photos = { value: [] }
   // The sound itself is tested in useAlarm.test.ts.
   vi.stubGlobal(
     'AudioContext',
@@ -104,6 +106,14 @@ beforeEach(() => {
 })
 
 const button = (name: RegExp | string) => screen.findByRole('button', { name })
+
+it('says that this account may not open the photos, instead of waiting for them', async () => {
+  data.live = live(PROVINCE, { incidents: [incident()] })
+  data.photos = { refused: true }
+  open('/incidents/i1')
+  expect(await screen.findByText(/cannot open the photos/)).toBeVisible()
+  expect(screen.queryByText(/Getting the photos/)).toBeNull()
+})
 
 describe('when the server is not heard', () => {
   const dead = (heardAt = Date.now() - 10 * MIN) => ({

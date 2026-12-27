@@ -206,6 +206,18 @@ describe('who should go', () => {
     expect(rank([person('near')], { teams: [replaced] })[0]).not.toHaveProperty('before')
   })
 
+  it('puts someone whose phone is silent and out of sight below a reachable person near by', () => {
+    const lost = person('lost', { canReceiveAlerts: false })
+    const near = person('near', { agencyId: 'pnp' })
+    const places = new Map([['near', here]])
+    expect(rank([lost, near], { places })[0]?.responder.uid).toBe('near')
+    // One of the two is enough to be found.
+    expect(rank([person('lost'), near], { places })[0]?.responder.uid).toBe('lost')
+    // Without a sure pin no distance is ever known, which says nothing about a phone.
+    const doubt = incident({ place: here, doubt: 'relayed' as never })
+    expect(rank([lost, near], { places, incident: doubt })[0]?.responder.uid).toBe('lost')
+  })
+
   it('marks nobody in advance when the first in the list may be far away', () => {
     const away = person('away', { townId: 'capalonga' })
     expect(safeToSuggest(rank([away]))).toBeUndefined()

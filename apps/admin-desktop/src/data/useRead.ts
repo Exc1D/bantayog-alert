@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 const RETRY_MS = 5_000
+const REFUSED = ['permission-denied', 'storage/unauthorized']
 
 export interface Read<T> {
   /** Undefined until the server has answered. Never the same as "there is none". */
@@ -36,7 +37,7 @@ export function useRead<T>(key: string | null, read: () => Promise<T>): Read<T> 
         console.warn(`[read] ${key}`, err)
         // `current` changes while the server is asked.
         if (!current) return
-        const refused = (err as { code?: unknown } | null)?.code === 'permission-denied'
+        const refused = REFUSED.includes(String((err as { code?: unknown } | null)?.code))
         setResult({ key, value: undefined, refused, failing: !refused })
         if (!refused) retry = setTimeout(() => void ask(), RETRY_MS)
       }
