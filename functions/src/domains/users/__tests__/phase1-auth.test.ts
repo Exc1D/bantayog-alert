@@ -25,6 +25,26 @@ describe('buildStaffClaims', () => {
   })
 })
 
+describe('a province account', () => {
+  const claims = buildStaffClaims({
+    uid: 'province-1',
+    role: 'provincial_superadmin',
+    permittedMunicipalityIds: [],
+    mfaEnrolled: true,
+  })
+
+  it('keeps its empty town list, which the rules read as every town', () => {
+    expect(claims.permittedMunicipalityIds).toEqual([])
+  })
+
+  it('has no undefined field, which Firestore refuses after the claims are already set', () => {
+    const account = buildActiveAccountDoc('province-1', claims, 1713350400000)
+    expect(Object.values(account)).not.toContain(undefined)
+    expect(account).not.toHaveProperty('municipalityId')
+    expect(account).not.toHaveProperty('agencyId')
+  })
+})
+
 describe('buildActiveAccountDoc', () => {
   it('keeps the active-account document aligned with the claims payload', () => {
     const claims = buildStaffClaims({

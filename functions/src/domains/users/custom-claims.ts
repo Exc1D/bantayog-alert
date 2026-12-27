@@ -18,6 +18,9 @@ export function buildStaffClaims(input: SetStaffClaimsInput): CustomClaims {
     accountStatus: 'active',
     mfaEnrolled: input.mfaEnrolled,
     lastClaimIssuedAt: issuedAt,
+    // Also when empty: for the province that means every town, and the rules fail
+    // on an account without the list.
+    permittedMunicipalityIds: input.permittedMunicipalityIds.map((id) => asMunicipalityId(id)),
   }
 
   if (input.municipalityId) {
@@ -28,12 +31,6 @@ export function buildStaffClaims(input: SetStaffClaimsInput): CustomClaims {
     claims.agencyId = asAgencyId(input.agencyId)
   }
 
-  if (input.permittedMunicipalityIds.length > 0) {
-    claims.permittedMunicipalityIds = input.permittedMunicipalityIds.map((id) =>
-      asMunicipalityId(id),
-    )
-  }
-
   return claims
 }
 
@@ -42,8 +39,8 @@ export function buildActiveAccountDoc(uid: string, claims: CustomClaims, updated
     uid,
     role: claims.role,
     accountStatus: claims.accountStatus,
-    municipalityId: claims.municipalityId,
-    agencyId: claims.agencyId,
+    ...(claims.municipalityId && { municipalityId: claims.municipalityId }),
+    ...(claims.agencyId && { agencyId: claims.agencyId }),
     permittedMunicipalityIds: claims.permittedMunicipalityIds ?? [],
     mfaEnrolled: claims.mfaEnrolled,
     lastClaimIssuedAt: claims.lastClaimIssuedAt,
