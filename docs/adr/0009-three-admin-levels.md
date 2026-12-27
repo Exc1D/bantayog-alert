@@ -100,7 +100,7 @@ Three levels, each with everything its job needs and nothing it cannot use:
   (order, duplicates, who fits best) without Firebase, and
   `apps/admin-desktop/src/lib/troubles.ts` what counts as a problem and what rings.
 - Functions must be deployed before the admin app: the app calls
-  `requestAgencyHelp`, `declineAgencyHelp`, `reinstateResponder`, `answerSos`,
+  `requestAgencyHelp`, `declineAgencyHelp`, `withdrawAgencyHelp`, `reinstateResponder`, `answerSos`,
   `markHandled`, `separateReport`, `incidentHistory`, `setIncidentPlace` and
   `officeSeen`.
 - The responder app must go out first: it says "Someone else is going" to a person

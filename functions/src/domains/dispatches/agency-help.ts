@@ -37,6 +37,10 @@ const declineSchema = z
   })
   .strict()
 
+const withdrawSchema = z
+  .object({ requestId: z.string().min(1).max(128), idempotencyKey: z.uuid() })
+  .strict()
+
 // Checked by the town, and not finished.
 const CAN_ASK: ReportStatus[] = [
   'verified',
@@ -195,6 +199,38 @@ export async function declineAgencyHelpCore(
   )
 }
 
+/** Asked by mistake, or not needed any more. Once they sent someone, that team is stopped instead. */
+export async function withdrawAgencyHelpCore(
+  db: Firestore,
+  deps: AdminDeps<z.infer<typeof withdrawSchema>>,
+): Promise<{ requestId: string; status: 'withdrawn' }> {
+  const nowMs = deps.now.toMillis()
+  return onceForAdmin(db, 'withdrawAgencyHelp', deps, () =>
+    db.runTransaction(async (tx) => {
+      const ref = db.collection('agency_assistance_requests').doc(deps.requestId)
+      const request = (await tx.get(ref)).data()
+      if (!request || !coversTown(deps.actor.claims, request.requestedByMunicipality)) {
+        throw new BantayogError(BantayogErrorCode.FORBIDDEN, 'Request not in your municipality')
+      }
+      if (request.status !== 'pending') {
+        throw new BantayogError(
+          BantayogErrorCode.FAILED_PRECONDITION,
+          `This request is already ${String(request.status)}`,
+        )
+      }
+      tx.update(ref, { status: 'withdrawn', respondedAt: nowMs, respondedBy: deps.actor.uid })
+      writeReportEvent(tx, db, {
+        eventType: 'agency_withdrawn',
+        reportId: request.reportId as string,
+        agencyId: request.targetAgencyId as string,
+        actor: deps.actor.uid,
+        at: nowMs,
+      })
+      return { requestId: deps.requestId, status: 'withdrawn' as const }
+    }),
+  )
+}
+
 export const requestAgencyHelp = adminCallable({
   name: 'requestAgencyHelp',
   roles: ['municipal_admin', 'provincial_superadmin'],
@@ -207,4 +243,11 @@ export const declineAgencyHelp = adminCallable({
   roles: ['agency_admin'],
   schema: declineSchema,
   core: declineAgencyHelpCore,
+})
+
+export const withdrawAgencyHelp = adminCallable({
+  name: 'withdrawAgencyHelp',
+  roles: ['municipal_admin', 'provincial_superadmin'],
+  schema: withdrawSchema,
+  core: withdrawAgencyHelpCore,
 })

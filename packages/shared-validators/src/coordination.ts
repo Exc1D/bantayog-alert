@@ -11,7 +11,7 @@ export const agencyAssistanceRequestDocSchema = z
     requestType: z.enum(['BFP', 'PNP', 'PCG', 'RED_CROSS', 'DPWH', 'OTHER']),
     message: z.string().max(1000),
     priority: z.enum(['urgent', 'normal']),
-    status: z.enum(['pending', 'accepted', 'declined', 'fulfilled', 'expired']),
+    status: z.enum(['pending', 'accepted', 'declined', 'withdrawn', 'fulfilled', 'expired']),
     declinedReason: z.string().optional(),
     fulfilledByDispatchIds: z.array(z.string()),
     createdAt: z.number().int(),

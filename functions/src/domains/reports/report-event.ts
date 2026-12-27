@@ -10,6 +10,7 @@ export function writeReportEvent(
     eventType:
       | 'agency_asked'
       | 'agency_declined'
+      | 'agency_withdrawn'
       | 'agency_answer_handled'
       | 'separated'
       | 'separated_from'

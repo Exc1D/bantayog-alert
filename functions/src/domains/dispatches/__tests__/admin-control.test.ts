@@ -22,7 +22,11 @@ import { reopenReportCore } from '../../reports/reopen-report.js'
 import { separateReportCore } from '../../reports/separate-report.js'
 import { setIncidentPlaceCore } from '../../reports/set-incident-place.js'
 import { acceptDispatchCore } from '../accept-dispatch.js'
-import { declineAgencyHelpCore, requestAgencyHelpCore } from '../agency-help.js'
+import {
+  declineAgencyHelpCore,
+  requestAgencyHelpCore,
+  withdrawAgencyHelpCore,
+} from '../agency-help.js'
 import { cancelDispatchCore } from '../cancel-dispatch.js'
 import { declineDispatchCore } from '../decline-dispatch.js'
 import { dispatchResponderCore } from '../dispatch-responder.js'
@@ -111,6 +115,8 @@ const onScene = (uid: string) =>
     .update({ status: 'on_scene' })
 const ask = () =>
   requestAgencyHelpCore(db, { reportId: 'r1', agencyId: 'bfp', actor: ana, ...key() })
+const history = async (actor: typeof ana | typeof fire) =>
+  (await incidentHistoryCore(db, { reportId: 'r1', actor, now: key().now })).lines
 
 let available = false
 beforeAll(async () => {
@@ -206,6 +212,42 @@ describe('asking an agency', () => {
       status: 'declined',
       declinedReason: 'All out',
     })
+  })
+
+  test('the town may take a request back, and ask again later', async () => {
+    await seed()
+    const { requestId } = await ask()
+    const takeBack = (actor: typeof ana | typeof fire) =>
+      withdrawAgencyHelpCore(db, { requestId, actor, ...key() })
+    await expect(takeBack(labo)).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    await takeBack(ana)
+    expect(await read(`agency_assistance_requests/${requestId}`)).toMatchObject({
+      status: 'withdrawn',
+      respondedBy: 'ana',
+    })
+    // Nobody goes for a request that is no longer there.
+    await expect(send(fire, 'bfp1', { requestId })).rejects.toMatchObject({
+      code: 'FAILED_PRECONDITION',
+    })
+    await expect(takeBack(ana)).rejects.toMatchObject({ code: 'FAILED_PRECONDITION' })
+    expect((await history(fire)).map(({ what }) => what)).toEqual([
+      'agency_asked',
+      'agency_withdrawn',
+    ])
+    await ask()
+    expect(await read(`agency_assistance_requests/${requestId}`)).toMatchObject({
+      status: 'pending',
+    })
+  })
+
+  test('cannot take back what the agency already answered', async () => {
+    await seed()
+    const { requestId } = await ask()
+    await send(fire, 'bfp1', { requestId })
+    await expect(
+      withdrawAgencyHelpCore(db, { requestId, actor: province, ...key() }),
+    ).rejects.toMatchObject({ code: 'FAILED_PRECONDITION' })
+    expect(await read('dispatches/r1_bfp1')).toMatchObject({ status: 'pending' })
   })
 
   test('stops asking once the incident is closed', async () => {
@@ -383,9 +425,6 @@ describe('undoing a mistake', () => {
 })
 
 describe('the history of an incident', () => {
-  const history = async (actor: typeof ana | typeof fire) =>
-    (await incidentHistoryCore(db, { reportId: 'r1', actor, now: key().now })).lines
-
   test('names who did what, in order, and never the citizen', async () => {
     await seed()
     await send(ana, 'res1')
