@@ -200,6 +200,19 @@ describe('what rings', () => {
     expect(rings(small, no, 1, 'province', { daet: NOW - 20 * MIN })).toHaveLength(1)
   })
 
+  it('does not wait for details that cannot come, because lives may be at risk', () => {
+    const half = incident({ status: 'assigned', partial: true })
+    const about = around({ teams: [team({ status: 'declined', changedAt: NOW })] })
+    const told = (watch: { lost?: boolean }) =>
+      alarmKeys(half, lookAt(half, about, NOW + MIN), {
+        ...{ level: 'province', now: NOW + MIN, townsSeen: { daet: NOW } },
+        ...watch,
+      })
+    // With a line they are here in a moment.
+    expect(told({})).toEqual([])
+    expect(told({ lost: true })).toHaveLength(1)
+  })
+
   it('tells the province at once about someone the province sent', () => {
     const silent = team({ sentByProvince: true, answerBy: NOW })
     const small = incident({ status: 'assigned', severity: 'low' })

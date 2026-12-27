@@ -13,9 +13,12 @@ export function useLook(now: number): (incident: Incident) => Look {
 
 /** What the town or the province should be told about right now. */
 export function useWatch(now: number): Watch {
-  const { scope, townsSeen } = useLive()
+  const { scope, townsSeen, line } = useLive()
   const level = scope.level === 'province' ? 'province' : 'town'
-  return useMemo(() => ({ level, now, townsSeen }), [level, now, townsSeen])
+  return useMemo(
+    () => ({ level, now, townsSeen, lost: line.down }),
+    [level, now, townsSeen, line.down],
+  )
 }
 
 /** What to call a team or an agency on screen. */

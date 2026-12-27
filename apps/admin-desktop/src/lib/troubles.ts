@@ -196,6 +196,8 @@ export interface Watch {
   now: number
   /** When each town's office last had this app open. Undefined until it is known. */
   townsSeen?: Record<string, number> | undefined
+  /** The line is gone, so nothing that is still missing will come. */
+  lost?: boolean
 }
 
 /** False only when it is known that nobody is there. */
@@ -203,8 +205,10 @@ const isTownThere = (townId: string, { now, townsSeen }: Watch) =>
   !townsSeen || now - (townsSeen[townId] ?? 0) < AT_DESK_MS
 
 /** The town gets time to decide, unless nobody is there or lives are at risk. */
-const graceOf = (incident: Incident, watch: Watch) =>
-  isLifeAtRisk(incident) || !isTownThere(incident.townId, watch) ? 0 : PROVINCE_GRACE
+function graceOf(incident: Incident, watch: Watch): number {
+  const mayBeAtRisk = isLifeAtRisk(incident) || (incident.partial && watch.lost)
+  return mayBeAtRisk || !isTownThere(incident.townId, watch) ? 0 : PROVINCE_GRACE
+}
 
 export const troubleKey = (incidentId: string, { kind, at }: Trouble) =>
   `${incidentId}:${kind}:${String(at)}`
