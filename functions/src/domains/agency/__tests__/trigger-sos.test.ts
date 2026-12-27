@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeEach, beforeAll, afterAll, vi } from 'vitest'
 import { type RulesTestEnvironment } from '@firebase/rules-unit-testing'
 import { guardInitTestEnvironment } from '../../../__tests__/helpers/emulator-guard.js'
-const itif = (condition: boolean) => (condition ? it : it.skip)
 import { Timestamp, type Firestore } from 'firebase-admin/firestore'
 
 vi.mock('firebase-admin/database', () => ({
@@ -54,8 +53,8 @@ beforeAll(async () => {
   adminDb = testEnv!.unauthenticatedContext().firestore() as unknown as Firestore
 })
 
-beforeEach(async () => {
-  if (!available || !testEnv) return
+beforeEach(async ({ skip }) => {
+  if (!available || !testEnv) return skip()
   await testEnv.clearFirestore()
 })
 
@@ -94,7 +93,7 @@ async function seedDispatchActive(
 }
 
 describe('triggerSosCore', () => {
-  itif(available)('sets sosTriggeredAt for an active dispatch', async () => {
+  it('sets sosTriggeredAt for an active dispatch', async () => {
     await seedDispatchActive(testEnv!, 'dispatch-1', 'report-1', 'r1', 'on_scene')
     await seedActiveAccount(testEnv!, {
       uid: 'r1',
@@ -123,7 +122,7 @@ describe('triggerSosCore', () => {
     })
   })
 
-  itif(available)('rejects when SOS already triggered (rate limit)', async () => {
+  it('rejects when SOS already triggered (rate limit)', async () => {
     await seedDispatchActive(testEnv!, 'dispatch-2', 'report-2', 'r1', 'on_scene', {
       sosTriggeredAt: Date.now(),
     })
@@ -145,7 +144,7 @@ describe('triggerSosCore', () => {
     })
   })
 
-  itif(available)('rejects when dispatch is not active', async () => {
+  it('rejects when dispatch is not active', async () => {
     await seedDispatchActive(testEnv!, 'dispatch-3', 'report-3', 'r1', 'pending')
     await seedActiveAccount(testEnv!, {
       uid: 'r1',
@@ -165,7 +164,7 @@ describe('triggerSosCore', () => {
     })
   })
 
-  itif(available)('rejects when caller is not the assigned responder', async () => {
+  it('rejects when caller is not the assigned responder', async () => {
     await seedDispatchActive(testEnv!, 'dispatch-4', 'report-4', 'r1', 'on_scene')
     await seedActiveAccount(testEnv!, {
       uid: 'r2',
@@ -192,7 +191,7 @@ describe('triggerSOS callable', () => {
     data: { dispatchId: string }
   }) => Promise<{ status: 'sos_triggered'; dispatchId: string }>
 
-  itif(available)('rejects unauthenticated request', async () => {
+  it('rejects unauthenticated request', async () => {
     await expect(
       callCallable({
         data: { dispatchId: 'dispatch-x' },
@@ -200,7 +199,7 @@ describe('triggerSOS callable', () => {
     ).rejects.toMatchObject({ code: 'unauthenticated' })
   })
 
-  itif(available)('rejects wrong-role request', async () => {
+  it('rejects wrong-role request', async () => {
     await expect(
       callCallable({
         auth: {

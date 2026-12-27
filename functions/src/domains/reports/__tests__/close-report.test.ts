@@ -3,7 +3,6 @@ import { describe, it, expect, beforeEach, beforeAll, afterAll, vi } from 'vites
 import { type RulesTestEnvironment } from '@firebase/rules-unit-testing'
 import { guardInitTestEnvironment } from '../../../__tests__/helpers/emulator-guard.js'
 import { adminTestDb } from '../../../__tests__/helpers/admin-test-db.js'
-const itif = (condition: boolean) => (condition ? it : it.skip)
 import { Timestamp } from 'firebase-admin/firestore'
 
 vi.mock('firebase-admin/database', () => ({
@@ -33,8 +32,8 @@ beforeAll(async () => {
   if (!available) return
 })
 
-beforeEach(async () => {
-  if (!available || !testEnv) return
+beforeEach(async ({ skip }) => {
+  if (!available || !testEnv) return skip()
   await testEnv.clearFirestore()
 })
 
@@ -43,7 +42,7 @@ afterAll(async () => {
 })
 
 describe('closeReportCore', () => {
-  itif(available)('transitions a resolved report to closed', async () => {
+  it('transitions a resolved report to closed', async () => {
     await testEnv!.withSecurityRulesDisabled(async () => {
       const db = adminTestDb('close-report-test')
       const { reportId } = await seedReportAtStatus(db, 'resolved', { municipalityId: 'daet' })
@@ -69,7 +68,7 @@ describe('closeReportCore', () => {
     })
   })
 
-  itif(available)('denies admin from another municipality', async () => {
+  it('denies admin from another municipality', async () => {
     await testEnv!.withSecurityRulesDisabled(async () => {
       const db = adminTestDb('close-report-test')
       const { reportId } = await seedReportAtStatus(db, 'resolved', { municipalityId: 'daet' })
@@ -93,7 +92,7 @@ describe('closeReportCore', () => {
     })
   })
 
-  itif(available)('rejects close on a non-existent report (NOT_FOUND)', async () => {
+  it('rejects close on a non-existent report (NOT_FOUND)', async () => {
     await testEnv!.withSecurityRulesDisabled(async () => {
       const db = adminTestDb('close-report-test')
       await seedActiveAccount(testEnv!, {
@@ -116,7 +115,7 @@ describe('closeReportCore', () => {
     })
   })
 
-  itif(available)('rejects close on a non-resolved report', async () => {
+  it('needs a reason to close before a team finished', async () => {
     await testEnv!.withSecurityRulesDisabled(async () => {
       const db = adminTestDb('close-report-test')
       const { reportId } = await seedReportAtStatus(db, 'verified', { municipalityId: 'daet' })
@@ -136,11 +135,11 @@ describe('closeReportCore', () => {
           },
           now: Timestamp.now(),
         }),
-      ).rejects.toMatchObject({ code: 'FAILED_PRECONDITION' })
+      ).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' })
     })
   })
 
-  itif(available)('appends a report_events entry from:resolved to:closed', async () => {
+  it('appends a report_events entry from:resolved to:closed', async () => {
     await testEnv!.withSecurityRulesDisabled(async () => {
       const db = adminTestDb('close-report-test')
       const { reportId } = await seedReportAtStatus(db, 'resolved', { municipalityId: 'daet' })
@@ -173,7 +172,7 @@ describe('closeReportCore', () => {
     })
   })
 
-  itif(available)('stores closureSummary when provided', async () => {
+  it('stores closureSummary when provided', async () => {
     await testEnv!.withSecurityRulesDisabled(async () => {
       const db = adminTestDb('close-report-test')
       const { reportId } = await seedReportAtStatus(db, 'resolved', { municipalityId: 'daet' })
@@ -199,7 +198,7 @@ describe('closeReportCore', () => {
     })
   })
 
-  itif(available)('is idempotent — replay with same key returns closed without error', async () => {
+  it('is idempotent — replay with same key returns closed without error', async () => {
     await testEnv!.withSecurityRulesDisabled(async () => {
       const db = adminTestDb('close-report-test')
       const { reportId } = await seedReportAtStatus(db, 'resolved', { municipalityId: 'daet' })
