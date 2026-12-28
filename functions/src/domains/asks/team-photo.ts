@@ -2,6 +2,7 @@ import { FieldValue, type Firestore, type WriteBatch } from 'firebase-admin/fire
 import { getStorage } from 'firebase-admin/storage'
 import { z } from 'zod'
 import { BantayogError, BantayogErrorCode } from '@bantayog/shared-validators'
+import { getDefaultBucketName } from '../../admin-init.js'
 import { ADMIN_ROLES, coversTown, type AdminClaims } from '../dispatches/dispatch-scope.js'
 import { adminCallable, type AdminDeps } from '../shared/admin-callable.js'
 
@@ -73,7 +74,8 @@ export const teamPhoto = adminCallable({
   schema,
   core: (db, deps) =>
     teamPhotoCore(db, deps, {
-      read: async (path) => (await getStorage().bucket().file(path).download())[0],
+      read: async (path) =>
+        (await getStorage().bucket(getDefaultBucketName()).file(path).download())[0],
     }),
 })
 

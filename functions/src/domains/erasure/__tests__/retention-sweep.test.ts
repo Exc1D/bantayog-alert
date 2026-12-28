@@ -103,8 +103,13 @@ describe('retentionSweepCore', () => {
           words: 'Lola Ana cannot walk',
         })
 
+        await db.collection('team_photos').doc('p1').set({ reportId: 'r-old' })
+
         const result = await retentionSweepCore({ db, storage: getStorage() })
         expect(result.anonymized).toBe(1)
+        // What a responder photographed there can show the same people.
+        expect(mockGetFiles).toHaveBeenCalledWith({ prefix: 'team_media/r-old/' })
+        expect((await db.collection('team_photos').doc('p1').get()).exists).toBe(false)
         const dispatchSnap = await db.collection('dispatches').doc('r-old_r1').get()
         expect(dispatchSnap.data().reporterContactPhone).toBeNull()
         const contactCopy = await db.collection('dispatch_contacts').doc('r-old_r1').get()
