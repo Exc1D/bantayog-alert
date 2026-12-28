@@ -60,6 +60,8 @@ interface Person {
 export interface Heard {
   key: string
   words: string
+  /** Where it is on the page of the incident. */
+  spot: string
   incidentId?: string | undefined
 }
 
@@ -71,12 +73,13 @@ export function heardFrom({ name, ask, photos, incidentId }: Person): Heard[] {
         {
           key: `${ask.id}:${ask.answer.text}`,
           words: `${name}: “${ask.words}” ${ask.answer.text}`,
-          incidentId: about,
+          ...{ spot: ask.id, incidentId: about },
         },
       ]
     : []
   const shown = photos.map((photo) => ({
-    ...{ key: photo.id, words: `${name} sent a photo.`, incidentId: photo.incidentId },
+    ...{ key: photo.id, spot: photo.id, words: `${name} sent a photo.` },
+    incidentId: photo.incidentId,
   }))
   return [...answers, ...shown]
 }

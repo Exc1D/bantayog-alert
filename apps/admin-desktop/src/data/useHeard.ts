@@ -23,6 +23,8 @@ export function useHeard(): void {
     known.current = new Set([...(before ?? []), ...heard.map(({ key }) => key)])
     // What was there when the page opened is no news.
     const news = before ? heard.filter(({ key }) => !before.has(key)).at(-1) : undefined
-    if (news) notices.heard(news.words, news.incidentId)
+    if (!news) return
+    const { words, incidentId, spot } = news
+    notices.heard(words, incidentId && `/incidents/${incidentId}#${spot}`)
   }, [ready, heard, notices])
 }

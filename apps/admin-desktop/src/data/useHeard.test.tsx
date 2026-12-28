@@ -31,7 +31,7 @@ it('tells about an answer once, with the way to it, and not about old ones', () 
   now = live(TOWN, { responders: [person('ben', { ask: { ...ask, answer } })] })
   rerender(page())
   expect(screen.getByRole('status')).toHaveTextContent('Responder ben: “Can you see it?” Yes')
-  expect(screen.getByRole('link', { name: 'Look' })).toHaveAttribute('href', '/incidents/i1')
+  expect(screen.getByRole('link', { name: 'Look' })).toHaveAttribute('href', '/incidents/i1#a1')
 })
 
 it('tells about a photo nobody asked for', () => {

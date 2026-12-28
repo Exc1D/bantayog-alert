@@ -151,14 +151,24 @@ export const askTeam = (to: AskInput['to'], question: AskInput['question']) =>
 /** A photo never changes, so each is read once while the page stays open. */
 const teamPhotos = new Map<string, string>()
 
-/** The photo itself, for an <img>. No link to it exists that could be passed on. */
-export async function loadTeamPhoto(photoId: string): Promise<string> {
+const GONE = ['functions/not-found', 'functions/permission-denied']
+
+/**
+ * The photo itself, for an <img>. No link to it exists that could be passed on.
+ * Null: it was deleted, or it is not for this office.
+ */
+export async function loadTeamPhoto(photoId: string): Promise<string | null> {
   const known = teamPhotos.get(photoId)
   if (known) return known
-  const { mimeType, data } = await callables.teamPhoto({ photoId })
-  const photo = `data:${mimeType};base64,${data}`
-  teamPhotos.set(photoId, photo)
-  return photo
+  try {
+    const { mimeType, data } = await callables.teamPhoto({ photoId })
+    const photo = `data:${mimeType};base64,${data}`
+    teamPhotos.set(photoId, photo)
+    return photo
+  } catch (err) {
+    if (GONE.includes(String((err as { code?: unknown } | null)?.code))) return null
+    throw err
+  }
 }
 
 export const separateReport = (reportId: string) =>

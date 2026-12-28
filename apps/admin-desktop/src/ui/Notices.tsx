@@ -17,7 +17,7 @@ interface Notice {
   text: string
   undo?: { label: string; run: () => Promise<unknown> }
   /** Where to see it. */
-  incidentId?: string
+  at?: string
 }
 
 interface Notices {
@@ -26,7 +26,7 @@ interface Notices {
   /** Not known yet. Stays until the answer replaces it. */
   waiting: (text: string) => void
   /** Somebody outside answered. Stays until it is read, and never hides a failure. */
-  heard: (text: string, incidentId?: string) => void
+  heard: (text: string, at?: string) => void
 }
 
 interface View {
@@ -88,10 +88,10 @@ export function NoticesProvider({ children }: { children: ReactNode }) {
       waiting: (text) => {
         show({ kind: 'waiting', text })
       },
-      heard: (text, incidentId) => {
+      heard: (text, at) => {
         const next: Notice = {
           ...{ id: Date.now(), kind: 'heard', text },
-          ...(incidentId && { incidentId }),
+          ...(at && { at }),
         }
         setNotice((now) => (now?.kind === 'failed' ? now : next))
       },
@@ -163,9 +163,9 @@ export function NoticeBar() {
         >
           <Icon size={20} className={`shrink-0 ${tone}`} aria-hidden="true" />
           <p className="min-w-0 flex-1 font-medium">{notice.text}</p>
-          {notice.incidentId && (
+          {notice.at && (
             <Link
-              to={`/incidents/${notice.incidentId}`}
+              to={notice.at}
               onClick={dismiss}
               className="inline-flex min-h-11 shrink-0 items-center rounded-md px-3 font-bold text-info hover:bg-panel"
             >

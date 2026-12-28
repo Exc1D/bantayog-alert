@@ -35,8 +35,8 @@ it('knows that a photo is still on its way', () => {
 it('tells what came in, in one line', () => {
   const photos = [{ id: 'p', incidentId: 'r2', at: 5 }]
   expect(heardFrom({ name: 'Ben', ask: answered('No'), photos })).toEqual([
-    { key: 'a:No', words: 'Ben: “Is the road open?” No', incidentId: 'r1' },
-    { key: 'p', words: 'Ben sent a photo.', incidentId: 'r2' },
+    { key: 'a:No', words: 'Ben: “Is the road open?” No', spot: 'a', incidentId: 'r1' },
+    { key: 'p', words: 'Ben sent a photo.', spot: 'p', incidentId: 'r2' },
   ])
   expect(heardFrom({ name: 'Ben', ask: toAsk(doc), photos: [] })).toEqual([])
 })

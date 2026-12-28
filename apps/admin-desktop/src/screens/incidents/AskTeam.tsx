@@ -1,13 +1,14 @@
-import { useId, useState, type ReactNode } from 'react'
+import { useId, useMemo, useState, type ReactNode } from 'react'
 import { AlertTriangle, Eye } from 'lucide-react'
 import { READY_ASKS, type ReadyAsk } from '@bantayog/shared-validators'
 import { askTeam } from '../../data/actions'
 import { useNow } from '../../data/useNow'
 import { isPhotoComing, isUnanswered, type Ask, type TeamPhoto } from '../../lib/asks'
-import type { Incident, Responder } from '../../lib/incidents'
+import type { Choice, Incident, Responder } from '../../lib/incidents'
 import { ago } from '../../lib/words'
 import { useNotices } from '../../ui/Notices'
 import { Button, Dialog, DialogButtons, Field, Tick } from '../../ui/ui'
+import { Spot } from '../../ui/Spot'
 import { useWindow } from '../../ui/useWindow'
 import { useLive } from '../../data/LiveData'
 import { CallResponder } from './CallResponder'
@@ -172,8 +173,19 @@ export function AskDialog({ to, name, ready, last, over, onClose }: AskDialogPro
   )
 }
 
+interface AskLineProps {
+  ask: Ask
+  photos: TeamPhoto[]
+}
+
 /** What they were asked, and what came back. */
-export function AskLine({ ask, photos }: { ask: Ask; photos: TeamPhoto[] }) {
+export const AskLine = (props: AskLineProps) => (
+  <Spot id={props.ask.id}>
+    <AskWords {...props} />
+  </Spot>
+)
+
+function AskWords({ ask, photos }: AskLineProps) {
   const now = useNow(10_000)
   const { answer } = ask
   if (isUnanswered(ask, now)) {
@@ -203,8 +215,15 @@ export function AskLine({ ask, photos }: { ask: Ask; photos: TeamPhoto[] }) {
 const NEARBY: ReadyAsk[] = ['see', 'photo', 'road', 'water', 'people']
 type About = Pick<Incident, 'id' | 'type' | 'place' | 'doubt' | 'townId' | 'partial'>
 
+/** Anybody has eyes, so here the agency does not count. Whoever did not answer comes last. */
+const byDistance = (a: Choice, b: Choice) =>
+  Number(a.before !== undefined) - Number(b.before !== undefined) ||
+  (a.km ?? Infinity) - (b.km ?? Infinity) ||
+  0
+
 function NearbyDialog({ incident, onClose }: { incident: About; onClose: () => void }) {
-  const { choices, located, names } = useChoices(incident)
+  const { choices: best, located, names } = useChoices(incident)
+  const choices = useMemo(() => [...best].sort(byDistance), [best])
   const { picked, pick, paused } = usePicked(choices, located)
   const [question, setQuestion] = useState<Question>({ ...NONE, picked: 'see' })
   const { ask, busy } = useAsking(onClose, null)

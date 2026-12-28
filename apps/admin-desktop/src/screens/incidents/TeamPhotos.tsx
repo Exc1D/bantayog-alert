@@ -4,9 +4,15 @@ import { useNow } from '../../data/useNow'
 import { useRead } from '../../data/useRead'
 import type { TeamPhoto } from '../../lib/asks'
 import { ago } from '../../lib/words'
+import { Spot } from '../../ui/Spot'
 import { Dialog } from '../../ui/ui'
 
 const FRAME = 'grid h-28 w-40 place-items-center overflow-hidden rounded-lg border border-line'
+
+function waitingWords(value: string | null | undefined, failing: boolean): string {
+  if (value === null) return 'This photo was deleted.'
+  return failing ? 'Not here yet. Trying again…' : 'Getting the photo…'
+}
 
 function Photo({ photo, name }: { photo: TeamPhoto; name: string }) {
   const { value, failing } = useRead(`team-photo/${photo.id}`, () => loadTeamPhoto(photo.id))
@@ -15,7 +21,7 @@ function Photo({ photo, name }: { photo: TeamPhoto; name: string }) {
   if (!value) {
     return (
       <span role="status" className={`${FRAME} bg-raised p-2 text-center text-[13px] text-soft`}>
-        {failing ? 'Not here yet. Trying again…' : 'Getting the photo…'}
+        {waitingWords(value, failing)}
       </span>
     )
   }
@@ -54,7 +60,9 @@ export function TeamPhotos({ photos, name }: { photos: TeamPhoto[]; name: string
         .sort((a, b) => b.at - a.at)
         .map((photo) => (
           <li key={photo.id} className="shrink-0">
-            <Photo photo={photo} name={name} />
+            <Spot id={photo.id}>
+              <Photo photo={photo} name={name} />
+            </Spot>
           </li>
         ))}
     </ul>
