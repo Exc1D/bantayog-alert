@@ -1,10 +1,12 @@
-import { Check, CloudOff, ImageOff } from 'lucide-react'
+import { Check, CloudOff, ImageOff, LoaderCircle } from 'lucide-react'
 import { Button, Notice } from '../components/ui'
 import { useJobs } from '../data/Jobs'
 import { dropPhoto, usePhotos } from '../data/photos'
+import { forgetPhotoTold } from '../data/seen-jobs'
 import { t } from '../lib/language'
+import { A_PHOTO } from '../lib/words'
 
-/** A photo takes a while. Only what takes longer than that is worth a word. */
+/** A photo takes a while. After this something is in the way. */
 const SLOW_MS = 15_000
 
 /** Photos that are still on this phone, and those that can never get there. */
@@ -12,9 +14,15 @@ export function PhotosLeft({ now }: { now: number }) {
   const { uid } = useJobs()
   const mine = usePhotos().filter((one) => one.uid === uid)
   const lost = mine.filter(({ state }) => state === 'lost')
-  const slow = mine.filter(({ state, at }) => state === 'ready' && now - at > SLOW_MS)
+  const going = mine.filter(({ state }) => state === 'ready')
+  const slow = going.filter(({ at }) => now - at > SLOW_MS)
   return (
     <>
+      {going.length > 0 && slow.length === 0 && (
+        <Notice icon={LoaderCircle} role="status">
+          {t('{what}: Sending…', { what: t(A_PHOTO) })}
+        </Notice>
+      )}
       {slow.length > 0 && (
         <Notice tone="warn" icon={CloudOff} role="status">
           {slow.length === 1
@@ -30,6 +38,7 @@ export function PhotosLeft({ now }: { now: number }) {
             onClick={() => {
               lost.forEach(({ id }) => {
                 dropPhoto(id)
+                forgetPhotoTold(uid, id)
               })
             }}
           >

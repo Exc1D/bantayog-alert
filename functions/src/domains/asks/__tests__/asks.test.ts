@@ -80,6 +80,7 @@ describe('asking somebody who is free and near', () => {
     expect(sendFcmToResponder).toHaveBeenCalledWith(
       expect.objectContaining({
         ...{ uid: 'cora', data: { kind: 'ask', dispatchId: '', askId } },
+        title: 'A question. You are not being sent',
         body: 'Can you see it from where you are? Flood in Bagasbas, Daet',
       }),
     )

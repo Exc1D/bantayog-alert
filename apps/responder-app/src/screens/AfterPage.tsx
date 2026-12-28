@@ -27,7 +27,7 @@ export function AfterPage() {
   const navigate = useNavigate()
   return (
     <Frame>
-      <h1>{t('That was a hard one?')}</h1>
+      <h1>{t('Was that a hard one?')}</h1>
       <Breathe />
       <p className={styles.text}>
         {t(
@@ -93,7 +93,7 @@ function Breathe() {
   return (
     <div className={styles.breathe}>
       <div className={styles.lungs} data-way={way} aria-hidden="true">
-        <Bantay mood="happy" className={styles.breather ?? ''} />
+        <Bantay mood="alert" className={styles.breather ?? ''} />
       </div>
       <p role="status">{t(wordsFor(step))}</p>
       {!isRunning && (

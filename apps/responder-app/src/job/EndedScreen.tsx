@@ -4,10 +4,12 @@ import { StatusBar } from '../components/StatusBar'
 import { ButtonLink, SteadyButton } from '../components/ui'
 import { useJobs } from '../data/Jobs'
 import type { Job, Stage } from '../data/job'
+import { backAt, lastJob } from '../data/seen-jobs'
 import { useOffice } from '../hooks/useOffice'
 import { keepBeeping } from '../lib/alarm'
 import type { Words } from '../lib/filipino'
 import { t, translated } from '../lib/language'
+import { remember } from '../lib/remember'
 import { placeName, stageName, typeName } from '../lib/words'
 import { SAFE } from './sos'
 import { SosButton } from './SosButton'
@@ -40,7 +42,7 @@ function whatNow({ stage, changedAt, backupAt = 0, backupWhat = 'more help', say
 /** It stays until they say they know: nobody should drive on into a storm for nothing. */
 export function EndedScreen({ job }: { job: Job }) {
   const next = whatNow(job)
-  const { know, loose } = useJobs()
+  const { uid, know, loose } = useJobs()
   // Tapped without signal, and the job was over before it got there.
   const refused = loose.filter(({ dispatchId, isRefused }) => isRefused && dispatchId === job.id)
   const office = useOffice(job.townId)
@@ -67,6 +69,8 @@ export function EndedScreen({ job }: { job: Job }) {
           look="go"
           icon={Check}
           onClick={() => {
+            // They were on it, so they come back from it.
+            if (lastJob(uid)?.id === job.id) remember(backAt(uid), Date.now())
             know(job.id)
           }}
         >

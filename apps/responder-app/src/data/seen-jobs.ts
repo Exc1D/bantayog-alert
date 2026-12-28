@@ -53,5 +53,11 @@ export const saveSeenJobs = (uid: string, ids: string[]) => {
 
 /** Where the last word about a finished job is kept, once the office has it. */
 export const lastTold = (uid: string) => `told:${uid}`
+/** The words got there, and the photo they are about never will. */
+export function forgetPhotoTold(uid: string, photoId: string): void {
+  const told = recall(lastTold(uid)) as { update?: { photoUploadId?: string } } | null
+  if (told?.update?.photoUploadId === photoId) remember(lastTold(uid), null)
+}
+
 /** When the last job was over for them. */
 export const backAt = (uid: string) => `back:${uid}`

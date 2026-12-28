@@ -67,7 +67,7 @@
   background: var(--warn-tint);
 }
 
-.unreachable svg {
+.unreachable .stateTitle svg {
   color: var(--warn);
 }
 

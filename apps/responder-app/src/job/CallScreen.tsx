@@ -4,16 +4,29 @@ import { ArrowLeft, BellOff, BellRing, Check, Phone, X } from 'lucide-react'
 import { StatusBar } from '../components/StatusBar'
 import { Button, ButtonLink, Choices, Sheet, SteadyButton } from '../components/ui'
 import { UNDO_MS, useJobs } from '../data/Jobs'
-import { isWorking, type JobNow } from '../data/job'
+import { isWorking, PRACTICE_JOB, type JobNow } from '../data/job'
 import { useNow } from '../hooks/useNow'
 import { NATIONAL, useOffice } from '../hooks/useOffice'
 import { ring } from '../lib/alarm'
 import { t } from '../lib/language'
+import { isPracticing } from '../practice/running'
 import { ago, CANNOT_GO, ON_ANOTHER_JOB, timeLeft } from '../lib/words'
 import { JobFacts } from './JobFacts'
 import { SosButton } from './SosButton'
 import { Refused } from './Updates'
 import styles from './Job.module.css'
+
+/** Gives back whether this call broke into a practice: what was made up is real now. */
+function useRinging({ id }: JobNow, isRinging: boolean): boolean {
+  const isPractice = id === PRACTICE_JOB
+  const [endedPractice] = useState(() => !isPractice && isPracticing())
+  useEffect(() => {
+    if (!isRinging) return undefined
+    // Others in the station must not jump up for a practice.
+    return isPractice ? ring(2, 0.3) : ring()
+  }, [isRinging, isPractice])
+  return endedPractice
+}
 
 /** Two answers, one tap each. It rings until there is one. */
 export function CallScreen({ job }: { job: JobNow }) {
@@ -23,16 +36,16 @@ export function CallScreen({ job }: { job: JobNow }) {
   const now = useNow(1_000)
   const [isQuiet, setIsQuiet] = useState(false)
   const [isAsking, setIsAsking] = useState(false)
-
-  // It rings on when they go back without an answer.
-  const isRinging = !isQuiet && !isAsking
-  useEffect(() => (isRinging ? ring() : undefined), [isRinging])
+  const endedPractice = useRinging(job, !isQuiet && !isAsking)
 
   const isLate = job.answerBy > 0 && now >= job.answerBy
   return (
     <div className={styles.screen}>
       <StatusBar />
       {running && <BackTo jobId={running.id} />}
+      {endedPractice && (
+        <p className={styles.isReal}>{t('This one is REAL. The practice is over.')}</p>
+      )}
       <CanYouGo answerBy={job.answerBy} now={now} />
       <main className={styles.body}>
         <JobFacts job={job} />

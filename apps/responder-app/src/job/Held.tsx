@@ -3,11 +3,13 @@ import { CheckCheck, Undo2 } from 'lucide-react'
 import { Notice, SteadyButton } from '../components/ui'
 import { useJobs } from '../data/Jobs'
 import type { Saved, Update } from '../data/outbox'
+import { usePhotos } from '../data/photos'
 import { lastTold } from '../data/seen-jobs'
 import { useNow } from '../hooks/useNow'
 import { t } from '../lib/language'
 import { recall } from '../lib/remember'
 import { clock, typeName, updateText } from '../lib/words'
+import { PhotosLeft } from './PhotosLeft'
 import { askAgain } from './seen-news'
 import styles from './Job.module.css'
 
@@ -58,7 +60,11 @@ const COULD_NOT: Update['kind'][] = ['decline', 'stop']
 /** The job is gone from the screen. This says that the office got the end of it. */
 export function LastTold({ uid, now, forMs }: { uid: string; now: number; forMs: number }) {
   const told = recall(lastTold(uid)) as { update: Update; at: number } | null
+  const left = usePhotos()
   if (!told || now - told.at > forMs) return null
+  const { photoUploadId } = told.update as { photoUploadId?: string }
+  // Without the photo they have only half of it. PhotosLeft says how that goes.
+  if (left.some(({ id }) => id === photoUploadId)) return null
   return (
     <Notice tone="good" icon={CheckCheck} role="status">
       {t('The office has this:')} {updateText(told.update)} ({clock(told.at)})
@@ -81,7 +87,11 @@ export function JustTold() {
       {recent.length > 0 ? (
         <Held saved={recent} />
       ) : (
-        <LastTold uid={uid} now={now} forMs={15_000} />
+        <>
+          <LastTold uid={uid} now={now} forMs={15_000} />
+          {/* The page about an emergency says it itself. */}
+          {pathname !== '/report' && <PhotosLeft now={now} />}
+        </>
       )}
     </div>
   )

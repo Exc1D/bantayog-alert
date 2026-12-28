@@ -8,12 +8,16 @@ const now = vi.hoisted(() => ({
   me: null as object | null,
   isKnown: true,
   open: [] as object[],
+  sos: [] as object[],
+  photos: [] as object[],
   line: 'live',
   reach: 'yes',
   setDuty: vi.fn(),
   turnOn: vi.fn(),
 }))
-vi.mock('../data/Jobs', () => ({ useJobs: () => ({ open: now.open, loose: [], line: now.line }) }))
+vi.mock('../data/Jobs', () => ({
+  useJobs: () => ({ uid: 'u', open: now.open, sos: now.sos, loose: [], line: now.line }),
+}))
 vi.mock('../data/Reach', () => ({ useReach: () => ({ state: now.reach, turnOn: now.turnOn }) }))
 vi.mock('../data/useMe', () => ({
   useMe: () => ({ me: now.me, setDuty: now.setDuty, isKnown: now.isKnown }),
@@ -24,12 +28,16 @@ vi.mock('../job/JobScreen', () => ({ JobScreen: () => null }))
 vi.mock('./Frame', () => ({ Frame: ({ children }: { children: React.ReactNode }) => children }))
 
 const { NowPage } = await import('./NowPage')
-vi.mock('../data/photos', () => ({ usePhotos: () => [] }))
-const { backAt } = await import('../data/seen-jobs')
+vi.mock('../data/photos', () => ({ usePhotos: () => now.photos }))
+const { backAt, lastTold } = await import('../data/seen-jobs')
 
 const ME = { townId: 'daet', duty: 'available' }
 function show(more: Partial<typeof now> = {}) {
-  Object.assign(now, { me: ME, isKnown: true, open: [], line: 'live', reach: 'yes' }, more)
+  Object.assign(
+    now,
+    { me: ME, isKnown: true, open: [], sos: [], photos: [], line: 'live', reach: 'yes' },
+    more,
+  )
   return render(
     <MemoryRouter>
       <NowPage uid="u" />
@@ -98,4 +106,25 @@ it('offers a quiet minute after a job, and a game only on other days', () => {
   expect(offer()).toBe(true)
   back(Date.now() - 3 * 3_600_000)
   expect(offer()).toBe(false)
+})
+
+it('makes no jokes while an SOS is open', () => {
+  show({ sos: [{ id: 'j' }] })
+  expect(screen.queryByRole('button', { name: /Bantay/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Practice' })).toBeNull()
+})
+
+it('never says that the office has a photo that is still on this phone', () => {
+  const update = { kind: 'answer', words: 'Show it.', text: 'A photo', photoUploadId: 'p' }
+  localStorage.setItem(
+    'bantayog.responder.' + lastTold('u'),
+    JSON.stringify({ update, at: Date.now() }),
+  )
+  const photo = { id: 'p', uid: 'u', state: 'ready', at: Date.now() }
+  const { unmount } = show({ photos: [photo] })
+  expect(screen.queryByText(/The office has this/)).toBeNull()
+  expect(screen.getByText('A photo: Sending…')).toBeInTheDocument()
+  unmount()
+  show()
+  expect(screen.getByText(/The office has this/)).toBeInTheDocument()
 })

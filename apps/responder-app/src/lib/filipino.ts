@@ -470,7 +470,7 @@ export const FILIPINO = {
   'The office sends nobody else for now. Call them if you still need help.':
     'Wala munang ibang ipapadala ang opisina. Tawagan sila kung kailangan pa ng tulong.',
   'Read it to me': 'Basahin sa akin',
-  'That was a hard one?': 'Mabigat ba ang trabahong iyon?',
+  'Was that a hard one?': 'Mabigat ba ang trabahong iyon?',
   'Shaking, no sleep, seeing it again: this happens to many who help others. It is not weakness.':
     'Panginginig, hindi makatulog, paulit-ulit na nakikita: nangyayari ito sa maraming tumutulong. Hindi ito kahinaan.',
   'Drink water, eat, rest. Stay near somebody you trust. You do not have to tell it.':
@@ -532,6 +532,17 @@ export const FILIPINO = {
   'A photo did not get to the office. Take it again if it matters.':
     'May litratong hindi nakarating sa opisina. Kunan ulit kung mahalaga.',
   'The photo is on its way. You can go on.': 'Papunta na ang litrato. Puwede ka nang magpatuloy.',
+
+  'You are NOT being sent.': 'HINDI ka pinapapunta.',
+  'Look only from where you are safe.': 'Tumingin lang mula sa ligtas na lugar.',
+  '{what}: Sending…': '{what}: Ipinapadala…',
+  'In real danger? Stop the practice, then call 911.':
+    'Nasa totoong panganib? Itigil ang pagsasanay, saka tumawag sa 911.',
+  'Your phone has no signal for real. The office cannot call you now.':
+    'Totoong walang signal ang phone mo. Hindi ka matatawagan ng opisina ngayon.',
+  'This one is REAL. The practice is over.': 'TOTOO na ito. Tapos na ang pagsasanay.',
+  'A photo has not reached the office. It stays here until you sign in again.':
+    'May litratong hindi pa nakarating sa opisina. Dito muna ito hanggang mag-sign in ka ulit.',
 
   // The camera on their chest
   Camera: 'Camera',

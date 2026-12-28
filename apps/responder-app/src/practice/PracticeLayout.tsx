@@ -7,6 +7,7 @@ import { useMe } from '../data/useMe'
 import { useNow } from '../hooks/useNow'
 import { Interrupts } from '../job/Interrupts'
 import { sosState } from '../job/sos'
+import type { Words } from '../lib/filipino'
 import { t } from '../lib/language'
 import {
   add,
@@ -20,6 +21,7 @@ import {
   type Practice,
 } from './office'
 import type { DrillId } from './patches'
+import { practiceStarts } from './running'
 import styles from './Practice.module.css'
 
 interface PracticeContext {
@@ -51,7 +53,7 @@ export function PracticeLayout() {
   if (!pathname.startsWith(JOB)) return <Outlet context={context} />
   if (!practice) return <Navigate to="/practice" replace />
   return (
-    <PracticeJobs practice={practice} onChange={setPractice}>
+    <PracticeJobs practice={practice} hasSignal={real.line !== 'lost'} onChange={setPractice}>
       <Interrupts>
         <Outlet context={context} />
       </Interrupts>
@@ -61,11 +63,14 @@ export function PracticeLayout() {
 
 interface PracticeJobsProps {
   practice: Practice
+  /** For real: without it nobody can call them out of this. */
+  hasSignal: boolean
   onChange: (edit: (p: Practice | null) => Practice | null) => void
   children: ReactNode
 }
 
-function PracticeJobs({ practice, onChange, children }: PracticeJobsProps) {
+function PracticeJobs({ practice, hasSignal, onChange, children }: PracticeJobsProps) {
+  useEffect(practiceStarts, [])
   const change = useCallback(
     (edit: (p: Practice) => Practice) => {
       onChange((p) => p && edit(p))
@@ -87,7 +92,7 @@ function PracticeJobs({ practice, onChange, children }: PracticeJobsProps) {
       ...{ uid: PRACTICE_JOB, ended: [], loose: [], ask: undefined, ready: true },
       open: isOpen(job.stage) ? [job] : [],
       sos: sosState(job) === 'none' ? [] : [job],
-      line: practice.lostAt === undefined ? 'live' : 'lost',
+      line: practice.lostAt === undefined && hasSignal ? 'live' : 'lost',
       tell: (_id, updates, { undoFor } = {}) => {
         change((p) => add(p, updates, Date.now(), undoFor))
         return []
@@ -103,59 +108,58 @@ function PracticeJobs({ practice, onChange, children }: PracticeJobsProps) {
         readAnswer(practice)
       },
     }
-  }, [practice, change])
+  }, [practice, hasSignal, change])
 
   return (
     <JobsContext.Provider value={jobs}>
-      <NoWayOut>
-        <Band practice={practice} />
+      <NoWayOut practice={practice} hasSignal={hasSignal}>
         {children}
       </NoWayOut>
     </JobsContext.Provider>
   )
 }
 
+const NOT_OPENED: Words = 'Practice: this would open the phone or the map.'
+const REAL_DANGER: Words = 'In real danger? Stop the practice, then call 911.'
+const NO_SIGNAL: Words = 'Your phone has no signal for real. The office cannot call you now.'
+
 /** The buttons to call and to open the map look real here, and must reach nobody. */
-function NoWayOut({ children }: { children: ReactNode }) {
-  const [wasStopped, setWasStopped] = useState(false)
+function NoWayOut({ practice, hasSignal, children }: Omit<PracticeJobsProps, 'onChange'>) {
+  // What the coach says follows what they read, which is kept outside of the state.
+  useNow(1_000)
+  const [note, setNote] = useState<Words | null>(null)
   useEffect(() => {
-    if (!wasStopped) return
+    if (!note) return
     const timer = setTimeout(() => {
-      setWasStopped(false)
-    }, 3_000)
+      setNote(null)
+    }, 4_000)
     return () => {
       clearTimeout(timer)
     }
-  }, [wasStopped])
+  }, [note])
   const stop = (event: MouseEvent) => {
     const link = event.target instanceof Element ? event.target.closest('a') : null
     if (!link || link.origin === window.location.origin) return
     event.preventDefault()
-    setWasStopped(true)
+    setNote(link.href === 'tel:911' ? REAL_DANGER : NOT_OPENED)
   }
   return (
     // Not a button: it only stops the links inside it, for a keyboard as well.
     <div className={styles.practice} onClickCapture={stop}>
+      <Band says={hasSignal ? (note ?? coach(practice)) : NO_SIGNAL} />
       {children}
-      {wasStopped && (
-        <p className={styles.toast} role="status">
-          {t('Practice: this would open the phone or the map.')}
-        </p>
-      )}
     </div>
   )
 }
 
 /** Always there, so that nobody can take one for the other. */
-function Band({ practice }: { practice: Practice }) {
+function Band({ says }: { says: Words }) {
   const navigate = useNavigate()
-  // What the coach says follows what they read, which is kept outside of the state.
-  useNow(1_000)
   return (
     <div className={styles.band}>
       <div>
         <strong>{t('PRACTICE. Nobody is called.')}</strong>
-        <p role="status">{t(coach(practice))}</p>
+        <p role="status">{t(says)}</p>
       </div>
       <button
         type="button"

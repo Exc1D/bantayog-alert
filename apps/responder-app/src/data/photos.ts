@@ -50,10 +50,17 @@ const files = () => ('caches' in window ? caches.open(FILES) : null)
 async function keepFile(id: string, file: File) {
   // From 4–10 MB to about 0.5: that gets through a busy network. It also turns
   // HEIC, which the server refuses, into JPEG.
+  const cache = await files()
+  const isDropped = () => !list.some((one) => one.id === id)
+  // First as it is: the app can be closed while it is made smaller.
+  await cache?.put(pathOf(id), new Response(file))
   const photo = await compressImage(file)
-  if (!list.some((one) => one.id === id)) return
+  if (isDropped()) {
+    await cache?.delete(pathOf(id))
+    return
+  }
   inMemory.set(id, photo)
-  await (await files())?.put(pathOf(id), new Response(photo))
+  await cache?.put(pathOf(id), new Response(photo))
 }
 
 export function dropPhoto(id: string): void {

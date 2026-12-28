@@ -30,8 +30,8 @@ const { PracticeJobPage, PracticePage, PracticeSosPage } = await import('./Pract
 const { setLanguage } = await import('../lib/language')
 
 const real = { tell: vi.fn(), callForHelp: vi.fn(), undo: vi.fn(), know: vi.fn() }
-const jobs = (open: JobNow[] = []): Jobs => ({
-  ...{ uid: 'u', ended: [], sos: [], loose: [], ask: undefined, ready: true, line: 'live', open },
+const jobs = (open: JobNow[] = [], line: Jobs['line'] = 'live'): Jobs => ({
+  ...{ uid: 'u', ended: [], sos: [], loose: [], ask: undefined, ready: true, line, open },
   ...real,
   tell: real.tell,
   closeSos: vi.fn(),
@@ -60,8 +60,8 @@ const router = () =>
     ],
     { initialEntries: ['/practice'] },
   )
-const app = (pages: ReturnType<typeof router>, open?: JobNow[]) => (
-  <JobsContext.Provider value={jobs(open)}>
+const app = (pages: ReturnType<typeof router>, open?: JobNow[], line?: Jobs['line']) => (
+  <JobsContext.Provider value={jobs(open, line)}>
     <RouterProvider router={pages} />
   </JobsContext.Provider>
 )
@@ -121,6 +121,16 @@ it('is gone when a real call comes, also on the page of the SOS', async () => {
   rerender(app(pages, [CALL]))
   expect(screen.getByText('Flood')).toBeInTheDocument()
   expect(screen.queryByText('PRACTICE. Nobody is called.')).toBeNull()
+  expect(screen.getByText('This one is REAL. The practice is over.')).toBeInTheDocument()
+})
+
+it('does not hide that the phone has no signal for real', async () => {
+  const pages = router()
+  const { rerender } = render(app(pages))
+  await tap(/^Cat on the roof/)
+  rerender(app(pages, [], 'lost'))
+  expect(screen.getByText(/no signal for real/)).toBeInTheDocument()
+  expect(screen.queryByText('Connected')).toBeNull()
 })
 
 it('does not start while there is a real job', () => {

@@ -3,7 +3,11 @@
  * wakes the phone and the two apps must say the same. Every answer is one tap too.
  */
 export const READY_ASKS = {
-  photo: { kind: 'photo', en: 'Show us the place.', fil: 'Ipakita sa amin ang lugar.' },
+  photo: {
+    kind: 'photo',
+    en: 'Can you show it from where you are?',
+    fil: 'Maipapakita mo ba ito mula sa kinaroroonan mo?',
+  },
   road: { kind: 'yes_no', en: 'Is the road open?', fil: 'Madadaanan ba ang kalsada?' },
   water: { kind: 'yes_no', en: 'Is the water still rising?', fil: 'Tumataas pa ba ang tubig?' },
   people: {

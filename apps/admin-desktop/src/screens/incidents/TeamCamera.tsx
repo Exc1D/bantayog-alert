@@ -11,8 +11,10 @@ const RADIO = 'Use the radio.'
 const WORDS: Record<Exclude<LookState, 'live'>, (name: string) => string> = {
   finding: (name) => `Getting the picture from ${name}…`,
   lost: () => 'The picture stopped. Getting it back…',
-  silent: (name) => `The phone of ${name} does not answer. It may have no signal. ${RADIO}`,
-  blocked: (name) => `The phone of ${name} answered, but no picture gets through. ${RADIO}`,
+  silent: (name) =>
+    `The phone of ${name} does not answer. It may have no signal. ${RADIO} This page keeps trying.`,
+  blocked: (name) =>
+    `The phone of ${name} answered, but no picture gets through. ${RADIO} This page keeps trying.`,
   busy: () => 'Two others are looking through this camera already.',
   cannot: (name) => `The camera of ${name} does not work right now. ${RADIO}`,
 }

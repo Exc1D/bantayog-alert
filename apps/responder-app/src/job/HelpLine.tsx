@@ -33,7 +33,7 @@ export function HelpLine({ job }: { job: Job }) {
   if (!state) return null
   const { icon, words, tone } = LINES[state]
   return (
-    <Notice tone={tone} icon={icon} role="status">
+    <Notice className={styles.help} tone={tone} icon={icon} role="status">
       <span className={styles.strong}>{t(words, { who: help?.who.join(', ') ?? '' })}</span>
       <p className={`${styles.soft ?? ''} ${styles.extra ?? ''}`}>
         {t('You need: {what} ({time})', {

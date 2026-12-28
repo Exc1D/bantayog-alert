@@ -665,7 +665,9 @@ describe('a question of the office to somebody who is free', () => {
     await tap(/The office asks you/)
     expect(screen.getByRole('heading', { name: 'Is the road open?' })).toBeInTheDocument()
     expect(screen.getByText('Bagasbas, Daet')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Route to the place' })).toBeInTheDocument()
+    // Free is not sent: nothing here may lead them into it.
+    expect(screen.getByText('You are NOT being sent.')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Route/ })).toBeNull()
     await tap('No')
     expect(jobs.tell).toHaveBeenCalledWith('none', answered('No'), { undoFor: 5_000 })
     expect(screen.getByRole('heading', { name: 'The start' })).toBeInTheDocument()

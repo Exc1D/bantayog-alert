@@ -102,14 +102,14 @@ export function keepBeeping(times = Infinity): () => void {
 const EVERY_MS = 2_400
 
 /** Rings until it is stopped, like a phone, or only so many times. It rises, and then stays loud. */
-export function ring(times = Infinity): () => void {
+export function ring(times = Infinity, loud = 1): () => void {
   let left = times
   let since = 0
   const once = () => {
     if (left <= 0) return
     left -= 1
     for (const at of [0, 0.5, 1, 1.5]) {
-      tone(at, at % 1 === 0 ? 960 : 720, 0.45, loudness(since + at))
+      tone(at, at % 1 === 0 ? 960 : 720, 0.45, loudness(since + at) * loud)
     }
     since += EVERY_MS / 1_000
     buzz([500, 200, 500, 200, 500])

@@ -9,8 +9,8 @@ const PICTURE_MS = 15_000
 /** A dead spot on the road. Longer than that, and it needs a new connection. */
 const LOST_MS = 4_000
 const AGAIN_MS = 2_000
-/** After this many in a row somebody has to know that it does not work. */
-const TRIES = 3
+/** Two minutes or so. After that somebody has to say that they still want to see it. */
+const TRIES = 10
 
 export type LookState =
   | 'finding'
@@ -63,12 +63,17 @@ export function startLooking({ ask, onState, onPicture }: Options) {
   }
   function again(state: LookState) {
     if (isOver) return
-    if (tries >= TRIES) {
-      give(state)
-      return
-    }
-    peer?.close()
+    // They have to know it now, to use the radio. It may still come back by itself.
+    give(state)
+    if (tries >= TRIES) return
     after(AGAIN_MS, () => void start())
+  }
+
+  function lose() {
+    onState('lost')
+    after(LOST_MS, () => {
+      again('silent')
+    })
   }
 
   function follow(current: RTCPeerConnection) {
@@ -82,12 +87,8 @@ export function startLooking({ ask, onState, onPicture }: Options) {
         clearTimeout(timer)
         tries = 0
         onState('live')
-      } else if (state === 'disconnected') {
-        onState('lost')
-        after(LOST_MS, () => {
-          again('silent')
-        })
-      } else if (state === 'failed') again('blocked')
+      } else if (state === 'disconnected') lose()
+      else if (state === 'failed') again('blocked')
     })
   }
 
@@ -102,12 +103,16 @@ export function startLooking({ ask, onState, onPicture }: Options) {
       peer = mine
       mine.addTransceiver('video', { direction: 'recvonly' })
       mine.addTransceiver('audio', { direction: 'recvonly' })
-      // It carries nothing. When this page closes, the phone hears it at once.
-      mine.createDataChannel('here')
+      // It carries nothing. When one side closes, the other hears it at once.
+      mine.createDataChannel('here').addEventListener('close', () => {
+        if (mine === peer && mine.connectionState !== 'closed') lose()
+      })
       follow(mine)
       await mine.setLocalDescription(await mine.createOffer())
       await gathered(mine)
       await ask(id, mine.localDescription?.sdp ?? '')
+      // Their answer can be here before the server is done with the question.
+      if (mine.signalingState !== 'have-local-offer') return
       after(ANSWER_MS, () => {
         again('silent')
       })

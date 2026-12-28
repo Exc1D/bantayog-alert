@@ -8,7 +8,8 @@ class Peer extends EventTarget {
   iceGatheringState = 'complete'
   localDescription = { sdp: 'offer' }
   addTransceiver = vi.fn()
-  createDataChannel = vi.fn()
+  channel = new EventTarget()
+  createDataChannel = () => this.channel
   close = vi.fn()
   createOffer = () => Promise.resolve({})
   constructor() {
@@ -65,15 +66,12 @@ it('asks for the way, then for the picture, and shows it', async () => {
   expect(Peer.all).toHaveLength(1)
 })
 
-it('tries again by itself, and then says that the phone does not answer', async () => {
+it('says soon that the phone does not answer, and still tries again by itself for a while', async () => {
   start()
   await wait(13_000)
-  expect(onState).not.toHaveBeenCalled()
-  await wait(30_000)
   expect(state()).toBe('silent')
-  expect(Peer.all).toHaveLength(3)
-  await wait(60_000)
-  expect(Peer.all).toHaveLength(3)
+  await wait(10 * 60_000)
+  expect(Peer.all).toHaveLength(10)
 })
 
 it('gets a lost picture back, but not for a bump in the road', async () => {
@@ -101,11 +99,9 @@ it('says why there is no picture', async () => {
   expect(Peer.all).toHaveLength(1)
 
   const other = start()
-  for (let i = 0; i < 3; i += 1) {
-    await wait(1)
-    other.hear({ [lastId()]: { answer: 'answer' } })
-    await wait(17_000)
-  }
+  await wait(1)
+  other.hear({ [lastId()]: { answer: 'answer' } })
+  await wait(16_000)
   expect(state()).toBe('blocked')
 })
 

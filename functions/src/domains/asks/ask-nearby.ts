@@ -119,10 +119,10 @@ async function putQuestion(db: Firestore, deps: Deps): Promise<Ask> {
 /** The question itself is the alert. Often that is all they have to read. */
 async function ring(uid: string, { ready, words, about, id }: Ask): Promise<boolean> {
   const { warnings } = await sendFcmToResponder({
-    ...{ uid, title: 'The office asks you' },
+    ...{ uid, title: 'A question. You are not being sent' },
     body: `${words} ${describeIncident(about)}`,
     fil: {
-      title: 'May tanong ang opisina',
+      title: 'Tanong lang. Hindi ka pinapapunta',
       body: `${ready ? READY_ASKS[ready].fil : words} ${describeInFilipino(about)}`,
     },
     data: { kind: 'ask', dispatchId: '', askId: id },

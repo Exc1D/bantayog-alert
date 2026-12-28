@@ -47,7 +47,7 @@ export function NowPage({ uid }: { uid: string }) {
 function NoJob({ uid }: { uid: string }) {
   const navigate = useNavigate()
   const { me, setDuty, isKnown } = useMe(uid)
-  const { line, open } = useJobs()
+  const { line, open, sos } = useJobs()
   // Said, but it can still be taken back, or the office does not have it yet.
   const isEnding = open.some(({ now }) => now === 'finished' || now === 'stopped')
   const { state: reach, turnOn } = useReach()
@@ -56,12 +56,13 @@ function NoJob({ uid }: { uid: string }) {
   return (
     <Frame foot={last && <SosButton job={last} />}>
       <JustNow uid={uid} />
-      <Home known={{ me, isKnown, line, reach, isEnding }} uid={uid} />
       <Reachability
         {...{ me, isKnown, line, reach, setDuty }}
         isEnding={isEnding}
         onTurnOn={turnOn}
       />
+      {/* Nobody jokes while somebody may be in danger. */}
+      {sos.length === 0 && <Home known={{ me, isKnown, line, reach, isEnding }} uid={uid} />}
       <ButtonLink start look="call" icon={Phone} href={`tel:${office.phone}`}>
         {t('Call {office}', { office: translated(office.name) })}
       </ButtonLink>

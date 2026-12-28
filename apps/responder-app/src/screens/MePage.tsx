@@ -5,6 +5,7 @@ import { MyVideos } from '../camera/MyVideos'
 import { LanguageButton } from '../components/LanguageButton'
 import { Button, Notice, Sheet } from '../components/ui'
 import { useJobs } from '../data/Jobs'
+import { usePhotos } from '../data/photos'
 import { useReach } from '../data/Reach'
 import { leave } from '../data/sign-out'
 import { useMe } from '../data/useMe'
@@ -18,7 +19,10 @@ import styles from './Page.module.css'
 
 export function MePage({ uid }: { uid: string }) {
   const { me } = useMe(uid)
+  const { open, sos } = useJobs()
   const navigate = useNavigate()
+  // On a job, or in danger, this page is for the sound, the language and the way out.
+  const isBusy = sos.length > 0 || open.length > 0
   return (
     <Frame>
       <h1>{me?.name ?? t('Me')}</h1>
@@ -28,10 +32,14 @@ export function MePage({ uid }: { uid: string }) {
         </p>
       )}
       <TestSound />
-      <Garage agency={me?.agency} />
-      <Button icon={Wind} onClick={() => void navigate('/after')}>
-        {t('After a hard job')}
-      </Button>
+      {!isBusy && (
+        <>
+          <Garage agency={me?.agency} />
+          <Button icon={Wind} onClick={() => void navigate('/after')}>
+            {t('After a hard job')}
+          </Button>
+        </>
+      )}
       <LanguageButton />
       <MyVideos uid={uid} />
       <PastJobs uid={uid} />
@@ -114,6 +122,7 @@ function SignOut({ uid }: { uid: string }) {
   const [isAsking, setIsAsking] = useState(false)
   const [isLeaving, setIsLeaving] = useState(false)
   const unsent = [...open.flatMap(({ waiting }) => waiting), ...loose].length
+  const photos = usePhotos().filter((one) => one.uid === uid && one.state === 'ready').length
   return (
     <>
       <Button
@@ -132,12 +141,14 @@ function SignOut({ uid }: { uid: string }) {
             setIsAsking(false)
           }}
         >
-          <Notice tone="warn" icon={unsent > 0 ? CloudOff : BellOff}>
+          <Notice tone="warn" icon={unsent + photos > 0 ? CloudOff : BellOff}>
             {unsent > 0
               ? t(
                   'Some of your updates have not reached the office. They stay here until you sign in again.',
                 )
-              : t('The office cannot call you on this phone after that.')}
+              : photos > 0
+                ? t('A photo has not reached the office. It stays here until you sign in again.')
+                : t('The office cannot call you on this phone after that.')}
           </Notice>
           <Button
             look="danger"

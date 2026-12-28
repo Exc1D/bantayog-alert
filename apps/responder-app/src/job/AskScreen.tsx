@@ -1,8 +1,8 @@
 import { useEffect } from 'react'
-import { ChevronRight, Eye, Phone } from 'lucide-react'
+import { ChevronRight, Eye, Phone, ShieldAlert } from 'lucide-react'
 import { PhotoButton } from '../components/PhotoButton'
 import { StatusBar } from '../components/StatusBar'
-import { ButtonLink, SteadyButton } from '../components/ui'
+import { ButtonLink, Notice, SteadyButton } from '../components/ui'
 import type { AskNow } from '../data/ask'
 import { UNDO_MS, useJobs } from '../data/Jobs'
 import { NO_JOB } from '../data/outbox'
@@ -14,7 +14,6 @@ import type { Words } from '../lib/filipino'
 import { t, translated } from '../lib/language'
 import { A_PHOTO, ago, askText, CANT_TELL, HOW_MANY, typeName } from '../lib/words'
 import { PlaceOf } from './JobFacts'
-import { RouteLink } from './RouteLink'
 import { OwnWords } from './TellSheet'
 import styles from './Job.module.css'
 
@@ -52,11 +51,13 @@ export function AskScreen({ ask, onClose }: Props) {
       </div>
       <main className={styles.body}>
         <h1 className={styles.question}>{askText(words)}</h1>
+        <Notice tone="warn" icon={ShieldAlert}>
+          <strong>{t('You are NOT being sent.')}</strong> {t('Look only from where you are safe.')}
+        </Notice>
         <div>
           <p className={styles.strong}>{typeName(about.type)}</p>
           <PlaceOf incident={about} />
         </div>
-        <RouteLink job={about} name="Route to the place" words="Route" />
         <p className={styles.soft}>{t('Asked {ago}', { ago: ago(ask.at, now) })}</p>
         <OwnWords about={`ask:${askId}`} onDone={say} />
         <CallOffice />

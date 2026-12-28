@@ -9,9 +9,13 @@ import { backAt, lastTold } from './seen-jobs'
 
 /** A line that brings nothing for this long is dead. The update stays saved and is sent again. */
 const PATIENCE_MS = 15_000
-/** Somebody in danger cannot wait that long for the next try. */
-const SOS_PATIENCE_MS = 5_000
-const SOS_AGAIN_MS = 2_000
+/** Somebody in danger, or who calls for help, cannot wait that long for the next try. */
+const URGENT_PATIENCE_MS = 5_000
+const URGENT_AGAIN_MS = 2_000
+
+const URGENT: readonly Update['kind'][] = ['sos', 'backup']
+const hasUrgent = (uid: string) =>
+  outbox.waiting(uid).some(({ update }) => URGENT.includes(update.kind))
 
 const nextStep = (update: Extract<Update, { kind: 'step' | 'finish' }>) =>
   update.kind === 'step' ? { to: update.to } : { to: 'resolved', resolutionSummary: update.summary }
@@ -106,8 +110,7 @@ async function send(saved: Saved): Promise<number | undefined> {
     return undefined
   }
   const [name, data] = request(saved as ForServer)
-  const isUrgent = outbox.waiting(saved.uid).some(({ update }) => update.kind === 'sos')
-  const timeout = isUrgent ? SOS_PATIENCE_MS : PATIENCE_MS
+  const timeout = hasUrgent(saved.uid) ? URGENT_PATIENCE_MS : PATIENCE_MS
   const { data: answer } = await httpsCallable(functions, name, { timeout })(data)
   rememberTold(saved)
   return arrivedAt(saved, answer)
@@ -129,9 +132,8 @@ export function keepSending(uid: string): () => void {
     const waiting = outbox.waiting(uid)
     if (isStopped || waiting.length === 0) return
     const held = Math.max(...waiting.map(({ heldUntil }) => heldUntil)) - Date.now()
-    const isSos = waiting.some(({ update }) => update.kind === 'sos')
     const pause = AGAIN_MS[Math.min(tries, AGAIN_MS.length - 1)] ?? 0
-    const again = isSos ? Math.min(pause, SOS_AGAIN_MS) : pause
+    const again = hasUrgent(uid) ? Math.min(pause, URGENT_AGAIN_MS) : pause
     timer = setTimeout(go, held > 0 ? held + 50 : again)
   }
   function go() {

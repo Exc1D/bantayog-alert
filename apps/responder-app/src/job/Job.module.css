@@ -302,6 +302,16 @@
   color: var(--on-look);
 }
 
+/* It ended a practice. What was made up a moment ago is not any more. */
+.isReal {
+  margin: 0;
+  padding: 10px 16px;
+  background: var(--look);
+  color: var(--on-look);
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+
 /* An SOS that the office does not have. Nothing on the screen matters more. */
 .unsent {
   background: var(--danger);
@@ -540,6 +550,11 @@
     order: -2;
   }
 
+  /* "Is anybody coming?" comes before how many need help. */
+  .help {
+    order: -2;
+  }
+
   .people {
     order: -1;
   }
@@ -565,6 +580,10 @@
 
   /* Only when the office does not know. */
   .other ~ .other ~ * .stage:not(.known) {
+    order: -2;
+  }
+
+  .other ~ .other ~ * .help {
     order: -2;
   }
 

@@ -814,7 +814,7 @@ describe('eyes nearby', () => {
 
   it('keeps what someone nearby saw on the page of the incident', async () => {
     const answer = { text: 'Yes', at: Date.now(), hasPhoto: true }
-    const ask = asked('Show us the place.', { answer })
+    const ask = asked('Can you show it from where you are?', { answer })
     data.live = live(TOWN, { incidents: [incident()], responders: [person('ben', { ask })] })
     open('/incidents/i1')
     const eyes = within(await screen.findByRole('region', { name: 'Eyes nearby' }))
