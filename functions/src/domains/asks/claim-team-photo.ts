@@ -1,7 +1,7 @@
 import type { Firestore, Transaction } from 'firebase-admin/firestore'
 import { z } from 'zod'
 import { canClaimPendingMedia, type PendingMedia } from '../media/attach.js'
-import type { TeamPhotoClaim } from './team-photo.js'
+import type { TeamPhotoClaim } from './team-photo-store.js'
 
 export const photoUploadId = z.uuid()
 

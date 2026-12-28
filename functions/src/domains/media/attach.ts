@@ -1,6 +1,6 @@
 import type { Firestore } from 'firebase-admin/firestore'
 import { logDimension } from '@bantayog/shared-validators'
-import { teamPhotoFolder, writeTeamPhoto, type TeamPhotoClaim } from '../asks/team-photo.js'
+import { teamPhotoFolder, writeTeamPhoto, type TeamPhotoClaim } from '../asks/team-photo-store.js'
 
 const log = logDimension('attachPendingMedia')
 
@@ -14,7 +14,7 @@ const log = logDimension('attachPendingMedia')
 //   report half (materializer):     reportId, municipalityId, reporterUid, claimedAt
 //
 // A photo that a responder takes for the office has `team` in its report half, and goes to
-// a folder of its own: see asks/team-photo.ts.
+// a folder of its own: see asks/team-photo-store.ts.
 
 /** Upload IDs arrive from clients; anything else could turn a doc ID into a path. */
 const SAFE_ID = /^[A-Za-z0-9_-]{1,128}$/

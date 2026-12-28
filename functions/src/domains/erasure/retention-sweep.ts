@@ -1,7 +1,7 @@
 import { getFirestore, type Firestore } from 'firebase-admin/firestore'
 import { getStorage, type Storage } from 'firebase-admin/storage'
 import { logDimension } from '@bantayog/shared-validators'
-import { forgetTeamPhotos, teamPhotoFolder } from '../asks/team-photo.js'
+import { forgetTeamPhotos, teamPhotoFolder } from '../asks/team-photo-store.js'
 import { eraseReporterDetails } from '../dispatches/responder-brief.js'
 
 const log = logDimension('retentionSweep')

@@ -5,7 +5,7 @@ import { getStorage, type Storage } from 'firebase-admin/storage'
 import { logDimension } from '@bantayog/shared-validators'
 import { streamAuditEvent } from '../ops/audit-stream.js'
 import { eraseReporterDetails } from '../dispatches/responder-brief.js'
-import { forgetTeamPhotos, teamPhotoFolder } from '../asks/team-photo.js'
+import { forgetTeamPhotos, teamPhotoFolder } from '../asks/team-photo-store.js'
 import { reportMediaFolder } from '../media/attach.js'
 
 const log = logDimension('erasureSweep')

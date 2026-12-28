@@ -12,7 +12,8 @@ import { openSosOf } from '../../dispatches/team-event.js'
 import { teamSaysCore } from '../../dispatches/team-says.js'
 import { answerAskCore } from '../answer-ask.js'
 import { askNearbyCore, type Ask } from '../ask-nearby.js'
-import { forgetTeamPhotos, teamPhotoCore } from '../team-photo.js'
+import { teamPhotoCore } from '../team-photo.js'
+import { forgetTeamPhotos } from '../team-photo-store.js'
 
 const db = adminTestDb('asks-test')
 const NOW = Date.now()
