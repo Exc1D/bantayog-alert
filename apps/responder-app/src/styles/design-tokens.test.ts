@@ -30,6 +30,7 @@ describe.each(Object.entries(LOOKS))('the colors for %s', (_, colors) => {
     ['text', 'base'],
     ['text', 'raised'],
     ['text', 'danger-tint'],
+    ['text', 'info-tint'],
     ['text', 'warn-tint'],
     ['soft', 'card'],
     ['on-go', 'go'],
@@ -39,9 +40,12 @@ describe.each(Object.entries(LOOKS))('the colors for %s', (_, colors) => {
     expect(contrast(colors[letters], colors[under])).toBeGreaterThanOrEqual(7)
   })
 
-  it.each(['line', 'danger-line', 'go'])('the edge of a button is seen: %s', (edge) => {
-    expect(contrast(colors[edge], colors.card)).toBeGreaterThanOrEqual(3)
-  })
+  it.each(['line', 'danger-line', 'info-line', 'go'])(
+    'the edge of a button is seen: %s',
+    (edge) => {
+      expect(contrast(colors[edge], colors.card)).toBeGreaterThanOrEqual(3)
+    },
+  )
 
   it('an SOS that was not sent can be read', () => {
     expect(contrast(colors['on-danger'], colors.danger)).toBeGreaterThanOrEqual(5.5)

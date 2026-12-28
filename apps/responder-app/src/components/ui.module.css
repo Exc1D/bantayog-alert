@@ -64,6 +64,12 @@
   color: var(--danger-text);
 }
 
+/* It leaves the app: the map, or a call. */
+.call {
+  border-color: var(--info-line);
+  background: var(--info-tint);
+}
+
 .call svg {
   color: var(--info);
 }

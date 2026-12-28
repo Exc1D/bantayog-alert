@@ -15,7 +15,9 @@
    colors add to it. So what is normal is gray, and a color always means something:
    green is the next step, amber is "look at this", red is danger or an SOS. A filled
    color is for one thing on the screen, or two at most: the question and its answer.
-   What can be tapped has a border (--line). What is only there to be read has none. */
+   What can be tapped has a border, and what is only there to be read has none. The
+   color says what kind of button it is: green for the next step, blue for the map and
+   for calls, red for SOS, gray for the rest. */
 
 /* Night: the default. Not black and white, which glares in the dark. */
 :root {
@@ -39,7 +41,8 @@
   --look: #ebc277;
   --on-look: #12171d;
   --info: #a8c3e4;
-  --info-tint: #202c3a;
+  --info-line: #6a94c4;
+  --info-tint: #1e3550;
   --tap: 64px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
@@ -67,7 +70,8 @@
   --look: #f0c670;
   --on-look: #0a0f14;
   --info: #1d4c86;
-  --info-tint: #dfe9f5;
+  --info-line: #1d4c86;
+  --info-tint: #d3e3f6;
 }
 
 /* The pages that are not on the job screens yet read these names. */
