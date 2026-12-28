@@ -23,14 +23,23 @@ export function allowSound(): () => void {
   }
 }
 
-function tone(from: number, hertz: number, seconds: number) {
+const LOUD = 0.35
+const SOFTEST = 0.12
+/** A sudden alarm makes the heart race. One that rises wakes as well, and leaves a clearer head. */
+const RISES_S = 4
+
+/** From soft to as loud as it gets, `since` seconds after it began. */
+export const loudness = (since: number) =>
+  LOUD * Math.min(1, SOFTEST + ((1 - SOFTEST) * since) / RISES_S)
+
+function tone(from: number, hertz: number, seconds: number, loud = LOUD) {
   if (audio?.state !== 'running') return
   const start = audio.currentTime + from
   const sound = audio.createOscillator()
   const volume = audio.createGain()
   sound.type = 'square'
   sound.frequency.value = hertz
-  volume.gain.setValueAtTime(0.35, start)
+  volume.gain.setValueAtTime(loud, start)
   volume.gain.setValueAtTime(0, start + seconds)
   sound.connect(volume).connect(audio.destination)
   sound.start(start)
@@ -44,7 +53,7 @@ function buzz(pattern: number[]) {
 
 /** Three short beeps: something changed. */
 function beep(): void {
-  for (const at of [0, 0.25, 0.5]) tone(at, 1_050, 0.15)
+  for (const at of [0, 0.25, 0.5]) tone(at, 1_050, 0.15, LOUD * (0.5 + at))
   buzz([200, 100, 200, 100, 200])
 }
 
@@ -61,13 +70,17 @@ export function keepBeeping(): () => void {
 
 const EVERY_MS = 2_400
 
-/** Rings until it is stopped, like a phone, or only so many times. */
+/** Rings until it is stopped, like a phone, or only so many times. It rises, and then stays loud. */
 export function ring(times = Infinity): () => void {
   let left = times
+  let since = 0
   const once = () => {
     if (left <= 0) return
     left -= 1
-    for (const at of [0, 0.5, 1, 1.5]) tone(at, at % 1 === 0 ? 960 : 720, 0.45)
+    for (const at of [0, 0.5, 1, 1.5]) {
+      tone(at, at % 1 === 0 ? 960 : 720, 0.45, loudness(since + at))
+    }
+    since += EVERY_MS / 1_000
     buzz([500, 200, 500, 200, 500])
   }
   once()

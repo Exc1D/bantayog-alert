@@ -29,5 +29,7 @@ export default defineConfig({
     environment: 'happy-dom',
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
     setupFiles: ['./src/vitest.setup.ts'],
+    // One test reads the colors. The others need no styles.
+    css: { include: [/design-tokens/] },
   },
 })

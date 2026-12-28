@@ -19,7 +19,7 @@ import { JobFacts } from './JobFacts'
 import { JustTold } from './Held'
 import { OtherCalls } from './OtherJobs'
 import { RouteLink } from './RouteLink'
-import { sosState, type SosState } from './sos'
+import { isUnsent, sosState, type SosState } from './sos'
 import { SosButton } from './SosButton'
 import { SosHoldProvider } from './SosHold'
 import styles from './Job.module.css'
@@ -74,7 +74,7 @@ function NewsScreen({ job }: { job: JobNow }) {
   return (
     <div className={styles.screen}>
       <StatusBar />
-      <div className={`${styles.banner ?? ''} ${styles.changed ?? ''}`} role="alert">
+      <div className={styles.banner} role="alert">
         <Megaphone size={28} aria-hidden="true" />
         <span>
           {first}
@@ -189,7 +189,7 @@ function SosBar() {
       <Link
         key={job.id}
         to={`/dispatches/${job.id}/sos`}
-        className={`${styles.other ?? ''} ${styles.ringing ?? ''}`}
+        className={`${styles.other ?? ''} ${isUnsent(state) ? (styles.unsent ?? '') : ''}`}
         aria-label={t(SOS_BAR[state])}
       >
         <Siren size={24} aria-hidden="true" />

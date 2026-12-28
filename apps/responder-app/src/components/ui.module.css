@@ -54,10 +54,14 @@
   color: var(--on-danger);
 }
 
-.call {
-  border-color: var(--info);
-  background: var(--info-tint);
-  color: var(--text);
+/* SOS while nobody is in danger: always there, in red, and not shouting. */
+.sos {
+  border-color: var(--danger-line);
+  background: var(--danger-tint);
+}
+
+.sos svg {
+  color: var(--danger-text);
 }
 
 .call svg {
@@ -82,7 +86,7 @@
   align-items: flex-start;
   gap: 12px;
   padding: 12px 14px;
-  border: 2px solid var(--line);
+  border: 2px solid transparent;
   border-radius: 14px;
   background: var(--card);
   color: var(--text);
@@ -111,7 +115,7 @@
 }
 
 .risk {
-  border-color: var(--danger-text);
+  border-color: var(--danger-line);
   background: var(--danger-tint);
 }
 
@@ -120,7 +124,7 @@
 }
 
 .good > svg {
-  color: var(--go);
+  color: var(--soft);
 }
 
 .sheet {

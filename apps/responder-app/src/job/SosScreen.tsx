@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowLeft, Check, CloudOff, Eye, MapPinOff, Phone, Siren } from 'lucide-react'
+import { ArrowLeft, Check, CheckCheck, CloudOff, Eye, MapPinOff, Phone, Siren } from 'lucide-react'
 import { ButtonLink, Sheet, SteadyButton } from '../components/ui'
 import { useJobs } from '../data/Jobs'
 import { suspectLine } from '../data/dead-line'
@@ -11,7 +11,7 @@ import { NATIONAL, useOffice } from '../hooks/useOffice'
 import type { Words } from '../lib/filipino'
 import { t, translated } from '../lib/language'
 import { clock } from '../lib/words'
-import { SAFE, saidSafe, type SosState } from './sos'
+import { isUnsent, SAFE, saidSafe, type SosState } from './sos'
 import styles from './Job.module.css'
 
 /** They may be waiting for a call here, so a line that died must show soon. */
@@ -56,7 +56,10 @@ export function SosScreen({ job, state }: { job: JobNow; state: Shown }) {
   return (
     <main className={styles.sos}>
       <div className={styles.sosBody}>
-        <h1 role="alert">{t(WORDS[state].title)}</h1>
+        <div className={`${styles.sosTitle ?? ''} ${isUnsent(state) ? (styles.unsent ?? '') : ''}`}>
+          {isUnsent(state) ? <CloudOff size={36} /> : <CheckCheck size={36} />}
+          <h1 role="alert">{t(WORDS[state].title)}</h1>
+        </div>
         <When job={job} state={state} />
         {state === 'answered' && job.sosOutcome && <p>{t(ANSWERS[job.sosOutcome])}</p>}
         <WhatNow job={job} state={state} />

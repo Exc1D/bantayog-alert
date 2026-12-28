@@ -13,7 +13,7 @@ import styles from './ui.module.css'
 
 const join = (...names: (string | false | undefined)[]) => names.filter(Boolean).join(' ')
 
-type Look = 'plain' | 'go' | 'danger' | 'call' | 'quiet'
+type Look = 'plain' | 'go' | 'danger' | 'sos' | 'call' | 'quiet'
 interface LookProps {
   look?: Look
   icon?: LucideIcon

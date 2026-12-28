@@ -17,8 +17,8 @@
   gap: 8px;
 }
 
-.live svg {
-  color: var(--go);
+.live {
+  color: var(--soft);
 }
 
 .lost {

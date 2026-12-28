@@ -14,9 +14,9 @@ export function JobFacts({ job }: { job: Job }) {
   const { words } = useCaller(job.id)
   // The middle of the town says nothing about how far it is.
   const km = here && job.location && job.pin !== 'town' ? kmBetween(here, job.location) : null
-  // The office calls it high danger as soon as people are trapped or hurt.
   const { trapped = false, injured = false } = job.people ?? {}
-  const isBad = job.severity === 'high' || trapped || injured
+  // That people are trapped or hurt says it already.
+  const isBad = job.severity === 'high' && !trapped && !injured
   return (
     <>
       <div className={styles.title}>
@@ -52,8 +52,7 @@ function PeopleAtRisk({ job: { people } }: { job: Job }) {
   const details = peopleText(people)
   return (
     <Notice
-      className={styles.people}
-      tone={isDanger ? 'risk' : 'warn'}
+      className={`${styles.people ?? ''} ${isDanger ? (styles.danger ?? '') : ''}`}
       icon={isDanger ? AlertTriangle : UsersRound}
     >
       <span className={styles.strong}>{dangerText(people)}</span>

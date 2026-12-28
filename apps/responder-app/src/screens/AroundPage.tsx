@@ -102,7 +102,8 @@ export function AroundPage() {
   )
 }
 
-const COLORS = { me: '#2563eb', job: '#dc2626', other: '#f59e0b' }
+/** The job is where to go, so it has the color of the next step. */
+const COLORS = { me: '#2f6db3', job: '#1f7a55', other: '#a8701a' }
 
 function PinMap({ pins }: { pins: Pin[] }) {
   const box = useRef<HTMLDivElement>(null)

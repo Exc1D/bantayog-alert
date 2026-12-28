@@ -38,6 +38,8 @@ export function OtherJobs({ job }: { job: JobNow }) {
 }
 
 const RING_AGAIN_MS = 20_000
+/** Twice, because the first time it is still rising. */
+const TIMES = 2
 
 /**
  * While on one job, another call can come. On every page, and again and again until
@@ -52,10 +54,10 @@ export function OtherCalls() {
 
   useEffect(() => {
     if (count === 0) return
-    let stop = ring(1)
+    let stop = ring(TIMES)
     const timer = setInterval(() => {
       stop()
-      stop = ring(1)
+      stop = ring(TIMES)
     }, RING_AGAIN_MS)
     return () => {
       clearInterval(timer)

@@ -6,6 +6,9 @@ import { recall, remember } from '../lib/remember'
 /** refused: the office does not have it, and it will not get there by itself. */
 export type SosState = 'none' | 'sending' | 'refused' | 'open' | 'answered'
 
+/** Only this is shouted in red. Once the office has it, the screen helps to stay calm. */
+export const isUnsent = (state: SosState) => state === 'sending' || state === 'refused'
+
 /** What was the last answer when the SOS was pressed. Any other answer is for this one. */
 const pressedStore = (jobId: string) => `sos-pressed:${jobId}`
 const closedStore = (jobId: string) => `sos:${jobId}`

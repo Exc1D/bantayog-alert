@@ -37,7 +37,7 @@ function TestSound() {
   const { state } = useReach()
   const [wasTested, setWasTested] = useState(false)
   function test() {
-    ring(1)
+    ring(2)
     setWasTested(true)
     if (state !== 'yes') return
     navigator.serviceWorker.ready

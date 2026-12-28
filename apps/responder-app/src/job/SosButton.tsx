@@ -13,7 +13,7 @@ export function SosButton({ job }: { job: Job }) {
   const { isHeld, hold, ask } = useSosHold()
   return (
     <Button
-      look="danger"
+      look={isHeld ? 'danger' : 'sos'}
       icon={Siren}
       className={styles.hold}
       aria-label={t('SOS: I am in danger. Hold to send')}

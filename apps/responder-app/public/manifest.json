@@ -4,8 +4,8 @@
   "description": "Disaster response coordination for responders in Camarines Norte",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#090c11",
-  "theme_color": "#090c11",
+  "background_color": "#12171d",
+  "theme_color": "#12171d",
   "orientation": "portrait-primary",
   "icons": [
     {
