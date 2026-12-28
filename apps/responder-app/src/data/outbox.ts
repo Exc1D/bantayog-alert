@@ -1,4 +1,4 @@
-import type { AdvanceDispatchTarget } from '@bantayog/shared-validators'
+import { TEAM_WORDS, type AdvanceDispatchTarget } from '@bantayog/shared-validators'
 import type { Duty } from './useMe'
 
 /**
@@ -65,9 +65,15 @@ export const isWaiting = ({ isRefused, arrivedAt }: Saved) => !isRefused && arri
 const STEPS: readonly Update['kind'][] = ['accept', 'step', 'finish', 'decline', 'stop']
 const isStep = ({ kind }: Update) => STEPS.includes(kind)
 
-/** What must arrive in order: the steps of one job, and going on and off duty. */
+const PLACE: string[] = [TEAM_WORDS.toNewPlace, TEAM_WORDS.atNewPlace]
+
+/**
+ * What must arrive in order: the steps of one job, going on and off duty, and being on
+ * the way to a new place or there. The last one that arrives is what the office reads.
+ */
 function lineOf({ update, dispatchId }: Saved): string | null {
   if (update.kind === 'duty') return 'duty'
+  if (update.kind === 'say') return PLACE.includes(update.text) ? `${dispatchId}:place` : null
   return isStep(update) ? dispatchId : null
 }
 

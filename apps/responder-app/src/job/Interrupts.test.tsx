@@ -144,7 +144,7 @@ describe('a call', () => {
   it('never hides the job they are on', () => {
     show([job({ id: 'j2', type: 'fire' }), at('on_the_way')], JOB)
     expect(screen.getByRole('button', { name: "I'm here" })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /another call: fire/i })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /another call fire/i })).toBeInTheDocument()
   })
 })
 
@@ -220,7 +220,7 @@ describe('on a job', () => {
     const jobsNow = [job({ id: 'j2', type: 'fire' }), at('on_the_way')]
     show(jobsNow)
     expect(screen.getByText('The start')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /another call: fire/i })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /another call fire/i })).toBeInTheDocument()
     expect(alarm.ring).toHaveBeenCalled()
   })
 
@@ -399,7 +399,7 @@ describe('SOS', () => {
 
   it('never says it was sent before the office has it', () => {
     show([at('at_scene', { waiting: [saved({ kind: 'sos' })] })], { path: '/dispatches/j1/sos' })
-    expect(screen.getByRole('alert')).toHaveTextContent(/^NOT SENT YET/)
+    expect(screen.getByRole('alert')).toHaveTextContent(/^SOS NOT SENT/)
   })
 
   it('stays in sight on every other page, and nothing covers its own', () => {
@@ -420,7 +420,7 @@ describe('SOS', () => {
     const over = at('called_off', { sosAt: 5 })
     show([], { sos: [over], ended: [over] })
     expect(screen.getByText('Called off')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'The office has your SOS' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Nobody has opened your SOS yet' })).toBeInTheDocument()
   })
 
   it('opens also without an open job, and "I am safe" goes to the office in English', async () => {
@@ -448,7 +448,7 @@ describe('SOS', () => {
 
   it('says whether a person has opened it', () => {
     show([at('at_scene', { sosAt: 5 })], { path: '/dispatches/j1/sos' })
-    expect(screen.getByText('Nobody there has opened it yet.')).toBeInTheDocument()
+    expect(screen.getByText('Nobody there has opened it yet. Call them.')).toBeInTheDocument()
     cleanup()
     show([at('at_scene', { sosAt: 5, sosSeenAt: 6 })], { path: '/dispatches/j1/sos' })
     expect(screen.getByText(/^Somebody there opened it/)).toBeInTheDocument()
@@ -456,8 +456,12 @@ describe('SOS', () => {
 
   it('shows as a bar on the start page', () => {
     show([at('at_scene', { sosAt: 5 })])
-    expect(screen.getByRole('alert')).toHaveTextContent('The office has your SOS')
+    // It got there, but that is not help yet.
+    expect(screen.getByRole('alert')).toHaveTextContent('Nobody has opened your SOS yet')
     expect(screen.getByText('The start')).toBeInTheDocument()
+    cleanup()
+    show([at('at_scene', { sosAt: 5, sosSeenAt: 6 })])
+    expect(screen.getByRole('alert')).toHaveTextContent('Somebody has opened your SOS')
   })
 })
 
@@ -489,15 +493,37 @@ describe('what the office changes', () => {
     expect(screen.getByText('The pin is the caller, not the people. Ask first.')).toBeVisible()
   })
 
-  it('tells the office when they are at the new place already', async () => {
-    const say = show([at('at_scene', { news: { at: 9, what: ['place'] } })], JOB)
+  it('tells the office when they are at the new place already, or asks again after an undo', async () => {
+    const news = { at: 9, what: ['place' as const] }
+    const say = show([at('at_scene', { news })], JOB)
     await tap('I am there already')
-    say({})
-    expect(jobs.tell).toHaveBeenCalledWith('j1', [{ kind: 'seen', newsAt: 9 }])
-    // One slip must not tell the office that they are there.
-    const there = [{ kind: 'say', text: 'We are at the new place' }]
+    const there: Update[] = [
+      { kind: 'seen', newsAt: 9 },
+      { kind: 'say', text: 'We are at the new place' },
+    ]
     expect(jobs.tell).toHaveBeenCalledWith('j1', there, { undoFor: 5_000 })
-    // That is what comes next when they take it back.
+    const held = { at: 1, heldUntil: Date.now() + 60_000 }
+    const waiting = there.map((update, i) => saved(update, { id: `s${String(i)}`, ...held }))
+    say({ open: [at('at_scene', { news, waiting })] })
+    await tap('Undo')
+    expect(jobs.undo).toHaveBeenCalledWith(['s0', 's1'])
+    say({ open: [at('at_scene', { news })] })
+    expect(screen.getByRole('button', { name: "I'm going there" })).toBeInTheDocument()
+  })
+
+  it('does not take "I am there" about one place for the next one', async () => {
+    const there: Update = { kind: 'say', text: 'We are at the new place' }
+    const waiting = [saved(there, { heldUntil: Date.now() + 60_000 })]
+    const news = { at: 9, what: ['place' as const] }
+    const say = show([at('at_scene', { news, waiting })], JOB)
+    await tap("I'm going there")
+    expect(jobs.undo).toHaveBeenCalledWith(['s1'])
+    // Too late to take it back: it got there, and is still about the place before.
+    const says = { text: there.text, at: waiting[0]?.at ?? 0 }
+    for (const more of [{ waiting }, { says }]) {
+      say({ open: [at('at_scene', more)] })
+      expect(screen.queryByRole('button', { name: "I'm done here" })).toBeNull()
+    }
     expect(screen.getByRole('button', { name: "I'm here" })).toBeInTheDocument()
   })
 
@@ -510,10 +536,14 @@ describe('what the office changes', () => {
     }
     window.addEventListener('click', stay, { once: true })
     await userEvent.click(screen.getByRole('link', { name: 'Route to the new place' }))
-    expect(jobs.tell).toHaveBeenCalledWith('j1', [
-      { kind: 'seen', newsAt: 9 },
-      { kind: 'say', text: 'We go to the new place' },
-    ])
+    expect(jobs.tell).toHaveBeenCalledWith(
+      'j1',
+      [
+        { kind: 'seen', newsAt: 9 },
+        { kind: 'say', text: 'We go to the new place' },
+      ],
+      {},
+    )
     say({})
     expect(screen.queryByText('The place has changed')).toBeNull()
   })
@@ -522,7 +552,7 @@ describe('what the office changes', () => {
     const people = { trapped: true, injured: false }
     show([at('on_the_way'), job({ id: 'j2', people })], JOB)
     const call = screen.getByRole('link', { name: /another call/i })
-    expect(call).toHaveTextContent(/^People are trapped/)
+    expect(call).toHaveTextContent(/^Another call: People are trapped/)
   })
 
   it('does not say "not needed" to somebody whose call for help came after the end', () => {
@@ -536,7 +566,7 @@ describe('what the office changes', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('The place has changed')
     await tap('I saw this')
     const seen = [{ kind: 'seen', newsAt: 9 }]
-    expect(jobs.tell).toHaveBeenCalledWith('j1', seen)
+    expect(jobs.tell).toHaveBeenCalledWith('j1', seen, {})
   })
 
   it('lets them go to the new place when they stand at the old one', async () => {
@@ -546,7 +576,7 @@ describe('what the office changes', () => {
       { kind: 'seen', newsAt: 9 },
       { kind: 'say', text: 'We go to the new place' },
     ]
-    expect(jobs.tell).toHaveBeenCalledWith('j1', said)
+    expect(jobs.tell).toHaveBeenCalledWith('j1', said, {})
     // They are on the way again, so "done" is not what comes next.
     change({})
     await tap("I'm here")

@@ -24,7 +24,7 @@ import { useCaller } from '../hooks/useCaller'
 import { tryPlaceAgain, usePlaceSent } from '../data/place-sent'
 import type { Words } from '../lib/filipino'
 import { t, translated } from '../lib/language'
-import { AT_NEW_PLACE, clock, FINISHES, stageName, updateText } from '../lib/words'
+import { AT_NEW_PLACE, clock, FINISHES, stageName, TO_NEW_PLACE, updateText } from '../lib/words'
 import { Held, useHeld } from './Held'
 import { isToNewPlace, settleNewPlace } from './new-place'
 import { JobFacts } from './JobFacts'
@@ -171,11 +171,16 @@ function StageLine({ job, now }: { job: JobNow; now: number }) {
   )
 }
 
+/** An SOS that is over, and what the first line says already, only take up room. */
+const isWorthRepeating = ({ says, sosAt }: JobNow) =>
+  says?.text !== AT_NEW_PLACE &&
+  says?.text !== TO_NEW_PLACE &&
+  (says?.text !== SAFE || sosAt !== undefined)
+
 /** Reads back what the office got, so nobody has to wonder. */
 function Told({ job }: { job: JobNow }) {
-  const { backupAt, backupWhat = 'more help', sosAt } = job
-  // About an SOS that is over, it only takes up room.
-  const says = job.says?.text === SAFE && sosAt === undefined ? undefined : job.says
+  const { backupAt, backupWhat = 'more help' } = job
+  const says = isWorthRepeating(job) ? job.says : undefined
   if (!says && backupAt === undefined) return null
   return (
     <Notice tone="good" icon={CheckCheck} role="status">

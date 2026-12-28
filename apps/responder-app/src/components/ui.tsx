@@ -4,6 +4,7 @@ import {
   useRef,
   type ComponentProps,
   type MouseEvent,
+  type PointerEvent,
   type ReactNode,
 } from 'react'
 import { X, type LucideIcon } from 'lucide-react'
@@ -45,7 +46,7 @@ export function Button({
 }
 
 /** Longer than the second tap of a shaking hand, shorter than reading. */
-const STEADY_MS = 800
+const STEADY_MS = 500
 let sheetClosedAt = -Infinity
 let lastDownAt = 0
 /**
@@ -56,8 +57,9 @@ let lastDownAt = 0
 export function guardTaps(target: Document = document): void {
   target.addEventListener(
     'pointerdown',
-    () => {
+    ({ target: on }) => {
       lastDownAt = passed()
+      if (on instanceof Element) markEarly(on.closest('a, button'), isSecondTap())
     },
     true,
   )
@@ -70,6 +72,11 @@ export function guardTaps(target: Document = document): void {
     },
     true,
   )
+}
+
+/** A tap that will not count must not look as if it did. */
+function markEarly(button: Element | null, isEarly: boolean) {
+  button?.toggleAttribute('data-early', isEarly)
 }
 
 /** Not the time of day: a phone that corrects its clock must not go deaf. */
@@ -90,8 +97,9 @@ function useSteady() {
     since.current = passed()
   }, [])
   return {
-    onPointerDown: () => {
+    onPointerDown: ({ currentTarget }: PointerEvent) => {
       downAt.current = passed()
+      if (downAt.current - since.current < STEADY_MS) markEarly(currentTarget, true)
     },
     // A keyboard or a screen reader has no finger, and then detail is 0.
     isMeant: ({ detail }: MouseEvent) =>

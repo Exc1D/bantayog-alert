@@ -21,7 +21,7 @@ type Shown = Exclude<SosState, 'none'>
 
 const WORDS: Record<Shown, { title: Words; text: Words }> = {
   sending: {
-    title: 'NOT SENT YET. Trying…',
+    title: 'SOS NOT SENT yet. Trying…',
     text: 'Call now if you can. If not, move to where there is signal. This phone keeps trying.',
   },
   refused: { title: 'The office did NOT get your SOS', text: 'Call now.' },
@@ -66,7 +66,7 @@ export function SosScreen({ job, state }: { job: JobNow; state: Shown }) {
         {state !== 'answered' && <WhereAmI />}
         <HowAmI job={job} state={state} onOver={goHome} />
       </div>
-      <div className={styles.sosDock}>
+      <div className={`${styles.sosDock ?? ''} ${isUnsent(state) ? (styles.callNow ?? '') : ''}`}>
         <Numbers townId={job.townId} />
         <SteadyButton
           icon={ArrowLeft}
@@ -83,12 +83,13 @@ export function SosScreen({ job, state }: { job: JobNow; state: Shown }) {
 }
 
 function When({ job, state }: { job: JobNow; state: Shown }) {
-  const times: Partial<Record<Shown, number | undefined>> = {
-    open: job.sosAt,
-    answered: job.sosAnsweredAt,
+  if (state === 'open' && job.sosAt) {
+    return <p>{t('It got there at {time}.', { time: clock(job.sosAt) })}</p>
   }
-  const at = times[state]
-  return at ? <p>{clock(at)}</p> : null
+  if (state === 'answered' && job.sosAnsweredAt) {
+    return <p>{t('They answered at {time}.', { time: clock(job.sosAnsweredAt) })}</p>
+  }
+  return null
 }
 
 function WhatNow({ job, state }: { job: JobNow; state: Shown }) {
@@ -123,11 +124,11 @@ function CutOff() {
 /** Has a person looked at it? Until then, calling is the only thing that is sure. */
 function Seen({ at }: { at: number | undefined }) {
   return (
-    <p className={styles.seen}>
+    <p className={at === undefined ? styles.unopened : styles.seen}>
       <Eye size={24} aria-hidden="true" />
       <span>
         {at === undefined
-          ? t('Nobody there has opened it yet.')
+          ? t('Nobody there has opened it yet. Call them.')
           : t('Somebody there opened it, {time}.', { time: clock(at) })}
       </span>
     </p>

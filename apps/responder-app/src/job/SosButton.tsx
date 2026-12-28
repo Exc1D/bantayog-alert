@@ -27,7 +27,8 @@ export function SosButton({ job }: { job: Job }) {
         if (detail === 0) ask(job)
       }}
     >
-      {isHeld ? t('Keep holding') : t('Hold for SOS')}
+      <strong>SOS</strong>
+      {isHeld ? t('Keep holding') : t('Hold')}
     </Button>
   )
 }

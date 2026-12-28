@@ -9,9 +9,8 @@ import { dangerText, placeName, stageName, typeName } from '../lib/words'
 import styles from './Job.module.css'
 
 /** They have to choose between this call and the job in hand, so the danger comes first. */
-function Danger({ people }: { people: JobNow['people'] }) {
-  if (!people || !(people.trapped || people.injured)) return null
-  return <strong className={styles.risk}>{dangerText(people)}</strong>
+function danger({ people }: JobNow): string {
+  return people && (people.trapped || people.injured) ? `: ${dangerText(people)}` : ''
 }
 
 function JobBar({ job, isCall = false }: { job: JobNow; isCall?: boolean }) {
@@ -23,8 +22,17 @@ function JobBar({ job, isCall = false }: { job: JobNow; isCall?: boolean }) {
     >
       <Icon size={24} aria-hidden="true" />
       <span>
-        {isCall && <Danger people={job.people} />}
-        {isCall ? t('Another call') : stageName(job.now)}: {typeName(job.type)}, {placeName(job)}
+        <strong className={styles.first}>
+          {isCall ? (
+            <>
+              {t('Another call')}
+              {danger(job)}
+            </>
+          ) : (
+            stageName(job.now)
+          )}
+        </strong>{' '}
+        {typeName(job.type)}, {placeName(job)}
       </span>
       <ChevronRight size={24} aria-hidden="true" />
     </Link>

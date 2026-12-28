@@ -166,6 +166,9 @@ export function JobsProvider({ uid, children }: { uid: string; children: ReactNo
   return <JobsContext.Provider value={jobs}>{children}</JobsContext.Provider>
 }
 
+/** The job they are on, if there is one. */
+export const useRunningJob = () => useJobs().open.find(({ now }) => isWorking(now))
+
 export function useJobs(): Jobs {
   const jobs = useContext(JobsContext)
   if (!jobs) throw new Error('useJobs must be used inside <JobsProvider>')

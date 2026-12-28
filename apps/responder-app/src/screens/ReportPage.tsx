@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, Camera, Check, CloudOff, LoaderCircle, MapPin, Send } from 'lucide-react'
 import { StatusBar } from '../components/StatusBar'
 import { Button, Notice } from '../components/ui'
-import { NO_JOB, useJobs } from '../data/Jobs'
+import { NO_JOB, useJobs, useRunningJob } from '../data/Jobs'
+import { SosButton } from '../job/SosButton'
 import { usePhoto } from '../hooks/usePhoto'
 import type { Words } from '../lib/filipino'
 import { t } from '../lib/language'
@@ -60,6 +61,7 @@ function useHere(): [here: Here, again: () => void] {
 export function ReportPage() {
   const navigate = useNavigate()
   const { tell } = useJobs()
+  const running = useRunningJob()
   const [here, findAgain] = useHere()
   // A call can take the screen in the middle of this. What was tapped stays.
   const [{ kind, severity, text }, setDraft] = useState(readDraft)
@@ -151,16 +153,19 @@ export function ReportPage() {
         >
           {missing ?? t('Send to the office')}
         </Button>
-        <Button
-          look="quiet"
-          icon={ArrowLeft}
-          onClick={() => {
-            forgetDraft()
-            void navigate(-1)
-          }}
-        >
-          {t('Go back')}
-        </Button>
+        <div className={running && styles.beside}>
+          <Button
+            look="quiet"
+            icon={ArrowLeft}
+            onClick={() => {
+              forgetDraft()
+              void navigate(-1)
+            }}
+          >
+            {t('Go back')}
+          </Button>
+          {running && <SosButton job={running} />}
+        </div>
       </div>
     </div>
   )

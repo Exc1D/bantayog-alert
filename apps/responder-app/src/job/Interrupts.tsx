@@ -10,23 +10,19 @@ import { useOffice } from '../hooks/useOffice'
 import { keepBeeping } from '../lib/alarm'
 import type { Words } from '../lib/filipino'
 import { t, translated } from '../lib/language'
-import { recall, remember } from '../lib/remember'
 import { AT_NEW_PLACE, newsText, TO_NEW_PLACE } from '../lib/words'
-import { goToNewPlace } from './new-place'
+import { goToNewPlace, heldThere } from './new-place'
 import { CallScreen } from './CallScreen'
 import { EndedScreen } from './EndedScreen'
 import { JobFacts } from './JobFacts'
 import { JustTold } from './Held'
 import { OtherCalls } from './OtherJobs'
 import { RouteLink } from './RouteLink'
-import { isUnsent, sosState, type SosState } from './sos'
+import { hasUnseenNews, rememberSeen } from './seen-news'
+import { isUnsent, saidSafe, sosState, type SosState } from './sos'
 import { SosButton } from './SosButton'
 import { SosHoldProvider } from './SosHold'
 import styles from './Job.module.css'
-
-const seenStore = (jobId: string) => `news:${jobId}`
-const hasUnseenNews = ({ id, news }: JobNow) =>
-  news !== undefined && news.at > Number(recall(seenStore(id)))
 
 /**
  * What must not be missed takes the whole screen, whatever page is open: a call,
@@ -102,9 +98,9 @@ function NewsScreen({ job }: { job: JobNow }) {
 function useSaw(job: JobNow) {
   const { tell } = useJobs()
   const at = job.news?.at ?? 0
-  return (more: Update[] = []) => {
-    remember(seenStore(job.id), at)
-    tell(job.id, [{ kind: 'seen', newsAt: at }, ...more])
+  return (more: Update[] = [], options: { undoFor?: number } = {}) => {
+    rememberSeen(job.id, at)
+    tell(job.id, [{ kind: 'seen', newsAt: at }, ...more], options)
   }
 }
 
@@ -129,10 +125,15 @@ function JustSeen({ job }: { job: JobNow }) {
 /** The map app still leads to the old place. Whoever opens it here is going to the new one. */
 function NewPlace({ job }: { job: JobNow }) {
   const saw = useSaw(job)
+  const { undo } = useJobs()
   // They stand at the old place, and the app would go on saying "at the scene".
   const isAtOld = job.now === 'at_scene'
   const goThere = () => {
-    if (isAtOld) goToNewPlace(job)
+    if (isAtOld) {
+      // It was about the place before this one.
+      undo(heldThere(job, Date.now()))
+      goToNewPlace(job)
+    }
     saw(isAtOld ? [{ kind: 'say', text: TO_NEW_PLACE }] : [])
   }
   return (
@@ -151,17 +152,14 @@ function NewPlace({ job }: { job: JobNow }) {
   )
 }
 
+/** Taken back, it was never tapped: the question is there again, and the office heard nothing. */
 function AlreadyThere({ job }: { job: JobNow }) {
-  const { tell } = useJobs()
   const saw = useSaw(job)
   return (
     <SteadyButton
       icon={MapPin}
       onClick={() => {
-        // Until it counts, and after an undo, "I'm here" is what comes next.
-        goToNewPlace(job)
-        saw()
-        tell(job.id, [{ kind: 'say', text: AT_NEW_PLACE }], { undoFor: UNDO_MS })
+        saw([{ kind: 'say', text: AT_NEW_PLACE }], { undoFor: UNDO_MS })
       }}
     >
       {t('I am there already')}
@@ -176,6 +174,20 @@ const SOS_BAR: Record<Exclude<SosState, 'none'>, Words> = {
   answered: 'The office answered your SOS',
 }
 
+/** That it got there is not enough: until a person has opened it, nobody is helping. */
+const isUnopened = (job: JobNow, state: SosState) =>
+  state === 'open' && job.sosSeenAt === undefined && !saidSafe(job)
+
+function sosBar(
+  job: JobNow,
+  state: Exclude<SosState, 'none'>,
+): [words: Words, look?: string | undefined] {
+  if (isUnsent(state)) return [SOS_BAR[state], styles.unsent]
+  if (isUnopened(job, state)) return ['Nobody has opened your SOS yet', styles.ringing]
+  const isOpened = state === 'open' && job.sosSeenAt !== undefined
+  return [isOpened ? 'Somebody has opened your SOS' : SOS_BAR[state]]
+}
+
 /** On every page, also when the job itself is over. */
 function SosBar() {
   const { sos, open } = useJobs()
@@ -185,15 +197,16 @@ function SosBar() {
     if (state === 'none') return null
     // The answer about an old job can wait until this one is over.
     if (state === 'answered' && isWorkingNow && !isWorking(job.now)) return null
+    const [words, look = ''] = sosBar(job, state)
     return (
       <Link
         key={job.id}
         to={`/dispatches/${job.id}/sos`}
-        className={`${styles.other ?? ''} ${isUnsent(state) ? (styles.unsent ?? '') : ''}`}
-        aria-label={t(SOS_BAR[state])}
+        className={`${styles.other ?? ''} ${look}`}
+        aria-label={t(words)}
       >
         <Siren size={24} aria-hidden="true" />
-        <span role="alert">{t(SOS_BAR[state])}</span>
+        <span role="alert">{t(words)}</span>
         <ChevronRight size={24} aria-hidden="true" />
       </Link>
     )

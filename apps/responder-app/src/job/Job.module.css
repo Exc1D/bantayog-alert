@@ -175,6 +175,19 @@
   min-height: 60px;
 }
 
+/* The word that has to be found in a panic, also by somebody who does not see red. */
+.hold > span {
+  display: grid;
+  font-size: 0.9375rem;
+  line-height: 1.15;
+}
+
+.hold strong {
+  font-size: 1.625rem;
+  letter-spacing: 0.02em;
+  line-height: 1;
+}
+
 /* Over a page that is not about the job. */
 .justTold:not(:empty) {
   flex: none;
@@ -183,6 +196,7 @@
 }
 
 .hold {
+  border-width: 3px;
   position: relative;
   overflow: hidden;
   user-select: none;
@@ -213,17 +227,14 @@
   flex: none;
 }
 
-.risk {
+.first {
   display: block;
 }
 
-/* Another call. The filled banner is for the job in hand. */
+/* Another call, or an SOS that nobody has opened: somebody has to look at it now. */
 .ringing {
-  background: var(--warn-tint);
-}
-
-.ringing svg {
-  color: var(--warn);
+  background: var(--look);
+  color: var(--on-look);
 }
 
 /* An SOS that the office does not have. Nothing on the screen matters more. */
@@ -321,6 +332,17 @@
   background: var(--card);
 }
 
+/* Until the office has the SOS, a call is the only thing that helps. */
+.callNow a {
+  border-color: var(--info);
+  background: var(--info);
+  color: var(--base);
+}
+
+.callNow a svg {
+  color: inherit;
+}
+
 /* Red until the office has it. After that, the calm way out counts. */
 .sosTitle {
   display: flex;
@@ -353,6 +375,7 @@
 }
 
 .sos .lost,
+.sos .unopened,
 .sos .seen {
   display: flex;
   align-items: flex-start;
@@ -360,6 +383,7 @@
   font-weight: 700;
 }
 
+.sos .unopened,
 .sos .lost {
   padding: 10px 12px;
   border: 2px solid var(--warn);
@@ -368,6 +392,7 @@
 }
 
 .seen svg,
+.unopened svg,
 .lost svg {
   flex: none;
 }
@@ -453,8 +478,19 @@
     order: -3;
   }
 
+  /* Only when the office does not know. */
+  .other ~ .other ~ * .stage:not(.known) {
+    order: -2;
+  }
+
   .other ~ .other ~ * .people {
     order: -1;
+  }
+
+  .other ~ .other ~ * .near {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 }
 

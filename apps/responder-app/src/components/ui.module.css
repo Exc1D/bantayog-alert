@@ -31,13 +31,16 @@
   overflow-wrap: break-word;
 }
 
-.button:active {
+.button:active:not([data-early]) {
   transform: scale(0.98);
   filter: brightness(1.15);
 }
 
+/* It can say what is missing, so it must be read. */
 .button:disabled {
-  opacity: 0.55;
+  border-color: var(--edge);
+  background: var(--card);
+  color: var(--soft);
 }
 
 .go {

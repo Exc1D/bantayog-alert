@@ -8,6 +8,7 @@ import { useNow } from '../hooks/useNow'
 import { t } from '../lib/language'
 import { recall } from '../lib/remember'
 import { clock, typeName, updateText } from '../lib/words'
+import { askAgain } from './seen-news'
 import styles from './Job.module.css'
 
 /** What was tapped a moment ago and can still be taken back, on whatever job. */
@@ -40,7 +41,9 @@ export function Held({ saved, jobId }: { saved: Saved[]; jobId?: string }) {
         icon={Undo2}
         onClick={() => {
           // One tap can be two updates. What was tapped before that stays.
-          undo(saved.filter(({ at }) => at === last.at).map(({ id }) => id))
+          const tapped = saved.filter(({ at }) => at === last.at)
+          undo(tapped.map(({ id }) => id))
+          if (tapped.some(({ update }) => update.kind === 'seen')) askAgain(last.dispatchId)
         }}
       >
         {t('Undo')}

@@ -189,12 +189,12 @@ export const FILIPINO = {
   'Go to the start': 'Pumunta sa simula',
 
   // SOS
-  'Hold for SOS': 'I-hold para sa SOS',
+  Hold: 'I-hold',
   'Keep holding': 'Huwag bitawan',
   'SOS: I am in danger. Hold to send': 'SOS: nanganganib ako. I-hold para ipadala',
   'Are you in danger?': 'Nanganganib ka ba?',
   'Yes, send SOS': 'Oo, ipadala ang SOS',
-  'NOT SENT YET. Trying…': 'HINDI PA NAIPAPADALA. Sinusubukan…',
+  'SOS NOT SENT yet. Trying…': 'HINDI PA NAIPAPADALA ang SOS. Sinusubukan…',
   'Call now if you can. If not, move to where there is signal. This phone keeps trying.':
     'Tumawag na kung kaya. Kung hindi, lumipat sa may signal. Patuloy na susubok ang phone na ito.',
   'The office has your SOS': 'Nasa opisina na ang SOS mo',
@@ -214,7 +214,11 @@ export const FILIPINO = {
   'Yes, I am safe': 'Oo, ligtas na ako',
   'No, I still need help': 'Hindi, kailangan ko pa ng tulong',
   'I am in danger again': 'Nanganganib ulit ako',
-  'Nobody there has opened it yet.': 'Wala pang nagbubukas nito roon.',
+  'Nobody there has opened it yet. Call them.': 'Wala pang nagbubukas nito roon. Tawagan sila.',
+  'Nobody has opened your SOS yet': 'Wala pang nagbubukas ng SOS mo',
+  'Somebody has opened your SOS': 'May nagbukas na ng SOS mo',
+  'It got there at {time}.': 'Dumating ito roon ng {time}.',
+  'They answered at {time}.': 'Sumagot sila ng {time}.',
   'Somebody there opened it, {time}.': 'May nagbukas na nito roon, {time}.',
   'They wrote down that you are safe.': 'Isinulat nila na ligtas ka.',
   'They wrote down that help is with you.': 'Isinulat nila na may tulong na sa iyo.',
@@ -228,7 +232,7 @@ export const FILIPINO = {
   // No job
   'You can be called': 'Puwede kang tawagin',
   'No job now. This phone rings when the office needs you. Keep its sound on.':
-    'Walang trabaho ngayon. Tutunog ang phone kapag kailangan ka. Buksan ang tunog nito.',
+    'Wala kang pupuntahan ngayon. Tutunog ang phone kapag kailangan ka. Buksan ang tunog nito.',
   'Checking…': 'Tinitingnan…',
   'One moment.': 'Sandali lang.',
   'No signal': 'Walang signal',

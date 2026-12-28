@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef } from 'react'
-import { Link } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { Bell, CloudOff } from 'lucide-react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { kmBetween } from '@bantayog/shared-validators'
 import { MAP_TILES } from '@bantayog/shared-ui/map-tiles'
-import { Notice } from '../components/ui'
+import { Button, Notice } from '../components/ui'
 import { useJobs } from '../data/Jobs'
 import { isWorking } from '../data/job'
 import { useMyPlace, type Place } from '../hooks/useMyPlace'
@@ -26,6 +26,7 @@ interface Pin extends Place {
 
 /** What the province already made public, nearest first, and my own job. */
 export function AroundPage() {
+  const navigate = useNavigate()
   const { items, error, loading } = usePublicFeed()
   const { open } = useJobs()
   const here = useMyPlace()
@@ -63,9 +64,9 @@ export function AroundPage() {
     <Frame>
       <h1>{t('Around me')}</h1>
       <PinMap pins={pins} />
-      <Link to="/alerts">
-        <Notice icon={Bell}>{t('Official warnings')}</Notice>
-      </Link>
+      <Button start icon={Bell} onClick={() => void navigate('/alerts')}>
+        {t('Official warnings')}
+      </Button>
       <h2>{t('Confirmed emergencies')}</h2>
       {error !== null && (
         <Notice tone="warn" icon={CloudOff} role="alert">

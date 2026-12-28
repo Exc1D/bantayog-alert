@@ -268,6 +268,21 @@ describe('updates that wait on the phone', () => {
     expect(outbox.refused('u').map(({ update }) => update.kind)).toEqual(['sos'])
   })
 
+  it('says "on the way to the new place" and "there" in the order they were tapped', async () => {
+    const arrived: string[] = []
+    const slow: Send = async ({ update }) => {
+      if (update.kind !== 'say') return
+      // The first one takes longer.
+      for (let i = arrived.length === 0 ? 20 : 0; i > 0; i -= 1) await Promise.resolve()
+      arrived.push(update.text)
+    }
+    const outbox = box(slow)
+    outbox.add('u', 'job', [{ kind: 'say', text: 'We go to the new place' }])
+    outbox.add('u', 'job', [{ kind: 'say', text: 'We are at the new place' }])
+    await outbox.send('u')
+    expect(arrived).toEqual(['We go to the new place', 'We are at the new place'])
+  })
+
   it('sends "off duty" and "ready again" in the order they were tapped', async () => {
     const order: string[] = []
     const outbox = box(({ update }) => {

@@ -17,6 +17,10 @@
   gap: 8px;
 }
 
+.line svg {
+  flex: none;
+}
+
 .live {
   color: var(--soft);
 }
