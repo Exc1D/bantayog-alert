@@ -1,4 +1,11 @@
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type PointerEvent,
+  type ReactNode,
+} from 'react'
 import {
   BatteryLow,
   Camera,
@@ -11,8 +18,10 @@ import {
 import { Notice, SteadyButton } from '../components/ui'
 import { useJobs } from '../data/Jobs'
 import { isWaiting } from '../data/outbox'
-import { isWorking, type JobNow } from '../data/job'
+import { isWorking, type Job, type JobNow } from '../data/job'
+import { sosState } from '../job/sos'
 import { SosButton } from '../job/SosButton'
+import { useSosHold } from '../job/SosHold'
 import { t } from '../lib/language'
 import { ANSWERS_BODY, isBody } from '../lib/touch'
 import { needsScreen, useCamera } from './Camera'
@@ -167,25 +176,92 @@ function AimScreen({ job }: { job: JobNow }) {
 /** How far a finger goes up to open it. */
 const SLIDE_PX = 90
 
+/** Whether the office sees them, large enough for one look down. */
+function OnChest({ job }: { job: JobNow }) {
+  const [Icon, words] = useWords(job)
+  return (
+    <>
+      <Icon size={44} aria-hidden="true" />
+      <strong role="status">{words}</strong>
+    </>
+  )
+}
+
+/** They can be in danger on any of these, also when it was just called off. */
+function useSosJob(camera: JobNow | undefined): Job | undefined {
+  const { open, ended, sos } = useJobs()
+  // One that is out already is on the screen behind this. After an answer they may need another.
+  if (sos.some((one) => sosState(one) !== 'answered')) return undefined
+  return camera ?? open.find(({ now }) => isWorking(now)) ?? ended[0]
+}
+
+function HowToOpen({ isHeld }: { isHeld: boolean }) {
+  const { isHeld: isSosHeld } = useSosHold()
+  const words = isHeld ? t('Now slide up') : t('To open: hold, then slide up')
+  return (
+    <span className={styles.slide}>
+      <ChevronsUp size={32} aria-hidden="true" />
+      {/* The thumb covers the button. */}
+      {isSosHeld ? `SOS: ${t('Keep holding')}` : words}
+    </span>
+  )
+}
+
+/** One finger that stays for a moment and then goes up. Nothing else opens it. */
+function useSlideUp(onOpen: () => void) {
+  const held = useRef<{ y: number; at: number }>(undefined)
+  const [isHeld, setIsHeld] = useState(false)
+  const letGo = () => {
+    held.current = undefined
+    setIsHeld(false)
+  }
+  const touches = {
+    onPointerDown: (event: PointerEvent) => {
+      if (!event.isPrimary || isBody(event)) return
+      held.current = { y: event.clientY, at: performance.now() }
+      setIsHeld(true)
+    },
+    onPointerMove: (event: PointerEvent) => {
+      const from = held.current
+      if (!from || !event.isPrimary) return
+      const isLong = performance.now() - from.at >= HOLD_MS
+      if (isBody(event)) letGo()
+      else if (isLong && from.y - event.clientY >= SLIDE_PX) onOpen()
+    },
+    onPointerUp: letGo,
+    onPointerCancel: letGo,
+  }
+  return { isHeld, letGo, touches }
+}
+
 /**
  * On their chest. Nearly black, so that it shows nobody where they are and saves the
  * battery. When something urgent comes it is a window: they see and hear it, and the
  * wet shirt against the screen still cannot answer for them.
  */
-function ChestScreen({ job, isWindow }: { job: JobNow; isWindow: boolean }) {
-  const { sos } = useJobs()
+function ChestScreen({ job, isWindow }: { job: JobNow | undefined; isWindow: boolean }) {
   const { setIsDark } = useCamera()
-  const held = useRef<{ y: number; at: number }>(undefined)
-  const [isHeld, setIsHeld] = useState(false)
-  const [Icon, words] = useWords(job)
-  const letGo = () => {
-    held.current = undefined
-    setIsHeld(false)
+  const sosJob = useSosJob(job)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const { isHeld, letGo, touches } = useSlideUp(() => {
+    setIsDark(false)
+  })
+  // Over everything, also over a question that they left open. What they typed stays there.
+  const lock = () => {
+    if (!dialog.current?.open) dialog.current?.showModal()
   }
+  useEffect(lock, [])
   return (
-    <div
+    <dialog
+      ref={dialog}
       {...{ [ANSWERS_BODY]: '' }}
       className={`${styles.chest ?? ''} ${isWindow ? (styles.window ?? '') : ''}`}
+      aria-label={t('The screen is locked')}
+      // The back gesture is a slide from the side: a shirt can do that.
+      onCancel={(event) => {
+        event.preventDefault()
+      }}
+      onClose={lock}
       // Two at once is a body, not a finger.
       onPointerDownCapture={(event) => {
         if (!event.isPrimary) letGo()
@@ -194,19 +270,7 @@ function ChestScreen({ job, isWindow }: { job: JobNow; isWindow: boolean }) {
       <button
         type="button"
         className={styles.wake}
-        onPointerDown={(event) => {
-          if (!event.isPrimary || isBody(event)) return
-          held.current = { y: event.clientY, at: performance.now() }
-          setIsHeld(true)
-        }}
-        onPointerMove={({ clientY, isPrimary }) => {
-          const from = held.current
-          if (!from || !isPrimary) return
-          const isLong = performance.now() - from.at >= HOLD_MS
-          if (isLong && from.y - clientY >= SLIDE_PX) setIsDark(false)
-        }}
-        onPointerUp={letGo}
-        onPointerCancel={letGo}
+        {...touches}
         onContextMenu={(event) => {
           event.preventDefault()
         }}
@@ -215,30 +279,21 @@ function ChestScreen({ job, isWindow }: { job: JobNow; isWindow: boolean }) {
           if (detail === 0) setIsDark(false)
         }}
       >
-        {!isWindow && (
-          <>
-            <Icon size={44} aria-hidden="true" />
-            <strong role="status">{words}</strong>
-          </>
-        )}
-        <span className={styles.slide}>
-          <ChevronsUp size={32} aria-hidden="true" />
-          {isHeld ? t('Now slide up') : t('To open: hold, then slide up')}
-        </span>
+        {job && !isWindow && <OnChest job={job} />}
+        <HowToOpen isHeld={isHeld} />
       </button>
-      {/* One that is out already is on the screen behind this. */}
-      {sos.length === 0 && (
+      {sosJob && (
         <div className={styles.sos}>
-          <SosButton job={job} isOnChest />
+          <SosButton job={sosJob} isOnChest />
         </div>
       )}
-    </div>
+    </dialog>
   )
 }
 
 /**
- * `whole` is in place of the page. `lock` lies over it: something urgent is there while
- * the phone is on their chest, and it stays locked until they open it.
+ * `whole` is in place of the page. `lock` lies over it for as long as the phone is on
+ * their chest: black, or a window to whatever is urgent.
  */
 export function useCameraScreen(isCovered: boolean): { whole?: ReactNode; lock?: ReactNode } {
   const jobs = useJobs()
@@ -254,7 +309,5 @@ export function useCameraScreen(isCovered: boolean): { whole?: ReactNode; lock?:
   }, [mustStop, isOn, aim, setIsDark])
   const aimed = jobs.open.find(({ id, now }) => id === aiming && isWorking(now))
   if (aimed && !isNeeded) return { whole: <AimScreen key={aimed.id} job={aimed} /> }
-  if (!job || !isDark) return {}
-  const chest = <ChestScreen job={job} isWindow={isNeeded} />
-  return isNeeded ? { lock: chest } : { whole: chest }
+  return isDark ? { lock: <ChestScreen job={job} isWindow={isNeeded || !isOn} /> } : {}
 }

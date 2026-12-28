@@ -14,11 +14,13 @@ import { httpsCallable } from 'firebase/functions'
 import { functions } from '../app/firebase'
 import { useJobs } from '../data/Jobs'
 import { isWorking, type JobNow } from '../data/job'
-import { keepBeeping, lookedAt } from '../lib/alarm'
+import { keepBeeping, lookedAt, tick } from '../lib/alarm'
+import { t } from '../lib/language'
 import { ignoreBody } from '../lib/touch'
 import { placeName, typeName } from '../lib/words'
 import { getBatteryPercentage } from '../services/telemetry-client'
 import { createEye, NOBODY, type Eye, type Reply, type LookedAt } from './eye'
+import styles from './Camera.module.css'
 import { dropOldVideos } from './videos'
 
 /** Calls and an SOS need the rest of it. */
@@ -173,7 +175,38 @@ function useDark(isOn: boolean) {
       document.removeEventListener('keydown', wait)
     }
   }, [isLit])
-  return { isDark: isOn && isDark, setIsDark }
+  // Not only while the camera is on. When the job is called off or the battery is low, it
+  // goes off by itself, and the phone still lies against them.
+  return { isDark, setIsDark }
+}
+
+const SAID_MS = 3_000
+
+/** Says why nothing happened: it can also be a flat thumb in a thick glove. */
+function IgnoresBody() {
+  const [saidAt, setSaidAt] = useState<number>()
+  useEffect(
+    () =>
+      ignoreBody(() => {
+        setSaidAt(performance.now())
+        tick()
+      }),
+    [],
+  )
+  useEffect(() => {
+    if (saidAt === undefined) return
+    const timer = setTimeout(setSaidAt, SAID_MS, undefined)
+    return () => {
+      clearTimeout(timer)
+    }
+  }, [saidAt])
+  return (
+    saidAt !== undefined && (
+      <p className={styles.fingertip} role="status">
+        {t('Use one fingertip')}
+      </p>
+    )
+  )
 }
 
 /**
@@ -201,7 +234,6 @@ export function CameraProvider({ children }: { children: ReactNode }) {
   const seen = useEye(uid, job)
   useLookedAt(seen)
   useAwake(isOn)
-  useEffect(() => (isOn ? ignoreBody() : undefined), [isOn])
   const lowBattery = useBattery(isOn, () => {
     turn(null)
     setWasLow(true)
@@ -218,5 +250,10 @@ export function CameraProvider({ children }: { children: ReactNode }) {
     () => ({ job, seen, lowBattery, wasLow, aiming, aim, isDark, setIsDark, turn }),
     [job, seen, lowBattery, wasLow, aiming, isDark, setIsDark, turn],
   )
-  return <CameraContext value={camera}>{children}</CameraContext>
+  return (
+    <CameraContext value={camera}>
+      {children}
+      {isOn && <IgnoresBody />}
+    </CameraContext>
+  )
 }

@@ -32,8 +32,14 @@ vi.mock('./eye', () => ({
     return { look: eye.look, stop: eye.stop }
   },
 }))
-const jobs = vi.hoisted(() => ({ open: [] as unknown[], sos: [] as unknown[], tell: vi.fn() }))
+const jobs = vi.hoisted(() => ({
+  ended: [],
+  open: [] as unknown[],
+  sos: [] as unknown[],
+  tell: vi.fn(),
+}))
 vi.mock('../data/Jobs', () => ({ useJobs: () => ({ uid: 'u', ...jobs }) }))
+vi.mock('../job/SosHold', () => ({ useSosHold: () => ({ isHeld: false }) }))
 vi.mock('../job/SosButton', async (original) => ({
   ...(await original<object>()),
   SosButton: () => <button type="button">SOS</button>,
@@ -94,7 +100,7 @@ function show(more: Partial<JobNow> = {}) {
   }
 }
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
-const LOCK = '[data-answers-body]'
+const isLocked = () => document.querySelector('dialog[open]') !== null
 const HOLD = /hold, then slide up|Now slide up/i
 const FINGER = { isPrimary: true, width: 40, height: 40 }
 const told = (on: boolean) => ['j1', [{ kind: 'camera', on }]]
@@ -161,24 +167,40 @@ it('is not opened by a wet shirt: a tap does nothing, a hold does', async () => 
 it('shows a call and an SOS, and keeps them locked until they slide', async () => {
   const change = show({ isCameraOn: true })
   await wait(60_000)
-  expect(screen.queryByRole('button', { name: 'I am going' })).toBeNull()
+  expect(isLocked()).toBe(true)
   change({ isCameraOn: true }, { calls: [job({ id: 'j2', now: 'asked', stage: 'asked' })] })
   // It lies over the buttons, so the shirt presses nothing.
   expect(screen.getByRole('button', { name: 'I am going' })).toBeInTheDocument()
-  expect(document.querySelector(LOCK)).toBeInTheDocument()
+  expect(isLocked()).toBe(true)
   expect(screen.getByRole('button', { name: 'SOS' })).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: HOLD }), { detail: 0 })
-  expect(document.querySelector(LOCK)).toBeNull()
+  expect(isLocked()).toBe(false)
   // They have said yes, and read now where it is. It goes dark again by itself.
   change({ isCameraOn: true }, { calls: [job({ id: 'j2', now: 'said_yes' })] })
   await wait(50_000)
-  expect(document.querySelector(LOCK)).toBeNull()
+  expect(isLocked()).toBe(false)
   await wait(11_000)
-  expect(screen.queryByRole('button', { name: 'I am going' })).toBeNull()
+  expect(isLocked()).toBe(true)
   // Two loose touches must not say "I am safe now".
-  change({ isCameraOn: true }, { sos: [job()] })
-  expect(document.querySelector(LOCK)).toBeInTheDocument()
+  change({ isCameraOn: true }, { sos: [job({ sosAt: 5 })] })
+  expect(isLocked()).toBe(true)
   expect(screen.queryByRole('button', { name: 'SOS' })).toBeNull()
+  // Once it was answered they can be in danger again.
+  change({ isCameraOn: true }, { sos: [job({ sosAnsweredAt: 9 })] })
+  expect(screen.getByRole('button', { name: 'SOS' })).toBeInTheDocument()
+})
+
+it('stays locked when the camera goes off by itself: the phone is still on their chest', async () => {
+  const change = show({ isCameraOn: true })
+  await wait(60_000)
+  battery.getBatteryPercentage.mockResolvedValue(19)
+  await wait(60_000)
+  expect(jobs.tell.mock.calls).toEqual([told(false)])
+  change({})
+  expect(isLocked()).toBe(true)
+  expect(screen.getByText(/What is left of the battery/)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: HOLD }), { detail: 0 })
+  expect(isLocked()).toBe(false)
 })
 
 it('lets no body press a button while the camera is on', async () => {
@@ -191,6 +213,7 @@ it('lets no body press a button while the camera is on', async () => {
   }
   press({ width: 200, height: 60 })
   expect(answer).not.toHaveBeenCalled()
+  expect(screen.getByText('Use one fingertip')).toBeInTheDocument()
   press({ width: 40, height: 40 })
   expect(answer).toHaveBeenCalledOnce()
   change({})

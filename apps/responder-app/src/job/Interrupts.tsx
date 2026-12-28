@@ -50,16 +50,7 @@ function OnTop({ children }: { children: ReactNode }) {
   const isSosPage = isOnSos(pathname, [...open, ...sos])
   const { whole: camera, lock } = useCameraScreen(isSosPage || urgent !== null)
   const { waiting, answering } = useQuestion()
-  if (isSosPage) {
-    return (
-      <>
-        {children}
-        {lock}
-      </>
-    )
-  }
-  if (camera) return camera
-  return (
+  const page = (
     <div className={styles.whole}>
       <SosBar />
       <OtherCalls />
@@ -67,8 +58,13 @@ function OnTop({ children }: { children: ReactNode }) {
       {!urgent && <CameraBar />}
       <JustTold />
       {urgent ?? answering ?? children}
-      {lock}
     </div>
+  )
+  return (
+    <>
+      {isSosPage ? children : (camera ?? page)}
+      {lock}
+    </>
   )
 }
 

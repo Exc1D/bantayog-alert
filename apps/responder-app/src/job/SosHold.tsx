@@ -84,21 +84,23 @@ export function SosHoldProvider({ children }: { children: ReactNode }) {
       setNow(held.isSecondTap && isTap ? null : { job: held.job, step: 'asking' })
     }
     // Rain falls on it too. Only a body takes the finger away.
-    const more = (touch: PointerEvent) => {
-      if (!held.isOnChest || touch.pointerId === held.pointerId || !isBody(touch)) return
-      setNow({ job: held.job, step: 'missed' })
+    const press = (touch: PointerEvent) => {
+      // It can start as small as a finger, and then the shirt lies down on it.
+      if (held.isOnChest && isBody(touch)) setNow({ job: held.job, step: 'missed' })
     }
     // The button may be gone by now, so a long press could open a menu on what is there.
     const noMenu = (event: Event) => {
       event.preventDefault()
     }
-    window.addEventListener('pointerdown', more, true)
+    window.addEventListener('pointerdown', press, true)
+    window.addEventListener('pointermove', press, true)
     window.addEventListener('pointerup', stop)
     window.addEventListener('pointercancel', stop)
     window.addEventListener('contextmenu', noMenu)
     return () => {
       clearTimeout(timer)
-      window.removeEventListener('pointerdown', more, true)
+      window.removeEventListener('pointerdown', press, true)
+      window.removeEventListener('pointermove', press, true)
       window.removeEventListener('pointerup', stop)
       window.removeEventListener('pointercancel', stop)
       window.removeEventListener('contextmenu', noMenu)

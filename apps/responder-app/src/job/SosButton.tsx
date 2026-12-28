@@ -3,6 +3,7 @@ import { Button } from '../components/ui'
 import type { Job } from '../data/job'
 import type { Words } from '../lib/filipino'
 import { t } from '../lib/language'
+import { ANSWERS_BODY } from '../lib/touch'
 import { useSosHold } from './SosHold'
 import styles from './Job.module.css'
 
@@ -23,6 +24,8 @@ export function SosButton({ job, isOnChest = false }: { job: Job; isOnChest?: bo
       look={isHeld ? 'danger' : 'sos'}
       icon={Siren}
       className={styles.hold}
+      // A flat thumb in a glove is wide too. The hold is what keeps a body out here.
+      {...{ [ANSWERS_BODY]: '' }}
       aria-label={t('SOS: I am in danger. Hold to send')}
       onContextMenu={(event) => {
         event.preventDefault()

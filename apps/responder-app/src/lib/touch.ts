@@ -8,12 +8,14 @@ export const isBody = ({ width, height }: Contact) => Math.max(width, height) > 
 export const ANSWERS_BODY = 'data-answers-body'
 
 /** The phone lies on their chest with the screen on: a body must not press any button. */
-export function ignoreBody(): () => void {
+export function ignoreBody(onIgnored: () => void): () => void {
   let isIgnored = false
   const down = (event: PointerEvent) => {
     const { target } = event
     isIgnored = isBody(event) && !(target instanceof Element && target.closest(`[${ANSWERS_BODY}]`))
-    if (isIgnored) event.stopPropagation()
+    if (!isIgnored) return
+    event.stopPropagation()
+    onIgnored()
   }
   const click = (event: MouseEvent) => {
     // A keyboard or a screen reader has no finger to measure.

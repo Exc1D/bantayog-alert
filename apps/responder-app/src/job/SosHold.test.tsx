@@ -62,6 +62,11 @@ it('takes no shirt for a finger, and still sends for a finger', async () => {
   await wait(3_000)
   expect(jobs.callForHelp).not.toHaveBeenCalled()
   fireEvent.pointerUp(button, FINGER)
+  // It starts like a finger, and then the shirt lies down on it.
+  fireEvent.pointerDown(button, FINGER)
+  fireEvent.pointerMove(button, { ...FINGER, width: 180 })
+  await wait(3_000)
+  expect(jobs.callForHelp).not.toHaveBeenCalled()
   fireEvent.pointerDown(button, FINGER)
   // A browser tells the window about this same touch only now, and then it rains.
   fireEvent.pointerDown(document.body, FINGER)

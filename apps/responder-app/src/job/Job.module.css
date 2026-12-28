@@ -4,6 +4,10 @@
   height: 100dvh;
 }
 
+.whole > * {
+  flex: none;
+}
+
 .whole > :last-child {
   flex: 1;
   min-height: 0;

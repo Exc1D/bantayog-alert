@@ -52,6 +52,40 @@
   inset: 0;
 }
 
+/* In the top layer: over a question that was left open, and nothing behind it can be used. */
+.chest {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.chest::backdrop {
+  background: none;
+}
+
+.fingertip {
+  position: fixed;
+  z-index: 50;
+  left: 50%;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  margin: 0;
+  padding: 12px 20px;
+  border: 2px solid var(--edge);
+  border-radius: 14px;
+  background: #000;
+  color: #fff;
+  font-size: 1.25rem;
+  font-weight: 700;
+  pointer-events: none;
+  translate: -50% 0;
+  inset-block-start: 40%;
+}
+
 .view {
   flex: 1;
   width: 100%;
