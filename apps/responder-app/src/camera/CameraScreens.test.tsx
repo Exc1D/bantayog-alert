@@ -75,7 +75,7 @@ function Page() {
   if (whole) return whole
   return (
     <>
-      <CameraBar />
+      <CameraBar isShort={false} />
       <CameraWasLow />
       <Start />
       <button type="button" onClick={answer}>
@@ -101,7 +101,7 @@ function show(more: Partial<JobNow> = {}) {
 }
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
 const isLocked = () => document.querySelector('dialog[open]') !== null
-const HOLD = /hold, then slide up|Now slide up/i
+const HOLD = /hold with one fingertip, then slide up|Now slide up/i
 const FINGER = { isPrimary: true, width: 40, height: 40 }
 const told = (on: boolean) => ['j1', [{ kind: 'camera', on }]]
 

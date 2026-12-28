@@ -557,7 +557,8 @@ export const FILIPINO = {
   'The office wants to look. Connecting…': 'Gustong manood ng opisina. Kumokonekta…',
   'The office does not get your picture. Use the radio.':
     'Hindi nakikita ng opisina ang camera mo. Gamitin ang radyo.',
-  'To open: hold, then slide up': 'Para buksan: i-hold, tapos i-slide pataas',
+  'To open: hold with one fingertip, then slide up':
+    'Para buksan: i-hold ng dulo ng isang daliri, tapos i-slide pataas',
   'Now slide up': 'I-slide na pataas',
   'SOS NOT SENT': 'HINDI naipadala ang SOS',
   'No signal. The office cannot look': 'Walang signal. Hindi makakapanood ang opisina',

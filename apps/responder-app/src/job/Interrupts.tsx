@@ -1,6 +1,15 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { Check, ChevronRight, MapPin, Megaphone, Navigation, Phone, Siren } from 'lucide-react'
+import {
+  Check,
+  ChevronRight,
+  CircleSlash2,
+  MapPin,
+  Megaphone,
+  Navigation,
+  Phone,
+  Siren,
+} from 'lucide-react'
 import { CameraBar, useCameraScreen } from '../camera/CameraScreens'
 import { StatusBar } from '../components/StatusBar'
 import { ButtonLink, SteadyButton } from '../components/ui'
@@ -11,7 +20,7 @@ import { useOffice } from '../hooks/useOffice'
 import { keepBeeping } from '../lib/alarm'
 import type { Words } from '../lib/filipino'
 import { t, translated } from '../lib/language'
-import { AT_NEW_PLACE, newsText, TO_NEW_PLACE } from '../lib/words'
+import { AT_NEW_PLACE, newsText, placeName, stageName, TO_NEW_PLACE, typeName } from '../lib/words'
 import { goToNewPlace, heldThere } from './new-place'
 import { AskBar, AskScreen } from './AskScreen'
 import { CallScreen } from './CallScreen'
@@ -45,25 +54,42 @@ const isOnSos = (pathname: string, own: Job[]) =>
 function OnTop({ children }: { children: ReactNode }) {
   const { pathname } = useLocation()
   const { open, ended, sos } = useJobs()
-  const urgent = whole(open, ended[0])
+  const old = ended.filter((off) => isOldNews(off, open))
+  const urgent = whole(
+    open,
+    ended.find((off) => !old.includes(off)),
+  )
   // Only their own SOS. The one in practice must not keep a real call away.
   const isSosPage = isOnSos(pathname, [...open, ...sos])
   const { whole: camera, lock } = useCameraScreen(isSosPage || urgent !== null)
-  const { waiting, answering } = useQuestion()
+  const question = useQuestion()
+  const oldNews = useOldNews(old)
   const page = (
     <div className={styles.whole}>
       <SosBar />
       <OtherCalls />
-      {!urgent && waiting}
-      {!urgent && <CameraBar />}
+      {!urgent && <CanWait question={question.waiting} oldNews={oldNews.waiting} />}
       <JustTold />
-      {urgent ?? answering ?? children}
+      {urgent ?? oldNews.reading ?? question.answering ?? children}
     </div>
   )
   return (
     <>
       {isSosPage ? children : (camera ?? page)}
       {lock}
+    </>
+  )
+}
+
+/** Four bars leave no room for the job. A call and an SOS come first, what is old waits. */
+function CanWait({ question, oldNews }: { question: ReactNode; oldNews: ReactNode }) {
+  const { open, sos } = useJobs()
+  const isCrowded = sos.length > 0 || open.some(({ now }) => now === 'asked')
+  return (
+    <>
+      {question}
+      {!isCrowded && oldNews}
+      <CameraBar isShort={isCrowded} />
     </>
   )
 }
@@ -79,6 +105,47 @@ function useQuestion(): { waiting?: ReactNode; answering?: ReactNode } {
   return ask.id === openId
     ? { answering: <AskScreen key={ask.id} ask={ask} onClose={open(null)} /> }
     : { waiting: <AskBar key={ask.id} ask={ask} onOpen={open(ask.id)} /> }
+}
+
+/** When they last said that they are on this job. The office may not have the yes yet. */
+const lastYes = ({ sentAt, changedAt, waiting }: JobNow) =>
+  Math.max(
+    sentAt,
+    changedAt,
+    ...waiting.map(({ at, update }) => (update.kind === 'accept' ? at : 0)),
+  )
+
+/**
+ * They said yes to another job after this one was off. "Stop if you are on the way" over
+ * that job would stop the team that somebody else waits for.
+ */
+const isOldNews = (off: Job, open: JobNow[]) =>
+  open.some((job) => isWorking(job.now) && lastYes(job) > off.changedAt)
+
+/** A bar for each, and the whole of it when they tap it. */
+function useOldNews(old: Job[]): { waiting: ReactNode; reading?: ReactNode } {
+  const [openId, setOpenId] = useState<string | null>(null)
+  const reading = old.find(({ id }) => id === openId)
+  if (reading) return { waiting: null, reading: <EndedScreen key={reading.id} job={reading} /> }
+  return {
+    waiting: old.map((off) => (
+      <button
+        key={off.id}
+        type="button"
+        className={`${styles.other ?? ''} ${styles.strip ?? ''}`}
+        onClick={() => {
+          setOpenId(off.id)
+        }}
+      >
+        <CircleSlash2 size={24} aria-hidden="true" />
+        <span>
+          <strong className={styles.first}>{stageName(off.stage)}</strong> {typeName(off.type)},{' '}
+          {placeName(off)}
+        </span>
+        <ChevronRight size={24} aria-hidden="true" />
+      </button>
+    )),
+  }
 }
 
 /** News that comes in while they read is new news: a tap for the first must not count for it. */

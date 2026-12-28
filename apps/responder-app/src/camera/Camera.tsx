@@ -154,8 +154,15 @@ function useAwake(isOn: boolean) {
   }, [isOn])
 }
 
+const LOCKED = 'bantayog.responder.locked'
+
 function useDark(isOn: boolean) {
-  const [isDark, setIsDark] = useState(false)
+  // The page can start again while the phone hangs on their chest.
+  const [isDark, setIsDark] = useState(() => sessionStorage.getItem(LOCKED) !== null)
+  useEffect(() => {
+    if (isDark) sessionStorage.setItem(LOCKED, 'yes')
+    else sessionStorage.removeItem(LOCKED)
+  }, [isDark])
   const isLit = isOn && !isDark
   useEffect(() => {
     if (!isLit) return

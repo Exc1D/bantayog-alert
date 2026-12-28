@@ -7,14 +7,14 @@
   padding: 6px 8px 6px 16px;
   border-bottom: 1px solid var(--edge);
   background: var(--raised);
-  font-size: 1.125rem;
+  font-size: min(1.125rem, 6vw);
   font-weight: 700;
   line-height: 1.25;
 }
 
 /* With very big letters the button goes under the words. */
 .bar > span {
-  flex: 1 1 9em;
+  flex: 1 1 6em;
 }
 
 .bar svg {

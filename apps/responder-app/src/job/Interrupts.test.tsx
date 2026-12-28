@@ -473,6 +473,39 @@ describe('SOS', () => {
 })
 
 describe('what the office changes', () => {
+  it('does not say "stop" to a team that said yes to another job after that', async () => {
+    const off = at('called_off', { id: 'j0', barangay: 'Barangay IV', changedAt: 50 })
+    const fire = { type: 'fire', barangay: 'Barangay II', sentAt: 60, changedAt: 60 } as const
+    const change = show([at('asked', fire)], { ended: [off], ...JOB })
+    expect(screen.getByRole('button', { name: "I'm going" })).toBeInTheDocument()
+
+    change({ open: [at('said_yes', fire)] })
+    expect(screen.getByRole('button', { name: "I'm on my way" })).toBeInTheDocument()
+    expect(screen.queryByText(/Stop if you are on the way/)).toBeNull()
+
+    // The old news is not lost, it waits.
+    await tap(/^Called off.*Barangay IV/)
+    expect(screen.getByText(/Stop if you are on the way/)).toBeInTheDocument()
+    await tap('OK, I know')
+    expect(jobs.know).toHaveBeenCalledWith('j0')
+  })
+
+  it('knows a yes to an older call too, before the office has it', () => {
+    const off = at('called_off', { id: 'j0', changedAt: 50 })
+    const yes = saved({ kind: 'accept' }, { at: 60 })
+    show([job({ now: 'said_yes', sentAt: 40, changedAt: 40, waiting: [yes] })], {
+      ended: [off],
+      ...JOB,
+    })
+    expect(screen.queryByText(/Stop if you are on the way/)).toBeNull()
+  })
+
+  it('stops them when a job is off after their last yes', () => {
+    const off = at('called_off', { id: 'j0', changedAt: 90 })
+    show([at('said_yes', { sentAt: 60, changedAt: 70 })], { ended: [off], ...JOB })
+    expect(screen.getByText(/Stop if you are on the way/)).toBeInTheDocument()
+  })
+
   it('stops them until they say they know that the job is off', async () => {
     show([], { ended: [at('called_off')] })
     expect(screen.getByText(/not needed there any more/i)).toBeInTheDocument()

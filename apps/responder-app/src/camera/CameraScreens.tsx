@@ -34,7 +34,7 @@ const AIM_MS = 8_000
 const HOLD_MS = 500
 
 /** Whether the office has been told, in the words of the person who carries it. */
-function useWords(job: JobNow): [LucideIcon, string] {
+function useWords(job: JobNow, isShort = false): [LucideIcon, string] {
   const { line } = useJobs()
   const { seen } = useCamera()
   if (seen.isBlocked) return [CameraOff, t('The camera does not work. Turn it off and on again.')]
@@ -45,22 +45,20 @@ function useWords(job: JobNow): [LucideIcon, string] {
   }
   if (line === 'lost') return [CloudOff, t('No signal. The office cannot look')]
   const isTold = !job.waiting.some((one) => one.update.kind === 'camera' && isWaiting(one))
-  return [
-    Camera,
-    isTold ? t('Camera on. Nobody is looking') : t('Camera on. The office does not know yet'),
-  ]
+  if (!isTold) return [Camera, t('Camera on. The office does not know yet')]
+  return [Camera, isShort ? t('Camera on') : t('Camera on. Nobody is looking')]
 }
 
 /** On every page while it is on, so that it is never on without them knowing. */
-export function CameraBar() {
+export function CameraBar({ isShort }: { isShort: boolean }) {
   const { job } = useCamera()
-  return job ? <Bar job={job} /> : null
+  return job ? <Bar job={job} isShort={isShort} /> : null
 }
 
-function Bar({ job }: { job: JobNow }) {
+function Bar({ job, isShort }: { job: JobNow; isShort: boolean }) {
   const { seen, lowBattery, turn } = useCamera()
   const isLive = seen.look === 'live'
-  const [Icon, words] = useWords(job)
+  const [Icon, words] = useWords(job, isShort)
   return (
     <div className={`${styles.bar ?? ''} ${isLive ? (styles.seen ?? '') : ''}`}>
       <Icon size={24} aria-hidden="true" />
@@ -197,7 +195,7 @@ function useSosJob(camera: JobNow | undefined): Job | undefined {
 
 function HowToOpen({ isHeld }: { isHeld: boolean }) {
   const { isHeld: isSosHeld } = useSosHold()
-  const words = isHeld ? t('Now slide up') : t('To open: hold, then slide up')
+  const words = isHeld ? t('Now slide up') : t('To open: hold with one fingertip, then slide up')
   return (
     <span className={styles.slide}>
       <ChevronsUp size={32} aria-hidden="true" />
