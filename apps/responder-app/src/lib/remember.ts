@@ -20,3 +20,14 @@ export function remember(name: string, value: unknown): void {
     console.warn('[remember] could not save', name, err)
   }
 }
+
+/** Takes away everything whose name begins like this, except what is still needed. */
+export function forgetAll(beginning: string, except: string[] = []): void {
+  Object.keys(localStorage)
+    .filter((key) => key.startsWith(PREFIX + beginning))
+    .map((key) => key.slice(PREFIX.length))
+    .filter((name) => !except.includes(name))
+    .forEach((name) => {
+      remember(name, null)
+    })
+}

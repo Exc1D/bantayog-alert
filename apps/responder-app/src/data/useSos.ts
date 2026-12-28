@@ -98,5 +98,5 @@ export function useSos(uid: string, open: JobNow[], mine: Saved[]) {
     },
     [drop],
   )
-  return { sos, callForHelp, closeSos }
+  return { sos, sosJobs, callForHelp, closeSos }
 }

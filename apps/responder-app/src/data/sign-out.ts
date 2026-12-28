@@ -1,10 +1,12 @@
 import { signOut } from 'firebase/auth'
 import { arrayRemove, doc, updateDoc } from 'firebase/firestore'
 import { auth, db } from '../app/firebase'
+import { forgetCallers } from '../hooks/useCaller'
+import { forgetDraft, forgetWords } from '../lib/draft'
 import { recall, remember } from '../lib/remember'
 import { dropPushToken } from '../services/push-client'
 import { tokenStore } from './Reach'
-import { rememberJobs } from './seen-jobs'
+import { forgetLastJob, rememberJobs } from './seen-jobs'
 
 /** The next person on this phone must not get the calls of the one before. */
 async function stopRinging(uid: string): Promise<void> {
@@ -27,5 +29,10 @@ export async function leave(uid: string): Promise<void> {
     new Promise((resolve) => setTimeout(resolve, PATIENCE_MS)),
   ])
   rememberJobs(uid, [])
+  forgetLastJob(uid)
+  // What callers and this person wrote is not for the next one.
+  forgetCallers()
+  forgetWords()
+  forgetDraft()
   await signOut(auth)
 }

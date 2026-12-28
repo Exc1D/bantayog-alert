@@ -7,7 +7,7 @@ import {
   type TeamNews,
 } from '@bantayog/shared-validators'
 import { toMillis } from '../lib/to-millis'
-import type { Saved } from './outbox'
+import { isWaiting, type Saved } from './outbox'
 
 /** What the screens show: one word for each thing a person can be doing. */
 export type Stage =
@@ -74,7 +74,7 @@ export interface Job {
   backupWhat?: string
   replacedAt?: number
   /** The last thing this team told the office. Proof that it arrived. */
-  says?: { text: string; at: number }
+  says?: { text: string; at: number; gotAt?: number }
 }
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '')
@@ -102,7 +102,9 @@ function toPin(value: unknown, people: DispatchLifeSafety | undefined): Pin {
 
 function toSays(value: unknown): Job['says'] {
   const said = text(record(value).text)
-  return said ? { text: said, at: toMillis(record(value).at) ?? 0 } : undefined
+  if (!said) return undefined
+  const { at, gotAt } = record(value)
+  return { text: said, at: toMillis(at) ?? 0, gotAt: toMillis(gotAt) ?? toMillis(at) ?? 0 }
 }
 
 const toOutcome = (value: unknown) => (value === 'safe' || value === 'help_there' ? value : null)
@@ -173,7 +175,8 @@ const AFTER: Partial<Record<Saved['update']['kind'], Stage>> = {
 }
 
 const ENDED_BY_OFFICE: readonly Stage[] = ['called_off', 'someone_else', 'too_late']
-const isOpen = (stage: Stage) => ['asked', 'said_yes', 'on_the_way', 'at_scene'].includes(stage)
+export const isOpen = (stage: Stage) =>
+  ['asked', 'said_yes', 'on_the_way', 'at_scene'].includes(stage)
 
 export const isWorking = (stage: Stage) => isOpen(stage) && stage !== 'asked'
 export const endedByOffice = (stage: Stage) => ENDED_BY_OFFICE.includes(stage)
@@ -200,10 +203,63 @@ export interface JobNow extends Job {
   refused: Saved[]
 }
 
-/** A job, with what this phone still has to tell about it. */
+type Kind = Saved['update']['kind']
+const IN_ORDER = ['pending', 'accepted', 'acknowledged', 'en_route', 'on_scene', 'resolved']
+
+const ANSWERS: Partial<Record<Kind, string>> = { accept: 'accepted', decline: 'declined' }
+const ENDS: Partial<Record<Kind, string>> = { finish: 'resolved', stop: 'unable_to_complete' }
+
+/** The server's word for a job after this update, or null when the job has that already. */
+function newStatus(job: Job, update: Saved['update']): string | null {
+  if (!isOpen(job.stage)) return null
+  if (update.kind === 'step') {
+    return IN_ORDER.indexOf(update.to) > IN_ORDER.indexOf(job.status) ? update.to : null
+  }
+  const answer = job.stage === 'asked' ? ANSWERS[update.kind] : undefined
+  return answer ?? ENDS[update.kind] ?? null
+}
+
+function movedOn(job: Job, status: string | null, changedAt: number): Job {
+  const stage = status && STAGES[status]
+  return stage ? { ...job, status, stage, changedAt } : job
+}
+
+function inDanger(job: Job, sosAt: number, pressedAt: number): Job {
+  if (Math.max(job.sosAt ?? 0, job.sosAnsweredAt ?? 0) >= sosAt) return job
+  const { sosSeenAt: _, ...rest } = job
+  return { ...rest, sosAt, sosPressedAt: Math.min(sosAt, pressedAt) }
+}
+
+/**
+ * The job as the server has it, after an update that it took. Gives back the same job
+ * when there is nothing to add: then the phone's own copy shows it already.
+ */
+export function asTold(job: Job, { update, at, arrivedAt = 0, callAt }: Saved): Job {
+  // Sent to them again since then: that is a new call, and it must ring.
+  if (callAt !== undefined && callAt !== job.sentAt) return job
+  switch (update.kind) {
+    case 'backup':
+      if ((job.backupAt ?? 0) >= arrivedAt) return job
+      return { ...job, backupAt: arrivedAt, backupWhat: update.reason }
+    case 'say':
+      if ((job.says?.at ?? 0) >= arrivedAt) return job
+      return { ...job, says: { text: update.text, at: arrivedAt } }
+    case 'seen': {
+      const { news, ...rest } = job
+      return news?.at === update.newsAt ? rest : job
+    }
+    case 'sos':
+      return inDanger(job, arrivedAt, at)
+    default:
+      return movedOn(job, newStatus(job, update), arrivedAt)
+  }
+}
+
+/** A job as the office has it, with what this phone still has to tell about it. */
 export function withSaved(job: Job, mine: Saved[]): JobNow {
   const its = mine.filter(({ dispatchId }) => dispatchId === job.id)
-  const waiting = its.filter(({ isRefused }) => !isRefused)
+  const known = its.filter(({ arrivedAt }) => arrivedAt !== undefined).reduce(asTold, job)
+  const waiting = its.filter(isWaiting)
   const refused = its.filter(({ isRefused }) => isRefused)
-  return { ...job, now: stageNow(job, waiting), waiting, refused }
+  return { ...known, now: stageNow(known, waiting), waiting, refused }
 }

@@ -35,6 +35,10 @@ export const rememberLastJob = (uid: string, job: Job) => {
   remember(`last-job:${uid}`, { job, at: Date.now() })
 }
 
+export const forgetLastJob = (uid: string) => {
+  remember(`last-job:${uid}`, null)
+}
+
 /**
  * The jobs this phone has shown as open. When one of them is not open any more,
  * the responder must be told why, also when the app was closed at that moment.

@@ -5,7 +5,15 @@ import { t } from '../lib/language'
 import { useMyPlace } from '../hooks/useMyPlace'
 import { Notice } from '../components/ui'
 import type { Job } from '../data/job'
-import { dangerText, distance, peopleText, PIN_DOUBT, placeName, typeName } from '../lib/words'
+import {
+  dangerText,
+  distance,
+  peopleText,
+  PIN_DOUBT,
+  PIN_WARNING,
+  placeName,
+  typeName,
+} from '../lib/words'
 import styles from './Job.module.css'
 
 /** What it is and where. The first thing anyone needs, the same on every screen. */
@@ -26,6 +34,12 @@ export function JobFacts({ job }: { job: Job }) {
       <PeopleAtRisk job={job} />
       <div className={styles.place}>
         <p className={styles.where}>{placeName(job)}</p>
+        {job.pin !== 'exact' && (
+          <p className={styles.doubt}>
+            <MapPinOff size={22} strokeWidth={2.4} aria-hidden="true" />
+            <span>{t(PIN_WARNING)}</span>
+          </p>
+        )}
         {job.landmark && (
           <p className={styles.near}>{t('Near: {place}', { place: job.landmark })}</p>
         )}
@@ -37,7 +51,7 @@ export function JobFacts({ job }: { job: Job }) {
       </div>
       {job.pin !== 'exact' && (
         <Notice tone="warn" icon={MapPinOff}>
-          {t(PIN_DOUBT[job.pin])} {t('Ask before you go far.')}
+          {t(PIN_DOUBT[job.pin])}
         </Notice>
       )}
       {words && <p className={styles.near}>{t('Caller: “{words}”', { words })}</p>}

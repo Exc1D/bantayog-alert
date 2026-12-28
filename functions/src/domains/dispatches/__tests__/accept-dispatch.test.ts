@@ -102,6 +102,24 @@ async function seedDispatchJS(
 const itif = (condition: boolean) => (condition ? it : it.skip)
 
 describe('acceptDispatchCore', () => {
+  itif(available)('says yes again to a second tap, and writes nothing for it', async () => {
+    await seedReportAtStatusJS(testEnv!, 'report-again', 'assigned')
+    await seedDispatchJS(testEnv!, 'dispatch-again', 'report-again', 'responder-1', 'en_route')
+    await seedActiveAccount(testEnv!, {
+      ...{ uid: 'responder-1', role: 'responder', municipalityId: 'daet' },
+    })
+    await testEnv!.withSecurityRulesDisabled(async (ctx): Promise<void> => {
+      const db = ctx.firestore()
+      const result = await acceptDispatchCore(db as any, {
+        ...{ dispatchId: 'dispatch-again', idempotencyKey: crypto.randomUUID() },
+        ...{ actor: { uid: 'responder-1' }, now: Timestamp.now() },
+      })
+      expect(result.status).toBe('accepted')
+      const dispatch = await db.collection('dispatches').doc('dispatch-again').get()
+      expect(dispatch.data()?.status).toBe('en_route')
+    })
+  })
+
   itif(available)(
     'transitions a pending dispatch to accepted for the assigned responder',
     async () => {

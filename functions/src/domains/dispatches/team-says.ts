@@ -1,5 +1,11 @@
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
-import { FieldValue, Timestamp, type DocumentData, type Firestore } from 'firebase-admin/firestore'
+import {
+  FieldValue,
+  Timestamp,
+  type DocumentData,
+  type Firestore,
+  type Transaction,
+} from 'firebase-admin/firestore'
 import { z } from 'zod'
 import { BantayogError } from '@bantayog/shared-validators'
 import { adminDb } from '../../admin-init.js'
@@ -8,7 +14,8 @@ import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
 import { getResponderCallableCorsOrigins } from '../shared/callable-config.js'
 import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
 import { bantayogErrorToHttps, requireAuth } from '../shared/https-error.js'
-import { readRecentOwnDispatch } from './assigned-dispatch.js'
+import { readClosed, writeReopened, type Reopened } from '../reports/reopen-report.js'
+import { readRecentOwnDispatch, type AssignedDispatch } from './assigned-dispatch.js'
 import { writeTeamEvent } from './team-event.js'
 
 const common = {
@@ -25,18 +32,40 @@ const schema = z.union([
 
 type TeamSaysDeps = z.infer<typeof schema> & { actor: { uid: string }; now: Timestamp }
 
-function said(text: string, at: number, dispatch: DocumentData) {
+function said(text: string, at: number, gotAt: number, dispatch: DocumentData) {
   const { at: newest = 0 } = (dispatch.says ?? {}) as { at?: number }
   // Two that waited for signal can arrive in any order. The newest one counts.
-  const changes = at >= newest ? { says: { text, at } } : null
+  const changes = at >= newest ? { says: { text, at, gotAt } } : null
   return { type: 'team_says', reason: text, changes } as const
 }
+
+/** The responder app sends this under an SOS, which has its own answer. */
+const SAFE = 'I am safe now'
+const STOPPED = ['cancelled', 'superseded']
 
 /** The office does not have to call them about it any more, unless more has changed since. */
 function saw(newsAt: number, at: number, dispatch: DocumentData) {
   const isThisNews = (dispatch.tell as { at?: number } | undefined)?.at === newsAt
   const changes = { sawNewsAt: at, ...(isThisNews && { tell: FieldValue.delete() }) }
   return { type: 'team_saw', changes } as const
+}
+
+type Told = Pick<Reopened, 'actorUid' | 'at' | 'correlationId' | 'reason'>
+
+/** Reads first and then writes, so nothing else may have been written yet. */
+async function afterTheEnd(
+  tx: Transaction,
+  db: Firestore,
+  { reportId, status }: AssignedDispatch,
+  told: Told,
+) {
+  const { isClosed, hasOps } = await readClosed(tx, db, reportId)
+  if (!isClosed && !STOPPED.includes(status)) return null
+  if (isClosed) {
+    const change = { reportId, from: 'closed', to: 'reopened', hasOps } as const
+    writeReopened(tx, db, { ...change, ...told, actorRole: 'responder' })
+  }
+  return { lateWordAt: told.at, helpOpen: true }
 }
 
 /**
@@ -46,7 +75,7 @@ function saw(newsAt: number, at: number, dispatch: DocumentData) {
 export async function teamSaysCore(
   db: Firestore,
   { now, ...payload }: TeamSaysDeps,
-): Promise<{ status: 'said' }> {
+): Promise<{ status: 'said'; at: number }> {
   const { dispatchId, saidAt, idempotencyKey, actor } = payload
   const at = Math.min(saidAt, now.toMillis())
   const { result } = await withIdempotency(
@@ -64,11 +93,22 @@ export async function teamSaysCore(
         const dispatch = await readRecentOwnDispatch(tx, db, own)
         const { changes, ...event } =
           'text' in payload
-            ? said(payload.text, at, dispatch)
+            ? said(payload.text, at, own.now, dispatch)
             : saw(payload.sawNewsAt, at, dispatch)
-        if (changes) tx.update(db.collection('dispatches').doc(dispatchId), changes)
+        // They were there without signal while the office ended it. Nobody would look at
+        // this any more, and it can be "there are more people".
+        const late =
+          'text' in payload && payload.text !== SAFE
+            ? await afterTheEnd(tx, db, dispatch, {
+                ...{ actorUid: actor.uid, at: own.now, correlationId: idempotencyKey },
+                reason: `The team told us: ${payload.text}`,
+              })
+            : null
+        if (changes || late) {
+          tx.update(db.collection('dispatches').doc(dispatchId), { ...changes, ...late })
+        }
         writeTeamEvent(tx, db, { ...event, dispatchId, dispatch, actorUid: actor.uid, at })
-        return { status: 'said' as const }
+        return { status: 'said' as const, at }
       })
     },
   )

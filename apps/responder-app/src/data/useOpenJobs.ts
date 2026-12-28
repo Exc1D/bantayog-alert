@@ -32,17 +32,32 @@ const remembered = (uid: string): Answer => ({
   ...{ uid, jobs: rememberedJobs(uid), isLive: false, wasLive: false },
 })
 
+/**
+ * A line that is made new takes a moment, and that is no reason to say "no signal".
+ * When the phone itself knows that there is none, it says so at once.
+ */
+function useSlow(isWaiting: boolean): boolean {
+  const [isSlow, setIsSlow] = useState(false)
+  useEffect(() => {
+    if (!isWaiting) return
+    const timer = setTimeout(() => {
+      setIsSlow(true)
+    }, PATIENCE_MS)
+    return () => {
+      clearTimeout(timer)
+      setIsSlow(false)
+    }
+  }, [isWaiting])
+  return isSlow
+}
+
 /** Every job this person has now, live, and from the phone's memory without signal. */
 export function useOpenJobs(uid: string): OpenJobs {
   const [answer, setAnswer] = useState<Answer | null>(null)
   const [attempt, setAttempt] = useState(0)
-  const [isSlow, setIsSlow] = useState(false)
 
   useEffect(() => {
     let retry: ReturnType<typeof setTimeout> | undefined
-    const patience = setTimeout(() => {
-      setIsSlow(true)
-    }, PATIENCE_MS)
     const stop = onSnapshot(
       query(
         collection(db, 'dispatches'),
@@ -73,7 +88,6 @@ export function useOpenJobs(uid: string): OpenJobs {
     return () => {
       stop()
       clearTimeout(retry)
-      clearTimeout(patience)
     }
   }, [uid, attempt])
 
@@ -82,11 +96,12 @@ export function useOpenJobs(uid: string): OpenJobs {
   const jobs = useMemo(() => mine.jobs, [mine])
   const isLive = mine.isLive
   const wasLive = mine.wasLive
+  const isSlow = useSlow(!isLive)
   return {
     ...{ jobs, wasLive },
     // An empty memory is not the same as "no job".
     ready: wasLive || jobs.length > 0,
-    line: isLive ? 'live' : isSlow || wasLive ? 'lost' : 'checking',
+    line: isLive ? 'live' : isSlow ? 'lost' : 'checking',
   }
 }
 

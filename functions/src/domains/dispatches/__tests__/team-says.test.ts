@@ -46,7 +46,11 @@ describe('a team tells the office something', () => {
     const id = await team()
     await say(id, 'The road is blocked', NOW - 60_000)
 
-    expect((await read(id))?.says).toEqual({ text: 'The road is blocked', at: NOW - 60_000 })
+    expect((await read(id))?.says).toEqual({
+      ...{ text: 'The road is blocked', at: NOW - 60_000, gotAt: NOW },
+    })
+    // Nothing is over here, so it is no trouble for anyone.
+    expect(await read(id)).not.toHaveProperty('lateWordAt')
     expect(await events(id)).toMatchObject([
       { type: 'team_says', reason: 'The road is blocked', at: NOW - 60_000, actorUid: 'r1' },
     ])
@@ -78,6 +82,19 @@ describe('a team tells the office something', () => {
     const id = await team('cancelled')
     await say(id, 'Two people here')
     expect(await events(id)).toMatchObject([{ reason: 'Two people here' }])
+    expect(await read(id)).toMatchObject({ lateWordAt: NOW, helpOpen: true })
+  })
+
+  run('and opens an incident again that was closed without them', async () => {
+    const id = await team('cancelled')
+    const report = db.collection('reports').doc(String((await read(id))?.reportId))
+    await report.update({ status: 'closed' })
+    await say(id, 'I am safe now')
+    expect((await report.get()).data()).toMatchObject({ status: 'closed' })
+    await say(id, 'Two people here')
+    expect((await report.get()).data()).toMatchObject({
+      ...{ status: 'reopened', reopenedReason: 'The team told us: Two people here' },
+    })
   })
 
   run('but only on their own job, and not days later', async () => {

@@ -75,6 +75,9 @@ export function guardTaps(target: Document = document): void {
   )
 }
 
+/** For a finger that comes down now: it may be meant for the question that is gone. */
+export const isSecondTap = () => passed() - sheetClosedAt < STEADY_MS
+
 /**
  * A tap counts only when the finger came down on this button, and the button was
  * there long enough to be read. Lifting a finger that was already on the screen

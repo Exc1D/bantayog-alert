@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
 import { doc, onSnapshot } from 'firebase/firestore'
 import { db } from '../app/firebase'
-import { recall, remember } from '../lib/remember'
+import { forgetAll, recall, remember } from '../lib/remember'
 
-const storeOf = (jobId: string) => `caller:${jobId}`
+const STORE = 'caller:'
+const storeOf = (jobId: string) => STORE + jobId
 
-/** Nothing about the caller stays on the phone after the job. */
-export const forgetCaller = (jobId: string) => {
-  remember(storeOf(jobId), null)
+/** Nothing about a caller stays on the phone after the job, however it ended. */
+export const forgetCallers = (openJobs: string[] = []) => {
+  forgetAll(STORE, openJobs.map(storeOf))
 }
 
 interface Caller {

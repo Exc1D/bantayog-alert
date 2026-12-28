@@ -74,6 +74,8 @@ export interface Team {
   backupReason?: string
   /** The last thing the team told the office from the field. */
   says?: { text: string; at: number }
+  /** They told it from a job that the office had ended by then. Nobody was looking any more. */
+  lateWordAt?: number
   /** When they read in the app what the office had changed. */
   sawNewsAt?: number
   /** Everything that went wrong before this moment was dealt with. */
@@ -276,12 +278,17 @@ function toOutcome(doc: Record<string, unknown>, uid: string): Partial<Team> {
     ...(replacedBy && {
       replacedBy: { responderUid: text(replacedBy.uid), agencyId: text(replacedBy.agencyId) },
     }),
-    ...(doc.backupRequestedAt != null && {
-      backupAt: toMillis(doc.backupRequestedAt),
-      backupReason: text(doc.backupReason),
-    }),
   }
 }
+
+/** What they asked for or told, and when it got here. */
+const toCalls = (doc: Record<string, unknown>): Partial<Team> => ({
+  ...(doc.lateWordAt != null && { lateWordAt: toMillis(doc.lateWordAt) }),
+  ...(doc.backupRequestedAt != null && {
+    backupAt: toMillis(doc.backupRequestedAt),
+    backupReason: text(doc.backupReason),
+  }),
+})
 
 function toSays(value: unknown): Team['says'] {
   const said = (value ?? {}) as { text?: unknown; at?: unknown }
@@ -320,6 +327,7 @@ export function toTeam(dispatchId: string, doc: Record<string, unknown>): Team {
     alertReached: doc.fcmResult !== 'no_token' && doc.fcmResult !== 'network_error',
     ...(note && { note }),
     ...toOutcome(doc, text(assignedTo.uid)),
+    ...toCalls(doc),
     ...(doc.sentByProvince === true && { sentByProvince: true }),
     ...(person && { person }),
     ...(tell && { tell }),

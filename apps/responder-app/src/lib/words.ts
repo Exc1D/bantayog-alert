@@ -56,6 +56,8 @@ export function peopleText(people: DispatchLifeSafety): string {
     .join('. ')
 }
 
+/** Right under the address, because the way there is one tap away. */
+export const PIN_WARNING: Words = 'The pin may be wrong. Ask first.'
 export const PIN_DOUBT: Record<Exclude<Pin, 'exact'>, Words> = {
   caller: 'The pin shows the caller, not the people.',
   town: 'The pin shows only the middle of the town.',

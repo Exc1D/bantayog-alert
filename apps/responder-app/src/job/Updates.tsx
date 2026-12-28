@@ -38,7 +38,8 @@ export function Waiting({ saved, now }: { saved: Saved[]; now: number }) {
   )
 }
 
-export function Refused({ saved: all, onKnow }: { saved: Saved[]; onKnow: () => void }) {
+/** Without `onKnow` something else on the screen says that they have read it. */
+export function Refused({ saved: all, onKnow }: { saved: Saved[]; onKnow?: () => void }) {
   const saved = withoutSos(all)
   if (saved.length === 0) return null
   return (
@@ -50,9 +51,11 @@ export function Refused({ saved: all, onKnow }: { saved: Saved[]; onKnow: () => 
         ))}
       </ul>
       <p className={styles.soft}>{t('Tell them by phone if it matters.')}</p>
-      <Button icon={Check} onClick={onKnow}>
-        {t('OK')}
-      </Button>
+      {onKnow && (
+        <Button icon={Check} onClick={onKnow}>
+          {t('OK')}
+        </Button>
+      )}
     </Notice>
   )
 }

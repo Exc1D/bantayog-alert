@@ -42,7 +42,7 @@ const alreadyOpen = () =>
 export async function triggerSosCore(
   db: Firestore,
   deps: TriggerSosCoreDeps,
-): Promise<{ status: 'sos_triggered'; dispatchId: string }> {
+): Promise<{ status: 'sos_triggered'; dispatchId: string; at: number }> {
   const { dispatchId, pressedAt, actor, now } = deps
   const dispatchRef = db.collection('dispatches').doc(dispatchId)
 
@@ -89,7 +89,7 @@ export async function triggerSosCore(
       schemaVersion: 1,
     })
 
-    return { status: 'sos_triggered' as const, dispatchId }
+    return { status: 'sos_triggered' as const, dispatchId, at }
   })
 }
 

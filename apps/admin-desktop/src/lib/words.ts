@@ -4,7 +4,7 @@ import {
   type DispatchLifeSafety,
   type TeamNews,
 } from '@bantayog/shared-validators'
-import type { Trouble, TroubleKind } from './troubles'
+import { isAfterEnd, type Trouble, type TroubleKind } from './troubles'
 import { isLate, type Team } from './incidents'
 
 /** Every phrase the screens share, so the same thing is never called two names. */
@@ -118,6 +118,7 @@ export function troubleText(trouble: Trouble, names: Names): string {
   return {
     sos: `${team?.sosByUid ? names.team({ ...team, responderUid: team.sosByUid }) : who} pressed SOS`,
     backup: `${who} asks for backup`,
+    late_word: `${who} told us: “${team?.says?.text ?? ''}”`,
     tell: `Tell ${who}: ${worstNews(team?.tell?.what ?? [])}`,
     silent: `${who} ${LOST.silent}`,
     said_no: `${who} ${LOST.said_no}`,
@@ -153,7 +154,7 @@ export function headline(troubles: Trouble[], names: Names): string | null {
   const said = (kinds: TroubleKind[]) =>
     troubles.filter(({ kind }) => kinds.includes(kind)).map((one) => troubleText(one, names))
   const all = [
-    ...said(['sos', 'backup']),
+    ...said(['sos', 'backup', 'late_word']),
     ...lost,
     ...(unheard.length > 0 ? [notHeard(listOf(unheard))] : []),
     ...tellText(troubles, names),
@@ -167,7 +168,7 @@ export function helpTitle(troubles: Trouble[], names: Names): string {
   // Someone may be on the way already. First find out.
   if (troubles.every(isUnheard)) return headline(troubles, names) ?? ''
   const kind = troubles[0]?.kind
-  const what = kind === 'sos' || kind === 'backup' ? 'Send help' : 'Send someone else'
+  const what = kind === 'sos' || (kind && isAfterEnd(kind)) ? 'Send help' : 'Send someone else'
   return `${headline(troubles, names) ?? ''}. ${what}`
 }
 

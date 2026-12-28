@@ -5,11 +5,13 @@ import { ButtonLink, SteadyButton } from '../components/ui'
 import { useJobs } from '../data/Jobs'
 import type { Job, Stage } from '../data/job'
 import { useOffice } from '../hooks/useOffice'
-import { beep } from '../lib/alarm'
+import { keepBeeping } from '../lib/alarm'
 import type { Words } from '../lib/filipino'
 import { t, translated } from '../lib/language'
 import { placeName, stageName, typeName } from '../lib/words'
+import { SAFE } from './sos'
 import { SosButton } from './SosButton'
+import { Refused } from './Updates'
 import styles from './Job.module.css'
 
 const WHAT_NOW: Partial<Record<Stage, Words>> = {
@@ -19,11 +21,16 @@ const WHAT_NOW: Partial<Record<Stage, Words>> = {
   too_late: 'The office did not get an answer in time. You are not on this job.',
 }
 
-/** Their call for help got there after the end: "you are not needed" would be a wrong answer to it. */
-function whatNow({ stage, changedAt, backupAt = 0, backupWhat = 'more help' }: Job) {
+/** What they told got there after the end: "you are not needed" would be a wrong answer to it. */
+function whatNow({ stage, changedAt, backupAt = 0, backupWhat = 'more help', says }: Job) {
   if (backupAt > changedAt) {
     return t('The office has your call for help: {what}. Call them to hear who is coming.', {
       what: translated(backupWhat),
+    })
+  }
+  if (says?.gotAt !== undefined && says.gotAt > changedAt && says.text !== SAFE) {
+    return t('The office has this from you: “{what}”. Call them to hear what to do.', {
+      what: translated(says.text),
     })
   }
   const words = WHAT_NOW[stage]
@@ -33,9 +40,11 @@ function whatNow({ stage, changedAt, backupAt = 0, backupWhat = 'more help' }: J
 /** It stays until they say they know: nobody should drive on into a storm for nothing. */
 export function EndedScreen({ job }: { job: Job }) {
   const next = whatNow(job)
-  const { know } = useJobs()
+  const { know, loose } = useJobs()
+  // Tapped without signal, and the job was over before it got there.
+  const refused = loose.filter(({ dispatchId, isRefused }) => isRefused && dispatchId === job.id)
   const office = useOffice(job.townId)
-  useEffect(beep, [job.id])
+  useEffect(keepBeeping, [job.id])
   return (
     <div className={styles.screen}>
       <StatusBar />
@@ -48,6 +57,7 @@ export function EndedScreen({ job }: { job: Job }) {
           {typeName(job.type)}, {placeName(job)}
         </p>
         {next && <p className={styles.near}>{next}</p>}
+        <Refused saved={refused} />
         <ButtonLink look="call" icon={Phone} href={`tel:${office.phone}`}>
           {t('Call {office}', { office: translated(office.name) })}
         </ButtonLink>

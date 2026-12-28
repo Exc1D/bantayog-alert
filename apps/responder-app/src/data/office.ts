@@ -67,15 +67,30 @@ const LAST_WORDS: readonly Update['kind'][] = ['finish', 'stop', 'decline']
 const isDuty = (saved: Saved): saved is Saved & { update: DutyUpdate } =>
   saved.update.kind === 'duty'
 
-async function send(saved: Saved): Promise<void> {
-  if (isDuty(saved)) return saveDuty(saved.uid, saved.update)
+/** By the clock of the server, for what it writes on the job with that same time. */
+const ITS_OWN_TIME: readonly Update['kind'][] = ['backup', 'say', 'sos']
+
+/** What the job on this phone will show, and since when. */
+function arrivedAt({ update }: Saved, answer: unknown): number | undefined {
+  if (update.kind === 'report') return undefined
+  const { at } = (answer ?? {}) as { at?: unknown }
+  if (ITS_OWN_TIME.includes(update.kind)) return typeof at === 'number' ? at : undefined
+  return Date.now()
+}
+
+async function send(saved: Saved): Promise<number | undefined> {
+  if (isDuty(saved)) {
+    await saveDuty(saved.uid, saved.update)
+    return undefined
+  }
   const [name, data] = request(saved as ForServer)
   const isUrgent = outbox.waiting(saved.uid).some(({ update }) => update.kind === 'sos')
   const timeout = isUrgent ? SOS_PATIENCE_MS : PATIENCE_MS
-  await httpsCallable(functions, name, { timeout })(data)
+  const { data: answer } = await httpsCallable(functions, name, { timeout })(data)
   if (LAST_WORDS.includes(saved.update.kind)) {
     remember(lastTold(saved.uid), { update: saved.update, at: Date.now() })
   }
+  return arrivedAt(saved, answer)
 }
 
 export const outbox = createOutbox({ send })

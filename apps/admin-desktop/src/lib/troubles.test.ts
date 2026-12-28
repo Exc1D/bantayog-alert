@@ -173,6 +173,12 @@ describe('SOS and backup', () => {
     expect(kinds({ teams: [ended('cancelled', -1)] })).toEqual([])
   })
 
+  it('keeps what a team told after its job was called off, until someone deals with it', () => {
+    const told = { status: 'cancelled', sentAt: NOW - 60 * MIN, lateWordAt: NOW }
+    expect(kinds({ teams: [team(told)] })).toEqual(['late_word'])
+    expect(kinds({ teams: [team({ ...told, handledAt: NOW + 1 })] })).toEqual([])
+  })
+
   it('ends a call for backup once someone was sent after it', () => {
     const asking = team({ status: 'on_scene', backupAt: NOW })
     expect(kinds({ teams: [asking, team({ dispatchId: 'd2', sentAt: NOW - MIN })] })).toEqual([

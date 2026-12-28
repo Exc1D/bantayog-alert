@@ -280,3 +280,30 @@ describe('updates that wait on the phone', () => {
     expect(order).toEqual(['off_duty', 'available'])
   })
 })
+
+describe('what the server has already', () => {
+  it('waits for nothing any more, and stays until the job on this phone shows it', async () => {
+    const send = vi.fn<Send>(() => Promise.resolve(77))
+    const outbox = box(send)
+    const [id = ''] = outbox.add('u', 'job', [step('en_route')], { callAt: 5 })
+    await outbox.send('u')
+    await outbox.send('u')
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(outbox.waiting('u')).toEqual([])
+    // Also after the app was closed.
+    expect(box(send).all()).toMatchObject([{ arrivedAt: 77, callAt: 5 }])
+    outbox.settle([id])
+    expect(outbox.all()).toEqual([])
+  })
+
+  it('stays when a later step is refused', async () => {
+    const outbox = box(({ update }) =>
+      'to' in update && update.to === 'on_scene'
+        ? Promise.reject(refusal('functions/failed-precondition'))
+        : Promise.resolve(77),
+    )
+    outbox.add('u', 'job', [step('en_route'), step('on_scene')])
+    await outbox.send('u')
+    expect(outbox.all()).toMatchObject([{ arrivedAt: 77 }, { isRefused: true }])
+  })
+})

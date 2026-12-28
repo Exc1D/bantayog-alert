@@ -7,15 +7,15 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react'
-import { forgetCaller } from '../hooks/useCaller'
+import { forgetCallers } from '../hooks/useCaller'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
-import { useDeadLine } from './dead-line'
-import { isWorking, withSaved, type Job, type JobNow } from './job'
+import { renewLine, useDeadLine } from './dead-line'
+import { asTold, isOpen, isWorking, withSaved, type Job, type JobNow } from './job'
 import { closeAlert } from './lock-screen-answer'
 import { keepSending, outbox } from './office'
 import type { Saved, Update } from './outbox'
 import { rememberLastJob } from './seen-jobs'
-import { useEndedJobs, useOpenJobs, type Line } from './useOpenJobs'
+import { useEndedJobs, useOpenJobs, type Line, type OpenJobs } from './useOpenJobs'
 import { useSos } from './useSos'
 
 /** For what they saw, which belongs to no job. */
@@ -58,6 +58,67 @@ const stopAlert = (jobId: string) => {
 const byUrgency = (a: JobNow, b: JobNow) =>
   Number(b.now === 'asked') - Number(a.now === 'asked') || b.sentAt - a.sentAt
 
+/** The live line is quiet although the server has news for it: longer than a slow one takes. */
+const QUIET_MS = 3_000
+const RENEW_AGAIN_MS = 10_000
+
+/**
+ * What the server took stays on the screen until the live copy of the job shows it.
+ * When that takes too long, the line that brings it is dead, and gets a new one.
+ */
+function useSettled(live: OpenJobs, sosJobs: Job[], mine: Saved[]) {
+  const arrived = useMemo(() => mine.filter((one) => one.arrivedAt !== undefined), [mine])
+  useEffect(() => {
+    if (live.line !== 'live') return
+    const known = new Map([...sosJobs, ...live.jobs].map((job) => [job.id, job]))
+    const isShown = (one: Saved) => {
+      const job = known.get(one.dispatchId)
+      return !job || asTold(job, one) === job
+    }
+    outbox.settle(arrived.filter(isShown).map(({ id }) => id))
+  }, [live, sosJobs, arrived])
+
+  const isBehind = arrived.length > 0
+  useEffect(() => {
+    if (!isBehind) return
+    let timer = setTimeout(renew, QUIET_MS)
+    function renew() {
+      renewLine()
+      timer = setTimeout(renew, RENEW_AGAIN_MS)
+    }
+    return () => {
+      clearTimeout(timer)
+    }
+  }, [isBehind])
+}
+
+/** The jobs as this person sees them, and what they said about jobs that are over. */
+function useMine({ jobs }: OpenJobs, mine: Saved[]) {
+  return useMemo(() => {
+    const open = jobs
+      .map((job) => withSaved(job, mine))
+      // The server has the end of it, and the list from the server is older than that.
+      .filter(({ stage }) => isOpen(stage))
+      .sort(byUrgency)
+    const ids = open.map(({ id }) => id)
+    const isNew = ({ arrivedAt }: Saved) => arrivedAt === undefined
+    return { open, loose: mine.filter((one) => !ids.includes(one.dispatchId) && isNew(one)) }
+  }, [jobs, mine])
+}
+
+/** What this phone keeps about jobs, and what it must not keep. */
+function useUpkeep(uid: string, open: JobNow[], line: Line) {
+  const working = open.find(({ now }) => isWorking(now))
+  useEffect(() => {
+    if (working) rememberLastJob(uid, working)
+  }, [uid, working])
+
+  const openIds = open.map(({ id }) => id).join(' ')
+  useEffect(() => {
+    if (line === 'live') forgetCallers(openIds.split(' '))
+  }, [line, openIds])
+}
+
 /** The one place that knows what this responder has to do. */
 export function JobsProvider({ uid, children }: { uid: string; children: ReactNode }) {
   const saved = useSyncExternalStore(outbox.subscribe, outbox.all)
@@ -71,32 +132,22 @@ export function JobsProvider({ uid, children }: { uid: string; children: ReactNo
 
   const mine = useMemo(() => saved.filter((one) => one.uid === uid), [saved, uid])
 
-  const open = useMemo(
-    () => live.jobs.map((job) => withSaved(job, mine)).sort(byUrgency),
-    [live.jobs, mine],
-  )
-  const { sos, callForHelp, closeSos } = useSos(uid, open, mine)
-  const working = open.find(({ now }) => isWorking(now))
-  useEffect(() => {
-    if (working) rememberLastJob(uid, working)
-  }, [uid, working])
-
-  const loose = useMemo(() => {
-    const openIds = live.jobs.map(({ id }) => id)
-    return mine.filter((one) => !openIds.includes(one.dispatchId))
-  }, [live.jobs, mine])
+  const { open, loose } = useMine(live, mine)
+  useUpkeep(uid, open, live.line)
+  const { sos, sosJobs, callForHelp, closeSos } = useSos(uid, open, mine)
+  useSettled(live, sosJobs, mine)
 
   const tell = useCallback<Jobs['tell']>(
     (jobId, updates, options) => {
       if (updates.some(({ kind }) => kind === 'accept' || kind === 'decline')) stopAlert(jobId)
-      return outbox.add(uid, jobId, updates, options)
+      const callAt = live.jobs.find(({ id }) => id === jobId)?.sentAt
+      return outbox.add(uid, jobId, updates, { ...options, callAt })
     },
-    [uid],
+    [uid, live.jobs],
   )
   const know = useCallback(
     (jobId: string) => {
       outbox.forget(uid, jobId)
-      forgetCaller(jobId)
       forget(jobId)
       stopAlert(jobId)
     },

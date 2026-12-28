@@ -5,7 +5,9 @@ import type { Duty } from './useMe'
  * Every tap a responder makes for the office goes through here. It is written on
  * the phone first and sent after, in order, as often as it takes: at the scene
  * there is often no signal, and a tap that is lost is a team nobody knows about.
- * Nothing leaves this list before the server itself has answered.
+ * Nothing leaves this list before the server itself has answered, and what is about a
+ * job stays until the live copy of the job shows it: that comes over another line, which
+ * can be dead for half a minute while the server has the tap already.
  */
 
 export type Update =
@@ -43,13 +45,21 @@ export interface Saved {
   at: number
   /** Until then it can be taken back. */
   heldUntil: number
+  /** Which call it was about: the same job can be sent to them again. */
+  callAt?: number
   /** The server said no. */
   isRefused?: true
+  /** The server has it since then, and this phone's copy of the job may not show it yet. */
+  arrivedAt?: number
 }
 
+/** Gives back since when the server has it, if the job on this phone will show it. */
 export type Send = (saved: Saved) => Promise<unknown>
 
 const STORE = 'bantayog.responder.outbox'
+
+/** The office does not have it, and it can still get there. */
+export const isWaiting = ({ isRefused, arrivedAt }: Saved) => !isRefused && arrivedAt === undefined
 
 /** These follow from each other: once one is refused, the next makes no sense. */
 const STEPS: readonly Update['kind'][] = ['accept', 'step', 'finish', 'decline', 'stop']
@@ -124,11 +134,15 @@ export function createOutbox({ send, now = Date.now }: { send: Send; now?: () =>
     if (key === STORE && isStored) show(read())
   })
 
-  const of = (uid: string, isRefused: boolean) =>
-    list.filter((one) => one.uid === uid && (one.isRefused ?? false) === isRefused)
+  const waitingOf = (uid: string) => list.filter((one) => one.uid === uid && isWaiting(one))
 
-  function drop(saved: Saved) {
-    change((all) => all.filter(({ id }) => id !== saved.id))
+  function drop(ids: string[]) {
+    change((all) => all.filter(({ id }) => !ids.includes(id)))
+  }
+
+  function arrived({ id }: Saved, answer: unknown) {
+    if (typeof answer !== 'number') drop([id])
+    else change((all) => all.map((one) => (one.id === id ? { ...one, arrivedAt: answer } : one)))
   }
 
   function refuse(saved: Saved) {
@@ -136,7 +150,7 @@ export function createOutbox({ send, now = Date.now }: { send: Send; now?: () =>
       all.flatMap((one) => {
         if (one.id === saved.id) return [{ ...one, isRefused: true as const }]
         const follows = one.dispatchId === saved.dispatchId && isStep(one.update)
-        return isStep(saved.update) && follows && !one.isRefused ? [] : [one]
+        return isStep(saved.update) && follows && isWaiting(one) ? [] : [one]
       }),
     )
   }
@@ -145,10 +159,9 @@ export function createOutbox({ send, now = Date.now }: { send: Send; now?: () =>
   async function sendOne(saved: Saved): Promise<void> {
     onTheWay.add(saved.id)
     try {
-      await send(saved)
-      drop(saved)
+      arrived(saved, await send(saved))
     } catch (err) {
-      if (officeHasIt(saved, err)) drop(saved)
+      if (officeHasIt(saved, err)) drop([saved.id])
       else if (isNo(err)) refuse(saved)
       else console.warn('[outbox] not sent yet', saved.update.kind, err)
     } finally {
@@ -159,7 +172,7 @@ export function createOutbox({ send, now = Date.now }: { send: Send; now?: () =>
   /** The oldest of each line. An SOS, and what they saw, does not wait for anything. */
   function next(uid: string, tried: Set<string>): Saved[] {
     const lines = new Set<string>()
-    const waiting = of(uid, false)
+    const waiting = waitingOf(uid)
     return waiting.filter((one) => {
       const isFree = !tried.has(one.id) && !onTheWay.has(one.id) && one.heldUntil <= now()
       const line = lineOf(one)
@@ -181,18 +194,26 @@ export function createOutbox({ send, now = Date.now }: { send: Send; now?: () =>
   }
 
   return {
-    add: (uid: string, dispatchId: string, updates: Update[], { undoFor = 0 } = {}): string[] => {
+    add: (
+      uid: string,
+      dispatchId: string,
+      updates: Update[],
+      { undoFor = 0, callAt }: { undoFor?: number; callAt?: number | undefined } = {},
+    ): string[] => {
       const at = now()
       const added = updates.map((update) => ({
         ...{ id: crypto.randomUUID(), uid, dispatchId, update },
         // Said with one tap, so they have one time and are taken back together.
         ...{ at, heldUntil: at + undoFor },
+        ...(callAt !== undefined && { callAt }),
       }))
       change((all) => [...all, ...added])
       return added.map(({ id }) => id)
     },
-    undo: (ids: string[]) => {
-      change((all) => all.filter(({ id }) => !ids.includes(id)))
+    undo: drop,
+    /** The job on this phone shows them now. */
+    settle: (ids: string[]) => {
+      if (ids.length > 0) drop(ids)
     },
     /** The phone goes back into the pocket: nobody will take it back any more. */
     release: () => {
@@ -202,8 +223,8 @@ export function createOutbox({ send, now = Date.now }: { send: Send; now?: () =>
     },
     /** Can be asked at any time: what is already on its way is not sent twice. */
     send: (uid: string) => sendAll(uid),
-    waiting: (uid: string) => of(uid, false),
-    refused: (uid: string) => of(uid, true),
+    waiting: waitingOf,
+    refused: (uid: string) => list.filter((one) => one.uid === uid && one.isRefused),
     /** They read what was refused. An SOS is never put away like that. */
     forget: (uid: string, dispatchId: string) => {
       const isRead = (one: Saved) =>

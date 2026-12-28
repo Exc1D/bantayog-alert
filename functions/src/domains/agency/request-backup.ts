@@ -7,7 +7,7 @@ import { withIdempotency } from '../../idempotency/guard.js'
 import { bantayogErrorToHttps, requireAuth } from '../shared/https-error.js'
 import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
-import { writeReopened } from '../reports/reopen-report.js'
+import { readClosed, writeReopened } from '../reports/reopen-report.js'
 import { writeTeamEvent } from '../dispatches/team-event.js'
 import { readOwnDispatchTheyWentTo } from '../dispatches/assigned-dispatch.js'
 
@@ -30,7 +30,7 @@ export interface RequestBackupCoreDeps {
 export async function requestBackupCore(
   db: Firestore,
   deps: RequestBackupCoreDeps,
-): Promise<{ status: 'requested'; backupRequestId: string }> {
+): Promise<{ status: 'requested'; backupRequestId: string; at: number }> {
   const { dispatchId, reason, idempotencyKey, actor, now } = deps
 
   const { now: _now, ...idempotentPayload } = deps
@@ -55,14 +55,10 @@ export async function requestBackupCore(
         const dispatch = await readOwnDispatchTheyWentTo(tx, db, own)
 
         // Closed already, but they are still there and need help: it is not over.
-        const reportRef = db.collection('reports').doc(dispatch.reportId)
-        const [report, ops] = await Promise.all([
-          tx.get(reportRef),
-          tx.get(db.collection('report_ops').doc(dispatch.reportId)),
-        ])
-        if (report.data()?.status === 'closed') {
+        const { isClosed, hasOps } = await readClosed(tx, db, dispatch.reportId)
+        if (isClosed) {
           writeReopened(tx, db, {
-            ...{ reportId: dispatch.reportId, from: 'closed', to: 'reopened', hasOps: ops.exists },
+            ...{ reportId: dispatch.reportId, from: 'closed', to: 'reopened', hasOps },
             ...{ actorUid: actor.uid, actorRole: 'responder', at: now.toMillis() },
             reason: `The team asked for more help: ${reason}`,
             correlationId: idempotencyKey,
@@ -116,7 +112,7 @@ export async function requestBackupCore(
           schemaVersion: 1,
         })
 
-        return { status: 'requested' as const, backupRequestId }
+        return { status: 'requested' as const, backupRequestId, at: nowMs }
       })
     },
   )

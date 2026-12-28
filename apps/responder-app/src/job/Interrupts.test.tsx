@@ -30,7 +30,11 @@ vi.mock('../lib/language', async (original) => {
   return language
 })
 vi.mock('../hooks/useMyPlace', () => ({ useMyPlace: () => null }))
-const alarm = vi.hoisted(() => ({ ring: vi.fn(() => () => undefined), beep: vi.fn() }))
+const alarm = vi.hoisted(() => ({
+  ring: vi.fn(() => () => undefined),
+  beep: vi.fn(),
+  keepBeeping: vi.fn(() => () => undefined),
+}))
 vi.mock('../lib/alarm', () => alarm)
 vi.mock('../components/StatusBar', () => ({ StatusBar: () => null }))
 
@@ -59,14 +63,15 @@ let looked = 0
 interface Show {
   path?: string
   ended?: Job[]
+  loose?: Saved[]
   line?: string
   /** Jobs that are over, with an SOS that is not. */
   sos?: JobNow[]
 }
 function show(open: JobNow[], options: Show = {}) {
-  const { path = '/', ended = [], line = 'live' } = options
+  const { path = '/', ended = [], loose = [], line = 'live' } = options
   const sos = [...open, ...(options.sos ?? [])].filter((one) => sosState(one) !== 'none')
-  jobs.now = { open, ended, sos, loose: [], ready: true, line }
+  jobs.now = { open, ended, sos, loose, ready: true, line }
   const app = () => (
     <MemoryRouter initialEntries={[path]}>
       <Interrupts>
@@ -91,6 +96,8 @@ const tap = (name: string | RegExp) => {
   looked += 1_000
   return tapAtOnce(name)
 }
+/** Only the timers: what time it is stays as it is for `tap`. */
+const holdTime = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
 const JOB = { path: '/dispatches/j1' }
 
 beforeEach(() => {
@@ -157,6 +164,21 @@ describe('a tap that was meant for the screen before', () => {
     expect(screen.queryByText('We need more help')).toBeNull()
     await tap('Tell the office')
     expect(screen.getByText('We need more help')).toBeInTheDocument()
+  })
+
+  it('does not ask about danger, but a full hold still sends', async () => {
+    show([at('at_scene')], JOB)
+    await tap('Tell the office')
+    await tap('Go back')
+    const button = screen.getByRole('button', { name: /^sos/i })
+    fireEvent.pointerDown(button)
+    fireEvent.pointerUp(window)
+    expect(screen.queryByText('Are you in danger?')).toBeNull()
+    holdTime()
+    fireEvent.pointerDown(button)
+    vi.advanceTimersByTime(1_600)
+    vi.useRealTimers()
+    expect(jobs.callForHelp).toHaveBeenCalled()
   })
 
   it('does not say "on my way" right after "I am going"', async () => {
@@ -278,7 +300,7 @@ describe('on a job', () => {
 
 describe('SOS', () => {
   it('goes out when held, and not from a pocket', () => {
-    vi.useFakeTimers()
+    holdTime()
     show([at('at_scene')], JOB)
     const button = screen.getByRole('button', { name: /^sos/i })
     fireEvent.pointerDown(button)
@@ -295,7 +317,7 @@ describe('SOS', () => {
   })
 
   it('goes out also when a wet finger slides off the button', () => {
-    vi.useFakeTimers()
+    holdTime()
     show([at('at_scene')], JOB)
     const button = screen.getByRole('button', { name: /^sos/i })
     fireEvent.pointerDown(button)
@@ -308,7 +330,7 @@ describe('SOS', () => {
   })
 
   it('goes out also when news from the office takes the screen in the middle of it', () => {
-    vi.useFakeTimers()
+    holdTime()
     const change = show([at('at_scene')], JOB)
     fireEvent.pointerDown(screen.getByRole('button', { name: /^sos/i }))
     vi.advanceTimersByTime(700)
@@ -440,6 +462,35 @@ describe('what the office changes', () => {
     expect(screen.getByText(/not needed there any more/i)).toBeInTheDocument()
     await tap('OK, I know')
     expect(jobs.know).toHaveBeenCalledWith('j1')
+  })
+
+  it('shows what got there after the end, and what did not', () => {
+    const says = { text: 'Road closed', at: 1, gotAt: 9 }
+    const here = saved({ kind: 'step', to: 'on_scene' }, { isRefused: true })
+    show([], { ended: [at('called_off', { says })], loose: [here] })
+    expect(screen.getByText(/The office has this from you: “Road closed”/)).toBeInTheDocument()
+    expect(screen.getByText('The office did not get this:')).toBeInTheDocument()
+    expect(screen.getByText("I'm here")).toBeInTheDocument()
+  })
+
+  it('has the way to the new place, and says when the pin may be wrong', () => {
+    const location = { lat: 14.1, lng: 122.9 }
+    show([at('on_the_way', { location, pin: 'caller', news: { at: 9, what: ['place'] } })], JOB)
+    expect(
+      screen.getByRole('link', {
+        name: 'Route to the new place. The pin may be wrong. Ask first.',
+      }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('The pin may be wrong. Ask first.')).toBeInTheDocument()
+  })
+
+  it('tells the office when they are at the new place already', async () => {
+    show([at('at_scene', { news: { at: 9, what: ['place'] } })], JOB)
+    await tap('I am there already')
+    expect(jobs.tell).toHaveBeenCalledWith('j1', [
+      { kind: 'seen', newsAt: 9 },
+      { kind: 'say', text: 'We are at the new place' },
+    ])
   })
 
   it('does not say "not needed" to somebody whose call for help came after the end', () => {

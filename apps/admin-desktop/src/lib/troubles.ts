@@ -20,6 +20,7 @@ import {
 export type TroubleKind =
   | 'sos'
   | 'backup'
+  | 'late_word'
   | 'tell'
   | 'silent'
   | 'said_no'
@@ -98,7 +99,8 @@ function whatWentWrong(team: Team, now: number): Trouble | null {
     return { kind: 'could_not_finish', at: team.changedAt, team }
   }
   if (isLate(team, now) || fellThrough(team)) return { kind: 'silent', at: team.answerBy, team }
-  return needsHelp(team) ? { kind: 'backup', at: team.backupAt, team } : null
+  if (needsHelp(team)) return { kind: 'backup', at: team.backupAt, team }
+  return team.lateWordAt ? { kind: 'late_word', at: team.lateWordAt, team } : null
 }
 
 function howTheyAnswered(request: HelpRequest, now: number): Trouble | null {
@@ -119,6 +121,7 @@ export const teamsToTell = (teams: Team[], now: number) =>
 const WORST_FIRST: TroubleKind[] = [
   'sos',
   'backup',
+  'late_word',
   'could_not_finish',
   'said_no',
   'silent',
@@ -130,7 +133,8 @@ const WORST_FIRST: TroubleKind[] = [
 
 /** What went wrong with the teams and agencies on one incident, worst first. */
 export function troublesWith(around: Around, now: number): Trouble[] {
-  const teams = around.teams.filter((team) => !STOPPED.includes(team.status) || needsHelp(team))
+  const isOver = (team: Team) => STOPPED.includes(team.status) && !team.lateWordAt
+  const teams = around.teams.filter((team) => !isOver(team) || needsHelp(team))
   const since = { ...around, teams }
   return (
     [
@@ -149,6 +153,9 @@ export function troublesWith(around: Around, now: number): Trouble[] {
   )
 }
 
+/** What can get here when the job is over already, and still counts. */
+export const isAfterEnd = (kind: TroubleKind) => kind === 'backup' || kind === 'late_word'
+
 export interface Look {
   stage: Stage
   group: Group
@@ -165,7 +172,7 @@ export function lookAt(incident: Incident, around: Around, now: number): Look {
     ({ kind, at }) =>
       kind === 'sos' ||
       isOpen ||
-      (kind === 'backup' && (stage === 'close' || at > incident.changedAt)),
+      (isAfterEnd(kind) && (stage === 'close' || at > incident.changedAt)),
   )
   const waited = now - incident.changedAt
   const alone = stage === 'send' && !around.requests.some((one) => isHoping(one, around, now))

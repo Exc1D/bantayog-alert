@@ -9,7 +9,7 @@ import {
 } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Siren } from 'lucide-react'
-import { Sheet, SteadyButton } from '../components/ui'
+import { isSecondTap, Sheet, SteadyButton } from '../components/ui'
 import { useJobs } from '../data/Jobs'
 import type { Job } from '../data/job'
 import { t } from '../lib/language'
@@ -17,7 +17,9 @@ import styles from './Job.module.css'
 
 const HOLD_MS = 1_500
 
-type Try = { job: Job; step: 'held'; pointerId: number } | { job: Job; step: 'asking' }
+type Try =
+  /** isSlip: held long it is still an SOS, and let go at once it was never meant for this button. */
+  { job: Job; step: 'held'; pointerId: number; isSlip: boolean } | { job: Job; step: 'asking' }
 
 interface SosHold {
   isHeld: boolean
@@ -50,7 +52,8 @@ export function SosHoldProvider({ children }: { children: ReactNode }) {
       sendHeld(held.job)
     }, HOLD_MS)
     const stop = ({ pointerId }: PointerEvent) => {
-      if (pointerId === held.pointerId) setNow({ job: held.job, step: 'asking' })
+      if (pointerId !== held.pointerId) return
+      setNow(held.isSlip ? null : { job: held.job, step: 'asking' })
     }
     // The button may be gone by now, so a long press could open a menu on what is there.
     const noMenu = (event: Event) => {
@@ -72,7 +75,7 @@ export function SosHoldProvider({ children }: { children: ReactNode }) {
     () => ({
       isHeld,
       hold: (job, pointerId) => {
-        setNow({ job, step: 'held', pointerId })
+        setNow({ job, step: 'held', pointerId, isSlip: isSecondTap() })
       },
       ask: (job) => {
         setNow({ job, step: 'asking' })

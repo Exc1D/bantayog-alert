@@ -49,3 +49,16 @@ a {
     transition-duration: 1ms !important;
   }
 }
+
+/* The map's own buttons and letters are made for a mouse. */
+[role='application'] .leaflet-control-zoom a {
+  width: 52px;
+  height: 52px;
+  font-size: 1.75rem;
+  line-height: 52px;
+}
+
+[role='application'] .leaflet-tooltip {
+  font-size: 1rem;
+  font-weight: 600;
+}

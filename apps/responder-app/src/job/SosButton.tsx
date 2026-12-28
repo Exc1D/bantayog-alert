@@ -15,7 +15,7 @@ export function SosButton({ job }: { job: Job }) {
     <Button
       look="danger"
       icon={Siren}
-      className={`${styles.hold ?? ''} ${isHeld ? (styles.holding ?? '') : ''}`}
+      className={styles.hold}
       aria-label={t('SOS: I am in danger. Hold to send')}
       onContextMenu={(event) => {
         event.preventDefault()
@@ -27,8 +27,7 @@ export function SosButton({ job }: { job: Job }) {
         if (detail === 0) ask(job)
       }}
     >
-      <span className={styles.fill} aria-hidden="true" />
-      <span className={styles.above}>{isHeld ? t('Keep holding') : t('Hold for SOS')}</span>
+      {isHeld ? t('Keep holding') : t('Hold for SOS')}
     </Button>
   )
 }

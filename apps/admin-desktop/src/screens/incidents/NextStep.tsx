@@ -22,7 +22,7 @@ import {
   type Stage,
   type Team,
 } from '../../lib/incidents'
-import { isNews, lookAt, lostTeams, type Look, type Trouble } from '../../lib/troubles'
+import { isAfterEnd, isNews, lookAt, lostTeams, type Look, type Trouble } from '../../lib/troubles'
 import {
   ANSWER_UNKNOWN,
   countdown,
@@ -576,15 +576,21 @@ const CAN_OPEN_AGAIN = ['resolved', 'closed']
 function HelpAfterEnd({
   incident,
   look,
-  what,
-}: Pick<StepProps, 'incident' | 'look'> & { what: string }) {
+  late: { kind, team },
+}: Pick<StepProps, 'incident' | 'look'> & { late: Trouble }) {
+  const isHelp = kind === 'backup'
+  const what = (isHelp ? team?.backupReason : team?.says?.text) ?? 'more help'
   const names = useNames()
   const [busy, run] = useAction()
   const { label, Icon, onClick, disabled = false } = useDismiss(look.troubles)
   return (
     <Card
       title={helpTitle(look.troubles, names)}
-      hint={`They need: “${what}”. They also said that they are finished, so call them if you are not sure.`}
+      hint={
+        isHelp
+          ? `They need: “${what}”. They also said that they are finished, so call them if you are not sure.`
+          : 'This got here after their job had ended. Call them if you are not sure.'
+      }
     >
       <div className="space-y-2">
         <Button
@@ -627,10 +633,10 @@ export function NextStep({ incident, teams, ask }: Omit<StepProps, 'look'>) {
     },
     unsent,
   }
-  const late = look.troubles.find(({ kind }) => kind === 'backup')?.team?.backupReason
+  const late = look.troubles.find(({ kind }) => isAfterEnd(kind))
   const isOver = look.stage === 'close' || look.stage === 'done'
   if (isOver && late && CAN_OPEN_AGAIN.includes(incident.status)) {
-    return <HelpAfterEnd incident={incident} look={look} what={late} />
+    return <HelpAfterEnd incident={incident} look={look} late={late} />
   }
   const card: Record<Stage, ReactNode> = {
     check: <CheckOrSend {...step} sending={sending} />,

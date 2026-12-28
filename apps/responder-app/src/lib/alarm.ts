@@ -43,9 +43,20 @@ function buzz(pattern: number[]) {
 }
 
 /** Three short beeps: something changed. */
-export function beep(): void {
+function beep(): void {
   for (const at of [0, 0.25, 0.5]) tone(at, 1_050, 0.15)
   buzz([200, 100, 200, 100, 200])
+}
+
+const BEEP_AGAIN_MS = 15_000
+
+/** On a motorcycle three beeps are missed. It says so again until somebody has read it. */
+export function keepBeeping(): () => void {
+  beep()
+  const timer = setInterval(beep, BEEP_AGAIN_MS)
+  return () => {
+    clearInterval(timer)
+  }
 }
 
 const EVERY_MS = 2_400

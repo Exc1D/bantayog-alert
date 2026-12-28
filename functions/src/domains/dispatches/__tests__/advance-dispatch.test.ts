@@ -101,9 +101,7 @@ describe('advanceDispatchCore', () => {
     })
   })
 
-  it('rejects INVALID_STATUS_TRANSITION for backward steps (en_route -> acknowledged)', async ({
-    skip,
-  }) => {
+  it('takes a step they are past already as known, and changes nothing', async ({ skip }) => {
     const env = testEnv
     if (!available || !env) return skip('Firestore emulator unavailable')
 
@@ -122,15 +120,21 @@ describe('advanceDispatchCore', () => {
         municipalityId: 'daet',
       })
 
-      await expect(
+      const step = (to: 'acknowledged' | 'resolved') =>
         advanceDispatchCore(db, {
-          dispatchId,
-          to: 'acknowledged',
-          idempotencyKey: crypto.randomUUID(),
+          ...{ dispatchId, to, idempotencyKey: crypto.randomUUID() },
+          ...(to === 'resolved' && { resolutionSummary: 'Done' }),
           actor: { uid: 'r1', claims: { role: 'responder', municipalityId: 'daet' } },
           now: Timestamp.now(),
-        }),
-      ).rejects.toMatchObject({ code: 'INVALID_STATUS_TRANSITION' })
+        })
+      await expect(step('acknowledged')).resolves.toEqual({ status: 'acknowledged' })
+      const dispatch = (await db.collection('dispatches').doc(dispatchId).get()).data()
+      expect(dispatch).toMatchObject({ status: 'en_route' })
+      const events = db.collection('dispatch_events').where('dispatchId', '==', dispatchId)
+      expect((await events.get()).size).toBe(0)
+
+      // Leaving one out is still refused.
+      await expect(step('resolved')).rejects.toMatchObject({ code: 'INVALID_STATUS_TRANSITION' })
     })
   })
 

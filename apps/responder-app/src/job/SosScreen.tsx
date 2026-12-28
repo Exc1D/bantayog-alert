@@ -46,6 +46,7 @@ export function SosScreen({ job, state }: { job: JobNow; state: Shown }) {
   const { closeSos } = useJobs()
   const home = isWorking(job.now) ? `/dispatches/${job.id}` : '/'
   useEffect(() => {
+    suspectLine()
     const timer = setInterval(suspectLine, LOOK_AGAIN_MS)
     return () => {
       clearInterval(timer)

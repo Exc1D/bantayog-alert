@@ -22,6 +22,15 @@ import { sendFcmToCitizen } from '../ops/fcm-send.js'
 import { mapFcmResult, type FcmResult } from '../ops/fcm-result.js'
 import { writeDispatchStatusEvent } from './dispatch-status-event.js'
 
+const IN_ORDER = ['accepted', 'acknowledged', 'en_route', 'on_scene', 'resolved']
+
+/**
+ * They tap again when their screen did not hear that the first tap arrived. Saying
+ * no would tell them that the office does not know, and it does.
+ */
+const isAlreadyThere = (from: string, to: string) =>
+  IN_ORDER.includes(from) && IN_ORDER.indexOf(from) >= IN_ORDER.indexOf(to)
+
 function buildResolvedCitizenBody(resolutionSummary: string | undefined): string {
   const trimmed = resolutionSummary?.trim()
   if (!trimmed) return 'Your report has been marked resolved.'
@@ -97,6 +106,8 @@ export const advanceDispatchCore = async (
             'Only assigned responder can advance',
           )
         }
+
+        if (isAlreadyThere(dispatch.status, to)) return null
 
         // Guard: do not advance if the report is already terminal
         const reportRef = db.collection('reports').doc(dispatch.reportId)
@@ -179,6 +190,8 @@ export const advanceDispatchCore = async (
           correlationId,
         }
       })
+
+      if (!transition) return { status: to }
 
       if (transition.status !== 'resolved') {
         return { status: transition.status }

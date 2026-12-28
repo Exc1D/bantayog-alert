@@ -54,7 +54,7 @@ export const FILIPINO = {
   'Very serious': 'Malala',
   'Near: {place}': 'Malapit sa: {place}',
   '{distance} from you in a straight line': '{distance} mula sa iyo, diretsong sukat',
-  'Ask before you go far.': 'Magtanong muna bago lumayo.',
+  'The pin may be wrong. Ask first.': 'Baka mali ang pin. Magtanong muna.',
   'Caller: “{words}”': 'Tumawag: “{words}”',
   'Place not known. Ask the office.': 'Hindi alam ang lugar. Tanungin ang opisina.',
   'The pin shows the caller, not the people.':
@@ -86,7 +86,6 @@ export const FILIPINO = {
   'Called off': 'Kanselado na',
   'Someone else is going': 'Iba na ang pupunta',
   'The time to answer ran out': 'Naubos ang oras para sumagot',
-  'Office knows, {time}': 'Alam nila, {time}',
   'Office knows': 'Alam ng opisina',
   '{what}: NOT sent yet': '{what}: HINDI PA naipapadala',
   'The office does not know yet': 'Hindi pa alam ng opisina',
@@ -97,7 +96,8 @@ export const FILIPINO = {
   'I left': 'Umalis na ako',
   Route: 'Ruta',
   'Route to the place': 'Ruta papunta sa lugar',
-  Caller: 'Caller',
+  'Route to the new place': 'Ruta papunta sa bagong lugar',
+  Caller: 'Tumawag',
   'Call the caller': 'Tawagan ang caller',
   Office: 'Opisina',
   'Call the office': 'Tawagan ang opisina',
@@ -163,6 +163,8 @@ export const FILIPINO = {
     'Hindi umabot ang sagot sa opisina. Wala ka sa trabahong ito.',
   'The office has your call for help: {what}. Call them to hear who is coming.':
     'Nasa opisina na ang hiling mong tulong: {what}. Tawagan sila para malaman kung sino ang darating.',
+  'The office has this from you: “{what}”. Call them to hear what to do.':
+    'Natanggap ito ng opisina mula sa iyo: “{what}”. Tawagan sila para malaman ang gagawin.',
   'OK, I know': 'OK, alam ko na',
   'I saw this': 'Nakita ko ito',
   "I'm going there": 'Pupunta ako roon',
@@ -185,9 +187,9 @@ export const FILIPINO = {
   'Go to the start': 'Pumunta sa simula',
 
   // SOS
-  'Hold for SOS': 'SOS: diinan',
+  'Hold for SOS': 'I-hold para sa SOS',
   'Keep holding': 'Huwag bitawan',
-  'SOS: I am in danger. Hold to send': 'SOS: nanganganib ako. Diinan nang matagal',
+  'SOS: I am in danger. Hold to send': 'SOS: nanganganib ako. I-hold para ipadala',
   'Are you in danger?': 'Nanganganib ka ba?',
   'Yes, send SOS': 'Oo, ipadala ang SOS',
   'NOT SENT YET. Trying…': 'HINDI PA NAIPAPADALA. Sinusubukan…',

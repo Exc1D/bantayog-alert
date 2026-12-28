@@ -36,7 +36,16 @@ interface ReopenReportCoreDeps {
   now: Timestamp
 }
 
-interface Reopened {
+/** Transaction read: call before the transaction's first write. */
+export async function readClosed(tx: Transaction, db: Firestore, reportId: string) {
+  const [report, ops] = await Promise.all([
+    tx.get(db.collection('reports').doc(reportId)),
+    tx.get(db.collection('report_ops').doc(reportId)),
+  ])
+  return { isClosed: report.data()?.status === 'closed', hasOps: ops.exists }
+}
+
+export interface Reopened {
   reportId: string
   from: ReportStatus
   to: 'reopened' | 'new'

@@ -10,13 +10,23 @@ import { db, LINE_CHECK_URL } from '../app/firebase'
  */
 const EVERY_MS = 20_000
 const AGAIN_MS = 5_000
-const PATIENCE_MS = 6_000
+const PATIENCE_MS = 7_000
+/** Once can be bad luck, so a second one goes out before the first is given up. */
+const SECOND_MS = 3_000
 
-async function isAnswered(): Promise<boolean> {
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+async function isAlive(): Promise<boolean> {
+  const first = isAnswered(PATIENCE_MS)
+  const second = wait(SECOND_MS).then(() => isAnswered(PATIENCE_MS - SECOND_MS))
+  return (await Promise.race([first.then((yes) => yes || second), second])) || first
+}
+
+async function isAnswered(patience: number): Promise<boolean> {
   const stop = new AbortController()
   const timer = setTimeout(() => {
     stop.abort()
-  }, PATIENCE_MS)
+  }, patience)
   try {
     // no-cors: what it answers does not matter, and the browser would hide it anyway.
     await fetch(LINE_CHECK_URL, { mode: 'no-cors', cache: 'no-store', signal: stop.signal })
@@ -36,9 +46,21 @@ export const suspectLine = () => {
 }
 
 /** Without this Firestore keeps waiting on the line that died. */
+let opening: Promise<void> | undefined
 async function openNewLine() {
-  await disableNetwork(db)
-  await enableNetwork(db)
+  opening ??= disableNetwork(db)
+    .then(() => enableNetwork(db))
+    .finally(() => {
+      opening = undefined
+    })
+  await opening
+}
+
+/** The server took something, and the line that shows it stays quiet. */
+export const renewLine = () => {
+  openNewLine().catch((err: unknown) => {
+    console.error('[line] could not open a new line', err)
+  })
 }
 
 export function useDeadLine(): boolean {
@@ -52,18 +74,17 @@ export function useDeadLine(): boolean {
       if (state !== 'waiting') return
       state = 'asking'
       clearTimeout(timer)
-      // Once can be bad luck.
-      const isAlive = (await isAnswered()) || (await isAnswered())
-      if (wasDead && isAlive) await openNewLine()
-      wasDead = !isAlive
-      plan(isAlive)
+      const hasLine = await isAlive()
+      if (wasDead && hasLine) await openNewLine()
+      wasDead = !hasLine
+      plan(hasLine)
     }
-    function plan(isAlive: boolean) {
+    function plan(hasLine: boolean) {
       if (state === 'over') return
       state = 'waiting'
-      setIsDead(!isAlive)
+      setIsDead(!hasLine)
       if (document.visibilityState === 'visible') {
-        timer = setTimeout(run, isAlive ? EVERY_MS : AGAIN_MS)
+        timer = setTimeout(run, hasLine ? EVERY_MS : AGAIN_MS)
       }
     }
     const run = () => {

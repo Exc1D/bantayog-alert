@@ -22,7 +22,6 @@ import { useNow } from '../hooks/useNow'
 import { useOffice } from '../hooks/useOffice'
 import { useCaller } from '../hooks/useCaller'
 import { tryPlaceAgain, usePlaceSent } from '../data/place-sent'
-import { directionsUrl } from '../lib/directions'
 import type { Words } from '../lib/filipino'
 import { t, translated } from '../lib/language'
 import { AT_NEW_PLACE, clock, FINISHES, stageName, updateText } from '../lib/words'
@@ -30,6 +29,7 @@ import { Held, useHeld } from './Held'
 import { isToNewPlace, settleNewPlace } from './new-place'
 import { JobFacts } from './JobFacts'
 import { OtherJobs } from './OtherJobs'
+import { RouteLink } from './RouteLink'
 import { SAFE } from './sos'
 import { SosButton } from './SosButton'
 import { OwnWords, TellSheet } from './TellSheet'
@@ -127,9 +127,6 @@ function FinishChoices({ jobId, onPick }: FinishChoicesProps) {
   )
 }
 
-const knownSince = (at: number) =>
-  at ? t('Office knows, {time}', { time: clock(at) }) : t('Office knows')
-
 const isMessage = ({ update }: Saved) => update.kind === 'say' || update.kind === 'backup'
 
 /** The newest thing they asked or told, once the office has it. */
@@ -158,10 +155,7 @@ function stageLine(job: JobNow, time: number, line: Line): [LucideIcon, string] 
       : [LoaderCircle, `${stage}. ${t('Sending…')}`]
   }
   const { what, at } = newestTold(job)
-  return [
-    CheckCheck,
-    `${at > job.changedAt ? what : stage}. ${knownSince(Math.max(at, job.changedAt))}`,
-  ]
+  return [CheckCheck, `${at > job.changedAt ? what : stage}. ${t('Office knows')}`]
 }
 
 /** The newest thing I said or did, and whether the office knows it. */
@@ -219,22 +213,9 @@ function NoPlace() {
 function Reach({ job }: { job: JobNow }) {
   const office = useOffice(job.townId)
   const { phone: caller } = useCaller(job.id)
-  const directions = directionsUrl(job)
   return (
     <div className={styles.tiles}>
-      {directions && (
-        <ButtonLink
-          look="call"
-          icon={Navigation}
-          className={styles.tile}
-          href={directions}
-          target="_blank"
-          rel="noreferrer"
-          aria-label={t('Route to the place')}
-        >
-          {t('Route')}
-        </ButtonLink>
-      )}
+      <RouteLink job={job} name="Route to the place" words="Route" className={styles.tile} />
       {caller && (
         <ButtonLink
           look="call"

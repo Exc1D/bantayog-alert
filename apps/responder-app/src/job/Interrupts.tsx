@@ -7,17 +7,18 @@ import { useJobs } from '../data/Jobs'
 import { isWorking, type Job, type JobNow } from '../data/job'
 import type { Update } from '../data/outbox'
 import { useOffice } from '../hooks/useOffice'
-import { beep } from '../lib/alarm'
+import { keepBeeping } from '../lib/alarm'
 import type { Words } from '../lib/filipino'
 import { t, translated } from '../lib/language'
 import { recall, remember } from '../lib/remember'
-import { newsText, TO_NEW_PLACE } from '../lib/words'
+import { AT_NEW_PLACE, newsText, TO_NEW_PLACE } from '../lib/words'
 import { goToNewPlace } from './new-place'
 import { CallScreen } from './CallScreen'
 import { EndedScreen } from './EndedScreen'
 import { JobFacts } from './JobFacts'
 import { JustTold } from './Held'
 import { OtherCalls } from './OtherJobs'
+import { RouteLink } from './RouteLink'
 import { sosState, type SosState } from './sos'
 import { SosButton } from './SosButton'
 import { SosHoldProvider } from './SosHold'
@@ -76,7 +77,7 @@ function NewsScreen({ job }: { job: JobNow }) {
     // The office sees that it reached them.
     tell(job.id, [{ kind: 'seen', newsAt: at }, ...more])
   }
-  useEffect(beep, [at])
+  useEffect(keepBeeping, [at])
   const [first = '', ...more] = newsText(what)
   return (
     <div className={styles.screen}>
@@ -94,6 +95,10 @@ function NewsScreen({ job }: { job: JobNow }) {
       </div>
       <main className={styles.body}>
         <JobFacts job={job} />
+        {/* The map app still leads to the old one. */}
+        {what.includes('place') && (
+          <RouteLink job={job} name="Route to the new place" words="Route to the new place" />
+        )}
         <ButtonLink look="call" icon={Phone} href={`tel:${office.phone}`}>
           {t('Call {office}', { office: translated(office.name) })}
         </ButtonLink>
@@ -116,7 +121,8 @@ function NewsScreen({ job }: { job: JobNow }) {
             {...(!hasMoved && { look: 'go' })}
             icon={Check}
             onClick={() => {
-              saw()
+              // Also when they were on the way to a place that has moved since.
+              saw(hasMoved ? [{ kind: 'say', text: AT_NEW_PLACE }] : [])
             }}
           >
             {hasMoved ? t('I am there already') : t('I saw this')}

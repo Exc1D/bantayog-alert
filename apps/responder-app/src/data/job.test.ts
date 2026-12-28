@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { stageNow, toJob } from './job'
+import { asTold, stageNow, toJob, withSaved } from './job'
 import type { Saved, Update } from './outbox'
 
 const doc = {
@@ -71,5 +71,46 @@ describe('stageNow', () => {
   it('believes the office when it called the job off, whatever still waits', () => {
     const off = toJob('job', { ...doc, status: 'cancelled' })
     expect(stageNow(off, [saved({ kind: 'step', to: 'on_scene' })])).toBe('called_off')
+  })
+})
+
+describe('what the server has, before this phone hears about it', () => {
+  const job = toJob('job', doc)
+  const arrived = (update: Update, more: Partial<Saved> = {}) => ({
+    ...saved(update),
+    arrivedAt: 50,
+    ...more,
+  })
+
+  it('shows as known, and never goes back to the step before', () => {
+    const mine = [arrived({ kind: 'accept' }), arrived({ kind: 'step', to: 'en_route' })]
+    expect(withSaved(job, mine)).toMatchObject({
+      ...{ stage: 'on_the_way', now: 'on_the_way', status: 'en_route', waiting: [], refused: [] },
+    })
+    expect(withSaved(job, [arrived({ kind: 'finish', summary: 'Done' })]).stage).toBe('finished')
+    const said = [arrived({ kind: 'backup', reason: 'Boat' }), arrived({ kind: 'say', text: 'x' })]
+    expect(withSaved(job, said)).toMatchObject({
+      ...{ backupAt: 50, backupWhat: 'Boat', says: { text: 'x', at: 50 } },
+    })
+  })
+
+  it('is over as soon as the job shows it, or something later', () => {
+    const live = (more: object) => toJob('job', { ...doc, ...more })
+    const isShown = (one: ReturnType<typeof live>, update: Update) =>
+      asTold(one, arrived(update)) === one
+    expect(isShown(live({ status: 'accepted' }), { kind: 'accept' })).toBe(true)
+    expect(isShown(live({ status: 'on_scene' }), { kind: 'step', to: 'en_route' })).toBe(true)
+    expect(isShown(live({ status: 'cancelled' }), { kind: 'finish', summary: 'x' })).toBe(true)
+    expect(isShown(live({ status: 'en_route' }), { kind: 'step', to: 'on_scene' })).toBe(false)
+    const newer = live({ backupRequestedAt: 50, says: { text: 'y', at: 51 }, sosAnsweredAt: 60 })
+    expect(isShown(newer, { kind: 'backup', reason: 'Boat' })).toBe(true)
+    expect(isShown(newer, { kind: 'say', text: 'x' })).toBe(true)
+    expect(isShown(newer, { kind: 'sos' })).toBe(true)
+  })
+
+  it('never hides a new call for the same job', () => {
+    const no = arrived({ kind: 'decline', reason: 'Far' }, { callAt: job.sentAt })
+    expect(withSaved(job, [no]).stage).toBe('said_no')
+    expect(withSaved({ ...job, sentAt: 99 }, [no]).stage).toBe('asked')
   })
 })
