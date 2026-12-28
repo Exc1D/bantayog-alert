@@ -197,6 +197,10 @@ export const isOpen = (stage: Stage) =>
   ['asked', 'said_yes', 'on_the_way', 'at_scene'].includes(stage)
 
 export const isWorking = (stage: Stage) => isOpen(stage) && stage !== 'asked'
+/** Two are off at once: the one they are driving to comes first, then the newest. */
+export const byConcern = (inHand: string | undefined) => (a: Job, b: Job) =>
+  Number(b.id === inHand) - Number(a.id === inHand) || b.changedAt - a.changedAt
+
 export const endedByOffice = (stage: Stage) => ENDED_BY_OFFICE.includes(stage)
 
 /** Where the responder stands by their own word, which the office may not have yet. */

@@ -490,6 +490,27 @@ describe('what the office changes', () => {
     expect(jobs.know).toHaveBeenCalledWith('j0')
   })
 
+  it('puts old ones in one bar, and opens them one after another', async () => {
+    const off = (id: string, barangay: string) => at('called_off', { id, barangay, changedAt: 50 })
+    const old = [off('j0', 'Barangay IV'), off('j9', 'Lag-on')]
+    const change = show([at('said_yes', { sentAt: 60 })], { ended: old, ...JOB })
+    await tap('2 old jobs are off')
+    expect(screen.getByText(/Barangay IV/)).toBeInTheDocument()
+    alarm.keepBeeping.mockClear()
+    change({ ended: old.slice(1) })
+    expect(screen.getByText(/Lag-on/)).toBeInTheDocument()
+
+    // They read an old one, and now the job in hand is off: that is what they must know.
+    change({ open: [], ended: [at('called_off', { changedAt: 90 }), ...old.slice(1)] })
+    expect(screen.getByText(/Bagasbas/)).toBeInTheDocument()
+    expect(screen.queryByText(/Lag-on/)).toBeNull()
+    expect(alarm.keepBeeping).toHaveBeenCalledTimes(2)
+
+    // The next job is on screen again, though they were reading the old one before it.
+    change({ open: [at('said_yes', { id: 'j1', sentAt: 95 })], ended: old.slice(1) })
+    expect(screen.getByRole('button', { name: "I'm on my way" })).toBeInTheDocument()
+  })
+
   it('knows a yes to an older call too, before the office has it', () => {
     const off = at('called_off', { id: 'j0', changedAt: 50 })
     const yes = saved({ kind: 'accept' }, { at: 60 })

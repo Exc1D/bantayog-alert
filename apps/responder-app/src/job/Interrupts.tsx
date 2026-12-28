@@ -122,29 +122,35 @@ const lastYes = ({ sentAt, changedAt, waiting }: JobNow) =>
 const isOldNews = (off: Job, open: JobNow[]) =>
   open.some((job) => isWorking(job.now) && lastYes(job) > off.changedAt)
 
-/** A bar for each, and the whole of it when they tap it. */
+/** One bar for all of them, and one after the other when they tap it. */
 function useOldNews(old: Job[]): { waiting: ReactNode; reading?: ReactNode } {
-  const [openId, setOpenId] = useState<string | null>(null)
-  const reading = old.find(({ id }) => id === openId)
+  const [opened, setOpened] = useState<string[]>([])
+  // They were reading, and the job in hand was off. The next job must not open under it.
+  if (old.length === 0 && opened.length > 0) setOpened([])
+  const reading = old.find(({ id }) => opened.includes(id))
   if (reading) return { waiting: null, reading: <EndedScreen key={reading.id} job={reading} /> }
+  const [first] = old
+  if (!first) return { waiting: null }
+  const words = `${typeName(first.type)}, ${placeName(first)}`
   return {
-    waiting: old.map((off) => (
+    waiting: (
       <button
-        key={off.id}
         type="button"
         className={`${styles.other ?? ''} ${styles.strip ?? ''}`}
         onClick={() => {
-          setOpenId(off.id)
+          setOpened(old.map(({ id }) => id))
         }}
       >
         <CircleSlash2 size={24} aria-hidden="true" />
         <span>
-          <strong className={styles.first}>{stageName(off.stage)}</strong> {typeName(off.type)},{' '}
-          {placeName(off)}
+          <strong className={styles.first}>
+            {old.length > 1 ? t('{n} old jobs are off', { n: old.length }) : stageName(first.stage)}
+          </strong>
+          {old.length === 1 && ` ${words}`}
         </span>
         <ChevronRight size={24} aria-hidden="true" />
       </button>
-    )),
+    ),
   }
 }
 

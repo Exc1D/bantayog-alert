@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { collection, doc, onSnapshot, orderBy, query, where } from 'firebase/firestore'
 import { db } from '../app/firebase'
-import { endedByOffice, toJob, type Job } from './job'
-import { rememberedJobs, rememberJobs, saveSeenJobs, seenJobs } from './seen-jobs'
+import { byConcern, endedByOffice, toJob, type Job } from './job'
+import { lastJob, rememberedJobs, rememberJobs, saveSeenJobs, seenJobs } from './seen-jobs'
 
 /** live: what is shown is what the office has. lost: it may be old. */
 export type Line = 'live' | 'checking' | 'lost'
@@ -162,7 +162,10 @@ export function useEndedJobs(uid: string, { jobs, line }: OpenJobs) {
 
   const isOpen = useMemo(() => new Set(openIds.split(' ')), [openIds])
   return {
-    ended: useMemo(() => ended.filter(({ id }) => !isOpen.has(id)), [ended, isOpen]),
+    ended: useMemo(
+      () => ended.filter(({ id }) => !isOpen.has(id)).sort(byConcern(lastJob(uid)?.id)),
+      [uid, ended, isOpen],
+    ),
     forget,
   }
 }

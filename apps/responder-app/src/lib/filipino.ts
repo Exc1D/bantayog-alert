@@ -562,6 +562,7 @@ export const FILIPINO = {
   'Now slide up': 'I-slide na pataas',
   'SOS NOT SENT': 'HINDI naipadala ang SOS',
   'No signal. The office cannot look': 'Walang signal. Hindi makakapanood ang opisina',
+  '{n} old jobs are off': '{n} lumang trabaho ang hindi na tuloy',
   'The screen is locked': 'Naka-lock ang screen',
   'Use one fingertip': 'Gamitin ang dulo ng isang daliri',
   'Hold with one finger': 'I-hold gamit ang isang daliri',
