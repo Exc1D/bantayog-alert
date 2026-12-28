@@ -168,6 +168,25 @@ function Label({ stillSince, name }: { stillSince: number | undefined; name: str
   )
 }
 
+interface OnPictureProps {
+  state: LookState
+  stillSince: number | undefined
+  name: string
+}
+
+/** What to know about the picture, always on the picture itself. */
+function OnPicture({ state, stillSince, name }: OnPictureProps) {
+  if (state === 'live') return <Label stillSince={stillSince} name={name} />
+  return (
+    <p
+      role="status"
+      className="absolute inset-0 grid place-items-center p-4 text-center font-semibold text-balance"
+    >
+      {WORDS[state](name)}
+    </p>
+  )
+}
+
 interface ButtonsProps {
   isMuted: boolean
   isBig: boolean
@@ -230,16 +249,7 @@ function Picture({ team, name, onStop }: { team: Team; name: string; onStop: () 
           aria-label={`What ${name} sees now`}
           className={`w-full rounded-md bg-black object-contain ${isBig ? 'h-full' : 'max-h-[60vh] min-h-48'} ${state === 'live' ? '' : 'opacity-40'}`}
         />
-        {state === 'live' ? (
-          <Label stillSince={stillSince} name={name} />
-        ) : (
-          <p
-            role="status"
-            className="absolute inset-0 grid place-items-center p-4 text-center font-semibold text-balance"
-          >
-            {WORDS[state](name)}
-          </p>
-        )}
+        <OnPicture {...{ state, stillSince, name }} />
       </div>
       <PictureButtons
         {...{ isMuted, isBig, onSize: toggle, onStop }}
