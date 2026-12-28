@@ -1,5 +1,6 @@
 import { beforeEach, expect, it } from 'vitest'
 import { needsAnswer, rememberAnswer, toAsk, withAnswer } from './ask'
+import { updateText } from '../lib/words'
 import type { Saved } from './outbox'
 
 const doc = { id: 'a1', kind: 'yes_no', words: 'Is the road open?', at: 5 }
@@ -38,4 +39,8 @@ it('stays open while they are doing it', () => {
   const doing = toAsk({ ...doc, kind: 'task', answer: { text: 'OK, doing it', at: 6 } })!
   expect(needsAnswer(withAnswer(doing, 'j', []))).toBe(true)
   expect(needsAnswer(withAnswer(doing, 'j', [said('a1', 'Done')]))).toBe(false)
+})
+
+it('reads back the answer first, because the end is cut off where there is little room', () => {
+  expect(updateText(said('a1', 'No').update)).toBe('No (Is the road open?)')
 })

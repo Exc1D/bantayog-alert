@@ -213,7 +213,8 @@ function toldLines(job: JobNow): { words: string; at: number }[] {
       words: `${askText(ask.words)} ${translated(ask.answer.text)}`,
       at: ask.answer.at,
     },
-    photoAt !== undefined && { words: t(A_PHOTO), at: photoAt },
+    // The line above has it already.
+    photoAt !== undefined && ask?.answer?.text !== A_PHOTO && { words: t(A_PHOTO), at: photoAt },
   ].filter((line) => typeof line === 'object')
 }
 

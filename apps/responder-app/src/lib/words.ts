@@ -116,7 +116,9 @@ export function updateText(update: Update): string {
     case 'say':
       return translated(update.text)
     case 'answer':
-      return `${askText(update.words)} ${translated(update.text)}`
+      if (update.text === A_PHOTO) return t(A_PHOTO)
+      // The answer first: where there is little room, the question is what may be cut off.
+      return `${translated(update.text)} (${askText(update.words)})`
     case 'photo':
       return t(A_PHOTO)
     case 'seen':
