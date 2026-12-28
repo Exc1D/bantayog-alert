@@ -12,6 +12,7 @@ import type { Words } from '../lib/filipino'
 import { t, translated } from '../lib/language'
 import { recall, remember } from '../lib/remember'
 import { newsText, TO_NEW_PLACE } from '../lib/words'
+import { goToNewPlace } from './new-place'
 import { CallScreen } from './CallScreen'
 import { EndedScreen } from './EndedScreen'
 import { JobFacts } from './JobFacts'
@@ -19,6 +20,7 @@ import { JustTold } from './Held'
 import { OtherCalls } from './OtherJobs'
 import { sosState, type SosState } from './sos'
 import { SosButton } from './SosButton'
+import { SosHoldProvider } from './SosHold'
 import styles from './Job.module.css'
 
 const seenStore = (jobId: string) => `news:${jobId}`
@@ -30,6 +32,14 @@ const hasUnseenNews = ({ id, news }: JobNow) =>
  * a job that is off, a place that changed. One at a time, and never over an SOS.
  */
 export function Interrupts({ children }: { children: ReactNode }) {
+  return (
+    <SosHoldProvider>
+      <OnTop>{children}</OnTop>
+    </SosHoldProvider>
+  )
+}
+
+function OnTop({ children }: { children: ReactNode }) {
   const { pathname } = useLocation()
   const { open, ended } = useJobs()
   if (pathname.endsWith('/sos')) return children
@@ -94,6 +104,7 @@ function NewsScreen({ job }: { job: JobNow }) {
             look="go"
             icon={Navigation}
             onClick={() => {
+              goToNewPlace(job)
               saw([{ kind: 'say', text: TO_NEW_PLACE }])
             }}
           >
@@ -126,14 +137,19 @@ const SOS_BAR: Record<Exclude<SosState, 'none'>, Words> = {
 
 /** On every page, also when the job itself is over. */
 function SosBar() {
-  return useJobs().sos.map((job) => {
+  const { sos, open } = useJobs()
+  const isWorkingNow = open.some(({ now }) => isWorking(now))
+  return sos.map((job) => {
     const state = sosState(job)
     if (state === 'none') return null
+    // The answer about an old job can wait until this one is over.
+    if (state === 'answered' && isWorkingNow && !isWorking(job.now)) return null
     return (
       <Link
         key={job.id}
         to={`/dispatches/${job.id}/sos`}
         className={`${styles.other ?? ''} ${styles.ringing ?? ''}`}
+        aria-label={t(SOS_BAR[state])}
       >
         <Siren size={24} aria-hidden="true" />
         <span role="alert">{t(SOS_BAR[state])}</span>

@@ -160,6 +160,19 @@ describe('SOS and backup', () => {
     expect(sent('closed', { sos: [sos] }).group).toBe('act')
   })
 
+  it('keeps a call for backup that came with "done", or after the end', () => {
+    const ended = (status: string, minutes: number) =>
+      team({ status, sentAt: NOW - 60 * MIN, backupAt: NOW + minutes * MIN })
+    expect(sent('resolved', { teams: [ended('resolved', -2)] }).group).toBe('act')
+    expect(sent('resolved', { teams: [ended('resolved', -30)] }).group).toBe('close')
+    expect(sent('closed', { teams: [ended('resolved', 1)] }).group).toBe('act')
+    // The incident was closed after they asked: whoever closed it knew.
+    expect(sent('closed', { teams: [ended('resolved', -2)] }).troubles).toEqual([])
+    // Called off while they stood there without signal.
+    expect(kinds({ teams: [ended('cancelled', 1)] })).toEqual(['backup'])
+    expect(kinds({ teams: [ended('cancelled', -1)] })).toEqual([])
+  })
+
   it('ends a call for backup once someone was sent after it', () => {
     const asking = team({ status: 'on_scene', backupAt: NOW })
     expect(kinds({ teams: [asking, team({ dispatchId: 'd2', sentAt: NOW - MIN })] })).toEqual([

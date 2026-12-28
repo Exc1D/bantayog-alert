@@ -34,7 +34,10 @@ function decision(deps: Deps, doc: DocumentData, at: number) {
   }
   return claims.role === 'agency_admin'
     ? ({ type: 'agency_has_nobody', changes: { movedOnAt: at } } as const)
-    : ({ type: 'problem_handled', changes: { handledAt: at, handledBy: uid } } as const)
+    : ({
+        type: 'problem_handled',
+        changes: { handledAt: at, handledBy: uid, helpOpen: false },
+      } as const)
 }
 
 /**

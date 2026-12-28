@@ -80,6 +80,19 @@ function read(): Saved[] {
   }
 }
 
+/** What the office must hear first, when both are still on this phone. */
+const FIRST: Partial<Record<Update['kind'], Update['kind']>> = {
+  // More help is only for someone who said yes.
+  backup: 'accept',
+  // After the end nobody would look for more help.
+  finish: 'backup',
+  stop: 'backup',
+}
+const mustWait = (one: Saved, waiting: Saved[]) =>
+  waiting.some(
+    (other) => other.dispatchId === one.dispatchId && other.update.kind === FIRST[one.update.kind],
+  )
+
 export function createOutbox({ send, now = Date.now }: { send: Send; now?: () => number }) {
   let list = read()
   const listeners = new Set<() => void>()
@@ -147,17 +160,13 @@ export function createOutbox({ send, now = Date.now }: { send: Send; now?: () =>
   function next(uid: string, tried: Set<string>): Saved[] {
     const lines = new Set<string>()
     const waiting = of(uid, false)
-    const saidYes = waiting.filter(({ update }) => update.kind === 'accept')
     return waiting.filter((one) => {
       const isFree = !tried.has(one.id) && !onTheWay.has(one.id) && one.heldUntil <= now()
       const line = lineOf(one)
-      // More help is only for someone who said yes, and the office must know that first.
-      const isEarly =
-        one.update.kind === 'backup' && saidYes.some((yes) => yes.dispatchId === one.dispatchId)
-      if (line === null) return isFree && !isEarly
+      if (line === null) return isFree && !mustWait(one, waiting)
       if (lines.has(line)) return false
       lines.add(line)
-      return isFree
+      return isFree && !mustWait(one, waiting)
     })
   }
 

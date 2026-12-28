@@ -63,6 +63,8 @@ export interface Job {
   news?: { at: number; what: TeamNews[] }
   /** An SOS nobody at the office has answered yet. */
   sosAt?: number
+  /** The same moment by the clock of this phone, or `sosAt` if that is earlier. */
+  sosPressedAt?: number
   sosAnsweredAt?: number
   /** Somebody at the office opened it. */
   sosSeenAt?: number
@@ -104,6 +106,11 @@ function toSays(value: unknown): Job['says'] {
 }
 
 const toOutcome = (value: unknown) => (value === 'safe' || value === 'help_there' ? value : null)
+
+function toSos(doc: Record<string, unknown>) {
+  const sosAt = toMillis(doc.sosTriggeredAt) ?? 0
+  return { sosAt, sosPressedAt: Math.min(sosAt, toMillis(doc.sosPressedAt) ?? sosAt) }
+}
 
 const TIMES = {
   sosAnsweredAt: 'sosAnsweredAt',
@@ -153,7 +160,7 @@ export function toJob(id: string, doc: Record<string, unknown>): Job {
     ...(says && { says }),
     ...(sosOutcome && { sosOutcome }),
     ...(text(doc.backupReason) && { backupWhat: text(doc.backupReason) }),
-    ...(doc.sosOpen === true && { sosAt: toMillis(doc.sosTriggeredAt) ?? 0 }),
+    ...(doc.sosOpen === true && toSos(doc)),
     ...toTimes(doc),
   }
 }

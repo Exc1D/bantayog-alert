@@ -3,9 +3,11 @@ import { createRoot } from 'react-dom/client'
 import './styles/globals.css'
 import './styles/design-tokens.css'
 import App from './App.js'
+import { guardTaps } from './components/ui'
 import { restoreLook } from './lib/look'
 
 restoreLook()
+guardTaps()
 
 const rootEl = document.getElementById('root')
 if (!rootEl) throw new Error('#root element not found')

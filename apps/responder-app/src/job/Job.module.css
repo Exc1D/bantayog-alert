@@ -413,3 +413,21 @@
     display: none;
   }
 }
+
+/* While a finger holds SOS, on top of whatever comes up under it. */
+.heldBar {
+  display: flex;
+  position: fixed;
+  z-index: 10;
+  inset: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 64px;
+  padding: calc(8px + var(--safe-top)) 16px 8px;
+  background: var(--danger);
+  color: var(--on-danger);
+  font-size: min(1.5rem, 7vw);
+  font-weight: 700;
+  pointer-events: none;
+}

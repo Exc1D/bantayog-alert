@@ -6,15 +6,17 @@ import { MemoryRouter } from 'react-router-dom'
 
 const now = vi.hoisted(() => ({
   me: null as object | null,
+  isKnown: true,
+  open: [] as object[],
   line: 'live',
   reach: 'yes',
   setDuty: vi.fn(),
   turnOn: vi.fn(),
 }))
-vi.mock('../data/Jobs', () => ({ useJobs: () => ({ open: [], loose: [], line: now.line }) }))
+vi.mock('../data/Jobs', () => ({ useJobs: () => ({ open: now.open, loose: [], line: now.line }) }))
 vi.mock('../data/Reach', () => ({ useReach: () => ({ state: now.reach, turnOn: now.turnOn }) }))
 vi.mock('../data/useMe', () => ({
-  useMe: () => ({ me: now.me, setDuty: now.setDuty }),
+  useMe: () => ({ me: now.me, setDuty: now.setDuty, isKnown: now.isKnown }),
 }))
 vi.mock('../hooks/useOffice', () => ({ useOffice: () => ({ name: 'the office', phone: '1' }) }))
 vi.mock('../hooks/useOfficialAlerts', () => ({ useOfficialAlerts: () => ({ alerts: [] }) }))
@@ -25,7 +27,7 @@ const { NowPage } = await import('./NowPage')
 
 const ME = { townId: 'daet', duty: 'available' }
 function show(more: Partial<typeof now> = {}) {
-  Object.assign(now, { me: ME, line: 'live', reach: 'yes' }, more)
+  Object.assign(now, { me: ME, isKnown: true, open: [], line: 'live', reach: 'yes' }, more)
   return render(
     <MemoryRouter>
       <NowPage uid="u" />
@@ -45,6 +47,7 @@ it('says "you can be called" only when phone, line and office all say so', () =>
     [{ reach: 'not_asked' }, 'This phone will not ring yet'],
     [{ reach: 'broken' }, 'This phone may not ring'],
     [{ me: { ...ME, duty: 'off_duty' } }, 'You are off duty'],
+    [{ open: [{ now: 'stopped', waiting: [], refused: [] }] }, 'Not free yet'],
   ]
   for (const [more, words] of cases) {
     const { unmount } = show(more)
@@ -53,12 +56,21 @@ it('says "you can be called" only when phone, line and office all say so', () =>
   }
 })
 
+it('does not say that the office cannot send them before the office knows', () => {
+  const me = { ...ME, duty: 'off_duty' }
+  const { unmount } = show({ me, isKnown: false, line: 'lost' })
+  expect(screen.getByRole('status')).toHaveTextContent('They can still send you')
+  unmount()
+  show({ me })
+  expect(screen.getByRole('status')).toHaveTextContent('The office cannot send you')
+})
+
 it('takes a break with a reason, and comes back with one tap', async () => {
   const { unmount } = show()
   await userEvent.click(screen.getByRole('button', { name: /can't be sent now/i }))
   // Long enough to read the choices.
-  const later = Date.now() + 1_000
-  vi.spyOn(Date, 'now').mockReturnValue(later)
+  const later = performance.now() + 1_000
+  vi.spyOn(performance, 'now').mockReturnValue(later)
   await userEvent.click(screen.getByRole('button', { name: 'My shift is over' }))
   vi.restoreAllMocks()
   expect(now.setDuty).toHaveBeenCalledWith('off_duty', 'My shift is over')

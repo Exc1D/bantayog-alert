@@ -218,6 +218,12 @@ export const closeIncident = (reportId: string, summary: string) =>
 export const reopenIncident = (reportId: string, reason: string) =>
   once((key) => callables.reopenReport({ reportId, reason, ...key }))
 
+/** A finished incident cannot take a team. It is closed first, and then opened again. */
+export async function openForHelp({ id, status }: Pick<Incident, 'id' | 'status'>, what: string) {
+  if (status === 'resolved') await closeIncident(id, '')
+  await reopenIncident(id, `The team asked for more help: ${what}`)
+}
+
 export const takeOffMap = (reportId: string) =>
   once((key) => callables.unpublishReport({ reportId, reason: 'sensitive_content', ...key }))
 

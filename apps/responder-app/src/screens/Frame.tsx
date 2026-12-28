@@ -11,11 +11,18 @@ const TABS = [
   { to: '/me', icon: User, words: 'Me' },
 ] as const
 
-export function Frame({ children }: { children: ReactNode }) {
+interface Props {
+  children: ReactNode
+  /** Always in sight, above the tabs. */
+  foot?: ReactNode
+}
+
+export function Frame({ children, foot }: Props) {
   return (
     <div className={styles.app}>
       <StatusBar />
       <main className={styles.page}>{children}</main>
+      {foot && <div className={styles.foot}>{foot}</div>}
       <nav className={styles.tabs} aria-label={t('Pages')}>
         {TABS.map(({ to, icon: Icon, words }) => (
           <NavLink key={to} to={to} end={to === '/'} className={styles.tab ?? ''}>

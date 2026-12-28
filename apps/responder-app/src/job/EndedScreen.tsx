@@ -19,9 +19,20 @@ const WHAT_NOW: Partial<Record<Stage, Words>> = {
   too_late: 'The office did not get an answer in time. You are not on this job.',
 }
 
+/** Their call for help got there after the end: "you are not needed" would be a wrong answer to it. */
+function whatNow({ stage, changedAt, backupAt = 0, backupWhat = 'more help' }: Job) {
+  if (backupAt > changedAt) {
+    return t('The office has your call for help: {what}. Call them to hear who is coming.', {
+      what: translated(backupWhat),
+    })
+  }
+  const words = WHAT_NOW[stage]
+  return words && t(words)
+}
+
 /** It stays until they say they know: nobody should drive on into a storm for nothing. */
 export function EndedScreen({ job }: { job: Job }) {
-  const whatNow = WHAT_NOW[job.stage]
+  const next = whatNow(job)
   const { know } = useJobs()
   const office = useOffice(job.townId)
   useEffect(beep, [job.id])
@@ -36,7 +47,7 @@ export function EndedScreen({ job }: { job: Job }) {
         <p className={styles.where}>
           {typeName(job.type)}, {placeName(job)}
         </p>
-        {whatNow && <p className={styles.near}>{t(whatNow)}</p>}
+        {next && <p className={styles.near}>{next}</p>}
         <ButtonLink look="call" icon={Phone} href={`tel:${office.phone}`}>
           {t('Call {office}', { office: translated(office.name) })}
         </ButtonLink>

@@ -46,6 +46,34 @@ export function Button({
 
 /** Longer than the second tap of a shaking hand, shorter than reading. */
 const STEADY_MS = 800
+/** Not the time of day: a phone that corrects its clock must not go deaf. */
+const passed = () => performance.now()
+
+let sheetClosedAt = -Infinity
+let lastDownAt = 0
+/**
+ * A second tap by a shaking hand goes through a question that is gone, to whatever
+ * lies under it. Capture, so that it stops before any button or link hears of it.
+ * An SOS is a hold and not a tap: this never stops one.
+ */
+export function guardTaps(target: Document = document): void {
+  target.addEventListener(
+    'pointerdown',
+    () => {
+      lastDownAt = passed()
+    },
+    true,
+  )
+  target.addEventListener(
+    'click',
+    (event) => {
+      if (event.detail === 0 || lastDownAt - sheetClosedAt >= STEADY_MS) return
+      event.preventDefault()
+      event.stopPropagation()
+    },
+    true,
+  )
+}
 
 /**
  * A tap counts only when the finger came down on this button, and the button was
@@ -56,15 +84,15 @@ function useSteady() {
   const since = useRef(Infinity)
   const downAt = useRef(0)
   useEffect(() => {
-    since.current = Date.now()
+    since.current = passed()
   }, [])
   return {
     onPointerDown: () => {
-      downAt.current = Date.now()
+      downAt.current = passed()
     },
     // A keyboard or a screen reader has no finger, and then detail is 0.
     isMeant: ({ detail }: MouseEvent) =>
-      (detail === 0 ? Date.now() : downAt.current) - since.current >= STEADY_MS,
+      (detail === 0 ? passed() : downAt.current) - since.current >= STEADY_MS,
   }
 }
 
@@ -144,6 +172,9 @@ export function Sheet({
   useEffect(() => {
     const dialog = ref.current
     if (dialog && !dialog.open) dialog.showModal()
+    return () => {
+      sheetClosedAt = passed()
+    }
   }, [])
   return (
     <dialog ref={ref} className={styles.sheet} aria-labelledby={titleId} onClose={onClose}>

@@ -45,6 +45,7 @@ vi.mock('../data/actions', () => {
     ),
     stopTeam: ok(),
     markHandled: ok(),
+    openForHelp: ok(),
     markTold: ok(),
     answerSos: ok(),
     separateReport: ok(),
@@ -507,6 +508,20 @@ describe('town admin', () => {
     open('/incidents')
     const list = await screen.findByRole('region', { name: 'Act now' })
     expect(within(list).getAllByRole('link')[0]).toHaveAttribute('href', '/incidents/i1')
+  })
+
+  it('can still send help when the call for it came together with "done"', async () => {
+    const asked = { backupAt: Date.now() - MIN, backupReason: 'Ambulance' }
+    const done = { status: 'resolved', sentAt: Date.now() - 60 * MIN, changedAt: Date.now() }
+    data.live = live(TOWN, {
+      incidents: [incident({ status: 'resolved' })],
+      teams: [team({ ...done, ...asked })],
+    })
+    const { user } = open('/incidents/i1')
+    const card = await screen.findByRole('region', { name: 'Next step' })
+    expect(card).toHaveTextContent('Responder ana asks for backup. Send help')
+    await user.click(await button(/Open it again to send help/))
+    expect(data.actions.openForHelp).toHaveBeenCalledWith(expect.anything(), 'Ambulance')
   })
 
   it('warns that an SOS stays open when the incident is closed', async () => {

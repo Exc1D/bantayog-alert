@@ -13,6 +13,10 @@ import { CallResponder } from './incidents/CallResponder'
 
 /** The two bars above every page: an SOS, and an incident that is stuck. */
 
+/** What they told the office after they pressed. Both times are from their phone. */
+const saidSince = ({ says, sosAt = 0, sosPressedAt = sosAt }: Team) =>
+  says && says.at >= sosPressedAt ? says.text : undefined
+
 /** Why this window has nothing left to answer, or null while it has. */
 function overWhy(sos: Team[], team: Team, name: string, already: string): string | null {
   const open = sos.find(({ dispatchId }) => dispatchId === team.dispatchId)
@@ -32,6 +36,7 @@ function AnswerDialog({ team, name, onClose }: { team: Team; name: string; onClo
     })
   }, [team])
   if (isOver) return null
+  const since = saidSince(team)
   const person = responder(team.sosByUid ?? team.responderUid)
   const answer = (outcome: 'safe' | 'help_there') => {
     void act(() => answerSos(team, outcome), `The SOS of ${name} is answered.`, already)
@@ -41,9 +46,9 @@ function AnswerDialog({ team, name, onClose }: { team: Team; name: string; onClo
       <p className="mb-4 text-soft">
         Call them, or ask by radio. The SOS stays on every screen until you answer here.
       </p>
-      {team.says && team.says.at >= (team.sosAt ?? 0) && (
+      {since && (
         <p className="mb-4 text-[17px]">
-          Since then they told you: <strong>“{team.says.text}”</strong> Call them to be sure.
+          Since then they told you: <strong>“{since}”</strong> Call them to be sure.
         </p>
       )}
       <div className="space-y-2">
@@ -88,6 +93,7 @@ export function SosBar() {
   return (
     <>
       {sos.map((team) => {
+        const since = saidSince(team)
         const about = team.incident ?? incidents.find(({ id }) => id === team.incidentId)
         return (
           <div
@@ -100,10 +106,7 @@ export function SosBar() {
               SOS: {nameOf(team)} is in danger.{' '}
               <span className="font-medium">
                 {about && `${typeName(about.type)}, ${placeLine(about)}. `}
-                Pressed {ago(team.sosAt ?? 0, now)}.
-                {team.says &&
-                  team.says.at >= (team.sosAt ?? 0) &&
-                  ` They told you: “${team.says.text}”`}
+                Pressed {ago(team.sosAt ?? 0, now)}.{since && ` They told you: “${since}”`}
               </span>
             </p>
             <div className="flex w-full gap-2 sm:w-auto">

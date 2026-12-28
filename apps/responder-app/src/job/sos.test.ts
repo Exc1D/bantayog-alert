@@ -37,6 +37,13 @@ it('does not take the answer to the first SOS for an answer to the second', () =
   expect(sosState({ ...again, sosAnsweredAt: 20 })).toBe('answered')
 })
 
+it('goes by the clock of the phone, also when that clock is wrong', () => {
+  // 20 seconds behind the server, which wrote down both.
+  const slow = { ...job, sosAt: 100, sosPressedAt: 80 }
+  expect(saidSafe({ ...slow, says: { text: SAFE, at: 85 } })).toBe(true)
+  expect(saidSafe({ ...slow, says: { text: SAFE, at: 70 } })).toBe(false)
+})
+
 it('is not sent yet when they press again after "I am safe", though the first is open', () => {
   const safe = { ...job, sosAt: 5, says: { text: SAFE, at: 6 } }
   expect(saidSafe(safe)).toBe(true)

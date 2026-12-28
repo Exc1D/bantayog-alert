@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowLeft, Check, Eye, MapPinOff, Phone, Siren } from 'lucide-react'
+import { ArrowLeft, Check, CloudOff, Eye, MapPinOff, Phone, Siren } from 'lucide-react'
 import { ButtonLink, Sheet, SteadyButton } from '../components/ui'
 import { useJobs } from '../data/Jobs'
+import { suspectLine } from '../data/dead-line'
 import { isWorking, type JobNow } from '../data/job'
 import { usePlaceSent } from '../data/place-sent'
 import { useNow } from '../hooks/useNow'
@@ -12,6 +13,9 @@ import { t, translated } from '../lib/language'
 import { clock } from '../lib/words'
 import { SAFE, saidSafe, type SosState } from './sos'
 import styles from './Job.module.css'
+
+/** They may be waiting for a call here, so a line that died must show soon. */
+const LOOK_AGAIN_MS = 5_000
 
 type Shown = Exclude<SosState, 'none'>
 
@@ -40,21 +44,21 @@ const ANSWERS: Record<NonNullable<JobNow['sosOutcome']>, Words> = {
 export function SosScreen({ job, state }: { job: JobNow; state: Shown }) {
   const navigate = useNavigate()
   const { closeSos } = useJobs()
-  const { title, text } = WORDS[state]
-  const at = state === 'open' ? job.sosAt : state === 'answered' ? job.sosAnsweredAt : undefined
   const home = isWorking(job.now) ? `/dispatches/${job.id}` : '/'
-  const isSafe = state === 'open' && saidSafe(job)
+  useEffect(() => {
+    const timer = setInterval(suspectLine, LOOK_AGAIN_MS)
+    return () => {
+      clearInterval(timer)
+    }
+  }, [])
   const goHome = () => void navigate(home, { replace: true })
   return (
     <main className={styles.sos}>
       <div className={styles.sosBody}>
-        <h1 role="alert">{t(title)}</h1>
-        {at !== undefined && at > 0 && <p>{clock(at)}</p>}
+        <h1 role="alert">{t(WORDS[state].title)}</h1>
+        <When job={job} state={state} />
         {state === 'answered' && job.sosOutcome && <p>{t(ANSWERS[job.sosOutcome])}</p>}
-        {state === 'open' && <Seen at={job.sosSeenAt} />}
-        <p>
-          {isSafe ? t('You said that you are safe. The office still calls to be sure.') : t(text)}
-        </p>
+        <WhatNow job={job} state={state} />
         {state !== 'answered' && <WhereAmI />}
         <HowAmI job={job} state={state} onOver={goHome} />
       </div>
@@ -71,6 +75,44 @@ export function SosScreen({ job, state }: { job: JobNow; state: Shown }) {
         </SteadyButton>
       </div>
     </main>
+  )
+}
+
+function When({ job, state }: { job: JobNow; state: Shown }) {
+  const times: Partial<Record<Shown, number | undefined>> = {
+    open: job.sosAt,
+    answered: job.sosAnsweredAt,
+  }
+  const at = times[state]
+  return at ? <p>{clock(at)}</p> : null
+}
+
+function WhatNow({ job, state }: { job: JobNow; state: Shown }) {
+  const { line } = useJobs()
+  const isThere = state === 'open' || state === 'answered'
+  // Then nothing that this screen says about the office is sure to be the newest.
+  if (line === 'lost' && isThere) return <CutOff />
+  if (state !== 'open') return <p>{t(WORDS[state].text)}</p>
+  return (
+    <>
+      <Seen at={job.sosSeenAt} />
+      <p>
+        {saidSafe(job)
+          ? t('You said that you are safe. The office still calls to be sure.')
+          : t(WORDS.open.text)}
+      </p>
+    </>
+  )
+}
+
+function CutOff() {
+  return (
+    <p className={styles.lost} role="alert">
+      <CloudOff size={24} aria-hidden="true" />
+      <span>
+        {t('No signal now. They cannot call you. Move to where there is signal, or try to call.')}
+      </span>
+    </p>
   )
 }
 

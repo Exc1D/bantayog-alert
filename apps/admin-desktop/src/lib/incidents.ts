@@ -67,6 +67,8 @@ export interface Team {
   note?: string
   /** An SOS nobody has answered. The responder is in danger themselves. */
   sosAt?: number
+  /** The same moment by the clock of their phone, or `sosAt` if that is earlier. */
+  sosPressedAt?: number
   sosByUid?: string
   backupAt?: number
   backupReason?: string
@@ -265,6 +267,7 @@ function toOutcome(doc: Record<string, unknown>, uid: string): Partial<Team> {
   return {
     ...(doc.sosOpen === true && {
       sosAt: toMillis(doc.sosTriggeredAt),
+      sosPressedAt: Math.min(toMillis(doc.sosTriggeredAt), toMillis(doc.sosPressedAt) || Infinity),
       sosByUid: text(doc.sosByUid) || uid,
     }),
     ...(doc.handledAt != null && { handledAt: toMillis(doc.handledAt) }),

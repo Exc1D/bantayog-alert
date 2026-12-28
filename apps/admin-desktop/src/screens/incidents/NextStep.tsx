@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, Check, CheckCircle2, Copy, HandHelping, Siren, XCircle } from 'lucide-react'
-import { confirmReal, markHandled, separateReport, takeBackRequest } from '../../data/actions'
+import {
+  confirmReal,
+  markHandled,
+  openForHelp,
+  separateReport,
+  takeBackRequest,
+} from '../../data/actions'
 import { useLive } from '../../data/LiveData'
 import { useNames } from '../../data/useLook'
 import { useNow } from '../../data/useNow'
@@ -564,6 +570,42 @@ function WhileMoving({ incident, teams, look, ask, sending }: StepProps & { send
   )
 }
 
+const CAN_OPEN_AGAIN = ['resolved', 'closed']
+
+/** Their call for help got here together with "done", or after the incident was closed. */
+function HelpAfterEnd({
+  incident,
+  look,
+  what,
+}: Pick<StepProps, 'incident' | 'look'> & { what: string }) {
+  const names = useNames()
+  const [busy, run] = useAction()
+  const { label, Icon, onClick, disabled = false } = useDismiss(look.troubles)
+  return (
+    <Card
+      title={helpTitle(look.troubles, names)}
+      hint={`They need: “${what}”. They also said that they are finished, so call them if you are not sure.`}
+    >
+      <div className="space-y-2">
+        <Button
+          look="act"
+          big
+          className="w-full"
+          busy={busy}
+          onClick={() => {
+            void run(() => openForHelp(incident, what), 'Open again. Now choose who should go.')
+          }}
+        >
+          <Siren size={20} aria-hidden="true" /> Open it again to send help
+        </Button>
+        <Button className="w-full" onClick={onClick} disabled={disabled}>
+          <Icon size={18} aria-hidden="true" /> {label}
+        </Button>
+      </div>
+    </Card>
+  )
+}
+
 /** The one thing to do now. Everything else on the page supports this decision. */
 export function NextStep({ incident, teams, ask }: Omit<StepProps, 'look'>) {
   const { around } = useLive()
@@ -584,6 +626,11 @@ export function NextStep({ incident, teams, ask }: Omit<StepProps, 'look'>) {
       setHeld(null)
     },
     unsent,
+  }
+  const late = look.troubles.find(({ kind }) => kind === 'backup')?.team?.backupReason
+  const isOver = look.stage === 'close' || look.stage === 'done'
+  if (isOver && late && CAN_OPEN_AGAIN.includes(incident.status)) {
+    return <HelpAfterEnd incident={incident} look={look} what={late} />
   }
   const card: Record<Stage, ReactNode> = {
     check: <CheckOrSend {...step} sending={sending} />,

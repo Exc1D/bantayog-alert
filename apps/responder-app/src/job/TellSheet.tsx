@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Ban, Eye, MessageCircleWarning, Send, UsersRound, type LucideIcon } from 'lucide-react'
 import { Button, Choices, Sheet, SteadyButton } from '../components/ui'
 import type { Update } from '../data/outbox'
+import { forgetWords, readWords, saveWords } from '../lib/draft'
 import type { Words } from '../lib/filipino'
 import { t } from '../lib/language'
 import { CANNOT_GO_ON, MORE_HELP, TO_SAY } from '../lib/words'
@@ -38,11 +39,12 @@ const TOPICS: Record<
 }
 
 interface Props {
+  jobId: string
   onTell: (update: Update) => void
   onClose: () => void
 }
 
-export function TellSheet({ onTell, onClose }: Props) {
+export function TellSheet({ jobId, onTell, onClose }: Props) {
   const navigate = useNavigate()
   const [topic, setTopic] = useState<Topic | null>(null)
   if (topic) {
@@ -54,7 +56,7 @@ export function TellSheet({ onTell, onClose }: Props) {
     return (
       <Sheet key={topic} title={t(title)} onClose={onClose}>
         <Choices words={words} onPick={pick} />
-        <OwnWords onDone={pick} />
+        <OwnWords about={`${jobId}:${topic}`} onDone={pick} />
       </Sheet>
     )
   }
@@ -81,9 +83,15 @@ export function TellSheet({ onTell, onClose }: Props) {
 
 const focus = (field: HTMLTextAreaElement | null) => field?.focus()
 
+interface OwnWordsProps {
+  /** What the words are for, so that they are there again after an interruption. */
+  about: string
+  onDone: (text: string) => void
+}
+
 /** For what no button says. The keyboard comes only when it is asked for. */
-export function OwnWords({ onDone }: { onDone: (text: string) => void }) {
-  const [text, setText] = useState<string | null>(null)
+export function OwnWords({ about, onDone }: OwnWordsProps) {
+  const [text, setText] = useState(() => readWords(about))
   if (text === null) {
     return (
       <SteadyButton
@@ -101,7 +109,9 @@ export function OwnWords({ onDone }: { onDone: (text: string) => void }) {
       className={styles.stack}
       onSubmit={(event) => {
         event.preventDefault()
-        if (text.trim()) onDone(text.trim())
+        if (!text.trim()) return
+        forgetWords()
+        onDone(text.trim())
       }}
     >
       <textarea
@@ -112,6 +122,7 @@ export function OwnWords({ onDone }: { onDone: (text: string) => void }) {
         value={text}
         onChange={(event) => {
           setText(event.target.value)
+          saveWords(about, event.target.value)
         }}
       />
       <Button type="submit" look="go" icon={Send} disabled={!text.trim()}>

@@ -1,5 +1,5 @@
 import { onCall, type CallableRequest, HttpsError } from 'firebase-functions/v2/https'
-import { Firestore, Timestamp } from 'firebase-admin/firestore'
+import { Firestore, Timestamp, type Transaction } from 'firebase-admin/firestore'
 import { z } from 'zod'
 import {
   BantayogError,
@@ -34,6 +34,36 @@ interface ReopenReportCoreDeps {
     claims: { role?: string; municipalityId?: string; permittedMunicipalityIds?: string[] }
   }
   now: Timestamp
+}
+
+interface Reopened {
+  reportId: string
+  from: ReportStatus
+  to: 'reopened' | 'new'
+  /** Whether the report has its own record for the office. */
+  hasOps: boolean
+  actorUid: string
+  actorRole: string
+  reason: string
+  at: number
+  correlationId: string
+}
+
+export function writeReopened(tx: Transaction, db: Firestore, change: Reopened): void {
+  const { reportId, from, to, hasOps, actorUid, actorRole, reason, at, correlationId } = change
+  const reopened = { status: to, reopenedAt: at, reopenedBy: actorUid, reopenedReason: reason }
+  tx.update(db.collection('reports').doc(reportId), {
+    ...reopened,
+    ...{ lastStatusAt: at, lastStatusBy: actorUid },
+  })
+  if (hasOps) {
+    tx.update(db.collection('report_ops').doc(reportId), { ...reopened, updatedAt: at })
+  }
+  const eventRef = db.collection('report_events').doc()
+  tx.set(eventRef, {
+    ...{ eventId: eventRef.id, reportId, from, to },
+    ...{ actor: actorUid, actorRole, reason, at, correlationId, schemaVersion: 1 },
+  })
 }
 
 export async function reopenReportCore(
@@ -111,39 +141,10 @@ export async function reopenReportCore(
         }
 
         const nowMs = deps.now.toMillis()
-        const updates: Record<string, unknown> = {
-          status: to,
-          lastStatusAt: nowMs,
-          lastStatusBy: deps.actor.uid,
-          reopenedAt: nowMs,
-          reopenedBy: deps.actor.uid,
-          reopenedReason: deps.reason,
-        }
-
-        tx.update(reportRef, updates)
-
-        if (reportOpsSnap.exists) {
-          tx.update(reportOpsRef, {
-            status: to,
-            reopenedAt: nowMs,
-            reopenedBy: deps.actor.uid,
-            reopenedReason: deps.reason,
-            updatedAt: nowMs,
-          })
-        }
-
-        const eventRef = db.collection('report_events').doc()
-        tx.set(eventRef, {
-          eventId: eventRef.id,
-          reportId: deps.reportId,
-          from,
-          to,
-          actor: deps.actor.uid,
+        writeReopened(tx, db, {
+          ...{ reportId: deps.reportId, from, to, hasOps: reportOpsSnap.exists },
+          ...{ actorUid: deps.actor.uid, reason: deps.reason, at: nowMs, correlationId },
           actorRole: deps.actor.claims.role ?? 'municipal_admin',
-          reason: deps.reason,
-          at: nowMs,
-          correlationId,
-          schemaVersion: 1,
         })
 
         log({

@@ -15,13 +15,26 @@ import { isActiveTeamStatus } from './dispatch-scope.js'
 const NO_ANSWER: readonly unknown[] = ['pending', 'needs_admin', 'timed_out']
 const COULD_NOT_GO: readonly unknown[] = ['declined', 'unable_to_complete']
 
+/** The admin app has the same rule: `needsHelp` in its lib/troubles.ts. */
+const JUST_BEFORE_MS = 10 * 60_000
+/** The office ended it, and knew what they had asked for. */
+const STOPPED: readonly unknown[] = ['cancelled', 'superseded']
+
+/** They asked for help while there, just before the end of the job, or after it. */
+function helpAskedAt(team: DocumentData): number {
+  const at = Number(team.backupRequestedAt ?? 0)
+  const endedAt = Number(team.statusUpdatedAt ?? 0)
+  const since = STOPPED.includes(team.status) ? endedAt : endedAt - JUST_BEFORE_MS
+  return isActiveTeamStatus(team.status) || at > since ? at : 0
+}
+
 /** When this team last ran into trouble that nobody has dealt with, or 0. */
 function troubleAt(team: DocumentData, now: number): number {
   const deadline = Number(team.acknowledgementDeadlineAt)
   const at = Math.max(
     COULD_NOT_GO.includes(team.status) ? Number(team.statusUpdatedAt) : 0,
     NO_ANSWER.includes(team.status) && deadline <= now ? deadline : 0,
-    isActiveTeamStatus(team.status) ? Number(team.backupRequestedAt ?? 0) : 0,
+    helpAskedAt(team),
   )
   return at > Math.max(Number(team.movedOnAt ?? 0), Number(team.handledAt ?? 0)) ? at : 0
 }
@@ -38,7 +51,8 @@ export async function readTeamsInTrouble(
   at: number,
 ): Promise<DocumentReference[]> {
   const teams = await tx.get(db.collection('dispatches').where('reportId', '==', reportId))
-  return teams.docs.filter((d) => troubleAt(d.data(), at) > 0).map((d) => d.ref)
+  const isOpen = (team: DocumentData) => troubleAt(team, at) > 0 || team.helpOpen === true
+  return teams.docs.filter((d) => isOpen(d.data())).map((d) => d.ref)
 }
 
 export function writeMovedOn(
@@ -49,6 +63,6 @@ export function writeMovedOn(
   except: string[] = [],
 ): void {
   for (const team of teams) {
-    if (!except.includes(team.id)) tx.update(team, { movedOnAt: at })
+    if (!except.includes(team.id)) tx.update(team, { movedOnAt: at, helpOpen: false })
   }
 }

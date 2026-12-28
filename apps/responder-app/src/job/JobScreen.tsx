@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   CheckCheck,
   CloudOff,
@@ -25,8 +25,9 @@ import { tryPlaceAgain, usePlaceSent } from '../data/place-sent'
 import { directionsUrl } from '../lib/directions'
 import type { Words } from '../lib/filipino'
 import { t, translated } from '../lib/language'
-import { clock, FINISHES, stageName, updateText } from '../lib/words'
+import { AT_NEW_PLACE, clock, FINISHES, stageName, updateText } from '../lib/words'
 import { Held, useHeld } from './Held'
+import { isToNewPlace, settleNewPlace } from './new-place'
 import { JobFacts } from './JobFacts'
 import { OtherJobs } from './OtherJobs'
 import { SAFE } from './sos'
@@ -42,6 +43,10 @@ export function JobScreen({ job }: { job: JobNow }) {
   const [sheet, setSheet] = useState<'tell' | 'finish' | null>(null)
 
   const recent = useHeld()
+  useEffect(() => {
+    settleNewPlace(job, now)
+  }, [job, now])
+  const isMoving = isToNewPlace(job)
   const say = (update: Update) => {
     tell(job.id, [update], { undoFor: UNDO_MS })
   }
@@ -71,8 +76,9 @@ export function JobScreen({ job }: { job: JobNow }) {
           <Held saved={recent} jobId={job.id} />
         ) : (
           <NextStep
-            key={job.now}
+            key={`${job.now}:${String(isMoving)}`}
             job={job}
+            isMoving={isMoving}
             onFinish={() => {
               setSheet('finish')
             }}
@@ -90,10 +96,11 @@ export function JobScreen({ job }: { job: JobNow }) {
           <SosButton job={job} />
         </div>
       </div>
-      {sheet === 'tell' && <TellSheet onTell={say} onClose={close} />}
+      {sheet === 'tell' && <TellSheet jobId={job.id} onTell={say} onClose={close} />}
       {sheet === 'finish' && (
         <Sheet title={t('How did it end?')} onClose={close}>
           <FinishChoices
+            jobId={job.id}
             onPick={(summary) => {
               say({ kind: 'finish', summary })
               close()
@@ -105,12 +112,17 @@ export function JobScreen({ job }: { job: JobNow }) {
   )
 }
 
-function FinishChoices({ onPick }: { onPick: (summary: string) => void }) {
+interface FinishChoicesProps {
+  jobId: string
+  onPick: (summary: string) => void
+}
+
+function FinishChoices({ jobId, onPick }: FinishChoicesProps) {
   return (
     <>
       <p className={styles.soft}>{t('The caller is told this too.')}</p>
       <Choices words={FINISHES} onPick={onPick} />
-      <OwnWords onDone={onPick} />
+      <OwnWords about={`${jobId}:finish`} onDone={onPick} />
     </>
   )
 }
@@ -253,11 +265,22 @@ const STEPS: Partial<Record<Stage, { icon: LucideIcon; words: Words }>> = {
   at_scene: { icon: Flag, words: "I'm done here" },
 }
 
-function NextStep({ job, onFinish }: { job: JobNow; onFinish: () => void }) {
+interface NextStepProps {
+  job: JobNow
+  /** On the way again, because the place moved. */
+  isMoving: boolean
+  onFinish: () => void
+}
+
+function NextStep({ job, isMoving, onFinish }: NextStepProps) {
   const { tell } = useJobs()
-  const step = STEPS[job.now]
+  const step = STEPS[isMoving ? 'on_the_way' : job.now]
   if (!step) return null
   function go() {
+    if (isMoving) {
+      tell(job.id, [{ kind: 'say', text: AT_NEW_PLACE }], { undoFor: UNDO_MS })
+      return
+    }
     if (job.now === 'at_scene') {
       onFinish()
       return

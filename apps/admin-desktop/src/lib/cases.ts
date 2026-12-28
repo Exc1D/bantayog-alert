@@ -52,8 +52,11 @@ export function ownTroubles({ teams, requests, sos }: Around, now: number): Trou
     ({ kind, at, team }) =>
       kind === 'sos' ||
       kind === 'tell' ||
-      // The town keeps an old problem on its own list. An agency has moved on.
-      (Math.max(team?.movedOnAt ?? 0, saidNoAt) < at && now - at < DAY),
+      // Only the town can open a finished incident again.
+      (!(kind === 'backup' && team?.status === 'resolved') &&
+        // The town keeps an old problem on its own list. An agency has moved on.
+        Math.max(team?.movedOnAt ?? 0, saidNoAt) < at &&
+        now - at < DAY),
   )
 }
 

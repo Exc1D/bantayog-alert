@@ -2,6 +2,8 @@ import type { DocumentData, Firestore, Transaction } from 'firebase-admin/firest
 import { BantayogError, BantayogErrorCode } from '@bantayog/shared-validators'
 
 const ACTIVE_STATES = ['accepted', 'acknowledged', 'en_route', 'on_scene']
+/** They never went, so they cannot know what is needed there. */
+const NEVER_WENT = ['pending', 'escalated', 'declined']
 
 export interface AssignedDispatch {
   status: string
@@ -41,6 +43,22 @@ export async function readRecentOwnDispatch(
   const last = Math.max(...times.map((at) => (typeof at === 'number' ? at : 0)))
   if (now - last > RECENT_MS) {
     throw new BantayogError(BantayogErrorCode.FAILED_PRECONDITION, 'This job is long over')
+  }
+  return dispatch
+}
+
+/** For more help. Without signal it can get here after the end of the job. */
+export async function readOwnDispatchTheyWentTo(
+  tx: Transaction,
+  db: Firestore,
+  own: { dispatchId: string; uid: string; now: number },
+): Promise<DocumentData & AssignedDispatch> {
+  const dispatch = await readRecentOwnDispatch(tx, db, own)
+  if (NEVER_WENT.includes(dispatch.status)) {
+    throw new BantayogError(
+      BantayogErrorCode.FAILED_PRECONDITION,
+      `They did not say yes to this (current: ${dispatch.status})`,
+    )
   }
   return dispatch
 }

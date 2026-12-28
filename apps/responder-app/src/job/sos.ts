@@ -9,15 +9,24 @@ export type SosState = 'none' | 'sending' | 'refused' | 'open' | 'answered'
 const pressedStore = (jobId: string) => `sos-pressed:${jobId}`
 const closedStore = (jobId: string) => `sos:${jobId}`
 
-type SosJob = Pick<Job, 'id' | 'sosAt' | 'sosAnsweredAt'> & { waiting: Saved[]; refused: Saved[] }
+type SosJob = Pick<Job, 'id' | 'sosAt' | 'sosPressedAt' | 'sosAnsweredAt'> & {
+  waiting: Saved[]
+  refused: Saved[]
+}
 const hasSos = (saved: Saved[]) => saved.some(({ update }) => update.kind === 'sos')
 const hasSosAgain = (saved: Saved[]) =>
   saved.some(({ update }) => update.kind === 'sos' && update.isAgain)
 
 /** For the office, which reads English. */
 export const SAFE = 'I am safe now'
-export const saidSafe = ({ says, waiting, sosAt = 0 }: Pick<Job, 'says'> & SosJob) =>
-  (says?.text === SAFE && says.at >= sosAt) ||
+/** Both times are by the clock of this phone, which can be wrong. */
+export const saidSafe = ({
+  says,
+  waiting,
+  sosAt = 0,
+  sosPressedAt = sosAt,
+}: Pick<Job, 'says'> & SosJob) =>
+  (says?.text === SAFE && says.at >= sosPressedAt) ||
   waiting.some(({ update }) => update.kind === 'say' && update.text === SAFE)
 
 /** "Answered" only when the office says so. Everything else is a guess, and could kill. */

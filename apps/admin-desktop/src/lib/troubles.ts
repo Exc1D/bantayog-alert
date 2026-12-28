@@ -80,15 +80,25 @@ function actedSince(at: number, around: Around, now: number): boolean {
   )
 }
 
+/** Without signal a call for help can get here together with "done", or after it. */
+const JUST_BEFORE = 10 * MINUTE
+/** The office ended it, and knew what they had asked for. */
+const STOPPED = ['cancelled', 'superseded']
+
+/** The server has the same rule for agencies: `helpAskedAt` in moved-on.ts. */
+function needsHelp(team: Team): team is Team & Required<Pick<Team, 'backupAt'>> {
+  if (team.backupAt === undefined) return false
+  const since = STOPPED.includes(team.status) ? team.changedAt : team.changedAt - JUST_BEFORE
+  return isWorking(team) || team.backupAt > since
+}
+
 function whatWentWrong(team: Team, now: number): Trouble | null {
   if (team.status === 'declined') return { kind: 'said_no', at: team.changedAt, team }
   if (team.status === 'unable_to_complete') {
     return { kind: 'could_not_finish', at: team.changedAt, team }
   }
   if (isLate(team, now) || fellThrough(team)) return { kind: 'silent', at: team.answerBy, team }
-  return team.backupAt !== undefined && isWorking(team)
-    ? { kind: 'backup', at: team.backupAt, team }
-    : null
+  return needsHelp(team) ? { kind: 'backup', at: team.backupAt, team } : null
 }
 
 function howTheyAnswered(request: HelpRequest, now: number): Trouble | null {
@@ -120,7 +130,7 @@ const WORST_FIRST: TroubleKind[] = [
 
 /** What went wrong with the teams and agencies on one incident, worst first. */
 export function troublesWith(around: Around, now: number): Trouble[] {
-  const teams = around.teams.filter(({ status }) => !['cancelled', 'superseded'].includes(status))
+  const teams = around.teams.filter((team) => !STOPPED.includes(team.status) || needsHelp(team))
   const since = { ...around, teams }
   return (
     [
@@ -150,8 +160,12 @@ export interface Look {
 /** Everything the screens need to know about where an incident stands. */
 export function lookAt(incident: Incident, around: Around, now: number): Look {
   const stage = stageOf(incident, around.teams)
+  const isOpen = stage === 'send' || stage === 'moving'
   const troubles = troublesWith(around, now).filter(
-    ({ kind }) => kind === 'sos' || stage === 'send' || stage === 'moving',
+    ({ kind, at }) =>
+      kind === 'sos' ||
+      isOpen ||
+      (kind === 'backup' && (stage === 'close' || at > incident.changedAt)),
   )
   const waited = now - incident.changedAt
   const alone = stage === 'send' && !around.requests.some((one) => isHoping(one, around, now))

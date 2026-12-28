@@ -10,6 +10,20 @@ const EMPTY: Draft = { kind: '', severity: '', text: '' }
 /** Older ones are about another emergency. */
 const FRESH_MS = 10 * 60_000
 const STORE = 'draft'
+const WORDS = 'words'
+
+/** What they were typing for the office when a call or news took the screen. */
+export function readWords(about: string): string | null {
+  const saved = recall(WORDS) as { about: string; text: string; at: number } | null
+  const isTheirs = saved?.about === about && Date.now() - saved.at <= FRESH_MS
+  return isTheirs && saved.text ? saved.text : null
+}
+export const saveWords = (about: string, text: string) => {
+  remember(WORDS, { about, text, at: Date.now() })
+}
+export const forgetWords = () => {
+  remember(WORDS, null)
+}
 
 export function readDraft(): Draft {
   const saved = recall(STORE) as (Draft & { at: number }) | null

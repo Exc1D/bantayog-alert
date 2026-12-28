@@ -16,6 +16,7 @@ const jobs = vi.hoisted(() => ({
   closeSos: vi.fn(),
 }))
 vi.mock('../data/Jobs', () => ({ UNDO_MS: 5_000, useJobs: () => ({ ...jobs, ...jobs.now }) }))
+vi.mock('../data/dead-line', () => ({ suspectLine: () => undefined }))
 vi.mock('../hooks/useOffice', () => ({
   NATIONAL: { name: '911', phone: '911' },
   useOffice: () => ({ name: 'Daet MDRRMO', phone: '0547211216' }),
@@ -33,6 +34,7 @@ const alarm = vi.hoisted(() => ({ ring: vi.fn(() => () => undefined), beep: vi.f
 vi.mock('../lib/alarm', () => alarm)
 vi.mock('../components/StatusBar', () => ({ StatusBar: () => null }))
 
+const { guardTaps } = await import('../components/ui')
 const { Interrupts } = await import('./Interrupts')
 const { JobPage, SosPage } = await import('./JobPage')
 const { sosState } = await import('./sos')
@@ -51,6 +53,7 @@ const saved = (update: Update, more: Partial<Saved> = {}): Saved => ({
 })
 
 const realNow = Date.now
+const realPassed = performance.now.bind(performance)
 let looked = 0
 
 interface Show {
@@ -64,7 +67,7 @@ function show(open: JobNow[], options: Show = {}) {
   const { path = '/', ended = [], line = 'live' } = options
   const sos = [...open, ...(options.sos ?? [])].filter((one) => sosState(one) !== 'none')
   jobs.now = { open, ended, sos, loose: [], ready: true, line }
-  render(
+  const app = () => (
     <MemoryRouter initialEntries={[path]}>
       <Interrupts>
         <Routes>
@@ -73,8 +76,14 @@ function show(open: JobNow[], options: Show = {}) {
           <Route path="/dispatches/:dispatchId/sos" element={<SosPage />} />
         </Routes>
       </Interrupts>
-    </MemoryRouter>,
+    </MemoryRouter>
   )
+  const { rerender } = render(app())
+  /** Something came from the office. */
+  return (news: object) => {
+    jobs.now = { ...jobs.now, ...news }
+    rerender(app())
+  }
 }
 /** A shaking hand: the second tap comes before the eyes have read what is there now. */
 const tapAtOnce = (name: string | RegExp) => userEvent.click(screen.getByRole('button', { name }))
@@ -89,8 +98,10 @@ beforeEach(() => {
   vi.clearAllMocks()
   jobs.tell.mockReset()
   localStorage.clear()
-  looked = 0
+  // Time never goes back, also not between tests.
+  looked += 10_000
   vi.spyOn(Date, 'now').mockImplementation(() => realNow() + looked)
+  vi.spyOn(performance, 'now').mockImplementation(() => realPassed() + looked)
 })
 
 describe('a call', () => {
@@ -135,6 +146,17 @@ describe('a tap that was meant for the screen before', () => {
     show([job()])
     await tapAtOnce("I'm going")
     expect(jobs.tell).not.toHaveBeenCalled()
+  })
+
+  it('does not go through a question that is gone to what lies under it', async () => {
+    guardTaps()
+    show([at('at_scene')], JOB)
+    await tap('Tell the office')
+    await tap('Go back')
+    await tapAtOnce('Tell the office')
+    expect(screen.queryByText('We need more help')).toBeNull()
+    await tap('Tell the office')
+    expect(screen.getByText('We need more help')).toBeInTheDocument()
   })
 
   it('does not say "on my way" right after "I am going"', async () => {
@@ -184,7 +206,7 @@ describe('on a job', () => {
     const waiting = [
       saved(
         { kind: 'finish', summary: 'Done' },
-        { heldUntil: realNow() + 9_000, dispatchId: 'j2' },
+        { heldUntil: Date.now() + 9_000, dispatchId: 'j2' },
       ),
     ]
     const other = at('finished', { id: 'j2', type: 'fire', waiting })
@@ -212,7 +234,7 @@ describe('on a job', () => {
   })
 
   it('takes back only the last tap', async () => {
-    const heldUntil = realNow() + 9_000
+    const heldUntil = Date.now() + 9_000
     const waiting = [
       saved({ kind: 'backup', reason: 'Ambulance' }, { id: 's1', at: 1, heldUntil }),
       saved({ kind: 'step', to: 'acknowledged' }, { id: 's2', at: 2, heldUntil }),
@@ -283,6 +305,45 @@ describe('SOS', () => {
     vi.advanceTimersByTime(1_100)
     vi.useRealTimers()
     expect(jobs.callForHelp).toHaveBeenCalled()
+  })
+
+  it('goes out also when news from the office takes the screen in the middle of it', () => {
+    vi.useFakeTimers()
+    const change = show([at('at_scene')], JOB)
+    fireEvent.pointerDown(screen.getByRole('button', { name: /^sos/i }))
+    vi.advanceTimersByTime(700)
+    change({ open: [], ended: [at('called_off')] })
+    expect(screen.getByText('Called off')).toBeInTheDocument()
+    vi.advanceTimersByTime(900)
+    vi.useRealTimers()
+    expect(jobs.callForHelp).toHaveBeenCalledWith(expect.objectContaining({ id: 'j1' }))
+  })
+
+  it('goes on asking whether they are in danger when news comes', () => {
+    const change = show([at('at_scene')], JOB)
+    const button = screen.getByRole('button', { name: /^sos/i })
+    fireEvent.pointerDown(button)
+    change({ open: [], ended: [at('called_off')] })
+    fireEvent.pointerUp(window)
+    expect(screen.getByText('Are you in danger?')).toBeInTheDocument()
+    change({ ended: [] })
+    expect(screen.getByText('Are you in danger?')).toBeInTheDocument()
+  })
+
+  it('is on a second call too, for the job they are on, with a way back to it', () => {
+    show([job({ id: 'j2' }), at('at_scene')], { path: '/dispatches/j2' })
+    expect(screen.getByRole('button', { name: /^sos/i })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Back to my job' })).toHaveAttribute(
+      'href',
+      '/dispatches/j1',
+    )
+  })
+
+  it('does not say "wait for their call" on a phone that cannot be called', () => {
+    show([at('at_scene', { sosAt: 5 })], { path: '/dispatches/j1/sos', line: 'lost' })
+    expect(screen.getByText(/They cannot call you/)).toBeInTheDocument()
+    expect(screen.queryByText(/wait for their call/)).toBeNull()
+    expect(screen.queryByText(/Nobody there has opened it/)).toBeNull()
   })
 
   it('asks when the phone takes the finger away', () => {
@@ -381,6 +442,12 @@ describe('what the office changes', () => {
     expect(jobs.know).toHaveBeenCalledWith('j1')
   })
 
+  it('does not say "not needed" to somebody whose call for help came after the end', () => {
+    show([], { ended: [at('called_off', { backupAt: 9, backupWhat: 'Ambulance' })] })
+    expect(screen.getByText(/The office has your call for help: Ambulance/)).toBeInTheDocument()
+    expect(screen.queryByText(/You are not needed/)).toBeNull()
+  })
+
   it('shows a changed place once, and tells the office that it was seen', async () => {
     show([at('on_the_way', { news: { at: 9, what: ['place'] } })], JOB)
     expect(screen.getByRole('alert')).toHaveTextContent('The place has changed')
@@ -390,13 +457,38 @@ describe('what the office changes', () => {
   })
 
   it('lets them go to the new place when they stand at the old one', async () => {
-    show([at('at_scene', { news: { at: 9, what: ['place'] } })], JOB)
+    const change = show([at('at_scene', { news: { at: 9, what: ['place'] } })], JOB)
     await tap("I'm going there")
     const said = [
       { kind: 'seen', newsAt: 9 },
       { kind: 'say', text: 'We go to the new place' },
     ]
     expect(jobs.tell).toHaveBeenCalledWith('j1', said)
+    // They are on the way again, so "done" is not what comes next.
+    change({})
+    await tap("I'm here")
+    const there: Update = { kind: 'say', text: 'We are at the new place' }
+    expect(jobs.tell).toHaveBeenLastCalledWith('j1', [there], { undoFor: 5_000 })
+    // It can go out so fast that this phone never sees it waiting.
+    const says = { text: 'We are at the new place', at: 20 }
+    change({ open: [at('at_scene', { says })] })
+    expect(screen.getByRole('button', { name: "I'm done here" })).toBeInTheDocument()
+    change({ open: [at('at_scene', { says: { text: 'Road closed', at: 21 } })] })
+    expect(screen.getByRole('button', { name: "I'm done here" })).toBeInTheDocument()
+  })
+
+  it('keeps the words they were typing when news covers them', async () => {
+    const change = show([at('at_scene')], JOB)
+    await tap('Tell the office')
+    await tap('Something is different here')
+    await tap('Something else…')
+    await userEvent.type(screen.getByRole('textbox'), 'The bridge is')
+    change({ open: [at('at_scene', { news: { at: 9, what: ['people'] } })] })
+    await tap('I saw this')
+    change({ open: [at('at_scene')] })
+    await tap('Tell the office')
+    await tap('Something is different here')
+    expect(screen.getByRole('textbox')).toHaveValue('The bridge is')
   })
 
   it('says why a job opened from an alert is not here yet', () => {

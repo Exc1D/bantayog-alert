@@ -238,6 +238,27 @@ describe('updates that wait on the phone', () => {
     expect(order).toEqual(['accept', 'backup'])
   })
 
+  it('says "done" only after the call for more help has arrived', async () => {
+    const order: string[] = []
+    const outbox = box(sentBy(order))
+    outbox.add('u', 'job', [{ kind: 'step', to: 'on_scene' }])
+    outbox.add('u', 'job', [{ kind: 'finish', summary: 'Handed over to another team' }])
+    outbox.add('u', 'job', [{ kind: 'backup', reason: 'Ambulance' }])
+    outbox.add('u', 'job-2', [{ kind: 'stop', reason: 'Too dangerous' }])
+    await outbox.send('u')
+    expect(order).toEqual(['step', 'backup', 'stop', 'finish'])
+  })
+
+  it('keeps "done" back while the call for more help cannot get through', async () => {
+    const outbox = box(({ update }) =>
+      update.kind === 'backup' ? Promise.reject(new Error('network')) : Promise.resolve(),
+    )
+    outbox.add('u', 'job', [{ kind: 'backup', reason: 'Ambulance' }])
+    outbox.add('u', 'job', [{ kind: 'finish', summary: 'The danger is over' }])
+    await outbox.send('u')
+    expect(outbox.waiting('u')).toHaveLength(2)
+  })
+
   it('never puts a refused SOS away because something else was read', async () => {
     const outbox = box(() => Promise.reject(refusal('functions/failed-precondition')))
     outbox.add('u', 'job', [{ kind: 'sos' }])

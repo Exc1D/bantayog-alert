@@ -161,11 +161,14 @@ export const FILIPINO = {
     'Ibang team ang ipinadala. Hindi ka na kailangan doon. Huminto kung papunta ka na.',
   'The office did not get an answer in time. You are not on this job.':
     'Hindi umabot ang sagot sa opisina. Wala ka sa trabahong ito.',
+  'The office has your call for help: {what}. Call them to hear who is coming.':
+    'Nasa opisina na ang hiling mong tulong: {what}. Tawagan sila para malaman kung sino ang darating.',
   'OK, I know': 'OK, alam ko na',
   'I saw this': 'Nakita ko ito',
   "I'm going there": 'Pupunta ako roon',
   'I am there already': 'Nandoon na ako',
   'We go to the new place': 'Pupunta kami sa bagong lugar',
+  'We are at the new place': 'Nasa bagong lugar na kami',
   'People are trapped now': 'May mga na-trap na',
   'People are hurt now': 'May mga nasaktan na',
   'The report of people in danger was about another place':
@@ -200,6 +203,8 @@ export const FILIPINO = {
   'Send SOS again': 'Ipadala ulit ang SOS',
   'Your SOS is NOT SENT yet': 'HINDI PA NAIPAPADALA ang SOS mo',
   'Back to my job': 'Bumalik sa trabaho ko',
+  'No signal now. They cannot call you. Move to where there is signal, or try to call.':
+    'Walang signal ngayon. Hindi ka nila matatawagan. Lumipat sa may signal, o subukang tumawag.',
   'I am safe now': 'Ligtas na ako',
   'Are you safe now?': 'Ligtas ka na ba?',
   'Yes, I am safe': 'Oo, ligtas na ako',
@@ -229,6 +234,10 @@ export const FILIPINO = {
   'You are off duty': 'Wala ka sa duty',
   'You said you cannot go': 'Sinabi mong hindi ka puwede',
   'The office cannot send you.': 'Hindi ka maipapadala ng opisina.',
+  'The office does not know yet. They can still send you.':
+    'Hindi pa alam ng opisina. Puwede ka pa rin nilang ipadala.',
+  'Not free yet': 'Hindi ka pa libre',
+  'The office still has you on the last job.': 'Nasa huling trabaho ka pa ayon sa opisina.',
   "I'm ready again": 'Handa na ulit ako',
   'This phone will not ring yet': 'Hindi pa tutunog ang phone na ito',
   'Allow alerts, so the office can wake you.': 'Payagan ang alerto para magising ka ng opisina.',

@@ -42,19 +42,24 @@ export function NowPage({ uid }: { uid: string }) {
 
 function NoJob({ uid }: { uid: string }) {
   const navigate = useNavigate()
-  const { me, setDuty } = useMe(uid)
-  const { line } = useJobs()
+  const { me, setDuty, isKnown } = useMe(uid)
+  const { line, open } = useJobs()
+  // Said, but it can still be taken back, or the office does not have it yet.
+  const isEnding = open.some(({ now }) => now === 'finished' || now === 'stopped')
   const { state: reach, turnOn } = useReach()
   const office = useOffice(me?.townId)
   const last = lastJob(uid)
   return (
-    <Frame>
+    <Frame foot={last && <SosButton job={last} />}>
       <JustNow uid={uid} />
-      <Reachability me={me} line={line} reach={reach} onTurnOn={turnOn} setDuty={setDuty} />
+      <Reachability
+        {...{ me, isKnown, line, reach, setDuty }}
+        isEnding={isEnding}
+        onTurnOn={turnOn}
+      />
       <ButtonLink start look="call" icon={Phone} href={`tel:${office.phone}`}>
         {t('Call {office}', { office: translated(office.name) })}
       </ButtonLink>
-      {last && <SosButton job={last} />}
       <LatestWarning />
       <Button start icon={Eye} onClick={() => void navigate('/report')}>
         {t('I see an emergency')}
@@ -120,10 +125,15 @@ const OFF: Record<Exclude<Duty, 'available'>, Words> = {
   unavailable: 'You said you cannot go',
 }
 
-function problemOf(me: Me | null, line: Line, reach: Reachable): Problem | null {
+type Known = Pick<ReachabilityProps, 'me' | 'isKnown' | 'isEnding' | 'line' | 'reach'>
+
+function problemOf({ me, isKnown, isEnding, line, reach }: Known): Problem | null {
   if (me && me.duty !== 'available') {
     return {
-      ...{ icon: Moon, title: OFF[me.duty], text: 'The office cannot send you.' },
+      ...{ icon: Moon, title: OFF[me.duty] },
+      text: isKnown
+        ? 'The office cannot send you.'
+        : 'The office does not know yet. They can still send you.',
       fix: "I'm ready again",
     }
   }
@@ -133,9 +143,14 @@ function problemOf(me: Me | null, line: Line, reach: Reachable): Problem | null 
       text: 'The office cannot reach this phone. Move to where there is signal, or call them.',
     }
   }
+  if (isEnding) return ENDING
   return reach === 'yes' || reach === 'checking' ? null : NO_ALERTS[reach]
 }
 
+const ENDING: Problem = {
+  ...{ icon: LoaderCircle, title: 'Not free yet' },
+  text: 'The office still has you on the last job.',
+}
 const CHECKING: Problem = { icon: LoaderCircle, title: 'Checking…', text: 'One moment.' }
 const READY: Problem = {
   ...{ icon: CircleCheck, title: 'You can be called' },
@@ -144,6 +159,9 @@ const READY: Problem = {
 
 interface ReachabilityProps {
   me: Me | null
+  /** The office has my last word about whether I can be sent. */
+  isKnown: boolean
+  isEnding: boolean
   line: Line
   reach: Reachable
   onTurnOn: () => void
@@ -153,13 +171,15 @@ interface ReachabilityProps {
 const NOT_READY = `${styles.state ?? ''} ${styles.unreachable ?? ''}`
 
 /** Never "you can be called" before the phone, the line and the office all say so. */
-function stateOf(me: Me | null, line: Line, reach: Reachable): Problem {
+function stateOf(known: Known): Problem {
+  const { me, line, reach } = known
   const isChecking = !me || reach === 'checking' || line !== 'live'
-  return problemOf(me, line, reach) ?? (isChecking ? CHECKING : READY)
+  return problemOf(known) ?? (isChecking ? CHECKING : READY)
 }
 
-function Reachability({ me, line, reach, onTurnOn, setDuty }: ReachabilityProps) {
-  const { icon: Icon, title, text, fix } = stateOf(me, line, reach)
+function Reachability({ onTurnOn, setDuty, ...known }: ReachabilityProps) {
+  const { me } = known
+  const { icon: Icon, title, text, fix } = stateOf(known)
   const isOff = me !== null && me.duty !== 'available'
   return (
     <>

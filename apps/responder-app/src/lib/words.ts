@@ -152,6 +152,7 @@ export const TO_SAY: Words[] = [
 
 /** When the place moved after they got to the old one. */
 export const TO_NEW_PLACE: Words = 'We go to the new place'
+export const AT_NEW_PLACE: Words = 'We are at the new place'
 
 const HOUR = 60
 export function ago(at: number, now: number): string {

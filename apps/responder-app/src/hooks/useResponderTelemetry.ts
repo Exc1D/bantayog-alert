@@ -135,7 +135,8 @@ export function useResponderTelemetry(
 
     return () => {
       cancelled = true
-      void stopTracking()
+      // Without the listener it does not know who left, and the GPS runs on.
+      void stopTracking(handleLocation)
     }
   }, [uid, dispatchId, claims, tries])
 }

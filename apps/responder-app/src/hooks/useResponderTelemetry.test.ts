@@ -93,7 +93,8 @@ describe('useResponderTelemetry', () => {
     })
     rerender()
     await vi.waitFor(() => {
-      expect(mockStopTracking).toHaveBeenCalled()
+      // By name: without it the GPS runs on after the job.
+      expect(mockStopTracking).toHaveBeenCalledWith(mockStartTracking.mock.calls[0]?.[0])
     })
   })
 })

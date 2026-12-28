@@ -70,5 +70,6 @@ export function useMe(uid: string) {
     },
     [tell],
   )
-  return { me, setDuty }
+  // Until the office has it, it can still send somebody who said that they cannot go.
+  return { me, setDuty, isKnown: said === undefined }
 }

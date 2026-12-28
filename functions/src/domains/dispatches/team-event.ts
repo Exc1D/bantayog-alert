@@ -40,6 +40,9 @@ export function writeTeamEvent(
 /** An SOS nobody has answered must survive a new dispatch written over the old one. */
 export function openSosOf(earlier: DocumentData | undefined): Record<string, unknown> {
   return earlier?.sosOpen === true
-    ? { sosOpen: true, sosTriggeredAt: earlier.sosTriggeredAt, sosByUid: earlier.sosByUid }
+    ? {
+        ...{ sosOpen: true, sosTriggeredAt: earlier.sosTriggeredAt, sosByUid: earlier.sosByUid },
+        ...(earlier.sosPressedAt !== undefined && { sosPressedAt: earlier.sosPressedAt }),
+      }
     : {}
 }

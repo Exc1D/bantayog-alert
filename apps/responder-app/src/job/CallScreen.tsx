@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { BellOff, BellRing, Check, Phone, X } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
+import { ArrowLeft, BellOff, BellRing, Check, Phone, X } from 'lucide-react'
 import { StatusBar } from '../components/StatusBar'
 import { Button, ButtonLink, Choices, Sheet, SteadyButton } from '../components/ui'
 import { UNDO_MS, useJobs } from '../data/Jobs'
@@ -11,15 +11,15 @@ import { ring } from '../lib/alarm'
 import { t } from '../lib/language'
 import { ago, CANNOT_GO, ON_ANOTHER_JOB, timeLeft } from '../lib/words'
 import { JobFacts } from './JobFacts'
+import { SosButton } from './SosButton'
 import { Refused } from './Updates'
 import styles from './Job.module.css'
 
 /** Two answers, one tap each. It rings until there is one. */
 export function CallScreen({ job }: { job: JobNow }) {
   const { open, tell, know } = useJobs()
-  const isBusy = open.some((other) => isWorking(other.now))
+  const running = open.find((other) => isWorking(other.now))
   const navigate = useNavigate()
-  const office = useOffice(job.townId)
   const now = useNow(1_000)
   const [isQuiet, setIsQuiet] = useState(false)
   const [isAsking, setIsAsking] = useState(false)
@@ -32,15 +32,8 @@ export function CallScreen({ job }: { job: JobNow }) {
   return (
     <div className={styles.screen}>
       <StatusBar />
-      <div className={styles.banner} role="alert">
-        <BellRing size={26} aria-hidden="true" />
-        <span>{t('Can you go?')}</span>
-        {job.answerBy > 0 && !isLate && (
-          <span className={styles.clock} aria-label={t('Time left to answer')}>
-            {timeLeft(job.answerBy, now)}
-          </span>
-        )}
-      </div>
+      {running && <BackTo jobId={running.id} />}
+      <CanYouGo answerBy={job.answerBy} now={now} />
       <main className={styles.body}>
         <JobFacts job={job} />
         <p className={styles.soft}>
@@ -55,9 +48,7 @@ export function CallScreen({ job }: { job: JobNow }) {
           }}
         />
         <div className={styles.two}>
-          <ButtonLink look="call" icon={Phone} href={`tel:${office.phone}`}>
-            {office.phone === NATIONAL.phone ? t('Call 911') : t('Call the office')}
-          </ButtonLink>
+          <CallOffice townId={job.townId} />
           <Button
             icon={BellOff}
             disabled={isQuiet}
@@ -81,14 +72,17 @@ export function CallScreen({ job }: { job: JobNow }) {
         >
           {t("I'm going")}
         </SteadyButton>
-        <SteadyButton
-          icon={X}
-          onClick={() => {
-            setIsAsking(true)
-          }}
-        >
-          {t("I can't go")}
-        </SteadyButton>
+        <div className={running && styles.two}>
+          <SteadyButton
+            icon={X}
+            onClick={() => {
+              setIsAsking(true)
+            }}
+          >
+            {t("I can't go")}
+          </SteadyButton>
+          {running && <SosButton job={running} />}
+        </div>
       </div>
       {isAsking && (
         <Sheet
@@ -98,7 +92,7 @@ export function CallScreen({ job }: { job: JobNow }) {
           }}
         >
           <Choices
-            words={isBusy ? [ON_ANOTHER_JOB, ...CANNOT_GO] : CANNOT_GO}
+            words={running ? [ON_ANOTHER_JOB, ...CANNOT_GO] : CANNOT_GO}
             onPick={(reason) => {
               tell(job.id, [{ kind: 'decline', reason }], { undoFor: UNDO_MS })
               setIsAsking(false)
@@ -107,5 +101,37 @@ export function CallScreen({ job }: { job: JobNow }) {
         </Sheet>
       )}
     </div>
+  )
+}
+
+function CanYouGo({ answerBy, now }: { answerBy: number; now: number }) {
+  return (
+    <div className={styles.banner} role="alert">
+      <BellRing size={26} aria-hidden="true" />
+      <span>{t('Can you go?')}</span>
+      {answerBy > now && (
+        <span className={styles.clock} aria-label={t('Time left to answer')}>
+          {timeLeft(answerBy, now)}
+        </span>
+      )}
+    </div>
+  )
+}
+
+function BackTo({ jobId }: { jobId: string }) {
+  return (
+    <Link to={`/dispatches/${jobId}`} className={styles.other}>
+      <ArrowLeft size={24} aria-hidden="true" />
+      <span>{t('Back to my job')}</span>
+    </Link>
+  )
+}
+
+function CallOffice({ townId }: { townId: string }) {
+  const { phone } = useOffice(townId)
+  return (
+    <ButtonLink look="call" icon={Phone} href={`tel:${phone}`}>
+      {phone === NATIONAL.phone ? t('Call 911') : t('Call the office')}
+    </ButtonLink>
   )
 }
