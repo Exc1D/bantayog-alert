@@ -181,6 +181,12 @@
   font-size: min(1.0625rem, 5vw);
 }
 
+/* Four in a row: a word must not break in two. */
+.tile:first-child:nth-last-child(n + 4),
+.tile:first-child:nth-last-child(n + 4) ~ .tile {
+  font-size: min(1.0625rem, 4.1vw);
+}
+
 .two {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

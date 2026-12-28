@@ -128,6 +128,8 @@ export function AskBar({ ask, onOpen }: { ask: AskNow; onOpen: () => void }) {
       type="button"
       className={`${styles.other ?? ''} ${styles.strip ?? ''} ${styles.ringing ?? ''}`}
       onClick={onOpen}
+      // Without it the button has no name: a screen reader skips an alert there.
+      aria-label={`${t('The office asks you')} ${askText(ask.words)}`}
     >
       <Eye size={24} aria-hidden="true" />
       <span role="alert">

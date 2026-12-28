@@ -38,7 +38,6 @@ export function CallScreen({ job }: { job: JobNow }) {
   const [isAsking, setIsAsking] = useState(false)
   const endedPractice = useRinging(job, !isQuiet && !isAsking)
 
-  const isLate = job.answerBy > 0 && now >= job.answerBy
   return (
     <div className={styles.screen}>
       <StatusBar />
@@ -49,11 +48,7 @@ export function CallScreen({ job }: { job: JobNow }) {
       <CanYouGo answerBy={job.answerBy} now={now} />
       <main className={styles.body}>
         <JobFacts job={job} />
-        <p className={styles.soft}>
-          {isLate
-            ? t('You are late, and someone else may be asked. You can still answer.')
-            : t('Sent {ago}', { ago: ago(job.sentAt, now) })}
-        </p>
+        <Sent job={job} now={now} />
         <Refused
           saved={job.refused}
           onKnow={() => {
@@ -114,6 +109,17 @@ export function CallScreen({ job }: { job: JobNow }) {
         </Sheet>
       )}
     </div>
+  )
+}
+
+function Sent({ job: { answerBy, sentAt }, now }: { job: JobNow; now: number }) {
+  const isLate = answerBy > 0 && now >= answerBy
+  return (
+    <p className={styles.soft}>
+      {isLate
+        ? t('You are late, and someone else may be asked. You can still answer.')
+        : t('Sent {ago}', { ago: ago(sentAt, now) })}
+    </p>
   )
 }
 

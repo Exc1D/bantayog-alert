@@ -41,12 +41,13 @@ const done = <T>(request: IDBRequest<T>): Promise<T> =>
   })
 
 function open(): Promise<IDBDatabase> {
+  if (opening) return opening
   const request = indexedDB.open('bantayog_videos', 1)
   request.onupgradeneeded = () => {
     request.result.createObjectStore('videos', { keyPath: 'id' })
     request.result.createObjectStore('parts')
   }
-  opening ??= done(request).catch((err: unknown) => {
+  opening = done(request).catch((err: unknown) => {
     opening = undefined
     throw err
   })
