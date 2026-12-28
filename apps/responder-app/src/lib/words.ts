@@ -1,8 +1,5 @@
 import {
-  HELP_NEEDED,
-  HOW_IT_ENDED,
   READY_ASKS,
-  SEEN_THERE,
   TEAM_WORDS,
   PEOPLE_POSITION_LABELS,
   REPORT_TYPES_IN_FILIPINO,
@@ -124,6 +121,8 @@ export function updateText(update: Update): string {
       return `${translated(update.text)} (${askText(update.words)})`
     case 'photo':
       return t(A_PHOTO)
+    case 'camera':
+      return update.on ? t('Camera on') : t('Camera off')
     case 'seen':
       return t('I saw the change')
     case 'sos':
@@ -141,7 +140,13 @@ export function updateText(update: Update): string {
 // that each one is also there in Filipino.
 
 /** The caller is told these words, so they must make sense to both. */
-export const FINISHES: readonly Words[] = HOW_IT_ENDED
+export const FINISHES: Words[] = [
+  'Everyone here was helped',
+  'Taken to the hospital',
+  'The danger is over',
+  'Handed over to another team',
+  'Nobody and nothing was found here',
+]
 export const ON_ANOTHER_JOB: Words = 'On another job'
 export const CANNOT_GO: Words[] = ['Too far away', 'No vehicle', 'Not fit to work']
 export const CANNOT_GO_ON: Words[] = [
@@ -150,8 +155,19 @@ export const CANNOT_GO_ON: Words[] = [
   'Vehicle broke down',
   'Called to another job',
 ]
-export const MORE_HELP: readonly Words[] = HELP_NEEDED
-export const TO_SAY: readonly Words[] = SEEN_THERE
+export const MORE_HELP: Words[] = [
+  'Ambulance',
+  'Firefighters',
+  'Police',
+  'Rescue boat or tools',
+  'More people',
+]
+export const TO_SAY: Words[] = [
+  'The road is blocked. We look for another way',
+  'There are more people than we were told',
+  'We cannot find the place',
+  'It is worse here than reported',
+]
 
 /** Answers to the office. It reads them as they are, in English. */
 export const CANT_TELL: Words = "I can't tell"

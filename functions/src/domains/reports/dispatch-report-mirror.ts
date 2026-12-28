@@ -21,7 +21,7 @@ export interface MirrorDispatchStatusToReportArgs {
   reportId: string | undefined
   afterStatus: DispatchStatus
   actorUid: string
-  actorRole: string
+  actorRole: 'responder'
   nowMillis: number
   correlationId: string
 }

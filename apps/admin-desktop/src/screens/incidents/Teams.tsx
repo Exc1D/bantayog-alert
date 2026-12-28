@@ -1,5 +1,5 @@
 import { useCallback, useState, type ReactNode } from 'react'
-import { AlertTriangle, Radio } from 'lucide-react'
+import { AlertTriangle } from 'lucide-react'
 import { replaceTeam, stopTeam } from '../../data/actions'
 import { useLive } from '../../data/LiveData'
 import { useNames } from '../../data/useLook'
@@ -17,7 +17,6 @@ import { Button, Dialog, DialogButtons, Tag, type Tone } from '../../ui/ui'
 import { useWindow } from '../../ui/useWindow'
 import { CallResponder } from './CallResponder'
 import { ChooseTeam, useChoices } from './ChooseTeam'
-import { HeardByRadio } from './HeardByRadio'
 import { SentUnsure, type Going } from './SentUnsure'
 import { TeamPhotos } from './TeamPhotos'
 import { usePicked } from './usePicked'
@@ -121,20 +120,16 @@ function Warning({ children }: { children: ReactNode }) {
 
 interface RowProps {
   team: Team
-  onRadio: () => void
   onReplace: () => void
   onStop: () => void
 }
 
-function TeamButtons({ team, onRadio, onReplace, onStop, late }: RowProps & { late: boolean }) {
+function TeamButtons({ team, onReplace, onStop, late }: RowProps & { late: boolean }) {
   const { responder } = useLive()
   const person = responder(team.responderUid) ?? team.person
   return (
     <div className="mt-2 flex flex-wrap gap-2">
       {person && <CallResponder responder={person} />}
-      <Button className="px-3" onClick={onRadio}>
-        <Radio size={18} aria-hidden="true" /> Heard by radio
-      </Button>
       <Button look={late ? 'act' : 'plain'} className="px-3" onClick={onReplace}>
         Replace
       </Button>
@@ -189,7 +184,7 @@ function TeamRow({ team, next, ...buttons }: RowProps & { next: string | undefin
       <TeamWarnings team={team} />
       {team.says && (
         <p className="mt-1 text-[15px]">
-          {team.says.byRadio ? 'Heard by radio' : 'They told you'}: “{team.says.text}”{' '}
+          They told you: “{team.says.text}”{' '}
           <span className="text-[13px] text-quiet">{ago(team.says.at, now)}</span>
         </p>
       )}
@@ -206,7 +201,7 @@ function TeamRow({ team, next, ...buttons }: RowProps & { next: string | undefin
 }
 
 interface Asking {
-  Window: typeof ReplaceDialog | typeof StopDialog | typeof HeardByRadio
+  Window: typeof ReplaceDialog | typeof StopDialog
   team: Team
   name: string
 }
@@ -244,7 +239,6 @@ export function Teams({ teams, incident }: { teams: Team[]; incident: About }) {
             key={team.dispatchId}
             team={team}
             next={nextOf(team)}
-            onRadio={ask(HeardByRadio, team)}
             onReplace={ask(ReplaceDialog, team)}
             onStop={ask(StopDialog, team)}
           />

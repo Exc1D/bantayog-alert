@@ -1,6 +1,6 @@
 import { collection, getDocsFromServer, query, where } from 'firebase/firestore'
 import { db } from '../app/firebase'
-import { callables, type CancelDispatchReason, type Heard } from '../services/callables'
+import { callables, type CancelDispatchReason } from '../services/callables'
 import type { Incident, Place, Team } from '../lib/incidents'
 import type { Scope } from '../lib/scope'
 import { isUnknown } from '../lib/words'
@@ -147,11 +147,6 @@ type AskInput = Parameters<typeof callables.askNearby>[0]
 /** One question to somebody who is free. The answer comes back on that person. */
 export const askNearby = (responderUid: string, reportId: string, question: AskInput['question']) =>
   once((key) => callables.askNearby({ responderUid, reportId, question, ...key }))
-
-export type { Heard }
-/** What a team said by radio counts like a tap on its phone. */
-export const heardByRadio = (dispatchId: string, heard: Heard) =>
-  once((key) => callables.heardByRadio({ dispatchId, heard, ...key }))
 
 /** A photo never changes, so each is read once while the page stays open. */
 const teamPhotos = new Map<string, string>()

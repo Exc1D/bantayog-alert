@@ -17,7 +17,50 @@ import { requireAuth, bantayogErrorToHttps } from '../shared/https-error.js'
 import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
 import { getResponderCallableCorsOrigins } from '../shared/callable-config.js'
-import { isAlreadyThere, moveOn, tellCitizenResolved } from './move-on.js'
+import { mirrorDispatchStatusToReportInTransaction } from '../reports/dispatch-report-mirror.js'
+import { sendFcmToCitizen } from '../ops/fcm-send.js'
+import { mapFcmResult, type FcmResult } from '../ops/fcm-result.js'
+import { writeDispatchStatusEvent } from './dispatch-status-event.js'
+
+const IN_ORDER = ['accepted', 'acknowledged', 'en_route', 'on_scene', 'resolved']
+
+/**
+ * They tap again when their screen did not hear that the first tap arrived. Saying
+ * no would tell them that the office does not know, and it does.
+ */
+const isAlreadyThere = (from: string, to: string) =>
+  IN_ORDER.includes(from) && IN_ORDER.indexOf(from) >= IN_ORDER.indexOf(to)
+
+function buildResolvedCitizenBody(resolutionSummary: string | undefined): string {
+  const trimmed = resolutionSummary?.trim()
+  if (!trimmed) return 'Your report has been marked resolved.'
+
+  const excerpt = trimmed.length > 120 ? `${trimmed.slice(0, 117)}...` : trimmed
+  return `Resolution: ${excerpt}`
+}
+
+async function writeCitizenFcmTracking(
+  db: FirebaseFirestore.Firestore,
+  dispatchId: string,
+  reportId: string,
+  fcmResult: FcmResult,
+  fcmWarnings: string[],
+  nowMillis: number,
+  correlationId: string,
+): Promise<void> {
+  await db.collection('report_events').add({
+    type: 'notification_attempted',
+    reportId,
+    dispatchId,
+    channel: 'push',
+    audience: 'citizen',
+    fcmResult,
+    fcmWarnings,
+    at: nowMillis,
+    correlationId,
+    schemaVersion: 1,
+  })
+}
 
 export const advanceDispatchCore = async (
   db: FirebaseFirestore.Firestore,
@@ -99,9 +142,45 @@ export const advanceDispatchCore = async (
           throw new BantayogError(BantayogErrorCode.INVALID_ARGUMENT, 'resolutionSummary required')
         }
 
-        await moveOn(transaction, db, {
-          ...{ dispatchId, dispatch, to, summary: resolutionSummary, correlationId },
-          ...{ actor: { uid: actor.uid, role: actor.claims.role }, at: now.toMillis() },
+        const nowMillis = now.toMillis()
+        const patch: Record<string, unknown> = {
+          status: to,
+          statusUpdatedAt: nowMillis,
+          lastStatusAt: nowMillis,
+        }
+
+        if (to === 'acknowledged') patch.acknowledgedAt = nowMillis
+        if (to === 'en_route') patch.enRouteAt = nowMillis
+        if (to === 'on_scene') patch.onSceneAt = nowMillis
+        if (to === 'resolved') {
+          patch.resolvedAt = nowMillis
+          patch.resolutionSummary = resolutionSummary
+        }
+
+        await mirrorDispatchStatusToReportInTransaction({
+          db,
+          tx: transaction,
+          dispatchId,
+          reportId: dispatch.reportId,
+          afterStatus: to,
+          actorUid: actor.uid,
+          actorRole: 'responder',
+          nowMillis,
+          correlationId,
+        })
+
+        transaction.update(dispatchRef, patch)
+
+        writeDispatchStatusEvent(transaction, db, {
+          dispatchId,
+          reportId: dispatch.reportId,
+          assignedTo: dispatch.assignedTo,
+          from,
+          to,
+          actorUid: actor.uid,
+          actorRole: actor.claims.role,
+          at: nowMillis,
+          correlationId,
         })
 
         return {
@@ -118,9 +197,29 @@ export const advanceDispatchCore = async (
         return { status: transition.status }
       }
 
-      const { reportId, correlationId: id } = transition
-      const about = { dispatchId, reportId, at: now.toMillis(), correlationId: id }
-      await tellCitizenResolved(db, about, resolutionSummary)
+      const fcm = await sendFcmToCitizen({
+        reportId: transition.reportId,
+        title: 'Your report was resolved',
+        body: buildResolvedCitizenBody(resolutionSummary),
+        data: {
+          reportId: transition.reportId,
+        },
+      })
+
+      // Tracking writes are best-effort; must not fail the already-committed transaction.
+      try {
+        await writeCitizenFcmTracking(
+          db,
+          transition.dispatchId,
+          transition.reportId,
+          mapFcmResult(fcm),
+          fcm.warnings,
+          now.toMillis(),
+          transition.correlationId,
+        )
+      } catch (err) {
+        console.error('advanceDispatch notification tracking failed:', err)
+      }
 
       return { status: transition.status }
     },

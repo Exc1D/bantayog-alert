@@ -9,6 +9,7 @@
  * in Task 12.
  */
 
+import { forgetCameraOf } from '../camera/forget-camera.js'
 import { onDocumentWritten } from 'firebase-functions/v2/firestore'
 import { FieldValue } from 'firebase-admin/firestore'
 import { logger } from 'firebase-functions'
@@ -230,6 +231,7 @@ export const dispatchMirrorToReport = onDocumentWritten(
     if (!afterData?.reportId || beforeData?.status === afterData.status) return
     const { reportId } = afterData
     const db = change.before.ref.firestore
+    await forgetCameraOf(db, event.params.dispatchId, afterData)
     await pushHelpComing(await updateHelpComing(db, { reportId, now: Date.now() }))
   },
 )

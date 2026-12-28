@@ -70,7 +70,6 @@ vi.mock('../data/actions', () => {
     removeAccount: ok(),
     addResponder: ok(),
     askNearby: vi.fn(() => Promise.resolve({ askId: 'a1', hasRung: true })),
-    heardByRadio: ok(),
     loadTeamPhoto: vi.fn(() => Promise.resolve('data:image/webp;base64,AA==')),
   }
   return data.actions
@@ -732,65 +731,6 @@ describe('town admin', () => {
     const dialog = await screen.findByRole('dialog')
     await user.type(within(dialog).getByRole('combobox'), 'palengke')
     expect((await within(dialog).findAllByText(/Fire/)).length).toBeGreaterThan(0)
-  })
-})
-
-describe('what a team says by radio', () => {
-  const HEARD = 'Heard by radio'
-  const onScene = { status: 'on_scene' }
-
-  it('moves the team on with one click, and only forward', async () => {
-    data.live = live(TOWN, {
-      incidents: [incident({ status: 'assigned' })],
-      teams: [team({ status: 'en_route' })],
-    })
-    const { user } = open('/incidents/i1')
-    await user.click(await button(HEARD))
-    expect(screen.getByRole('button', { name: 'Write it down' })).toBeDisabled()
-    expect(screen.queryByRole('radio', { name: 'We are on the way' })).toBeNull()
-    await user.click(screen.getByRole('radio', { name: 'We are here' }))
-    await user.click(await button('Write it down'))
-    expect(data.actions.heardByRadio).toHaveBeenCalledWith('d1', { step: 'on_scene' })
-    expect(await screen.findByText('Written down: Responder ana is at the scene.')).toBeVisible()
-  })
-
-  it('needs to know how it ended before it writes that a team is done', async () => {
-    data.live = live(TOWN, { incidents: [incident()], teams: [team(onScene)] })
-    const { user } = open('/incidents/i1')
-    await user.click(await button(HEARD))
-    await user.click(screen.getByRole('radio', { name: 'We are done' }))
-    expect(screen.getByRole('button', { name: 'Write it down' })).toBeDisabled()
-    expect(screen.getByText('Choose how it ended.')).toBeVisible()
-    await user.click(screen.getByRole('radio', { name: 'Taken to the hospital' }))
-    expect(screen.getByRole('radio', { name: 'We are done' })).toBeChecked()
-    await user.click(await button('Write it down'))
-    expect(data.actions.heardByRadio).toHaveBeenCalledWith('d1', {
-      ...{ step: 'resolved', summary: 'Taken to the hospital' },
-    })
-  })
-
-  it('takes what they need, and anything else in their own words', async () => {
-    data.live = live(TOWN, { incidents: [incident()], teams: [team(onScene)] })
-    const { user } = open('/incidents/i1')
-    await user.click(await button(HEARD))
-    await user.click(screen.getByRole('radio', { name: 'Ambulance' }))
-    await user.click(await button('Write it down'))
-    expect(data.actions.heardByRadio).toHaveBeenLastCalledWith('d1', { needs: 'Ambulance' })
-    await user.click(await button(HEARD))
-    await user.type(screen.getByLabelText('Something else they said'), 'Bridge is under water')
-    await user.click(await button('Write it down'))
-    const said = { text: 'Bridge is under water' }
-    expect(data.actions.heardByRadio).toHaveBeenLastCalledWith('d1', said)
-  })
-
-  it('offers no help for a team that has not said yes, and shows what was heard', async () => {
-    const says = { text: 'It is worse here than reported', at: Date.now(), byRadio: true as const }
-    data.live = live(TOWN, { incidents: [incident()], teams: [team({ says })] })
-    const { user } = open('/incidents/i1')
-    expect(await screen.findByText(/Heard by radio: “It is worse/)).toBeVisible()
-    await user.click(await button(HEARD))
-    expect(screen.getByRole('radio', { name: 'We are going' })).toBeVisible()
-    expect(screen.queryByRole('radio', { name: 'Ambulance' })).toBeNull()
   })
 })
 

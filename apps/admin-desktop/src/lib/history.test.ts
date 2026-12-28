@@ -28,14 +28,6 @@ it('quotes people, but never a code', () => {
   )
 })
 
-it('says who wrote down what a team said by radio', () => {
-  const line = { what: 'on_scene', who: 'Ana', team: 'Carlo', byRadio: true as const }
-  expect(words(line)).toBe('Carlo reached the scene (by radio, written down by Ana)')
-  expect(words({ ...line, what: 'team_says', reason: 'The road is blocked' })).toBe(
-    'Carlo told us: “The road is blocked” (by radio, written down by Ana)',
-  )
-})
-
 it('leaves out what nobody needs to read', () => {
   expect(words({ what: 'reindexed' })).toBeNull()
 })

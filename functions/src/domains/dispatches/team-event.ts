@@ -20,12 +20,14 @@ export function writeTeamEvent(
       | 'team_says'
       | 'team_saw'
       | 'team_photo'
+      | 'camera_on'
+      | 'camera_off'
+      | 'camera_watched'
     dispatchId: string
     dispatch: DocumentData
     actorUid: string
     at: number
     reason?: string
-    byRadio?: true
   },
 ): void {
   const { dispatch, ...rest } = event

@@ -74,7 +74,7 @@ export interface Team {
   backupAt?: number
   backupReason?: string
   /** The last thing the team told the office from the field. */
-  says?: { text: string; at: number; byRadio?: true }
+  says?: { text: string; at: number }
   photos: TeamPhoto[]
   /** What they told, and nobody here has reacted to it yet. */
   told?: { at: number; words: string[] }
@@ -298,9 +298,8 @@ const toCalls = (doc: Record<string, unknown>): Partial<Team> => ({
 })
 
 function toSays(value: unknown): Team['says'] {
-  const { text: said, at, byRadio } = (value ?? {}) as Record<string, unknown>
-  if (!text(said)) return undefined
-  return { text: text(said), at: toMillis(at), ...(byRadio === true && { byRadio }) }
+  const { text: said, at } = (value ?? {}) as Record<string, unknown>
+  return text(said) ? { text: text(said), at: toMillis(at) } : undefined
 }
 
 function toTell(value: unknown): Team['tell'] {
