@@ -555,6 +555,11 @@
 
 /* A very small phone, or very large letters: what, where and the way there. The rest is below. */
 @media (max-height: 36em) {
+  /* The names of what is off need this room, above all over the lock. */
+  .endedIcon {
+    display: none;
+  }
+
   .title {
     order: -4;
   }
