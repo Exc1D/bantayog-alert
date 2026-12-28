@@ -1,0 +1,252 @@
+import { collection, getDocsFromServer, query, where } from 'firebase/firestore'
+import { db } from '../app/firebase'
+import { callables, type CancelDispatchReason } from '../services/callables'
+import type { Incident, Place, Team } from '../lib/incidents'
+import type { Scope } from '../lib/scope'
+import { isUnknown } from '../lib/words'
+import { DISPATCH_FIELDS, within } from './LiveData'
+
+/**
+ * Everything an admin can do to an incident. Each call makes its key once and
+ * reuses it when the connection drops, so a retry can never do the same thing
+ * twice.
+ */
+
+const RETRY_WAITS_MS = [600, 1_800]
+
+async function once<T>(
+  call: (key: { idempotencyKey: string }) => Promise<T>,
+  key = { idempotencyKey: crypto.randomUUID() },
+): Promise<T> {
+  for (const wait of RETRY_WAITS_MS) {
+    try {
+      return await call(key)
+    } catch (err) {
+      if (!isUnknown(err)) throw err
+      await new Promise((resolve) => setTimeout(resolve, wait))
+    }
+  }
+  return call(key)
+}
+
+const isChecked = (incident: Pick<Incident, 'status'>) =>
+  incident.status !== 'new' && incident.status !== 'awaiting_verify'
+
+/** Marks a report as real. `publicText` also puts it on the citizens' map. */
+export async function confirmReal(
+  incident: Pick<Incident, 'id' | 'status'>,
+  publicText?: string,
+): Promise<void> {
+  if (isChecked(incident)) return
+  const check = () =>
+    once((key) =>
+      callables.verifyReport({
+        reportId: incident.id,
+        ...(publicText && { scrubbedDescription: publicText }),
+        ...key,
+      }),
+    )
+  const { status } = await check()
+  // Functions from before the one-step check need a second call.
+  if (status === 'awaiting_verify') await check()
+}
+
+interface SendResult {
+  sent: { uid: string; dispatchId: string }[]
+  failed: { uid: string; error: unknown }[]
+  /** The answer never came back. Only the server can say if they were sent. */
+  unknown: Unanswered[]
+}
+
+export interface Unanswered {
+  uid: string
+  incidentId: string
+  idempotencyKey: string
+}
+
+/** Sends each person on their own, so one refusal does not stop the others. */
+export async function sendTeams(
+  incidentId: string,
+  uids: string[],
+  requestId?: string,
+): Promise<SendResult> {
+  const result: SendResult = { sent: [], failed: [], unknown: [] }
+  for (const uid of uids) {
+    const key = { idempotencyKey: crypto.randomUUID() }
+    try {
+      const { dispatchId } = await once(
+        (same) =>
+          callables.dispatchResponder({
+            reportId: incidentId,
+            responderUid: uid,
+            ...(requestId && { requestId }),
+            ...same,
+          }),
+        key,
+      )
+      result.sent.push({ uid, dispatchId })
+    } catch (error) {
+      if (isUnknown(error)) result.unknown.push({ uid, incidentId, ...key })
+      else result.failed.push({ uid, error })
+    }
+  }
+  return result
+}
+
+const ASK_AGAIN_MS = 4_000
+
+/**
+ * Asks the server whether someone was sent, for as long as it takes to get an
+ * answer. A "no" only counts the second time: the first may have been too early.
+ */
+export async function wasSent(scope: Scope, one: Unanswered): Promise<string | null> {
+  for (let noes = 0; noes < 2; ) {
+    await new Promise((resolve) => setTimeout(resolve, ASK_AGAIN_MS))
+    try {
+      const teams = await getDocsFromServer(
+        query(
+          collection(db, 'dispatches'),
+          where('reportId', '==', one.incidentId),
+          ...within(scope, DISPATCH_FIELDS),
+        ),
+      )
+      const found = teams.docs.find((d) => d.data().idempotencyKey === one.idempotencyKey)
+      if (found) return found.id
+      noes += 1
+    } catch (err) {
+      // Still no connection.
+      console.warn('[send] not known yet', err)
+    }
+  }
+  return null
+}
+
+export const answerSos = (dispatchId: string, outcome: 'safe' | 'help_there') =>
+  once((key) => callables.answerSos({ dispatchId, outcome, ...key }))
+
+/** Nobody else is needed for these, so they leave the top of the list. */
+export const markHandled = (all: { kind: 'team' | 'request'; id: string }[]) =>
+  Promise.all(all.map((one) => once((key) => callables.markHandled({ ...one, ...key }))))
+
+/** Somebody called the team. `newsAt` says which news they were told. */
+export const markTold = (dispatchId: string, newsAt: number) =>
+  once((key) => callables.markHandled({ kind: 'told', id: dispatchId, newsAt, ...key }))
+
+export const separateReport = (reportId: string) =>
+  once((key) => callables.separateReport({ reportId, ...key }))
+
+/** Without `place`, only the words are saved and the pin stays in doubt. */
+export const setPlace = (reportId: string, landmark: string, place?: Place) =>
+  once((key) =>
+    callables.setIncidentPlace({
+      reportId,
+      landmark: landmark.trim(),
+      ...(place && { location: place }),
+      ...key,
+    }),
+  )
+
+/** `seen` is the last change on the screen, so that a later one is never undone unseen. */
+export const putPlaceBack = (reportId: string, change: string, seen = change) =>
+  once((key) => callables.setIncidentPlace({ reportId, putBack: change, seen, ...key }))
+
+export const loadHistory = async (reportId: string) =>
+  (await callables.incidentHistory({ reportId })).lines
+
+export const stopTeam = (dispatchId: string, reason: CancelDispatchReason = 'admin_error') =>
+  once((key) => callables.cancelDispatch({ dispatchId, reason, ...key }))
+
+export const replaceTeam = (team: Pick<Team, 'dispatchId'>, newResponderUid: string) =>
+  once((key) =>
+    callables.escalateDispatch({ dispatchId: team.dispatchId, newResponderUid, ...key }),
+  )
+
+export const askAgency = (incidentId: string, agencyId: string, message: string) =>
+  once((key) =>
+    callables.requestAgencyHelp({
+      reportId: incidentId,
+      agencyId,
+      ...(message.trim() && { message: message.trim() }),
+      ...key,
+    }),
+  )
+
+/** Asked by mistake, or not needed any more. */
+export const takeBackRequest = (requestId: string) =>
+  once((key) => callables.withdrawAgencyHelp({ requestId, ...key }))
+
+export const declineRequest = (requestId: string, reason: string) =>
+  once((key) => callables.declineAgencyHelp({ requestId, reason, ...key }))
+
+export type NotRealReason = 'obviously_false' | 'test_submission' | 'insufficient_detail'
+
+export const markNotReal = (reportId: string, reason: NotRealReason) =>
+  once((key) => callables.rejectReport({ reportId, reason, ...key }))
+
+/** `placeFrom`: the report whose pin is right for everyone, if somebody knows. */
+export async function joinReports(
+  keep: string,
+  duplicates: string[],
+  placeFrom?: string,
+): Promise<void> {
+  const result = await once((key) =>
+    callables.mergeDuplicates({
+      primaryReportId: keep,
+      duplicateReportIds: duplicates,
+      ...(placeFrom && { placeFrom }),
+      ...key,
+    }),
+  )
+  if (!result.success) throw new Error(result.errorCode)
+}
+
+export const closeIncident = (reportId: string, summary: string) =>
+  once((key) =>
+    callables.closeReport({
+      reportId,
+      ...(summary.trim() && { closureSummary: summary.trim() }),
+      ...key,
+    }),
+  )
+
+export const reopenIncident = (reportId: string, reason: string) =>
+  once((key) => callables.reopenReport({ reportId, reason, ...key }))
+
+export const takeOffMap = (reportId: string) =>
+  once((key) => callables.unpublishReport({ reportId, reason: 'sensitive_content', ...key }))
+
+export const showToCitizens = (surface: 'feed' | 'alerts', contentId: string, visible: boolean) =>
+  once((key) =>
+    callables.setCitizenContentVisibility({
+      surface,
+      contentId,
+      visibility: visible ? 'public' : 'internal',
+      reason: surface === 'alerts' ? 'other' : 'sensitive_content',
+      ...key,
+    }),
+  )
+
+export const setDuty = (uid: string, onDuty: boolean) =>
+  once((key) =>
+    callables.bulkAvailabilityOverride({
+      uids: [uid],
+      status: onDuty ? 'available' : 'off_duty',
+      ...key,
+    }),
+  )
+
+export const pauseAccount = (uid: string) =>
+  once((key) => callables.suspendResponder({ uid, ...key }))
+
+export const resumeAccount = (uid: string) =>
+  once((key) => callables.reinstateResponder({ uid, ...key }))
+
+export const removeAccount = (uid: string) =>
+  once((key) => callables.revokeResponder({ uid, ...key }))
+
+export const addResponder = (person: {
+  displayName: string
+  phone: string
+  agencyId: string
+  municipalityId: string
+}) => once((key) => callables.createResponder({ ...person, ...key }))

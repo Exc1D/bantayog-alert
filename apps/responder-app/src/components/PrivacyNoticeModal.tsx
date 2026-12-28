@@ -108,6 +108,8 @@ export function PrivacyNoticeModal({ uid }: Props) {
       <div
         style={{
           backgroundColor: '#fff',
+          // The app's own text is light, for its dark pages.
+          color: '#111827',
           borderRadius: '0.75rem',
           padding: '1.5rem',
           maxWidth: '32rem',

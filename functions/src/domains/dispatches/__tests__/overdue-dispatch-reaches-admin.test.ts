@@ -4,6 +4,7 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Timestamp } from 'firebase-admin/firestore'
 import { guardInitTestEnvironment } from '../../../__tests__/helpers/emulator-guard.js'
+import { adminTestDb } from '../../../__tests__/helpers/admin-test-db.js'
 import {
   seedActiveAccount,
   seedReportAtStatus,
@@ -103,7 +104,7 @@ async function dispatchNewReport(db: any, responderUid: string): Promise<string>
 }
 
 async function readDispatch(db: any, id: string): Promise<Record<string, any>> {
-  return (await db.collection('dispatches').doc(id).get()).data()
+  return (await db.collection('dispatches').doc(id).get()).data()!
 }
 
 beforeEach(async () => {
@@ -124,8 +125,8 @@ describe('a dispatch nobody answers', () => {
       skip()
       return
     }
-    await env.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore() as any
+    await env.withSecurityRulesDisabled(async () => {
+      const db = adminTestDb('overdue-dispatch-test')
       state.db = db
 
       await createResponder(db, 'r1', '+639171234561')
@@ -145,7 +146,7 @@ describe('a dispatch nobody answers', () => {
         now: at(start),
       })
       const dispatch = async () =>
-        (await db.collection('dispatches').doc(dispatchId).get()).data() as Record<string, unknown>
+        (await db.collection('dispatches').doc(dispatchId).get()).data()! as Record<string, unknown>
 
       // Still inside the acknowledgement window: leave it alone.
       await monitorDispatchDeadlinesCore(db, { now: start + 60_000, config })
@@ -173,11 +174,16 @@ describe('a dispatch nobody answers', () => {
         actor: admin,
         now: at(start + HOUR_MS),
       })
-      expect(await dispatch()).toMatchObject({ status: 'pending', assignedTo: { uid: 'r2' } })
+      const next = `${reportId}_r2`
+      expect(await dispatch()).toMatchObject({ status: 'needs_admin', assignedTo: { uid: 'r1' } })
+      expect(await readDispatch(db, next)).toMatchObject({
+        status: 'pending',
+        assignedTo: { uid: 'r2' },
+      })
 
       // The second responder does not answer either: back to the admin.
       await monitorDispatchDeadlinesCore(db, { now: start + 2 * HOUR_MS, config })
-      expect((await dispatch()).status).toBe('needs_admin')
+      expect((await readDispatch(db, next)).status).toBe('needs_admin')
     })
   })
 
@@ -188,8 +194,8 @@ describe('a dispatch nobody answers', () => {
       skip()
       return
     }
-    await env.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore() as any
+    await env.withSecurityRulesDisabled(async () => {
+      const db = adminTestDb('overdue-dispatch-test')
       state.db = db
       await createResponder(db, 'r1', '+639171234561')
       await createResponder(db, 'r2', '+639171234562')
@@ -199,8 +205,9 @@ describe('a dispatch nobody answers', () => {
       mocks.sendFcmToResponder.mockClear()
 
       const missedAt = start + HOUR_MS
+      const next = id.replace('_r1', '_r2')
       await monitorDispatchDeadlinesCore(db, { now: missedAt, config })
-      expect(await readDispatch(db, id)).toMatchObject({
+      expect(await readDispatch(db, next)).toMatchObject({
         status: 'pending',
         assignedTo: { uid: 'r2', agencyId: 'bfp-daet', municipalityId: 'daet' },
         acknowledgementDeadlineAt: missedAt + window,
@@ -208,14 +215,14 @@ describe('a dispatch nobody answers', () => {
       })
       expect(mocks.sendFcmToResponder).toHaveBeenCalledTimes(1)
       expect(mocks.sendFcmToResponder).toHaveBeenCalledWith(
-        expect.objectContaining({ uid: 'r2', data: expect.objectContaining({ dispatchId: id }) }),
+        expect.objectContaining({ uid: 'r2', data: expect.objectContaining({ dispatchId: next }) }),
       )
 
       // Still r2's turn just before the new deadline, and the admin's right after it.
       await monitorDispatchDeadlinesCore(db, { now: missedAt + window - 1, config })
-      expect((await readDispatch(db, id)).status).toBe('pending')
+      expect((await readDispatch(db, next)).status).toBe('pending')
       await monitorDispatchDeadlinesCore(db, { now: missedAt + window + 1, config })
-      expect((await readDispatch(db, id)).status).toBe('needs_admin')
+      expect((await readDispatch(db, next)).status).toBe('needs_admin')
     })
   })
 
@@ -224,8 +231,8 @@ describe('a dispatch nobody answers', () => {
       skip()
       return
     }
-    await env.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore() as any
+    await env.withSecurityRulesDisabled(async () => {
+      const db = adminTestDb('overdue-dispatch-test')
       state.db = db
       await createResponder(db, 'r1', '+639171234561')
       await createResponder(db, 'busy', '+639171234562')
@@ -243,7 +250,7 @@ describe('a dispatch nobody answers', () => {
       const id = await dispatchNewReport(db, 'r1')
 
       await monitorDispatchDeadlinesCore(db, { now: start + HOUR_MS, config })
-      expect((await readDispatch(db, id)).assignedTo.uid).toBe('fire')
+      expect((await readDispatch(db, id)).replacedBy.uid).toBe('fire')
     })
   })
 
@@ -252,8 +259,8 @@ describe('a dispatch nobody answers', () => {
       skip()
       return
     }
-    await env.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore() as any
+    await env.withSecurityRulesDisabled(async () => {
+      const db = adminTestDb('overdue-dispatch-test')
       state.db = db
       await createResponder(db, 'r1', '+639171234561')
       await createResponder(db, 'r2', '+639171234562')
@@ -263,7 +270,7 @@ describe('a dispatch nobody answers', () => {
 
       await monitorDispatchDeadlinesCore(db, { now: start + HOUR_MS, config })
       const statuses = await Promise.all(ids.map(async (id) => (await readDispatch(db, id)).status))
-      expect(statuses.sort()).toEqual(['needs_admin', 'pending'])
+      expect(statuses.sort()).toEqual(['needs_admin', 'superseded'])
     })
   })
 })

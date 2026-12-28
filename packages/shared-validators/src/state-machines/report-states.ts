@@ -33,6 +33,8 @@ export const REPORT_TRANSITIONS: readonly [ReportStatus, ReportStatus][] = [
   ['draft_inbox', 'new'],
   ['draft_inbox', 'rejected'],
   ['new', 'awaiting_verify'],
+  ['new', 'verified'],
+  ['new', 'cancelled_false_report'],
   ['new', 'merged_as_duplicate'],
   ['awaiting_verify', 'verified'],
   ['awaiting_verify', 'merged_as_duplicate'],
@@ -43,8 +45,18 @@ export const REPORT_TRANSITIONS: readonly [ReportStatus, ReportStatus][] = [
   ['en_route', 'on_scene'],
   ['on_scene', 'resolved'],
   ['resolved', 'closed'],
+  // An admin may end a confirmed incident at any stage, with a reason.
+  ['verified', 'closed'],
+  ['reopened', 'closed'],
+  ['assigned', 'closed'],
+  ['acknowledged', 'closed'],
+  ['en_route', 'closed'],
+  ['on_scene', 'closed'],
   ['closed', 'reopened'],
   ['reopened', 'assigned'],
+  // Undoing a mistake: 'not real' and 'joined' both go back to be checked again.
+  ['cancelled_false_report', 'new'],
+  ['merged_as_duplicate', 'new'],
   // Admin cancellations from any active state
   ['new', 'cancelled'],
   ['awaiting_verify', 'cancelled'],

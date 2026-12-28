@@ -20,9 +20,9 @@ import {
   assertVerifiedReportStatus,
   buildRedispatchDispatchData,
   getActorMunicipalityIds,
-  getRedispatchDeadlineMs,
 } from './redispatch-policy.js'
 import { readResponderBrief, writeDispatchContact } from './responder-brief.js'
+import { answerDeadlineMs } from './dispatch-scope.js'
 import { writeDispatchStatusEvent } from './dispatch-status-event.js'
 
 const redispatchIdSchema = z.string().min(1).max(128)
@@ -134,7 +134,7 @@ export async function redispatchReportCore(
         })
 
         // Create new dispatch.
-        const deadlineMs = getRedispatchDeadlineMs(report.severityDerived)
+        const deadlineMs = answerDeadlineMs(report, brief.lifeSafety)
 
         const newDispatchData = buildRedispatchDispatchData({
           newDispatchId,
@@ -186,7 +186,7 @@ export async function redispatchReportCore(
         writeDispatchStatusEvent(tx, db, {
           dispatchId: newDispatchId,
           reportId: oldDispatch.reportId,
-          assignedTo: responder,
+          assignedTo: { ...responder, uid: deps.newResponderUid },
           from: null,
           to: 'pending',
           actorUid: deps.actor.uid,
@@ -197,7 +197,7 @@ export async function redispatchReportCore(
         writeDispatchStatusEvent(tx, db, {
           dispatchId: deps.oldDispatchId,
           reportId: oldDispatch.reportId,
-          assignedTo: oldDispatch.assignedTo ?? responder,
+          assignedTo: oldDispatch.assignedTo ?? { ...responder, uid: '' },
           from: oldDispatch.status,
           to: 'superseded',
           actorUid: deps.actor.uid,

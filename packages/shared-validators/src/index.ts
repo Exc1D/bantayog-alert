@@ -51,8 +51,11 @@ export type {
 } from './reports.js'
 export {
   dispatchDocSchema,
+  type DispatchIncident,
   dispatchLifeSafetySchema,
-  lifeSafetyFromTriage,
+  lifeSafetyFromOps,
+  teamNewsSchema,
+  type TeamNews,
   dispatchStatusSchema,
   advanceDispatchRequestSchema,
 } from './dispatches.js'
@@ -80,6 +83,8 @@ export type {
   CommandChannelThreadDoc,
   CommandChannelMessageDoc,
 } from './coordination.js'
+export { isOnePlace, kmBetween, MAX_LANDMARK, pinSchema, placeFromOps } from './place.js'
+export type { Pin, ReportPlace } from './place.js'
 export { hazardZoneDocSchema, hazardZoneHistoryDocSchema } from './hazard.js'
 export type { HazardZoneDoc, HazardZoneHistoryDoc } from './hazard.js'
 export { moderationIncidentDocSchema } from './moderation.js'

@@ -1,12 +1,7 @@
 import { onCall, type CallableRequest, HttpsError } from 'firebase-functions/v2/https'
 import { Timestamp } from 'firebase-admin/firestore'
 import { z } from 'zod'
-import {
-  BantayogError,
-  BantayogErrorCode,
-  canonicalPayloadHash,
-  logEvent,
-} from '@bantayog/shared-validators'
+import { BantayogError, canonicalPayloadHash, logEvent } from '@bantayog/shared-validators'
 import { adminDb } from '../../admin-init.js'
 import { withIdempotency } from '../../idempotency/guard.js'
 import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
@@ -19,27 +14,20 @@ import {
   validateDispatchTransaction,
   type DispatchResponderCoreDeps,
 } from './dispatch-responder-validation.js'
+import { describeIncident, dispatchIncident } from './dispatch-incident.js'
 import { writeDispatchDocs } from './dispatch-responder-writes.js'
-import { readResponderBrief } from './responder-brief.js'
+import { readTeamsInTrouble, writeMovedOn } from './moved-on.js'
+import { readResponderBrief, readSentPerson } from './responder-brief.js'
+import { ADMIN_ROLES, answerDeadlineMs, toAdminClaims } from './dispatch-scope.js'
 
 const InputSchema = z
   .object({
     reportId: z.string().min(1).max(128),
     responderUid: z.string().min(1).max(128),
+    requestId: z.string().min(1).max(128).optional(),
     idempotencyKey: z.uuid(),
   })
   .strict()
-
-const DEADLINE_BY_SEVERITY: Record<'critical' | 'high' | 'low' | 'medium', number> = {
-  critical: 5 * 60 * 1_000,
-  high: 5 * 60 * 1_000,
-  medium: 15 * 60 * 1_000,
-  low: 30 * 60 * 1_000,
-}
-
-function isValidSeverity(s: unknown): s is keyof typeof DEADLINE_BY_SEVERITY {
-  return typeof s === 'string' && Object.hasOwn(DEADLINE_BY_SEVERITY, s)
-}
 
 export type { DispatchResponderCoreDeps } from './dispatch-responder-validation.js'
 
@@ -147,32 +135,35 @@ export async function dispatchResponderCore(
       now: () => deps.now.toMillis(),
     },
     async () => {
-      if (!deps.actor.claims.municipalityId) {
-        throw new BantayogError(BantayogErrorCode.INVALID_ARGUMENT, 'municipalityId is required')
-      }
-
       const dispatchResult = await db.runTransaction(async (tx) => {
         const reportRef = db.collection('reports').doc(deps.reportId)
         const responderRef = db.collection('responders').doc(deps.responderUid)
 
-        const { report, responder, from } = await validateDispatchTransaction({
-          tx,
-          deps,
-          reportRef,
-          responderRef,
-        })
-
-        // Last read of the transaction: every write below must come after it.
-        const brief = await readResponderBrief(tx, db, deps.reportId)
-
-        const severity = isValidSeverity(report.severityDerived) ? report.severityDerived : 'medium'
-        const deadlineMs = DEADLINE_BY_SEVERITY[severity]
-
         const dispatchId = deps.reportId + '_' + deps.responderUid
         const dispatchRef = db.collection('dispatches').doc(dispatchId)
 
+        const { report, responder, from, otherTeams, openSos, request } =
+          await validateDispatchTransaction({
+            tx,
+            db,
+            deps,
+            reportRef,
+            responderRef,
+            dispatchRef,
+          })
+
+        const inTrouble = await readTeamsInTrouble(tx, db, deps.reportId, deps.now.toMillis())
+        // Last reads of the transaction: every write below must come after them.
+        const [brief, person] = await Promise.all([
+          readResponderBrief(tx, db, deps.reportId),
+          readSentPerson(tx, db, deps.responderUid),
+        ])
+
+        const deadlineMs = answerDeadlineMs(report, brief.lifeSafety)
+
         const reportEvRef = db.collection('report_events').doc()
 
+        writeMovedOn(tx, inTrouble, deps.now.toMillis(), [dispatchId])
         writeDispatchDocs({
           tx,
           deps,
@@ -187,6 +178,11 @@ export async function dispatchResponderCore(
           from,
           to: 'assigned',
           brief,
+          person,
+          report,
+          otherTeams,
+          openSos,
+          request,
         })
 
         logEvent({
@@ -199,7 +195,7 @@ export async function dispatchResponderCore(
             reportId: deps.reportId,
             dispatchId,
             actorUid: deps.actor.uid,
-            severity_report: severity,
+            answerMinutes: deadlineMs / 60_000,
           },
         })
 
@@ -209,13 +205,14 @@ export async function dispatchResponderCore(
           reportId: deps.reportId,
           correlationId,
           responder,
+          incident: dispatchIncident(report, brief.place),
         }
       })
 
       const fcm = await sendFcmToResponder({
         uid: deps.responderUid,
         title: 'New dispatch',
-        body: `Report ${deps.reportId.slice(0, 8)} — see app for details`,
+        body: `${describeIncident(dispatchResult.incident)}. Open the app to answer.`,
         data: {
           dispatchId: dispatchResult.dispatchId,
           reportId: deps.reportId,
@@ -295,8 +292,8 @@ export const dispatchResponder = onCall(
     if (!req.auth) throw new HttpsError('unauthenticated', 'sign-in required')
     const claims = req.auth.token as Record<string, unknown> | null
     if (!claims) throw new HttpsError('unauthenticated', 'token required')
-    if (claims.role !== 'municipal_admin' && claims.role !== 'provincial_superadmin') {
-      throw new HttpsError('permission-denied', 'municipal_admin or provincial_superadmin required')
+    if (!(ADMIN_ROLES as readonly unknown[]).includes(claims.role)) {
+      throw new HttpsError('permission-denied', 'admin required')
     }
     if (!isAccountActive(claims)) throw new HttpsError('permission-denied', 'account is not active')
     const parsed = InputSchema.safeParse(req.data)
@@ -311,23 +308,11 @@ export const dispatchResponder = onCall(
       const result = await dispatchResponderCore(adminDb, {
         reportId: parsed.data.reportId,
         responderUid: parsed.data.responderUid,
+        ...(parsed.data.requestId && { requestId: parsed.data.requestId }),
         idempotencyKey: parsed.data.idempotencyKey,
         actor: {
           uid: req.auth.uid,
-          claims: {
-            role: claims.role,
-            ...(typeof claims.municipalityId === 'string'
-              ? { municipalityId: claims.municipalityId }
-              : {}),
-            ...(Array.isArray(claims.permittedMunicipalityIds) &&
-            claims.permittedMunicipalityIds.length > 0
-              ? {
-                  permittedMunicipalityIds: claims.permittedMunicipalityIds.filter(
-                    (id): id is string => typeof id === 'string',
-                  ),
-                }
-              : {}),
-          },
+          claims: toAdminClaims(claims),
         },
         now: Timestamp.now(),
       })

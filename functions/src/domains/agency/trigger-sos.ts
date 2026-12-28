@@ -6,6 +6,7 @@ import { adminDb } from '../../admin-init.js'
 import { bantayogErrorToHttps, requireAuth } from '../shared/https-error.js'
 import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
+import { writeTeamEvent } from '../dispatches/team-event.js'
 
 const triggerSosSchema = z
   .object({
@@ -44,6 +45,7 @@ export async function triggerSosCore(
       status: string
       assignedTo?: { uid: string; agencyId: string; municipalityId: string }
       sosTriggeredAt?: unknown
+      sosOpen?: boolean
     }
 
     if (dispatch.assignedTo?.uid !== actor.uid) {
@@ -58,7 +60,8 @@ export async function triggerSosCore(
       )
     }
 
-    if (dispatch.sosTriggeredAt != null) {
+    // Once the office has answered, a second call for help must get through.
+    if (dispatch.sosTriggeredAt != null && dispatch.sosOpen !== false) {
       throw new BantayogError(
         BantayogErrorCode.FAILED_PRECONDITION,
         'SOS already triggered for this dispatch',
@@ -67,10 +70,14 @@ export async function triggerSosCore(
 
     tx.update(dispatchRef, {
       sosTriggeredAt: now.toMillis(),
+      // Stays true, whatever happens to the team, until an admin answers it.
+      sosOpen: true,
+      sosByUid: actor.uid,
       lastStatusAt: now.toMillis(),
     })
 
     const nowMs = now.toMillis()
+    writeTeamEvent(tx, db, { type: 'sos', dispatchId, dispatch, actorUid: actor.uid, at: nowMs })
     tx.set(db.collection('admin_notifications').doc(), {
       type: 'sos_triggered',
       dispatchId,

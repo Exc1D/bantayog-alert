@@ -127,6 +127,7 @@ export async function declineDispatchCore(
           reportId: dispatch.reportId,
           from: dispatch.status,
           to: 'declined',
+          responderUid: actor.uid,
           actorUid: actor.uid,
           actorRole: actor.claims.role,
           agencyId: assignedTo.agencyId,

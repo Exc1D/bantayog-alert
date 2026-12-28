@@ -119,6 +119,46 @@ describe('updateMunicipalityContactCore', () => {
     })
   })
 
+  it('never puts an old number back from a window that was open meanwhile', async ({ skip }) => {
+    if (!available || !testEnv) skip()
+    await withRulesDisabled(async (ctx) => {
+      const db = await seedDaet(ctx)
+      const seen = { mdrrmoLabel: DAET_DOC.mdrrmoLabel, mdrrmoHotline: DAET_DOC.mdrrmoHotline }
+      const save = (mdrrmoLabel: string, mdrrmoHotline: string) =>
+        updateMunicipalityContactCore(db, {
+          ...{ municipalityId: 'daet', mdrrmoLabel, mdrrmoHotline, seen },
+          actor: { uid: 'super-1', claims: SUPERADMIN_CLAIMS },
+          now: 1765000000000,
+        })
+      const hotline = async () => (await readMunicipalityDoc(db, 'daet')).mdrrmoHotline as string
+
+      await save(seen.mdrrmoLabel, '0917 555 9999')
+      await expect(save('Daet rescue office', seen.mdrrmoHotline)).rejects.toMatchObject({
+        code: 'failed-precondition',
+      })
+      expect(await hotline()).toBe('0917 555 9999')
+      // The same save again, because its answer got lost.
+      await save(seen.mdrrmoLabel, '0917 555 9999')
+      expect(await hotline()).toBe('0917 555 9999')
+    })
+  })
+
+  it('counts a number that was never saved as empty', async ({ skip }) => {
+    if (!available || !testEnv) skip()
+    await withRulesDisabled(async (ctx) => {
+      const db = await seedLabo(ctx)
+      await updateMunicipalityContactCore(db, {
+        municipalityId: 'labo',
+        mdrrmoLabel: 'Labo MDRRMO',
+        mdrrmoHotline: '(054) 585-1234',
+        seen: { mdrrmoLabel: '', mdrrmoHotline: '' },
+        actor: { uid: 'super-1', claims: SUPERADMIN_CLAIMS },
+        now: 1765000000000,
+      })
+      expect((await readMunicipalityDoc(db, 'labo')).mdrrmoHotline).toBe('(054) 585-1234')
+    })
+  })
+
   it('rejects a municipal admin editing another municipality', async ({ skip }) => {
     if (!available || !testEnv) skip()
     await expectCoreRejects(

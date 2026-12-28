@@ -63,4 +63,17 @@ describe('CancelledScreen', () => {
 
     expect(screen.getByText(/cancelled by the admin/)).toBeInTheDocument()
   })
+
+  it('tells someone who was replaced that they can stop', () => {
+    render(
+      <MemoryRouter>
+        <CancelledScreen
+          dispatch={makeDispatchDoc({ dispatchId: 'd-1', reportId: 'r-1', status: 'superseded' })}
+        />
+      </MemoryRouter>,
+    )
+
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Someone else is going')
+    expect(screen.getByText(/You can stop/)).toBeInTheDocument()
+  })
 })

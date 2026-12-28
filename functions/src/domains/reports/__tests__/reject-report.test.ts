@@ -169,13 +169,13 @@ describe('rejectReportCore', () => {
     })
   })
 
-  it('rejects non-awaiting_verify states with FAILED_PRECONDITION', async ({ skip }) => {
+  it('refuses to reject a report a team was already sent to', async ({ skip }) => {
     await withFirestoreRulesDisabled({
       env: testEnv,
       available,
       skip,
       async run(db, env) {
-        const { reportId } = await seedReportAtStatus(db, 'new', { municipalityId: 'daet' })
+        const { reportId } = await seedReportAtStatus(db, 'assigned', { municipalityId: 'daet' })
         await seedDaetMunicipalAdmin(env)
         await expectMunicipalRejectFailedPrecondition(db, reportId, 'obviously_false')
       },

@@ -43,7 +43,11 @@ describe('callables.escalateDispatch', () => {
 
     const result = await callables.escalateDispatch(payload)
 
-    expect(mockHttpsCallable).toHaveBeenCalledWith(expect.anything(), 'escalateDispatch')
+    expect(mockHttpsCallable).toHaveBeenCalledWith(
+      expect.anything(),
+      'escalateDispatch',
+      expect.anything(),
+    )
     expect(result).toEqual({
       dispatchId: 'd-123',
       status: 'escalated',

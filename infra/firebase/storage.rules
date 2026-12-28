@@ -23,7 +23,7 @@ service firebase.storage {
     // do not expose media. TODO: replace with signed URLs for time-limited access.
     match /report_media/{municipalityId}/{reportId}/{filename} {
       allow read: if (isMuniAdmin() && myMunicipality() == municipalityId)
-                  || (isSuperadmin() && municipalityId in permittedMunis())
+                  || (isSuperadmin() && (permittedMunis().size() == 0 || municipalityId in permittedMunis()))
                   || (
                        get(/databases/(default)/documents/reports/$(reportId)).data.visibilityClass == 'public_alertable'
                        && get(/databases/(default)/documents/reports/$(reportId)).data.municipalityId == municipalityId

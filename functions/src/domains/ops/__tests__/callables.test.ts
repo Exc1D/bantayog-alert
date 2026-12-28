@@ -2,13 +2,13 @@
 import { describe, it, expect, beforeEach, beforeAll, afterAll, vi } from 'vitest'
 import { type RulesTestEnvironment } from '@firebase/rules-unit-testing'
 import { guardInitTestEnvironment } from '../../../__tests__/helpers/emulator-guard.js'
-const itif = (condition: boolean) => (condition ? it : it.skip)
 
 vi.mock('firebase-admin/database', () => ({
   getDatabase: vi.fn(() => ({})),
 }))
 
 import { getOpsMetricsCore } from '../callables.js'
+import { adminTestDb } from '../../../__tests__/helpers/admin-test-db.js'
 import { staffClaims } from '../../../__tests__/helpers/seed-factories.js'
 
 let testEnv: RulesTestEnvironment | undefined
@@ -26,11 +26,11 @@ beforeAll(async () => {
   testEnv = guarded.env
   available = guarded.available
   if (!available) return
-  adminDb = testEnv!.unauthenticatedContext().firestore()
+  adminDb = adminTestDb('get-ops-metrics-test')
 })
 
-beforeEach(async () => {
-  if (!available || !testEnv) return
+beforeEach(async ({ skip }) => {
+  if (!available || !testEnv) return skip()
   await testEnv!.clearFirestore()
 })
 afterAll(async () => {
@@ -40,7 +40,7 @@ afterAll(async () => {
 const today = new Date().toISOString().slice(0, 10)
 
 describe('getOpsMetricsCore', () => {
-  itif(available)('derives municipality scope from municipal_admin claims', async () => {
+  it('derives municipality scope from municipal_admin claims', async () => {
     await testEnv!.withSecurityRulesDisabled(async () => {
       // eslint-disable-next-line no-restricted-syntax
       await adminDb.collection('metrics_daily').doc(`daet_${today}`).set({
@@ -66,7 +66,7 @@ describe('getOpsMetricsCore', () => {
     expect(result.metrics.declinedCount).toBe(1)
   })
 
-  itif(available)('derives province scope from provincial_superadmin claims', async () => {
+  it('derives province scope from provincial_superadmin claims', async () => {
     await testEnv!.withSecurityRulesDisabled(async () => {
       // eslint-disable-next-line no-restricted-syntax
       await adminDb.collection('metrics_daily').doc(`province_${today}`).set({
@@ -89,7 +89,7 @@ describe('getOpsMetricsCore', () => {
     expect(result.metrics.escalatedCount).toBe(2)
   })
 
-  itif(available)('rejects unknown roles', async () => {
+  it('rejects unknown roles', async () => {
     await expect(
       getOpsMetricsCore(adminDb, {
         timeRange: '24h',

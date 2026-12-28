@@ -38,35 +38,32 @@ interface MockDbSeed {
   [key: string]: unknown
 }
 
-function createMockDb(seed?: MockDbSeed) {
-  const reportSeed =
-    seed?.report ??
-    (seed && typeof seed.reportId === 'string'
-      ? (Object.fromEntries(
-          Object.entries(seed).filter(([k]) => !['report', 'dispatch', 'reportOps'].includes(k)),
-        ) as MockDbSeed['report'])
-      : undefined)
+const RAMON = { uid: 'ramon', agencyId: 'bfp', municipalityId: 'daet' }
 
+function reportIn(seed: MockDbSeed): MockDbSeed['report'] {
+  if (seed.report || typeof seed.reportId !== 'string') return seed.report
+  const { report: _, dispatch: __, reportOps: ___, ...report } = seed
+  return report as MockDbSeed['report']
+}
+
+const activeTeamIn = ({ dispatch }: MockDbSeed) =>
+  dispatch && !['resolved', 'cancelled'].includes(dispatch.status)
+    ? [{ id: dispatch.dispatchId, data: () => ({ assignedTo: RAMON, ...dispatch }) }]
+    : []
+
+function createMockDb(seed: MockDbSeed = {}) {
+  const report = reportIn(seed)
+  const activeTeam = activeTeamIn(seed)
+  const stored = new Map<string, object | undefined>([
+    [`reports/${report?.reportId ?? ''}`, report],
+    [`dispatches/${seed.dispatch?.dispatchId ?? ''}`, seed.dispatch],
+    [`report_ops/${seed.reportOps?.reportId ?? ''}`, seed.reportOps],
+  ])
   const txGetFn = vi.fn((ref: { path?: string }) => {
-    if (reportSeed && ref.path === `reports/${reportSeed.reportId}`) {
-      return Promise.resolve({
-        exists: true,
-        data: () => ({ ...reportSeed }),
-      })
-    }
-    if (seed?.dispatch && ref.path === `dispatches/${seed.dispatch.dispatchId}`) {
-      return Promise.resolve({
-        exists: true,
-        data: () => ({ ...seed.dispatch }),
-      })
-    }
-    if (seed?.reportOps && ref.path === `report_ops/${seed.reportOps.reportId}`) {
-      return Promise.resolve({
-        exists: true,
-        data: () => ({ ...seed.reportOps }),
-      })
-    }
-    return Promise.resolve({ exists: false, data: () => null })
+    if (ref.path === 'query:requests') return Promise.resolve({ docs: [] })
+    if (ref.path === 'query:active-teams') return Promise.resolve({ docs: activeTeam })
+    const data = stored.get(ref.path ?? '')
+    return Promise.resolve({ exists: data !== undefined, data: () => (data ? { ...data } : null) })
   })
   const txUpdateFn = vi.fn().mockResolvedValue(undefined)
   const txSetFn = vi.fn().mockResolvedValue(undefined)
@@ -94,7 +91,10 @@ function createMockDb(seed?: MockDbSeed) {
       d.path = `${name}/${id ?? 'auto-id'}`
       return d
     },
-    where: vi.fn(() => ({ where: vi.fn(), get: vi.fn().mockResolvedValue({ docs: [] }) })),
+    where: () => ({
+      path: 'query:requests',
+      where: () => ({ path: 'query:active-teams' }),
+    }),
   }))
 
   const runTransaction = vi.fn(async (callback: (tx: MockTx) => Promise<unknown>) =>
@@ -325,10 +325,11 @@ describe('closeReportCore', () => {
     ).rejects.toMatchObject({ code: 'FORBIDDEN' })
   })
 
-  it('throws FAILED_PRECONDITION when report is not resolved', async () => {
+  it('refuses a report nobody has confirmed yet', async () => {
+    mockIsValidReportTransition.mockReturnValueOnce(false)
     mockDb = createMockDb({
       reportId: 'rep-5',
-      status: 'verified',
+      status: 'new',
       municipalityId: 'daet',
     })
 
@@ -349,8 +350,7 @@ describe('closeReportCore', () => {
 
   it('allows resolved→closed through the isValidReportTransition guard', async () => {
     // The real transition table includes resolved→closed, so this verifies
-    // both the FAILED_PRECONDITION guard (from === 'resolved') and the
-    // isValidReportTransition guard pass for the normal happy path.
+    // the isValidReportTransition guard passes for the normal happy path.
     mockDb = createMockDb({
       reportId: 'rep-6',
       status: 'resolved',
@@ -370,29 +370,6 @@ describe('closeReportCore', () => {
     })
 
     expect(result.status).toBe('closed')
-  })
-
-  it('throws INVALID_STATUS_TRANSITION when transition is invalid', async () => {
-    mockIsValidReportTransition.mockReturnValueOnce(false)
-    mockDb = createMockDb({
-      reportId: 'rep-invalid-transition',
-      status: 'resolved',
-      municipalityId: 'daet',
-    })
-
-    await expect(
-      closeReportCore(mockDb, {
-        reportId: 'rep-invalid-transition',
-        idempotencyKey: '550e8400-e29b-41d4-a716-446655440000',
-        actor: {
-          uid: 'admin-1',
-          claims: { role: 'municipal_admin', municipalityId: 'daet', active: true },
-        },
-        now: {
-          toMillis: () => 1713350400000,
-        } as unknown as import('firebase-admin/firestore').Timestamp,
-      }),
-    ).rejects.toMatchObject({ code: 'INVALID_STATUS_TRANSITION' })
   })
 
   it('passes correct idempotency key to withIdempotency', async () => {

@@ -4,6 +4,7 @@ import {
   type DispatchStatus,
   type ReportStatus,
 } from '@bantayog/shared-validators'
+import { readActiveTeams } from '../dispatches/dispatch-scope.js'
 
 const TERMINAL_REPORT_STATUSES: readonly ReportStatus[] = [
   'closed',
@@ -41,6 +42,21 @@ export async function mirrorDispatchStatusToReportInTransaction(
   if (report?.currentDispatchId && report.currentDispatchId !== args.dispatchId) return
 
   const from = report?.status ?? 'verified'
+  // One team finishing does not end the incident while another is working.
+  const nextTeam =
+    args.afterStatus === 'resolved'
+      ? (await readActiveTeams(args.tx, args.db, args.reportId, args.dispatchId))[0]
+      : undefined
+  if (nextTeam) {
+    if (TERMINAL_REPORT_STATUSES.includes(from)) return
+    args.tx.update(reportRef, {
+      status: nextTeam.reportStatus,
+      currentDispatchId: nextTeam.dispatchId,
+      lastStatusAt: args.nowMillis,
+      lastStatusBy: args.actorUid,
+    })
+    return
+  }
   if (from === targetStatus) return
   if (TERMINAL_REPORT_STATUSES.includes(from)) return
 

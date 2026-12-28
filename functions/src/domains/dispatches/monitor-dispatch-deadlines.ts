@@ -2,8 +2,8 @@ import { Transaction } from 'firebase-admin/firestore'
 import { adminDb } from '../../admin-init.js'
 import { getMonitorConfig, LEASE_EXPIRY_MS } from './monitor-config.js'
 import { notifyReassignedResponder } from './notify-reassigned-responder.js'
-import { getRedispatchDeadlineMs } from './redispatch-policy.js'
-import { logDimension } from '@bantayog/shared-validators'
+import { readHandOver, writeHandOver } from './hand-over.js'
+import { logDimension, type DispatchIncident } from '@bantayog/shared-validators'
 
 const log = logDimension('monitorDispatchDeadlines')
 const ACTIVE_STATUSES = ['pending', 'accepted', 'acknowledged', 'en_route', 'on_scene']
@@ -23,12 +23,18 @@ interface DispatchData {
   previouslyNotifiedResponderUids?: string[]
   municipalityId?: string
   acknowledgementDeadlineAt?: number
+  dispatchedBy?: string
+  dispatchedByRole?: string
+  sentByProvince?: boolean
+  idempotencyKey?: string
+  idempotencyPayloadHash?: string
 }
 
 interface Handover {
   dispatchId: string
   reportId: string
   to: FreeResponder
+  incident: DispatchIncident
   correlationId: string
 }
 
@@ -70,29 +76,6 @@ function writeDeadlineExceededEvent(
     escalationCount,
     at: now,
     correlationId: crypto.randomUUID(),
-    schemaVersion: 1,
-  })
-}
-
-function writeEscalationAttemptedEvent(
-  tx: Transaction,
-  db: FirebaseFirestore.Firestore,
-  dispatchId: string,
-  fromResponder: { uid: string; agencyId: string; municipalityId: string },
-  toResponder: FreeResponder,
-  now: number,
-  correlationId: string,
-): void {
-  tx.set(db.collection('dispatch_events').doc(), {
-    type: 'escalation_attempted',
-    dispatchId,
-    fromResponderUid: fromResponder.uid,
-    toResponderUid: toResponder.uid,
-    agencyId: toResponder.agencyId,
-    municipalityId: toResponder.municipalityId,
-    reason: 'deadline_exceeded',
-    at: now,
-    correlationId,
     schemaVersion: 1,
   })
 }
@@ -170,6 +153,7 @@ async function alertNewResponder(
       dispatchId: handover.dispatchId,
       reportId: handover.reportId,
       responder: handover.to,
+      incident: handover.incident,
       correlationId: handover.correlationId,
       nowMillis: now,
     })
@@ -330,50 +314,46 @@ export async function monitorDispatchDeadlinesCore(
             }
           }
 
-          // Last read of the transaction: every write below must come after it.
-          const reportId = data.reportId ?? ''
-          const reportSnap = reportId
-            ? await tx.get(db.collection('reports').doc(reportId))
-            : undefined
-          const severity: unknown = reportSnap?.data()?.severityDerived
-
-          const newEscalationCount = (data.escalationCount ?? 0) + 1
-          const correlationId = crypto.randomUUID()
-
-          tx.update(dispatchRef, {
-            assignedTo: {
-              uid: candidate.uid,
-              agencyId: candidate.agencyId,
-              municipalityId: candidate.municipalityId,
-            },
-            escalationCount: newEscalationCount,
-            previouslyNotifiedResponderUids: Array.from(
-              new Set([...(data.previouslyNotifiedResponderUids ?? []), assignedTo.uid]),
-            ),
-            escalationReason: 'deadline_exceeded',
-            monitorLeaseAt: now,
-            monitorRunId,
-            status: 'pending',
-            statusUpdatedAt: now,
-            acknowledgementDeadlineAt: now + getRedispatchDeadlineMs(severity),
+          const handOver = await readHandOver(tx, db, {
+            fromRef: dispatchRef,
+            from: data,
+            toUid: candidate.uid,
+            at: now,
           })
-
-          writeDeadlineExceededEvent(tx, db, dispatchDoc.id, assignedTo, newEscalationCount, now)
-          writeEscalationAttemptedEvent(
+          const correlationId = crypto.randomUUID()
+          // An admin asked for this job to be done; the first person's silence
+          // does not change who is answerable for it.
+          const { dispatchedBy, dispatchedByRole, idempotencyKey, idempotencyPayloadHash } = data
+          const incident = writeHandOver(tx, db, handOver, {
+            to: candidate,
+            at: now,
+            reason: 'deadline_exceeded',
+            correlationId,
+            actorUid: 'system:monitorDispatchDeadlines',
+            actorRole: 'system',
+            sentBy: {
+              dispatchedBy: dispatchedBy ?? 'system:monitorDispatchDeadlines',
+              dispatchedByRole: dispatchedByRole ?? 'municipal_admin',
+              idempotencyKey: idempotencyKey ?? correlationId,
+              idempotencyPayloadHash: idempotencyPayloadHash ?? '0'.repeat(64),
+              ...(data.sentByProvince && { sentByProvince: true as const }),
+            },
+          })
+          writeDeadlineExceededEvent(
             tx,
             db,
             dispatchDoc.id,
             assignedTo,
-            candidate,
+            (data.escalationCount ?? 0) + 1,
             now,
-            correlationId,
           )
 
           return {
             needsAdmin: false,
-            dispatchId: dispatchDoc.id,
-            reportId,
+            dispatchId: handOver.toRef.id,
+            reportId: data.reportId ?? '',
             to: candidate,
+            incident,
             correlationId,
           }
         },

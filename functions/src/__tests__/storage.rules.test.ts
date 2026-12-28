@@ -255,6 +255,55 @@ describe('report_media read — superadmin', () => {
       await assertFails(storage.ref('report_media/mercedes/report-3/photo.jpg').getMetadata())
     },
   )
+
+  // No town listed means the whole province, as in firestore.rules.
+  const wholeProvince = { role: 'provincial_superadmin', permittedMunicipalityIds: [] }
+  const PHOTOS = [
+    'report_media/daet/report-1/photo.jpg',
+    'report_media/mercedes/report-3/photo.jpg',
+  ]
+
+  PHOTOS.forEach((path) => {
+    itif(storageAvailable)(`superadmin of the whole province reads ${path}`, async () => {
+      const storage = getTestEnv()
+        .authenticatedContext('super-1', { ...wholeProvince, accountStatus: 'active' })
+        .storage()
+
+      await assertSucceeds(storage.ref(path).getMetadata())
+    })
+
+    itif(storageAvailable)(`suspended superadmin reads ${path} fails`, async () => {
+      const storage = getTestEnv()
+        .authenticatedContext('super-1', { ...wholeProvince, accountStatus: 'suspended' })
+        .storage()
+
+      await assertFails(storage.ref(path).getMetadata())
+    })
+
+    // An empty list opens every town to the province alone.
+    ;['citizen', 'responder', 'agency_admin'].forEach((role) => {
+      itif(storageAvailable)(`${role} with an empty town list reads ${path} fails`, async () => {
+        const storage = getTestEnv()
+          .authenticatedContext('someone', { ...wholeProvince, role, accountStatus: 'active' })
+          .storage()
+
+        await assertFails(storage.ref(path).getMetadata())
+      })
+    })
+  })
+
+  itif(storageAvailable)('muni admin with an empty town list reads other-muni fails', async () => {
+    const storage = getTestEnv()
+      .authenticatedContext('muni-admin-daet', {
+        ...wholeProvince,
+        role: 'municipal_admin',
+        municipalityId: 'daet',
+        accountStatus: 'active',
+      })
+      .storage()
+
+    await assertFails(storage.ref('report_media/mercedes/report-3/photo.jpg').getMetadata())
+  })
 })
 
 // ================================================================

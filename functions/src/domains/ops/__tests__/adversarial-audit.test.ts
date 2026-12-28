@@ -140,7 +140,7 @@ async function seedResponderAdmin(uid: string, municipalityId = 'daet'): Promise
 
 describe('Adversarial Audit — Proof of Concept', { timeout: 120000 }, () => {
   itif(emulatorAvailable)(
-    'BUG #1: Redispatch Deadlock — cannot dispatch new responder if report is "assigned"',
+    'FIXED: Redispatch Deadlock — a second responder can join an assigned report',
     async () => {
       const reportId = 'report-deadlock'
       const responderA = 'responder-a'
@@ -162,8 +162,7 @@ describe('Adversarial Audit — Proof of Concept', { timeout: 120000 }, () => {
       const reportSnap = await adminDb.collection('reports').doc(reportId).get()
       expect(reportSnap.data()?.status).toBe('assigned')
 
-      // 2. Try to Dispatch Responder B while status is still 'assigned'
-      // This confirms the deadlock if Responder A fails to accept.
+      // 2. Responder B can be sent while Responder A has not answered yet.
       await expect(
         dispatchResponderCore(adminDb, {
           reportId,
@@ -172,7 +171,7 @@ describe('Adversarial Audit — Proof of Concept', { timeout: 120000 }, () => {
           actor: { uid: 'admin-1', claims: { role: 'municipal_admin', municipalityId: 'daet' } },
           now: Timestamp.now(),
         }),
-      ).rejects.toThrow(/Cannot dispatch from status assigned/)
+      ).resolves.toMatchObject({ status: 'pending' })
     },
   )
 
@@ -259,7 +258,7 @@ describe('Adversarial Audit — Proof of Concept', { timeout: 120000 }, () => {
           actor: { uid: 'admin-1', claims: { role: 'municipal_admin', municipalityId: 'daet' } },
           now: Timestamp.now(),
         }),
-      ).resolves.toMatchObject({ status: 'awaiting_verify', reportId })
+      ).resolves.toMatchObject({ status: 'verified', reportId })
     },
   )
 })

@@ -24,6 +24,8 @@ const createResponderSchema = z
   })
   .strict()
 
+import { ADMIN_ROLES, managesResponder, toAdminClaims } from '../dispatches/dispatch-scope.js'
+
 const log = logDimension('createResponder')
 
 export interface CreateResponderCoreDeps {
@@ -62,27 +64,25 @@ export async function createResponderCore(
         now: deps.now,
       })
 
-      // Verify caller agency matches payload agency.
-      const callerAgencyId = deps.actor.claims.agencyId as string | undefined
-      if (callerAgencyId !== deps.agencyId) {
+      const actorClaims = toAdminClaims(deps.actor.claims)
+      const municipalityId = deps.municipalityId ?? actorClaims.municipalityId
+      if (!managesResponder(actorClaims, { agencyId: deps.agencyId, municipalityId })) {
         throw new BantayogError(BantayogErrorCode.FORBIDDEN, 'agencyId does not match caller')
       }
-
-      // A supplied municipalityId must be within the caller's jurisdiction.
-      if (deps.municipalityId !== undefined) {
-        const callerMunicipalityId = deps.actor.claims.municipalityId as string | undefined
-        const permitted = Array.isArray(deps.actor.claims.permittedMunicipalityIds)
-          ? (deps.actor.claims.permittedMunicipalityIds as unknown[])
-          : []
-        if (
-          deps.municipalityId !== callerMunicipalityId &&
-          !permitted.includes(deps.municipalityId)
-        ) {
-          throw new BantayogError(
-            BantayogErrorCode.FORBIDDEN,
-            'municipalityId outside caller jurisdiction',
-          )
-        }
+      // An agency adds people only in the towns it covers.
+      const agencyTowns = [
+        actorClaims.municipalityId,
+        ...(actorClaims.permittedMunicipalityIds ?? []),
+      ]
+      if (
+        actorClaims.role === 'agency_admin' &&
+        deps.municipalityId !== undefined &&
+        !agencyTowns.includes(deps.municipalityId)
+      ) {
+        throw new BantayogError(
+          BantayogErrorCode.FORBIDDEN,
+          'municipalityId outside caller jurisdiction',
+        )
       }
 
       // Check for existing phone to avoid auth collisions.
@@ -120,8 +120,6 @@ export async function createResponderCore(
 
       const uid = userRecord.uid
       const nowMs = deps.now.toMillis()
-      const municipalityId =
-        deps.municipalityId ?? (deps.actor.claims.municipalityId as string | undefined)
 
       const claims = buildStaffClaims({
         uid,
@@ -163,6 +161,8 @@ export async function createResponderCore(
           tx.set(responderRef, {
             uid,
             displayName: deps.displayName,
+            // Their own agency cannot read users/, and has to be able to call them.
+            phone: deps.phone,
             accountStatus: 'active',
             agencyId: deps.agencyId,
             municipalityId: municipalityId ?? null,
@@ -219,7 +219,7 @@ export const createResponder = onCall(
     memory: '512MiB',
   },
   async (request: CallableRequest<unknown>) => {
-    const actor = requireAuth(request, ['agency_admin'])
+    const actor = requireAuth(request, ADMIN_ROLES)
     if (actor.claims.accountStatus !== 'active') {
       throw new HttpsError('permission-denied', 'account is not active')
     }

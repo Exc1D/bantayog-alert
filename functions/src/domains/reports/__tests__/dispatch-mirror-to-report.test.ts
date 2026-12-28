@@ -2,7 +2,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { type RulesTestEnvironment } from '@firebase/rules-unit-testing'
 import { guardInitTestEnvironment } from '../../../__tests__/helpers/emulator-guard.js'
-const itif = (condition: boolean) => (condition ? it : it.skip)
 import { getApps, initializeApp } from 'firebase-admin/app'
 import { getFirestore } from 'firebase-admin/firestore'
 import { dispatchMirrorToReportCore } from '../dispatch-mirror-to-report.js'
@@ -22,7 +21,7 @@ const adminDb = getFirestore(app)
 let testEnv: RulesTestEnvironment | undefined
 let available = false
 
-beforeEach(async () => {
+beforeEach(async ({ skip }) => {
   const guarded = await guardInitTestEnvironment(
     {
       projectId: 'dispatch-mirror-test',
@@ -32,7 +31,7 @@ beforeEach(async () => {
   )
   testEnv = guarded.env
   available = guarded.available
-  if (!available || !testEnv) return
+  if (!available || !testEnv) return skip()
   await testEnv.clearFirestore()
 })
 
@@ -105,7 +104,7 @@ async function seedDispatchJS(
 // ---------------------------------------------------------------------------
 
 describe('dispatchMirrorToReport', () => {
-  itif(available)('mirrors accepted → reports.status=acknowledged', async () => {
+  it('mirrors accepted → reports.status=acknowledged', async () => {
     const { reportId, dispatchId } = await seedPendingDispatch()
 
     // Simulate dispatch transitioning from pending → accepted
@@ -122,7 +121,7 @@ describe('dispatchMirrorToReport', () => {
     })
   })
 
-  itif(available)('appends report_events on each mirrored change', async () => {
+  it('appends report_events on each mirrored change', async () => {
     const { reportId, dispatchId } = await seedAcceptedDispatch()
 
     await withAdminDb(async (db) => {
@@ -146,7 +145,7 @@ describe('dispatchMirrorToReport', () => {
     })
   })
 
-  itif(available)('no-ops when dispatch.status == cancelled', async () => {
+  it('no-ops when dispatch.status == cancelled', async () => {
     const { reportId, dispatchId } = await seedAcceptedDispatch()
 
     await withAdminDb(async (db) => {
@@ -167,7 +166,7 @@ describe('dispatchMirrorToReport', () => {
     })
   })
 
-  itif(available)('skips if reports/{id} is missing (delete race)', async () => {
+  it('skips if reports/{id} is missing (delete race)', async () => {
     const dispatchId = `dispatch-${crypto.randomUUID()}`
     await seedDispatchJS(dispatchId, 'nonexistent-report', 'pending')
 
@@ -186,45 +185,39 @@ describe('dispatchMirrorToReport', () => {
     })
   })
 
-  itif(available)(
-    'reverts declined dispatches back to verified and clears currentDispatchId',
-    async () => {
-      const { reportId, dispatchId } = await seedAcceptedDispatch()
+  it('reverts declined dispatches back to verified and clears currentDispatchId', async () => {
+    const { reportId, dispatchId } = await seedAcceptedDispatch()
 
-      await withAdminDb(async (db) => {
-        await dispatchMirrorToReportCore({
-          db,
-          dispatchId,
-          beforeData: { status: 'accepted' },
-          afterData: { status: 'declined', reportId, correlationId: crypto.randomUUID() },
-        })
-
-        const reportSnap = await db.collection('reports').doc(reportId).get()
-        expect(reportSnap.data()?.status).toBe('verified')
-        expect(reportSnap.data()?.currentDispatchId).toBeNull()
+    await withAdminDb(async (db) => {
+      await dispatchMirrorToReportCore({
+        db,
+        dispatchId,
+        beforeData: { status: 'accepted' },
+        afterData: { status: 'declined', reportId, correlationId: crypto.randomUUID() },
       })
-    },
-  )
 
-  itif(available)(
-    'reverts timed out dispatches back to verified and clears currentDispatchId',
-    async () => {
-      const { reportId, dispatchId } = await seedAcceptedDispatch()
+      const reportSnap = await db.collection('reports').doc(reportId).get()
+      expect(reportSnap.data()?.status).toBe('verified')
+      expect(reportSnap.data()?.currentDispatchId).toBeNull()
+    })
+  })
 
-      await withAdminDb(async (db) => {
-        await dispatchMirrorToReportCore({
-          db,
-          dispatchId,
-          beforeData: { status: 'accepted' },
-          afterData: { status: 'timed_out', reportId, correlationId: crypto.randomUUID() },
-        })
+  it('reverts timed out dispatches back to verified and clears currentDispatchId', async () => {
+    const { reportId, dispatchId } = await seedAcceptedDispatch()
 
-        const reportSnap = await db.collection('reports').doc(reportId).get()
-        expect(reportSnap.data()?.status).toBe('verified')
-        expect(reportSnap.data()?.currentDispatchId).toBeNull()
+    await withAdminDb(async (db) => {
+      await dispatchMirrorToReportCore({
+        db,
+        dispatchId,
+        beforeData: { status: 'accepted' },
+        afterData: { status: 'timed_out', reportId, correlationId: crypto.randomUUID() },
       })
-    },
-  )
+
+      const reportSnap = await db.collection('reports').doc(reportId).get()
+      expect(reportSnap.data()?.status).toBe('verified')
+      expect(reportSnap.data()?.currentDispatchId).toBeNull()
+    })
+  })
 })
 
 // ---------------------------------------------------------------------------

@@ -8,6 +8,7 @@ const STATUS_LABEL: Record<string, string> = {
   declined: '✗ Declined',
   timed_out: '⏱ Timed Out',
   cancelled: '✗ Cancelled',
+  superseded: '⇄ Someone else was sent',
   unable_to_complete: '⚠ Unable to Complete',
 }
 

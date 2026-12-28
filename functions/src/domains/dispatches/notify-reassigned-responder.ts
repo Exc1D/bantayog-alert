@@ -1,4 +1,6 @@
 import type { Firestore } from 'firebase-admin/firestore'
+import type { DispatchIncident } from '@bantayog/shared-validators'
+import { describeIncident } from './dispatch-incident.js'
 import { sendFcmToResponder, type FcmSendResult } from '../ops/fcm-send.js'
 
 type FcmResult = 'sent' | 'no_token' | 'network_error' | 'sent_with_invalid_tokens'
@@ -16,6 +18,7 @@ export interface NotifyReassignedResponderInput {
   dispatchId: string
   reportId: string
   responder: { uid: string; agencyId: string | undefined; municipalityId: string | undefined }
+  incident: DispatchIncident
   correlationId: string
   nowMillis: number
 }
@@ -25,12 +28,12 @@ export async function notifyReassignedResponder(
   db: Firestore,
   input: NotifyReassignedResponderInput,
 ): Promise<{ fcmResult: FcmResult; fcmWarnings: string[] }> {
-  const { key, dispatchId, reportId, responder, correlationId, nowMillis } = input
+  const { key, dispatchId, reportId, responder, incident, correlationId, nowMillis } = input
 
   const fcm = await sendFcmToResponder({
     uid: responder.uid,
-    title: 'Dispatch escalated',
-    body: `Report ${reportId.slice(0, 8)} — see app for details`,
+    title: 'New dispatch',
+    body: `${describeIncident(incident)}. Open the app to answer.`,
     data: { dispatchId, reportId, correlationId },
   })
   const fcmResult = mapFcmResult(fcm)

@@ -53,7 +53,7 @@ vi.mock('firebase-functions/v2/https', async () => {
   return { ...actual, onCall: vi.fn((_config: unknown, handler: unknown) => handler) }
 })
 
-import { suspendResponder } from '../responder-roster.js'
+import { reinstateResponder, suspendResponder } from '../responder-roster.js'
 
 interface TxUpdate {
   ref: string
@@ -188,5 +188,44 @@ describe('suspendResponder Auth propagation', () => {
       'responder-1',
       expect.objectContaining({ mfaEnrolled: false }),
     )
+  })
+})
+
+describe('reinstateResponder', () => {
+  const reinstate = (accountStatus: string) => {
+    vi.clearAllMocks()
+    const { db, txUpdates } = mockDb({ agencyId: 'bfp', municipalityId: 'daet', accountStatus })
+    adminDbMock.collection.mockImplementation(db.collection)
+    adminDbMock.runTransaction.mockImplementation(db.runTransaction)
+    const call = reinstateResponder(
+      {
+        auth: {
+          uid: 'admin-1',
+          token: { role: 'municipal_admin', municipalityId: 'daet', accountStatus: 'active' },
+        },
+        data: {
+          uid: 'responder-1',
+          idempotencyKey: '550e8400-e29b-41d4-a716-446655440002',
+        },
+      } as never,
+      {} as never,
+    )
+    return { call, txUpdates }
+  }
+
+  it('turns a paused account back on, off duty until they say otherwise', async () => {
+    const { call, txUpdates } = reinstate('suspended')
+    await call
+    expect(txUpdates).toMatchObject([{ accountStatus: 'active', availabilityStatus: 'off_duty' }])
+    expect(setCustomUserClaimsMock).toHaveBeenCalledWith(
+      'responder-1',
+      expect.objectContaining({ accountStatus: 'active' }),
+    )
+  })
+
+  it('does not bring back someone who was removed', async () => {
+    const { call, txUpdates } = reinstate('revoked')
+    await expect(call).rejects.toThrow(/paused account/)
+    expect(txUpdates).toEqual([])
   })
 })

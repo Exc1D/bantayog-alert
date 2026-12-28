@@ -28,11 +28,14 @@ needed to keep existing behavior safe.
 
 ## In-Scope Roles
 
-The MVP role set is intentionally small:
+What each admin level sees and can do is decided in
+[ADR 0009](adr/0009-three-admin-levels.md).
 
 - `citizen` submits reports and tracks their own submitted incidents.
 - `municipal_admin` triages, verifies or rejects, dispatches, and closes the
   loop for the municipality.
+- `agency_admin` answers a town's request for help and sends its own people.
+- `provincial_superadmin` watches all 12 towns and can step in for any of them.
 - `responder` receives assignments and updates field status.
 
 ## Out of Scope for Phase 0 and Phase 1
@@ -41,9 +44,6 @@ These areas can remain in the repository, but they should not expand during
 Phase 0 or Phase 1:
 
 - national emergency alerting semantics
-- agency administration workflows
-- provincial superadmin workflows
-- mutual aid coordination
 - duplicate clustering
 - hazard overlays as a triage dependency
 - BigQuery or external audit export

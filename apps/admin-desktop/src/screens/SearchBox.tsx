@@ -1,0 +1,254 @@
+import { useId, useMemo, useState, type KeyboardEvent } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { Building2, LogOut, Megaphone, Search, User, type LucideIcon } from 'lucide-react'
+import { useLive } from '../data/LiveData'
+import { useLook } from '../data/useLook'
+import { useNow } from '../data/useNow'
+import { useFocusTrap } from '../hooks/useFocusTrap'
+import { matches } from '../lib/find'
+import { agencyCode, byDanger } from '../lib/incidents'
+import { TOWNS, townName } from '../lib/scope'
+import { GROUPS } from '../lib/troubles'
+import { DANGER, ago, placeLine, typeName } from '../lib/words'
+import { TypeIcon } from '../ui/ui'
+import { NAV, useOffice } from './office'
+
+interface Found {
+  key: string
+  kind: 'Go to' | 'Incidents' | 'Responders' | 'Towns'
+  title: string
+  detail: string
+  /** Everything it can be found by. */
+  words: string
+  icon: LucideIcon | { type: string; severity: 'high' | 'medium' | 'low'; partial?: boolean }
+  open: () => void
+}
+
+const SHOWN = 9
+
+function useEverything(onSignOut: () => void): Found[] {
+  const { scope, incidents, responders, agencies, requests } = useLive()
+  const { warnPublic } = useOffice()
+  const navigate = useNavigate()
+  const now = useNow(60_000)
+  const look = useLook(now)
+  return useMemo(() => {
+    const go = (path: string) => () => void navigate(path)
+    const pages: Found[] = NAV[scope.level].map(({ to, label, Icon }) => ({
+      key: to,
+      kind: 'Go to',
+      title: label,
+      detail: 'Page',
+      words: label,
+      icon: Icon,
+      open: go(to),
+    }))
+    if (scope.level !== 'agency') {
+      pages.push({
+        key: 'warn',
+        kind: 'Go to',
+        title: 'Warn the public',
+        detail: 'Send a warning to citizens',
+        words: 'warn public alert declare warning evacuate',
+        icon: Megaphone,
+        open: () => {
+          warnPublic()
+        },
+      })
+      const sections = [
+        ['hotline', 'Town hotline', 'phone number emergency contact'],
+        ['posts', 'Community posts', 'hide post feed author'],
+        ['warnings', 'Warnings sent', 'alerts retire'],
+        ['map', 'On the citizens’ map', 'public incidents take down'],
+      ] as const
+      for (const [id, title, words] of sections) {
+        pages.push({
+          key: id,
+          kind: 'Go to',
+          title,
+          detail: 'Public info',
+          words: `${title} ${words}`,
+          icon: Megaphone,
+          open: go(`/public?show=${id}`),
+        })
+      }
+    }
+    pages.push({
+      key: 'out',
+      kind: 'Go to',
+      title: 'Sign out',
+      detail: 'Leave this computer',
+      words: 'sign out log out exit',
+      icon: LogOut,
+      open: onSignOut,
+    })
+    const open: Found[] = [...incidents].sort(byDanger).map((incident) => {
+      const group = GROUPS.find(({ id }) => id === look(incident).group)
+      return {
+        key: incident.id,
+        kind: 'Incidents',
+        title: `${typeName(incident.type)}, ${placeLine(incident)}`,
+        detail: `${incident.partial ? 'Getting the details…' : DANGER[incident.severity]} · ${group?.title ?? ''} · ${ago(incident.reportedAt, now)}`,
+        words: `${typeName(incident.type)} ${incident.type} ${placeLine(incident)} ${incident.landmark ?? ''} ${incident.description} ${incident.id}`,
+        icon: {
+          type: incident.type,
+          severity: incident.severity,
+          partial: incident.partial ?? false,
+        },
+        open: go(`/incidents/${incident.id}`),
+      }
+    })
+    const asked: Found[] =
+      scope.level === 'agency'
+        ? requests.flatMap(({ incident, incidentId, createdAt }) =>
+            incident
+              ? [
+                  {
+                    key: incidentId,
+                    kind: 'Incidents',
+                    title: `${typeName(incident.type)}, ${placeLine(incident)}`,
+                    detail: `${DANGER[incident.severity]} · Asked ${ago(createdAt, now)}`,
+                    words: `${typeName(incident.type)} ${placeLine(incident)} ${incident.landmark ?? ''} ${incident.description}`,
+                    icon: { type: incident.type, severity: incident.severity },
+                    open: go(`/incidents/${incidentId}`),
+                  },
+                ]
+              : [],
+          )
+        : []
+    const people: Found[] = responders.map((responder) => {
+      const code = agencyCode(agencies.get(responder.agencyId), responder.agencyId)
+      return {
+        key: responder.uid,
+        kind: 'Responders',
+        title: responder.name,
+        detail: `${code} · ${townName(responder.townId)}`,
+        words: `${responder.name} ${code} ${townName(responder.townId)} ${responder.phone ?? ''}`,
+        icon: User,
+        open: go(`/responders?find=${encodeURIComponent(responder.name)}`),
+      }
+    })
+    const towns: Found[] =
+      scope.level === 'province'
+        ? TOWNS.map((town) => ({
+            key: town.id,
+            kind: 'Towns',
+            title: town.label,
+            detail: 'Its open incidents',
+            words: town.label,
+            icon: Building2,
+            open: go(`/incidents?town=${town.id}`),
+          }))
+        : []
+    return [...open, ...asked, ...people, ...towns, ...pages]
+  }, [scope, incidents, look, responders, agencies, requests, now, navigate, warnPublic, onSignOut])
+}
+
+export default function SearchBox({
+  onClose,
+  onSignOut,
+}: {
+  onClose: () => void
+  onSignOut: () => void
+}) {
+  const [typed, setTyped] = useState('')
+  const [at, setAt] = useState(0)
+  const everything = useEverything(onSignOut)
+  const box = useFocusTrap(onClose)
+  const id = useId()
+  // Before anything is typed, the pages are the most useful thing to offer.
+  const found = (
+    typed.trim()
+      ? everything.filter(({ words }) => matches(words, typed.trim()))
+      : everything.filter(({ kind }) => kind === 'Go to')
+  ).slice(0, SHOWN)
+
+  const choose = (item: Found | undefined) => {
+    if (!item) return
+    onClose()
+    item.open()
+  }
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      const step = e.key === 'ArrowDown' ? 1 : -1
+      setAt((at + step + found.length) % Math.max(1, found.length))
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      choose(found[at])
+    }
+  }
+
+  return (
+    <div
+      role="presentation"
+      className="fixed inset-0 z-[1200] flex justify-center bg-black/70 px-3 pt-[8dvh]"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
+    >
+      <div
+        ref={box}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Find anything"
+        className="flex h-fit max-h-[80dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-line bg-panel shadow-2xl"
+      >
+        <div className="flex items-center gap-3 border-b border-line px-4">
+          <Search size={20} className="text-quiet" aria-hidden="true" />
+          <input
+            role="combobox"
+            aria-expanded="true"
+            aria-controls={`${id}-list`}
+            aria-activedescendant={found[at] ? `${id}-${String(at)}` : undefined}
+            aria-label="Find an incident, a person, a town or a page"
+            placeholder="Fire in Daet, a name, a page…"
+            value={typed}
+            onChange={(e) => {
+              setTyped(e.target.value)
+              setAt(0)
+            }}
+            onKeyDown={onKeyDown}
+            className="h-14 min-w-0 flex-1 bg-transparent text-[17px] outline-none placeholder:text-quiet"
+          />
+        </div>
+        <ul id={`${id}-list`} role="listbox" aria-label="Found" className="overflow-y-auto p-2">
+          {found.length === 0 && (
+            <li className="px-3 py-6 text-center text-soft">
+              Nothing found. Finished incidents are under Incidents, “Show finished incidents”.
+            </li>
+          )}
+          {found.map((item, i) => (
+            // The keyboard works through the box above, as in any combobox.
+            // eslint-disable-next-line jsx-a11y/click-events-have-key-events
+            <li
+              key={`${item.kind}-${item.key}`}
+              id={`${id}-${String(i)}`}
+              role="option"
+              aria-selected={i === at}
+              onMouseEnter={() => {
+                setAt(i)
+              }}
+              onClick={() => {
+                choose(item)
+              }}
+              className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-lg px-3 ${i === at ? 'bg-raised' : ''}`}
+            >
+              {'type' in item.icon ? (
+                <TypeIcon {...item.icon} size={34} />
+              ) : (
+                <item.icon size={20} className="mx-[7px] shrink-0 text-soft" aria-hidden="true" />
+              )}
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-semibold">{item.title}</span>
+                <span className="block truncate text-[13px] text-quiet">{item.detail}</span>
+              </span>
+              <span className="text-[13px] text-quiet">{item.kind}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  )
+}

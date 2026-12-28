@@ -42,6 +42,7 @@ describe('dispatch-presentation', () => {
   it('maps cancelled and timed_out to cancelled terminal surface', () => {
     expect(getTerminalSurface('cancelled')).toBe('cancelled')
     expect(getTerminalSurface('timed_out')).toBe('cancelled')
+    expect(getTerminalSurface('superseded')).toBe('cancelled')
   })
 
   it('maps known race-loss codes to the race_loss terminal surface', () => {

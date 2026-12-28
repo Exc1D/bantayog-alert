@@ -1,0 +1,808 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { screen, waitFor, within } from '@testing-library/react'
+import { loadHistory } from '../data/actions'
+import { AGENCY, incident, live, MIN, open, person, PROVINCE, request, team, TOWN } from './office'
+
+const data = vi.hoisted<{
+  live: unknown
+  actions: Record<string, unknown>
+  joined: unknown[]
+  caller: { value?: string | null; refused?: boolean }
+  photos: { value?: unknown[]; refused?: boolean }
+}>(() => ({ live: {}, actions: {}, joined: [], caller: {}, photos: {} }))
+
+vi.mock('../app/firebase', () => ({ db: {}, rtdb: {}, auth: {}, functions: {} }))
+vi.mock('../data/LiveData', () => ({
+  useLive: () => data.live,
+  within: () => [],
+  DISPATCH_FIELDS: {},
+}))
+vi.mock('../data/useLiveQuery', () => ({
+  useLiveQuery: () => ({ items: [], ready: true, failed: false }),
+}))
+vi.mock('../data/useTownContact', () => ({
+  useTownContact: () => ({ office: '', hotline: '0917 555 0101' }),
+}))
+vi.mock('../hooks/useReporterContact', () => ({ useReporterContact: () => data.caller }))
+vi.mock('../data/useIncident', () => ({
+  useIncident: (id: string) =>
+    (data.live as ReturnType<typeof live>).incidents.find((one) => one.id === id) ?? null,
+  useTeamsSentTo: () => (data.live as ReturnType<typeof live>).teams,
+  usePhotos: () => data.photos,
+  useWhereabouts: () => new Map(),
+  useJoined: () => data.joined,
+}))
+vi.mock('../data/actions', () => {
+  const ok = () => vi.fn(() => Promise.resolve())
+  data.actions = {
+    confirmReal: ok(),
+    sendTeams: vi.fn((_: string, uids: string[]) =>
+      Promise.resolve({
+        sent: uids.map((uid) => ({ uid, dispatchId: uid })),
+        failed: [],
+        unknown: [],
+      }),
+    ),
+    stopTeam: ok(),
+    markHandled: ok(),
+    markTold: ok(),
+    answerSos: ok(),
+    separateReport: ok(),
+    setPlace: vi.fn(() => Promise.resolve({ eventId: 'e1' })),
+    putPlaceBack: ok(),
+    wasSent: vi.fn(() => Promise.resolve(null)),
+    loadHistory: vi.fn(() =>
+      Promise.resolve([{ at: Date.now(), what: 'verified', who: 'Ana Reyes' }]),
+    ),
+    replaceTeam: ok(),
+    askAgency: ok(),
+    declineRequest: ok(),
+    markNotReal: ok(),
+    joinReports: ok(),
+    closeIncident: ok(),
+    reopenIncident: ok(),
+    takeOffMap: ok(),
+    showToCitizens: ok(),
+    setDuty: ok(),
+    pauseAccount: ok(),
+    resumeAccount: ok(),
+    removeAccount: ok(),
+    addResponder: ok(),
+  }
+  return data.actions
+})
+// Leaflet needs a real browser; the walk-through in the browser covers the map.
+vi.mock('../screens/incidents/IncidentMap', () => ({ default: () => null }))
+const FOUND = { lat: 14.12, lng: 122.96 }
+vi.mock('../screens/incidents/PlaceMap', () => ({
+  default: ({ onMove }: { onMove: (place: typeof FOUND) => void }) => (
+    <button
+      type="button"
+      onClick={() => {
+        onMove(FOUND)
+      }}
+    >
+      Drag the map
+    </button>
+  ),
+}))
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  data.caller = { value: '+639175550199' }
+  data.photos = { value: [] }
+  // The sound itself is tested in useAlarm.test.ts.
+  vi.stubGlobal(
+    'AudioContext',
+    class {
+      state = 'suspended'
+      resume = () => Promise.resolve()
+      close = () => Promise.resolve()
+    },
+  )
+  data.joined = []
+  localStorage.clear()
+  sessionStorage.clear()
+})
+
+const button = (name: RegExp | string) => screen.findByRole('button', { name })
+
+it('says that this account may not open the photos, instead of waiting for them', async () => {
+  data.live = live(PROVINCE, { incidents: [incident()] })
+  data.photos = { refused: true }
+  open('/incidents/i1')
+  expect(await screen.findByText(/cannot open the photos/)).toBeVisible()
+  expect(screen.queryByText(/Getting the photos/)).toBeNull()
+})
+
+describe('when the server is not heard', () => {
+  const dead = (heardAt = Date.now() - 10 * MIN) => ({
+    stale: true,
+    line: { heardAt, down: true },
+  })
+
+  it.each([
+    ['town', TOWN, '/incidents', 'No open incidents.'],
+    ['agency', AGENCY, '/incidents', 'No town needs you right now.'],
+    ['province', PROVINCE, '/towns', 'No town is behind'],
+  ])('never tells the %s that nothing is open', async (_, scope, path, calm) => {
+    data.live = live(scope, dead())
+    open(path)
+    expect((await screen.findAllByText(/^We cannot see/))[0]).toBeVisible()
+    expect(screen.queryByText(calm)).toBeNull()
+    expect(screen.getByText(/No connection. This may be old/)).toHaveTextContent(/last update/)
+  })
+
+  it('shows a dash, not a zero, for a town it cannot see', async () => {
+    data.live = live(PROVINCE, dead())
+    open('/towns')
+    const [town] = await screen.findAllByText('To check')
+    expect(town?.parentElement).toHaveTextContent('–')
+  })
+
+  it('says after ten seconds that the server cannot be reached', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    data.live = live(TOWN, { ready: false })
+    open('/incidents')
+    expect(await screen.findByText('Getting the latest reports…')).toBeVisible()
+    await vi.advanceTimersByTimeAsync(10_500)
+    expect(await screen.findByText('We cannot reach the server.')).toBeVisible()
+    expect(await button('Try again')).toBeVisible()
+    vi.useRealTimers()
+  })
+
+  it('does not call someone silent whose answer it cannot hear', async () => {
+    const late = team({ answerBy: Date.now() - MIN, unheard: 'lost' })
+    data.live = live(TOWN, {
+      ...dead(),
+      incidents: [incident({ status: 'assigned' })],
+      teams: [late],
+    })
+    open('/incidents/i1')
+    const said = /We do not know if Responder ana answered. Call them/
+    expect((await screen.findAllByText(said))[0]).toBeVisible()
+    expect(screen.queryByText(/did not answer/i)).toBeNull()
+    expect(screen.getAllByText(/Call Responder ana/)[0]).toBeVisible()
+  })
+
+  it.each([
+    ['town', TOWN, incident({ status: 'verified' }), /^Send Responder ana/],
+    ['agency', AGENCY, undefined, /^Yes\. Send Responder ana/],
+  ])('says to the %s that a send may not have gone out', async (_, scope, one, send) => {
+    data.live = live(scope, {
+      ...dead(),
+      incidents: one ? [one] : [],
+      requests: one ? [] : [request()],
+      responders: [person('ana')],
+    })
+    vi.mocked(data.actions.sendTeams as () => Promise<void>).mockReturnValueOnce(
+      new Promise(() => undefined),
+    )
+    const { user } = open('/incidents/i1')
+    await user.click(await button(send))
+    const said = await screen.findByText('We do not know if this went out. Call Responder ana.')
+    expect(said).toBeVisible()
+    expect(screen.queryByText(/Keep this page open/)).toBeNull()
+  })
+
+  it('says on the town card that the details have not arrived', async () => {
+    const { place: _, ...half } = incident({ partial: true, changedAt: Date.now() - 30 * MIN })
+    data.live = live(PROVINCE, { incidents: [half] })
+    open('/towns')
+    expect(await screen.findByText('Getting the details…')).toBeVisible()
+  })
+
+  it('gives no danger level before it knows who is in danger', async () => {
+    const { place: _, ...half } = incident({ partial: true })
+    data.live = live(TOWN, { incidents: [half, incident({ id: 'i2' })] })
+    const { user } = open('/incidents/i1')
+    expect(await screen.findByText(/We do not know yet if people are/)).toBeVisible()
+    const row = document.querySelector('[data-incident-id="i1"]')
+    expect(row).toHaveTextContent('Getting the details…')
+    expect(row).not.toHaveTextContent(/danger/)
+    expect(screen.queryByRole('button', { name: 'Move the pin' })).toBeNull()
+    expect(await button(/^It is real\. Send/)).toBeEnabled()
+    await user.click(await button('Same as another'))
+    expect(screen.queryByRole('button', { name: 'Join them' })).toBeNull()
+  })
+})
+
+describe('town admin', () => {
+  it('confirms and sends in one tap', async () => {
+    data.live = live(TOWN, { incidents: [incident()] })
+    const { user } = open('/incidents/i1')
+    await user.click(await button(/^It is real\. Send Responder/))
+    await waitFor(() => {
+      expect(data.actions.sendTeams).toHaveBeenCalled()
+    })
+    expect(data.actions.confirmReal).toHaveBeenCalled()
+  })
+
+  it('says it is not real only after a reason', async () => {
+    data.live = live(TOWN, { incidents: [incident()] })
+    const { user } = open('/incidents/i1')
+    await user.click(await button(/not real/i))
+    expect(await screen.findByRole('dialog')).toBeVisible()
+    expect(data.actions.markNotReal).not.toHaveBeenCalled()
+  })
+
+  it('puts a team that did not answer in front, with a way out', async () => {
+    data.live = live(TOWN, {
+      incidents: [incident({ status: 'assigned' })],
+      teams: [team({ status: 'needs_admin', answerBy: Date.now() - MIN })],
+    })
+    open('/incidents/i1')
+    expect(await button(/Send Responder ben/)).toBeVisible()
+  })
+
+  it('never shows someone who went silent as still having time', async () => {
+    const late = team({ sentAt: Date.now() - 6 * MIN, answerBy: Date.now() - MIN })
+    const next = team({ dispatchId: 'd2', responderUid: 'ben', status: 'pending' })
+    data.live = live(TOWN, {
+      incidents: [incident({ status: 'assigned' })],
+      teams: [late, next],
+    })
+    open('/incidents/i1')
+    const card = await screen.findByRole('region', { name: 'Next step' })
+    expect(within(card).getByRole('heading')).toHaveTextContent(
+      'Waiting for Responder ben to answer',
+    )
+    expect(card).toHaveTextContent('Responder ana did not answer.')
+    // The one still waited for comes first and large. The silent one may still pick up.
+    const calls = within(card).getAllByRole('link')
+    expect(calls.map((link) => /Responder \w+/.exec(link.textContent)?.[0]).sort()).toEqual([
+      'Responder ana',
+      'Responder ben',
+    ])
+    expect(
+      screen.getByText(/Responder ana: did not answer. Responder ben: waiting for an answer/),
+    ).toBeInTheDocument()
+  })
+
+  it('calls two silent people what they are, and lets the office call both', async () => {
+    const late = { sentAt: Date.now() - 6 * MIN, answerBy: Date.now() - MIN }
+    data.live = live(TOWN, {
+      incidents: [incident({ status: 'assigned' })],
+      teams: [team(late), team({ ...late, dispatchId: 'd2', responderUid: 'ben' })],
+    })
+    open('/incidents/i1')
+    const card = await screen.findByRole('region', { name: 'Next step' })
+    expect(within(card).getByRole('heading')).toHaveTextContent(
+      'Responder ana and Responder ben did not answer. Send someone else',
+    )
+    expect(within(card).getAllByRole('link', { name: /Call Responder/ })).toHaveLength(2)
+    expect(document.body).not.toHaveTextContent('could not go')
+  })
+
+  it('says when the pin is not where the people are, and never blocks sending', async () => {
+    data.live = live(TOWN, {
+      incidents: [incident({ doubt: 'caller', landmark: 'Tapat ng Shell' })],
+    })
+    const { user } = open('/incidents/i1')
+    const warning = await screen.findByRole('region', { name: 'Place not sure' })
+    expect(warning).toHaveTextContent('The caller is not with them')
+    expect(screen.getByText('Near: Tapat ng Shell')).toBeVisible()
+    expect(screen.queryByText('Nearest')).toBeNull()
+    expect(await button(/It is real. Send Responder/)).toBeEnabled()
+
+    await user.click(within(warning).getByRole('button', { name: 'Set the place' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Where are they?' })
+    expect(within(dialog).getByRole('button', { name: 'Save the words only' })).toBeDisabled()
+    const words = within(dialog).getByRole('textbox')
+    await user.clear(words)
+    await user.type(words, 'Likod ng simbahan')
+    await user.click(within(dialog).getByRole('button', { name: 'Save the words only' }))
+    expect(data.actions.setPlace).toHaveBeenLastCalledWith('i1', 'Likod ng simbahan', undefined)
+  })
+
+  it('moves the pin to where the citizen says they are', async () => {
+    data.live = live(TOWN, { incidents: [incident({ doubt: 'town' })] })
+    const { user } = open('/incidents/i1')
+    await user.click(await button('Set the place'))
+    await user.click(await button('Drag the map'))
+    // A map moves by accident too, so only a person says that the pin is right.
+    const right = screen.getByRole('checkbox', { name: 'The pin is on the right place' })
+    expect(right).not.toBeChecked()
+    expect(await button('Save the words only')).toBeDisabled()
+    await user.click(right)
+    await user.click(await button('Save this place'))
+    expect(data.actions.setPlace).toHaveBeenLastCalledWith('i1', '', FOUND)
+    await user.click(await button('Put it back'))
+    expect(data.actions.putPlaceBack).toHaveBeenCalledWith('i1', 'e1')
+  })
+
+  it('never moves a good pin when only the words are new', async () => {
+    data.live = live(TOWN, { incidents: [incident({ place: { lat: 14.11, lng: 122.95 } })] })
+    const { user } = open('/incidents/i1')
+    await user.click(await button('Move the pin'))
+    await user.click(await button('Drag the map'))
+    await user.type(within(await screen.findByRole('dialog')).getByRole('textbox'), 'Pulang gate')
+    await user.click(await button('Save the words only'))
+    expect(data.actions.setPlace).toHaveBeenLastCalledWith('i1', 'Pulang gate', undefined)
+  })
+
+  it('asks before it saves a place far from the town', async () => {
+    data.live = live(TOWN, { incidents: [incident({ townId: 'capalonga', doubt: 'town' })] })
+    const { user } = open('/incidents/i1')
+    await user.click(await button('Set the place'))
+    await user.click(await button('Drag the map'))
+    await user.click(screen.getByRole('checkbox', { name: 'The pin is on the right place' }))
+    await user.click(await button('Save this place'))
+    const dialog = await screen.findByRole('dialog', { name: 'Is this place right?' })
+    expect(dialog).toHaveTextContent('km from the middle of Capalonga')
+    expect(data.actions.setPlace).not.toHaveBeenCalled()
+    await user.click(await button('Yes, save this place'))
+    expect(data.actions.setPlace).toHaveBeenCalledWith('i1', '', FOUND)
+  })
+
+  it('puts a wrong place back from the history', async () => {
+    vi.mocked(loadHistory).mockResolvedValueOnce([
+      {
+        at: Date.now(),
+        what: 'place_set',
+        who: 'Ana Reyes',
+        movedKm: 0.415,
+        putBack: { change: 'e7', seen: 'e7', undo: true },
+      },
+    ])
+    data.live = live(TOWN, { incidents: [incident()] })
+    const { user } = open('/incidents/i1')
+    await user.click(await screen.findByText(/Everything that happened/))
+    expect(await screen.findByText(/set the place on the map, moved 400 m/)).toBeVisible()
+    await user.click(await button('Put the old place back'))
+    expect(data.actions.putPlaceBack).toHaveBeenCalledWith('i1', 'e7', 'e7')
+  })
+
+  it('puts an older place back from the line where the report came in', async () => {
+    vi.mocked(loadHistory).mockResolvedValueOnce([
+      {
+        ...{ at: Date.now(), what: 'report_submitted' },
+        putBack: { change: 'e1', seen: 'e7', undo: false },
+      },
+    ])
+    data.live = live(TOWN, { incidents: [incident()] })
+    const { user } = open('/incidents/i1')
+    await user.click(await screen.findByText(/Everything that happened/))
+    await user.click(await button('Put this place back'))
+    expect(data.actions.putPlaceBack).toHaveBeenCalledWith('i1', 'e1', 'e7')
+  })
+
+  it('asks to call a team that does not know that people are trapped', async () => {
+    const tell = { at: 7, what: ['trapped', 'place'] as const }
+    data.live = live(TOWN, {
+      incidents: [incident({ status: 'assigned' })],
+      teams: [team({ status: 'en_route', tell: { ...tell, what: [...tell.what] } })],
+    })
+    const { user } = open('/incidents/i1')
+    const box = await screen.findByRole('region', { name: 'Tell Responder ana' })
+    expect(box).toHaveTextContent('People are trapped now. The place has changed')
+    expect(within(box).getByRole('link', { name: /Call Responder ana/ })).toBeVisible()
+    // It is one call. Nobody is asked to send someone else.
+    expect(screen.queryByText('Nobody else is needed')).toBeNull()
+    expect(await button('Send another team')).toBeVisible()
+    await user.click(await button('They know'))
+    expect(data.actions.markTold).toHaveBeenCalledWith('d1', 7)
+  })
+
+  it('shows what each joined caller said about the people', async () => {
+    data.joined = [
+      incident({
+        id: 'i2',
+        lifeSafety: { trapped: true, injured: false, peopleNeedingHelp: 3, peoplePosition: 'roof' },
+      }),
+    ]
+    data.live = live(TOWN, { incidents: [incident()] })
+    open('/incidents/i1')
+    const joined = await screen.findByRole('region', { name: 'Joined reports' })
+    expect(joined).toHaveTextContent('People trapped. 3 need help. On the roof')
+    data.joined = []
+  })
+
+  it('gives no distance to a doubtful pin when joining, and sets those reports apart', async () => {
+    const place = { lat: 14.11, lng: 122.95 }
+    data.live = live(TOWN, {
+      incidents: [
+        incident({ place }),
+        incident({ id: 'i2', place }),
+        incident({ id: 'i3', place, doubt: 'town', landmark: 'Tapat ng Shell' }),
+      ],
+    })
+    const { user } = open('/incidents/i1')
+    await user.click(await button(/Compare and join/))
+    const rows = within(await screen.findByRole('dialog')).getAllByRole('checkbox')
+    const texts = rows.map((row) => row.closest('label')?.textContent)
+    expect(texts[0]).toContain('under 100 m away')
+    expect(texts[1]).toMatch(/Near: Tapat ng Shell.*Place not sure.*distance not known/)
+    expect(rows[1]).not.toBeChecked()
+    expect(screen.getByText(/We cannot tell how far these are/)).toBeVisible()
+  })
+
+  it('says before joining what the joined incident will say', async () => {
+    const place = { lat: 14.11, lng: 122.95 }
+    const hurt = { trapped: false, injured: true, peopleNeedingHelp: 5 }
+    const trapped = { trapped: true, injured: false, peopleNeedingHelp: 3 }
+    data.live = live(TOWN, {
+      incidents: [
+        incident({ place, lifeSafety: hurt }),
+        incident({ id: 'i2', place, lifeSafety: trapped }),
+      ],
+    })
+    const { user } = open('/incidents/i1')
+    await user.click(await button(/Compare and join/))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('checkbox'))
+    expect(dialog).toHaveTextContent('people trapped and hurt. 5 need help')
+  })
+
+  describe('joining reports that mean different places', () => {
+    const trapped = { trapped: true, injured: false, peopleNeedingHelp: 3 }
+    const lost = { lifeSafety: trapped, doubt: 'caller' as const, barangay: '', landmark: 'Shell' }
+    const near = incident({ id: 'i2', place: { lat: 14.11, lng: 122.95 }, barangay: 'Lag-on' })
+    const compare = async () => {
+      data.live = live(TOWN, { incidents: [incident(lost), near] })
+      const { user } = open('/incidents/i1')
+      await user.click(await button('Same as another'))
+      const dialog = within(await screen.findByRole('dialog'))
+      expect(dialog.queryByRole('radio')).toBeNull()
+      await user.click(dialog.getByRole('checkbox'))
+      await user.click(dialog.getByRole('button', { name: 'Next: the place' }))
+      const title = 'Where are the people who need help?'
+      const ask = within(await screen.findByRole('dialog', { name: title }))
+      expect(ask.getByRole('radio', { name: /We do not know yet/ })).toBeChecked()
+      return { user, dialog: ask }
+    }
+
+    it('leaves the place in doubt when nobody knows', async () => {
+      const { user, dialog } = await compare()
+      await user.click(dialog.getByRole('button', { name: 'Join them' }))
+      expect(data.actions.joinReports).toHaveBeenCalledWith('i1', ['i2'], undefined)
+    })
+
+    it('uses the pin that a person chose', async () => {
+      const { user, dialog } = await compare()
+      await user.click(dialog.getByRole('radio', { name: /Lag-on, Daet/ }))
+      await user.click(dialog.getByRole('button', { name: 'Join them' }))
+      expect(data.actions.joinReports).toHaveBeenCalledWith('i1', ['i2'], 'i2')
+    })
+  })
+
+  it('says who did not answer after someone else said yes', async () => {
+    data.live = live(TOWN, {
+      incidents: [incident({ status: 'assigned' })],
+      teams: [
+        team({ sentAt: Date.now() - 6 * MIN, answerBy: Date.now() - MIN }),
+        team({ dispatchId: 'd2', responderUid: 'ben', status: 'accepted' }),
+      ],
+    })
+    open('/incidents/i1')
+    const card = await screen.findByRole('region', { name: 'Next step' })
+    expect(within(card).getByRole('heading')).toHaveTextContent('Responder ben said yes')
+    expect(card).toHaveTextContent('Responder ana did not answer.')
+    expect(card).not.toHaveTextContent('Still waiting')
+  })
+
+  it('names and calls someone from another town, whom it cannot look up', async () => {
+    const leo = { uid: 'leo', name: 'FO1 Leo Cruz', phone: '+639171230009' }
+    data.live = live(TOWN, {
+      incidents: [incident({ status: 'assigned' })],
+      teams: [team({ responderUid: 'leo', person: leo })],
+    })
+    open('/incidents/i1')
+    const card = await screen.findByRole('region', { name: 'Next step' })
+    expect(card).toHaveTextContent('Waiting for FO1 Leo Cruz to answer')
+    expect(within(card).getByRole('link')).toHaveAttribute('href', 'tel:+639171230009')
+  })
+
+  it('puts an SOS above everything else to act on', async () => {
+    const trapped = incident({
+      id: 'i2',
+      status: 'verified',
+      lifeSafety: { trapped: true, injured: false },
+    })
+    data.live = live(TOWN, {
+      incidents: [incident({ status: 'on_scene' }), trapped],
+      teams: [team({ status: 'on_scene' })],
+      sos: [team({ status: 'on_scene', sosAt: Date.now() })],
+    })
+    open('/incidents')
+    const list = await screen.findByRole('region', { name: 'Act now' })
+    expect(within(list).getAllByRole('link')[0]).toHaveAttribute('href', '/incidents/i1')
+  })
+
+  it('warns that an SOS stays open when the incident is closed', async () => {
+    data.live = live(TOWN, {
+      incidents: [incident({ status: 'resolved' })],
+      sos: [team({ status: 'resolved', sosAt: Date.now() })],
+    })
+    const { user } = open('/incidents/i1')
+    await user.click(await button(/Close this incident/))
+    expect(await screen.findByRole('dialog')).toHaveTextContent(
+      'Responder ana pressed SOS and nobody has answered it',
+    )
+  })
+
+  it('writes the danger level in words, in the list and on the incident', async () => {
+    data.live = live(TOWN, { incidents: [incident({ severity: 'high' })] })
+    open('/incidents/i1')
+    expect(await screen.findAllByText('High danger')).toHaveLength(2)
+  })
+
+  it('can replace or stop a team that is on its way', async () => {
+    data.live = live(TOWN, {
+      incidents: [incident({ status: 'assigned' })],
+      teams: [team({ status: 'en_route' })],
+    })
+    const { user } = open('/incidents/i1')
+    await user.click(await button(/^Stop this team/))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: /^Stop/ }))
+    await waitFor(() => {
+      expect(data.actions.stopTeam).toHaveBeenCalled()
+    })
+  })
+
+  it('keeps the names still while someone is replaced, and keeps both on the page', async () => {
+    const other = { responderUid: 'ben', agencyId: 'bfp' }
+    data.live = live(TOWN, {
+      incidents: [incident({ status: 'assigned' })],
+      teams: [
+        team({ status: 'en_route' }),
+        team({ dispatchId: 'd0', responderUid: 'cel', status: 'superseded', replacedBy: other }),
+      ],
+      responders: [person('ana'), person('ben'), person('cel', { availability: 'busy' })],
+    })
+    let finish: () => void = () => undefined
+    const answer = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    vi.mocked(data.actions.replaceTeam as () => Promise<void>).mockReturnValueOnce(answer)
+    const { user } = open('/incidents/i1')
+    expect(await screen.findByText(/Replaced by Responder ben/)).toBeVisible()
+    await user.click(await button('Replace'))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Send Responder ben' }))
+    expect(await within(dialog).findByText('Sending Responder ben…')).toBeVisible()
+    expect(within(dialog).queryByRole('radio')).toBeNull()
+    finish()
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+  })
+
+  it('moves the keyboard to the incident that was opened', async () => {
+    data.live = live(TOWN, { incidents: [incident()] })
+    open('/incidents/i1')
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 1, name: 'Fire' })).toHaveFocus()
+    })
+  })
+
+  it('folds look-alikes and joins them together', async () => {
+    data.live = live(TOWN, {
+      incidents: [incident(), incident({ id: 'i2' }), incident({ id: 'i3' })],
+    })
+    const { user } = open('/incidents/i1')
+    expect(await button(/2 more that may be the same/)).toBeVisible()
+    await user.click(await button(/Compare and join/))
+    await user.click(await button('Join them'))
+    await waitFor(() => {
+      expect(data.actions.joinReports).toHaveBeenCalledWith('i1', ['i2', 'i3'], undefined)
+    })
+  })
+
+  it('shows an SOS on every page', async () => {
+    data.live = live(TOWN, {
+      incidents: [incident({ status: 'on_scene' })],
+      sos: [team({ status: 'cancelled', sosAt: Date.now() })],
+    })
+    const { user } = open('/responders')
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Responder ana is in danger/)
+    await user.click(await button('Call and answer'))
+    await user.click(await button(/They are safe/))
+    await waitFor(() => {
+      expect(data.actions.answerSos).toHaveBeenCalledWith('d1', 'safe')
+    })
+  })
+
+  it('says on every page that a team said no, even when another is going', async () => {
+    data.live = live(TOWN, {
+      incidents: [incident({ status: 'en_route' })],
+      teams: [
+        team({ dispatchId: 'd0', responderUid: 'ben', status: 'en_route', sentAt: 1 }),
+        team({ status: 'declined' }),
+      ],
+    })
+    const { user } = open('/responders')
+    expect(await screen.findByText('Responder ana said no.')).toBeVisible()
+    await user.click(await screen.findByRole('link', { name: 'Open' }))
+    await user.click(await button('Nobody else is needed'))
+    await waitFor(() => {
+      expect(data.actions.markHandled).toHaveBeenCalledWith([{ kind: 'team', id: 'd1' }])
+    })
+  })
+
+  it('never says help is coming before the team has answered', async () => {
+    data.live = live(TOWN, { incidents: [incident({ status: 'assigned' })], teams: [team()] })
+    open('/incidents/i1')
+    expect(await screen.findByText('Waiting for Responder ana to answer')).toBeVisible()
+    expect(screen.queryByText(/on the way|help is coming/i)).toBeNull()
+  })
+
+  it('confirms the report before it asks an agency', async () => {
+    data.live = live(TOWN, { incidents: [incident()] })
+    const { user } = open('/incidents/i1')
+    await user.click(await button('It is real. Ask an agency'))
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'It is real. Ask BFP' }))
+    await waitFor(() => {
+      expect(data.actions.askAgency).toHaveBeenCalled()
+    })
+    expect(data.actions.confirmReal).toHaveBeenCalled()
+  })
+
+  it('takes a joined report out again', async () => {
+    data.live = live(TOWN, { incidents: [incident()] })
+    data.joined = [incident({ id: 'i7', description: 'Ibang bahay ito.' })]
+    const { user } = open('/incidents/i1')
+    expect(await screen.findByText(/Ibang bahay ito/)).toBeVisible()
+    await user.click(await button('Separate'))
+    await waitFor(() => {
+      expect(data.actions.separateReport).toHaveBeenCalledWith('i7')
+    })
+  })
+
+  it('opens a report again that was marked not real', async () => {
+    data.live = live(TOWN, { incidents: [incident({ status: 'cancelled_false_report' })] })
+    const { user } = open('/incidents/i1')
+    await user.click(await button('Open it again'))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('Write why first.')).toBeVisible()
+    await user.type(within(dialog).getByRole('textbox'), 'Tumawag ulit.')
+    await user.click(within(dialog).getByRole('button', { name: /^Open/ }))
+    await waitFor(() => {
+      expect(data.actions.reopenIncident).toHaveBeenCalled()
+    })
+  })
+
+  it('shows who did what', async () => {
+    data.live = live(TOWN, { incidents: [incident()] })
+    const { user } = open('/incidents/i1')
+    await user.click(await screen.findByText(/Everything that happened/))
+    expect(await screen.findByText('Ana Reyes confirmed it is real')).toBeInTheDocument()
+  })
+
+  it('finds out what happened when the connection dropped during a send', async () => {
+    data.live = live(TOWN, { incidents: [incident({ status: 'verified' })] })
+    vi.mocked(data.actions.sendTeams as () => Promise<unknown>).mockResolvedValueOnce({
+      sent: [],
+      failed: [],
+      unknown: [{ uid: 'ana', incidentId: 'i1', idempotencyKey: 'k' }],
+    })
+    const { user } = open('/incidents/i1')
+    await user.click(await button(/^Send Responder ana/))
+    expect(await screen.findByText('Responder ana was not sent. Send again.')).toBeVisible()
+  })
+
+  it('says so when the connection is gone', async () => {
+    data.live = live(TOWN, { stale: true })
+    open('/incidents')
+    expect(await screen.findByText(/No connection/)).toBeVisible()
+  })
+
+  it.each(['warnings', 'map', 'posts', 'hotline'])('opens public info: %s', async (tab) => {
+    data.live = live(TOWN, { incidents: [incident({ isPublic: true, status: 'verified' })] })
+    open(`/public?show=${tab}`)
+    expect(await screen.findByRole('heading', { level: 1 })).toBeVisible()
+  })
+
+  it('takes a responder off duty', async () => {
+    data.live = live(TOWN, {
+      responders: [person('ana'), person('cel', { paused: true, active: false })],
+    })
+    const { user } = open('/responders')
+    await user.click(await screen.findByText('Responder ana'))
+    expect(await screen.findByText('Responder cel')).toBeVisible()
+  })
+
+  it('finds an incident by what the citizen wrote', async () => {
+    data.live = live(TOWN, { incidents: [incident()] })
+    const { user } = open('/responders')
+    await user.click(await button(/^Find/))
+    const dialog = await screen.findByRole('dialog')
+    await user.type(within(dialog).getByRole('combobox'), 'palengke')
+    expect((await within(dialog).findAllByText(/Fire/)).length).toBeGreaterThan(0)
+  })
+})
+
+describe('agency admin', () => {
+  it('is told that the pin may be wrong, and to ask the town', async () => {
+    const asked = request()
+    data.live = live(AGENCY, {
+      requests: [
+        { ...asked, incident: { ...asked.incident!, doubt: 'caller', landmark: 'Tapat ng Shell' } },
+      ],
+    })
+    open('/incidents/i1')
+    const warning = await screen.findByRole('region', { name: 'Place not sure' })
+    expect(warning).toHaveTextContent('Call Daet MDRRMO and ask where they are')
+    expect(screen.queryByRole('button', { name: 'Set the place' })).toBeNull()
+    expect(screen.getByText('Near: Tapat ng Shell')).toBeVisible()
+  })
+
+  it('says yes by sending its own person', async () => {
+    data.live = live(AGENCY, { requests: [request()] })
+    const { user } = open('/incidents/i1')
+    await user.click(await button(/^Yes\. Send Responder/))
+    await waitFor(() => {
+      expect(data.actions.sendTeams).toHaveBeenCalled()
+    })
+  })
+
+  it('is asked again when its own person said no', async () => {
+    data.live = live(AGENCY, {
+      requests: [request({ status: 'accepted' })],
+      teams: [team({ status: 'declined' })],
+    })
+    const { user } = open('/incidents/i1')
+    expect(await screen.findByText(/Responder ana said no\. Send someone else/)).toBeVisible()
+    await user.click(await button(/^Send Responder ben/))
+    await waitFor(() => {
+      expect(data.actions.sendTeams).toHaveBeenCalledWith('i1', ['ben'], 'q1')
+    })
+  })
+
+  it('sends someone else when the town sent its man and he is silent', async () => {
+    data.live = live(AGENCY, {
+      teams: [team({ sentAt: Date.now() - 6 * MIN, answerBy: Date.now() - MIN })],
+    })
+    const { user } = open('/incidents/i1')
+    expect(await screen.findByText('Responder ana did not answer. Send someone else')).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Call Daet MDRRMO 0917 555 0101' })).toBeVisible()
+    await user.click(await button(/^Send Responder ben/))
+    await waitFor(() => {
+      expect(data.actions.sendTeams).toHaveBeenCalledWith('i1', ['ben'], undefined)
+    })
+    await user.click(await button('We cannot send anyone'))
+    await waitFor(() => {
+      expect(data.actions.markHandled).toHaveBeenCalledWith([{ kind: 'team', id: 'd1' }])
+    })
+  })
+
+  it('can send help to its own person in danger, but not excuse itself', async () => {
+    const own = team({ status: 'on_scene', sosAt: Date.now() })
+    data.live = live(AGENCY, { teams: [own], sos: [own] })
+    open('/incidents/i1')
+    expect(await screen.findByText('Responder ana pressed SOS. Send help')).toBeVisible()
+    expect(await button(/^Send Responder ben/)).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'We cannot send anyone' })).toBeNull()
+  })
+
+  it('cannot warn the public', async () => {
+    data.live = live(AGENCY, { requests: [request()] })
+    open('/incidents')
+    expect(await screen.findByText(/Answer now/)).toBeVisible()
+    expect(screen.queryByRole('button', { name: /Warn/ })).toBeNull()
+  })
+})
+
+describe('provincial admin', () => {
+  it('puts the town that is falling behind first', async () => {
+    data.live = live(PROVINCE, {
+      incidents: [
+        incident({ townId: 'labo', town: 'Labo', changedAt: Date.now() - 30 * MIN }),
+        incident({ id: 'i2' }),
+      ],
+    })
+    open('/towns')
+    expect(await screen.findByText('Labo needs help')).toBeVisible()
+    expect((await screen.findAllByRole('listitem'))[0]).toHaveTextContent('Labo')
+  })
+
+  it('never says all is well in a town where nobody is watching', async () => {
+    const townsSeen = { daet: Date.now() - 180 * MIN }
+    data.live = live(PROVINCE, { incidents: [incident()], townsSeen })
+    open('/towns')
+    expect(await screen.findByText('Nobody is watching Daet')).toBeVisible()
+    expect(screen.getByText('Admin last seen 3 hr ago. Call them')).toBeVisible()
+  })
+})

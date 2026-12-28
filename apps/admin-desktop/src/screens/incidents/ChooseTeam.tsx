@@ -1,0 +1,229 @@
+import { useId, useMemo, useState, type FocusEvent } from 'react'
+import { Link } from 'react-router-dom'
+import { PhoneCall } from 'lucide-react'
+import { useLive } from '../../data/LiveData'
+import { useNow } from '../../data/useNow'
+import { useTeamsSentTo, useWhereabouts } from '../../data/useIncident'
+import { rankChoices, type Choice, type Incident, type Place } from '../../lib/incidents'
+import { townName, type Scope } from '../../lib/scope'
+import { distance, teamStatus } from '../../lib/words'
+import { Button, Tag, Tick } from '../../ui/ui'
+
+const SHOWN = 3
+const NOWHERE = new Map<string, Place>()
+
+/** Who can go, best first, with their distance if their phone shares it. */
+export function useChoices(
+  incident: Pick<Incident, 'type' | 'id' | 'place' | 'doubt' | 'townId' | 'partial'>,
+): {
+  choices: Choice[]
+  /** False while something is still coming that can change the order. */
+  located: boolean
+  names: (uids: string[]) => string
+} {
+  const { responders, teams, agencies, responder } = useLive()
+  const now = useNow(60_000)
+  const free = useMemo(
+    () => responders.filter((r) => r.active && r.availability === 'available').map((r) => r.uid),
+    [responders],
+  )
+  const places = useWhereabouts(free, Math.floor(now / 60_000))
+  // Also those who were replaced, so someone who went silent is not suggested again.
+  const before = useTeamsSentTo(incident.id)
+  const choices = useMemo(
+    () =>
+      rankChoices({
+        ...{ incident, responders, agencies, now },
+        places: places ?? NOWHERE,
+        teams: [...teams, ...before],
+      }),
+    [incident, responders, teams, before, agencies, places, now],
+  )
+  return {
+    choices,
+    // A half-loaded report has no place yet. That is not the same as having none.
+    located: !incident.partial && agencies.size > 0 && (places !== undefined || !incident.place),
+    names: (uids) => uids.map((uid) => responder(uid)?.name ?? 'Responder').join(' and '),
+  }
+}
+
+/** Why this person is first, so nobody has to trust the app blindly. */
+function reasonFor({ nearest, code, fits, before }: Choice, level: Scope['level']) {
+  if (before) return null
+  if (nearest) return 'Nearest'
+  if (level === 'agency') return null
+  if (level === 'town' && code === 'MDRRMO') return 'Your own team'
+  return fits ? 'Right agency for this' : null
+}
+
+function ChoiceTags({
+  choice: { responder, before },
+  reason,
+  gone,
+}: {
+  choice: Choice
+  reason: string | null
+  gone: boolean
+}) {
+  return (
+    <span className="flex shrink-0 flex-col items-end gap-1">
+      {gone && <Tag>No longer free</Tag>}
+      {reason && <Tag tone="good">{reason}</Tag>}
+      {before && <Tag tone="warn">{teamStatus(before)}</Tag>}
+      {!responder.canReceiveAlerts && (
+        <Tag tone="warn">
+          <PhoneCall size={13} aria-hidden="true" /> Call them too
+        </Tag>
+      )}
+    </span>
+  )
+}
+
+function ChoiceRow({
+  choice,
+  picked,
+  reason,
+  one,
+  gone,
+  located,
+  onToggle,
+}: {
+  choice: Choice
+  picked: boolean
+  reason: string | null
+  one: boolean
+  gone: boolean
+  located: boolean
+  onToggle: () => void
+}) {
+  const id = useId()
+  const { responder, code, km, local } = choice
+  const missing = located ? 'distance not known' : 'Getting the distance…'
+  const where = local ? missing : `from ${townName(responder.townId)}, ${missing}`
+  return (
+    <label
+      htmlFor={id}
+      className={`flex min-h-14 items-center gap-3 rounded-lg border px-3 py-2 ${gone ? 'border-line text-quiet' : 'cursor-pointer'} ${picked ? 'border-info bg-info/10' : 'border-line hover:bg-raised'}`}
+    >
+      <Tick
+        id={id}
+        type={one ? 'radio' : 'checkbox'}
+        checked={picked}
+        disabled={gone}
+        onChange={onToggle}
+      />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-semibold">{responder.name}</span>
+        <span className="block text-[14px] text-soft">
+          {code} · {km === undefined ? where : `${distance(km)} away`}
+        </span>
+      </span>
+      <ChoiceTags choice={choice} reason={reason} gone={gone} />
+    </label>
+  )
+}
+
+/**
+ * The best choice changes while distances and answers arrive. The list may not
+ * move under a finger, so it keeps its order while it is pointed at or has the
+ * focus. Whoever is new comes last, and whoever left keeps their row for now.
+ */
+function useSteady(choices: Choice[]) {
+  const [held, setHeld] = useState<Choice[] | null>(null)
+  const uidOf = ({ responder }: Choice) => responder.uid
+  const find = (list: Choice[], uid: string) => list.find((one) => uidOf(one) === uid)
+  const steady = held
+    ? [
+        ...held.map((one) => find(choices, uidOf(one)) ?? one),
+        ...choices.filter((one) => !find(held, uidOf(one))),
+      ]
+    : choices
+  const hold = () => {
+    setHeld((before) => before ?? choices)
+  }
+  return {
+    steady,
+    handlers: {
+      onPointerEnter: hold,
+      onFocus: hold,
+      onPointerLeave: ({ currentTarget }: { currentTarget: Element }) => {
+        if (!currentTarget.contains(document.activeElement)) setHeld(null)
+      },
+      onBlur: ({ currentTarget, relatedTarget }: FocusEvent) => {
+        if (!currentTarget.contains(relatedTarget)) setHeld(null)
+      },
+    },
+  }
+}
+
+export function ChooseTeam({
+  choices,
+  located,
+  picked,
+  onPick,
+  one = false,
+}: {
+  choices: Choice[]
+  located: boolean
+  picked: string[]
+  onPick: (uids: string[]) => void
+  one?: boolean
+}) {
+  const { scope } = useLive()
+  const [all, setAll] = useState(false)
+  const { steady, handlers } = useSteady(choices)
+  if (steady.length === 0) {
+    return (
+      <div className="rounded-lg border border-dashed border-line p-4">
+        <p className="font-semibold">Nobody is free right now.</p>
+        <p className="mt-1 text-[14px] text-soft">
+          Ask an agency below, or{' '}
+          <Link to="/responders" className="font-semibold text-info underline">
+            put someone on duty
+          </Link>
+          .
+        </p>
+      </div>
+    )
+  }
+  // Nobody is ever ticked out of sight.
+  const shown = steady.filter(
+    ({ responder }, i) => all || i < SHOWN || picked.includes(responder.uid),
+  )
+  const toggle = (uid: string) => {
+    if (one) onPick([uid])
+    else onPick(picked.includes(uid) ? picked.filter((id) => id !== uid) : [...picked, uid])
+  }
+  return (
+    <fieldset {...handlers}>
+      <legend className="sr-only">{one ? 'Choose one person' : 'Choose who goes'}</legend>
+      <div className="space-y-2">
+        {shown.map((choice) => (
+          <ChoiceRow
+            key={choice.responder.uid}
+            choice={choice}
+            one={one}
+            gone={!choices.includes(choice)}
+            located={located}
+            reason={choice === choices[0] ? reasonFor(choice, scope.level) : null}
+            picked={picked.includes(choice.responder.uid)}
+            onToggle={() => {
+              toggle(choice.responder.uid)
+            }}
+          />
+        ))}
+      </div>
+      {steady.length > shown.length && (
+        <Button
+          look="bare"
+          className="mt-1 w-full"
+          onClick={() => {
+            setAll(true)
+          }}
+        >
+          Show {steady.length - shown.length} more
+        </Button>
+      )}
+    </fieldset>
+  )
+}

@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { dispatchLifeSafetySchema } from './dispatches.js'
+import { MAX_LANDMARK, pinSchema } from './place.js'
 
 export const agencyAssistanceRequestDocSchema = z
   .object({
@@ -9,7 +11,7 @@ export const agencyAssistanceRequestDocSchema = z
     requestType: z.enum(['BFP', 'PNP', 'PCG', 'RED_CROSS', 'DPWH', 'OTHER']),
     message: z.string().max(1000),
     priority: z.enum(['urgent', 'normal']),
-    status: z.enum(['pending', 'accepted', 'declined', 'fulfilled', 'expired']),
+    status: z.enum(['pending', 'accepted', 'declined', 'withdrawn', 'fulfilled', 'expired']),
     declinedReason: z.string().optional(),
     fulfilledByDispatchIds: z.array(z.string()),
     createdAt: z.number().int(),
@@ -18,6 +20,23 @@ export const agencyAssistanceRequestDocSchema = z
     escalatedAt: z.number().int().optional(),
     expiresAt: z.number().int(),
     schemaVersion: z.number().int().positive(),
+    // Agencies cannot read reports, so the request carries the incident.
+    // Never the reporter's name or number.
+    incident: z
+      .object({
+        reportType: z.string().min(1),
+        severity: z.string().min(1),
+        description: z.string().max(5000),
+        municipalityLabel: z.string().min(1),
+        barangayId: z.string(),
+        submittedAt: z.number().int(),
+        location: z.object({ lat: z.number(), lng: z.number() }).strict().optional(),
+        pin: pinSchema.optional(),
+        landmark: z.string().max(MAX_LANDMARK).optional(),
+        lifeSafety: dispatchLifeSafetySchema.optional(),
+      })
+      .strict()
+      .optional(),
   })
   .strict()
   // Assistance windows must have a positive duration — expiresAt is set by the

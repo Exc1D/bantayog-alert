@@ -1,90 +1,49 @@
-import { useEffect, useRef, useCallback } from 'react'
+import { useEffect, useRef } from 'react'
 
-function getFocusableElements(container: HTMLElement | null): HTMLElement[] {
-  if (!container) return []
-  const selector =
-    'button, [href], input:not([type="hidden"]), select, textarea, [tabindex]:not([tabindex="-1"])'
-  return Array.from(container.querySelectorAll<HTMLElement>(selector)).filter(
-    (el) =>
-      !el.hasAttribute('disabled') && !el.getAttribute('aria-disabled') && el.offsetParent !== null,
-  )
-}
+const FOCUSABLE =
+  'button, [href], input:not([type="hidden"]), select, textarea, [tabindex]:not([tabindex="-1"])'
 
-interface UseFocusTrapOptions {
-  isActive: boolean
-  onEscape?: () => void
-}
+/**
+ * Keeps the keyboard inside an open window, closes it on Escape, and hands the
+ * focus back to whatever opened it. Put the ref on the window itself.
+ */
+export function useFocusTrap(onEscape: () => void) {
+  const box = useRef<HTMLDivElement>(null)
+  const escape = useRef(onEscape)
+  useEffect(() => {
+    escape.current = onEscape
+  })
 
-export function useFocusTrap({ isActive, onEscape }: UseFocusTrapOptions) {
-  const containerRef = useRef<HTMLDivElement>(null)
-  const previousFocusRef = useRef<HTMLElement | null>(null)
+  useEffect(() => {
+    const opener = document.activeElement
+    const inside = () =>
+      [...(box.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])].filter(
+        (el) => !el.hasAttribute('disabled'),
+      )
+    // A field first, so typing works at once. The close button comes before it.
+    const field = box.current?.querySelector<HTMLElement>('input, select, textarea')
+    ;(field ?? inside()[0])?.focus()
 
-  const handleTabKey = useCallback((e: KeyboardEvent) => {
-    if (e.key !== 'Tab') return
-    const focusable = getFocusableElements(containerRef.current)
-    if (focusable.length === 0) return
-
-    const first = focusable[0]
-    const last = focusable[focusable.length - 1]
-
-    if (e.shiftKey) {
-      if (
-        document.activeElement === first ||
-        !containerRef.current?.contains(document.activeElement)
-      ) {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
         e.preventDefault()
-        last?.focus()
+        escape.current()
       }
-    } else {
-      if (
-        document.activeElement === last ||
-        !containerRef.current?.contains(document.activeElement)
-      ) {
+      if (e.key !== 'Tab') return
+      const items = inside()
+      const active = document.activeElement
+      const leaving = active === (e.shiftKey ? items[0] : items.at(-1))
+      if (leaving || !box.current?.contains(active)) {
         e.preventDefault()
-        first?.focus()
+        ;(e.shiftKey ? items.at(-1) : items[0])?.focus()
       }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      if (opener instanceof HTMLElement) opener.focus()
     }
   }, [])
 
-  useEffect(() => {
-    if (!isActive) return
-
-    previousFocusRef.current = document.activeElement as HTMLElement
-
-    // Focus first focusable element when trap activates, but only if focus
-    // is not already inside the container (prevents stealing focus from a
-    // user- or test-selected element).
-    const focusable = getFocusableElements(containerRef.current)
-    if (focusable.length > 0) {
-      requestAnimationFrame(() => {
-        const current = document.activeElement
-        if (!containerRef.current?.contains(current)) {
-          focusable[0]?.focus()
-        }
-      })
-    }
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && onEscape) {
-        e.preventDefault()
-        onEscape()
-        return
-      }
-      handleTabKey(e)
-    }
-
-    document.addEventListener('keydown', handleKeyDown)
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [isActive, onEscape, handleTabKey])
-
-  // Return focus to trigger when trap deactivates
-  useEffect(() => {
-    if (!isActive) {
-      previousFocusRef.current?.focus()
-    }
-  }, [isActive])
-
-  return containerRef
+  return box
 }

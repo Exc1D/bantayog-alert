@@ -39,3 +39,19 @@
 .details dd {
   margin: 0;
 }
+
+.place {
+  border: 1px solid var(--border-subtle, currentcolor);
+  border-radius: 16px;
+  padding: var(--space-3) var(--space-4);
+  color: var(--text-primary);
+}
+
+.warning {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.warning + .warning {
+  margin-top: var(--space-2);
+}

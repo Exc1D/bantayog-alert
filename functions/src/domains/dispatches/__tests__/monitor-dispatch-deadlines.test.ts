@@ -4,6 +4,7 @@ import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest'
 import { type RulesTestEnvironment } from '@firebase/rules-unit-testing'
 // fallow-ignore-next-line code-duplication
 import { guardInitTestEnvironment } from '../../../__tests__/helpers/emulator-guard.js'
+import { adminTestDb } from '../../../__tests__/helpers/admin-test-db.js'
 const itif = (condition: boolean) => (condition ? it : it.skip)
 // fallow-ignore-next-line code-duplication
 import { setDoc, doc } from 'firebase/firestore'
@@ -44,7 +45,7 @@ const testEnv: RulesTestEnvironment | undefined = guarded.env
 const available = guarded.available
 // fallow-ignore-next-line code-duplication
 if (available) {
-  adminDb = testEnv!.unauthenticatedContext().firestore() as unknown as Firestore
+  adminDb = adminTestDb('dispatch-monitor-test')
 }
 
 beforeEach(async () => {
@@ -110,7 +111,14 @@ describe('monitorDispatchDeadlines — deadline exceeded', () => {
       config: monitorConfig,
     })
 
-    const d1 = await adminDb.collection('dispatches').doc('d1').get()
+    const first = (await adminDb.collection('dispatches').doc('d1').get()).data()
+    expect(first).toMatchObject({
+      status: 'superseded',
+      supersededReason: 'deadline_exceeded',
+      assignedTo: { uid: 'responder-1' },
+      replacedBy: { uid: 'responder-2' },
+    })
+    const d1 = await adminDb.collection('dispatches').doc('r1_responder-2').get()
     const data = d1.data()!
     expect(data.status).toBe('pending')
     expect(data.escalationCount).toBe(1)

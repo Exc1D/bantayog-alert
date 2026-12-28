@@ -59,7 +59,7 @@ export function LoginPage() {
 
   useEffect(() => {
     if (user && !authLoading) {
-      void navigate('/dashboard', { replace: true })
+      void navigate('/', { replace: true })
     }
   }, [user, authLoading, navigate])
 

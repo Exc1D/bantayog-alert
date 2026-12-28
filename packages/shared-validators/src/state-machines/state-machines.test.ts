@@ -18,8 +18,8 @@ describe('report state machine', () => {
     expect(REPORT_STATES).toHaveLength(15)
   })
 
-  it('REPORT_TRANSITIONS has 22 declared transitions (spec §5.3)', () => {
-    expect(REPORT_TRANSITIONS).toHaveLength(22)
+  it('REPORT_TRANSITIONS has 32 declared transitions (spec §5.3)', () => {
+    expect(REPORT_TRANSITIONS).toHaveLength(32)
   })
 
   it('every declared transition is valid', () => {
@@ -45,8 +45,8 @@ describe('report state machine', () => {
         }
       }
     }
-    // 15 states × 15 states = 225 total; 22 declared valid means 203 invalid
-    expect(invalidCount).toBe(203)
+    // 15 states × 15 states = 225 total; 32 declared valid means 193 invalid
+    expect(invalidCount).toBe(193)
   })
 })
 

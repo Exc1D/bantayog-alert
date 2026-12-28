@@ -1,7 +1,8 @@
-/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unnecessary-type-assertion */
+/* eslint-disable @typescript-eslint/no-unnecessary-type-assertion */
 import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest'
 import { type RulesTestEnvironment } from '@firebase/rules-unit-testing'
 import { guardInitTestEnvironment } from '../../../__tests__/helpers/emulator-guard.js'
+import { adminTestDb } from '../../../__tests__/helpers/admin-test-db.js'
 const itif = (condition: boolean) => (condition ? it : it.skip)
 
 // Mock rtdb before importing callable modules that depend on firebase-admin.ts
@@ -38,8 +39,8 @@ afterAll(async () => {
 
 describe('cancelDispatchCore (3b branches)', () => {
   itif(available)('cancels a pending dispatch and reverts report to verified', async () => {
-    await testEnv!.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore() as any
+    await testEnv!.withSecurityRulesDisabled(async () => {
+      const db = adminTestDb('cancel-dispatch-test')
       const { reportId } = await seedReportAtStatus(db, 'assigned', { municipalityId: 'daet' })
       const { dispatchId } = await seedDispatch(db, {
         reportId,
@@ -81,7 +82,7 @@ describe('cancelDispatchCore (3b branches)', () => {
         .where('dispatchId', '==', dispatchId)
         .get()
       expect(evts.docs).toHaveLength(1)
-      expect(evts.docs[0].data()!).toMatchObject({
+      expect(evts.docs[0]!.data()!).toMatchObject({
         type: 'status_changed',
         municipalityId: 'daet',
         agencyId: 'bfp-daet',
@@ -93,8 +94,8 @@ describe('cancelDispatchCore (3b branches)', () => {
   })
 
   itif(available)('PERMISSION_DENIED when cancelling a dispatch for a different muni', async () => {
-    await testEnv!.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore() as any
+    await testEnv!.withSecurityRulesDisabled(async () => {
+      const db = adminTestDb('cancel-dispatch-test')
       const { reportId } = await seedReportAtStatus(db, 'assigned', { municipalityId: 'mercedes' })
       const { dispatchId } = await seedDispatch(db, {
         reportId,
@@ -123,8 +124,8 @@ describe('cancelDispatchCore (3b branches)', () => {
   })
 
   itif(available)('FAILED_PRECONDITION when dispatch is in terminal state (resolved)', async () => {
-    await testEnv!.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore() as any
+    await testEnv!.withSecurityRulesDisabled(async () => {
+      const db = adminTestDb('cancel-dispatch-test')
       const { reportId } = await seedReportAtStatus(db, 'assigned', { municipalityId: 'daet' })
       const { dispatchId } = await seedDispatch(db, {
         reportId,
@@ -153,8 +154,8 @@ describe('cancelDispatchCore (3b branches)', () => {
   })
 
   itif(available)('FAILED_PRECONDITION when dispatch is in terminal state (declined)', async () => {
-    await testEnv!.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore() as any
+    await testEnv!.withSecurityRulesDisabled(async () => {
+      const db = adminTestDb('cancel-dispatch-test')
       const { reportId } = await seedReportAtStatus(db, 'assigned', { municipalityId: 'daet' })
       const { dispatchId } = await seedDispatch(db, {
         reportId,
@@ -183,8 +184,8 @@ describe('cancelDispatchCore (3b branches)', () => {
   })
 
   itif(available)('NOT_FOUND when dispatch does not exist', async () => {
-    await testEnv!.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore() as any
+    await testEnv!.withSecurityRulesDisabled(async () => {
+      const db = adminTestDb('cancel-dispatch-test')
       await seedActiveAccount(testEnv!, {
         uid: 'admin-1',
         role: 'municipal_admin',
@@ -206,8 +207,8 @@ describe('cancelDispatchCore (3b branches)', () => {
   })
 
   itif(available)('cancels non-current dispatch without reverting report status', async () => {
-    await testEnv!.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore() as any
+    await testEnv!.withSecurityRulesDisabled(async () => {
+      const db = adminTestDb('cancel-dispatch-test')
       const { reportId } = await seedReportAtStatus(db, 'assigned', { municipalityId: 'daet' })
       // Point the report at a different (newer) dispatch so this one is superseded
       await db
@@ -253,8 +254,8 @@ describe('cancelDispatchCore (3b branches)', () => {
   itif(available)(
     'FAILED_PRECONDITION when dispatch is already cancelled (double-cancel)',
     async () => {
-      await testEnv!.withSecurityRulesDisabled(async (ctx) => {
-        const db = ctx.firestore() as any
+      await testEnv!.withSecurityRulesDisabled(async () => {
+        const db = adminTestDb('cancel-dispatch-test')
         const { reportId } = await seedReportAtStatus(db, 'assigned', { municipalityId: 'daet' })
         const { dispatchId } = await seedDispatch(db, {
           reportId,
@@ -311,8 +312,8 @@ describe('cancelDispatch — widened from-state (3c)', () => {
     itif(available)(
       `allows cancel from ${from} → status=cancelled, report reverted to verified`,
       async () => {
-        await testEnv!.withSecurityRulesDisabled(async (ctx) => {
-          const db = ctx.firestore() as any
+        await testEnv!.withSecurityRulesDisabled(async () => {
+          const db = adminTestDb('cancel-dispatch-test')
           const { reportId } = await seedReportAtStatus(db, 'assigned', { municipalityId: 'daet' })
           const { dispatchId } = await seedDispatch(db, {
             reportId,
@@ -354,7 +355,7 @@ describe('cancelDispatch — widened from-state (3c)', () => {
             .where('dispatchId', '==', dispatchId)
             .get()
           expect(evts.docs).toHaveLength(1)
-          expect(evts.docs[0].data()!).toMatchObject({ from, to: 'cancelled' })
+          expect(evts.docs[0]!.data()!).toMatchObject({ from, to: 'cancelled' })
         })
       },
     )
@@ -363,8 +364,8 @@ describe('cancelDispatch — widened from-state (3c)', () => {
 
 describe('cancelDispatchCore — terminal report guard', () => {
   itif(available)('cancels dispatch but leaves terminal report unchanged', async () => {
-    await testEnv!.withSecurityRulesDisabled(async (ctx) => {
-      const db = ctx.firestore() as any
+    await testEnv!.withSecurityRulesDisabled(async () => {
+      const db = adminTestDb('cancel-dispatch-test')
       const { reportId } = await seedReportAtStatus(db, 'closed', { municipalityId: 'daet' })
       const { dispatchId } = await seedDispatch(db, {
         reportId,

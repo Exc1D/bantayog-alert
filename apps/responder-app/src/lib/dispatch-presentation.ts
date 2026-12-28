@@ -39,7 +39,7 @@ export function getSingleActiveDispatchId(rows: { dispatchId: string; status: Di
 }
 
 export function getTerminalSurface(statusOrCode: string): TerminalSurface {
-  if (statusOrCode === 'cancelled' || statusOrCode === 'timed_out') return 'cancelled'
+  if (['cancelled', 'timed_out', 'superseded'].includes(statusOrCode)) return 'cancelled'
   if (statusOrCode === 'already-exists') return 'race_loss'
   return null
 }
