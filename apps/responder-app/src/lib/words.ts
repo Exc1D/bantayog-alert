@@ -1,4 +1,5 @@
 import {
+  TEAM_WORDS,
   PEOPLE_POSITION_LABELS,
   REPORT_TYPES_IN_FILIPINO,
   VULNERABLE_GROUP_LABELS,
@@ -56,12 +57,13 @@ export function peopleText(people: DispatchLifeSafety): string {
     .join('. ')
 }
 
-/** Right under the address, because the way there is one tap away. */
+/** Said with every button that opens the way there. */
 export const PIN_WARNING: Words = 'The pin may be wrong. Ask first.'
+/** Right under the address, because the way there is one tap away. */
 export const PIN_DOUBT: Record<Exclude<Pin, 'exact'>, Words> = {
-  caller: 'The pin shows the caller, not the people.',
-  town: 'The pin shows only the middle of the town.',
-  disputed: 'Callers named different places.',
+  caller: 'The pin is the caller, not the people. Ask first.',
+  town: 'The pin is only the middle of the town. Ask first.',
+  disputed: 'Callers named different places. Ask first.',
 }
 
 const NEWS: Record<TeamNews, Words> = {
@@ -153,8 +155,8 @@ export const TO_SAY: Words[] = [
 ]
 
 /** When the place moved after they got to the old one. */
-export const TO_NEW_PLACE: Words = 'We go to the new place'
-export const AT_NEW_PLACE: Words = 'We are at the new place'
+export const TO_NEW_PLACE: Words = TEAM_WORDS.toNewPlace
+export const AT_NEW_PLACE: Words = TEAM_WORDS.atNewPlace
 
 const HOUR = 60
 export function ago(at: number, now: number): string {

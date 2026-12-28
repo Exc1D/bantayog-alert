@@ -138,6 +138,10 @@ export const markHandled = (all: { kind: 'team' | 'request'; id: string }[]) =>
 export const markTold = (dispatchId: string, newsAt: number) =>
   once((key) => callables.markHandled({ kind: 'told', id: dispatchId, newsAt, ...key }))
 
+/** Somebody reacted to what a team told. `toldAt` says which words they had read. */
+export const markHeard = (dispatchId: string, toldAt: number) =>
+  once((key) => callables.markHandled({ kind: 'heard', id: dispatchId, toldAt, ...key }))
+
 export const separateReport = (reportId: string) =>
   once((key) => callables.separateReport({ reportId, ...key }))
 

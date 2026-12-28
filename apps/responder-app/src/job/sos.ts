@@ -1,3 +1,4 @@
+import { TEAM_WORDS } from '@bantayog/shared-validators'
 import type { Job } from '../data/job'
 import type { Saved } from '../data/outbox'
 import { recall, remember } from '../lib/remember'
@@ -18,7 +19,7 @@ const hasSosAgain = (saved: Saved[]) =>
   saved.some(({ update }) => update.kind === 'sos' && update.isAgain)
 
 /** For the office, which reads English. */
-export const SAFE = 'I am safe now'
+export const SAFE = TEAM_WORDS.safe
 /** Both times are by the clock of this phone, which can be wrong. */
 export const saidSafe = ({
   says,

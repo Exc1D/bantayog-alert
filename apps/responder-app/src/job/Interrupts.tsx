@@ -1,9 +1,9 @@
 import { useEffect, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { Check, ChevronRight, Megaphone, Navigation, Phone, Siren } from 'lucide-react'
+import { Check, ChevronRight, MapPin, Megaphone, Navigation, Phone, Siren } from 'lucide-react'
 import { StatusBar } from '../components/StatusBar'
 import { ButtonLink, SteadyButton } from '../components/ui'
-import { useJobs } from '../data/Jobs'
+import { UNDO_MS, useJobs } from '../data/Jobs'
 import { isWorking, type Job, type JobNow } from '../data/job'
 import type { Update } from '../data/outbox'
 import { useOffice } from '../hooks/useOffice'
@@ -67,16 +67,8 @@ function whole(open: JobNow[], off: Job | undefined): ReactNode {
 }
 
 function NewsScreen({ job }: { job: JobNow }) {
-  const { tell } = useJobs()
   const office = useOffice(job.townId)
   const { at = 0, what = [] } = job.news ?? {}
-  // They stand at the old place, and the app would go on saying "at the scene".
-  const hasMoved = job.now === 'at_scene' && what.includes('place')
-  const saw = (more: Update[] = []) => {
-    remember(seenStore(job.id), at)
-    // The office sees that it reached them.
-    tell(job.id, [{ kind: 'seen', newsAt: at }, ...more])
-  }
   useEffect(keepBeeping, [at])
   const [first = '', ...more] = newsText(what)
   return (
@@ -95,42 +87,85 @@ function NewsScreen({ job }: { job: JobNow }) {
       </div>
       <main className={styles.body}>
         <JobFacts job={job} />
-        {/* The map app still leads to the old one. */}
-        {what.includes('place') && (
-          <RouteLink job={job} name="Route to the new place" words="Route to the new place" />
-        )}
         <ButtonLink look="call" icon={Phone} href={`tel:${office.phone}`}>
           {t('Call {office}', { office: translated(office.name) })}
         </ButtonLink>
       </main>
       <div className={styles.dock}>
-        {hasMoved && (
-          <SteadyButton
-            look="go"
-            icon={Navigation}
-            onClick={() => {
-              goToNewPlace(job)
-              saw([{ kind: 'say', text: TO_NEW_PLACE }])
-            }}
-          >
-            {t("I'm going there")}
-          </SteadyButton>
-        )}
-        <div className={styles.two}>
-          <SteadyButton
-            {...(!hasMoved && { look: 'go' })}
-            icon={Check}
-            onClick={() => {
-              // Also when they were on the way to a place that has moved since.
-              saw(hasMoved ? [{ kind: 'say', text: AT_NEW_PLACE }] : [])
-            }}
-          >
-            {hasMoved ? t('I am there already') : t('I saw this')}
-          </SteadyButton>
-          <SosButton job={job} />
-        </div>
+        {what.includes('place') ? <NewPlace job={job} /> : <JustSeen job={job} />}
       </div>
     </div>
+  )
+}
+
+/** Tells the office that the news reached them, and what they do now. */
+function useSaw(job: JobNow) {
+  const { tell } = useJobs()
+  const at = job.news?.at ?? 0
+  return (more: Update[] = []) => {
+    remember(seenStore(job.id), at)
+    tell(job.id, [{ kind: 'seen', newsAt: at }, ...more])
+  }
+}
+
+function JustSeen({ job }: { job: JobNow }) {
+  const saw = useSaw(job)
+  return (
+    <div className={styles.two}>
+      <SteadyButton
+        look="go"
+        icon={Check}
+        onClick={() => {
+          saw()
+        }}
+      >
+        {t('I saw this')}
+      </SteadyButton>
+      <SosButton job={job} />
+    </div>
+  )
+}
+
+/** The map app still leads to the old place. Whoever opens it here is going to the new one. */
+function NewPlace({ job }: { job: JobNow }) {
+  const saw = useSaw(job)
+  // They stand at the old place, and the app would go on saying "at the scene".
+  const isAtOld = job.now === 'at_scene'
+  const goThere = () => {
+    if (isAtOld) goToNewPlace(job)
+    saw(isAtOld ? [{ kind: 'say', text: TO_NEW_PLACE }] : [])
+  }
+  return (
+    <>
+      <div className={styles.two}>
+        <SteadyButton look="go" icon={isAtOld ? Navigation : Check} onClick={goThere}>
+          {isAtOld ? t("I'm going there") : t('I saw this')}
+        </SteadyButton>
+        <RouteLink job={job} name="Route to the new place" words="Route" onOpen={goThere} />
+      </div>
+      <div className={isAtOld ? styles.two : styles.stack}>
+        {isAtOld && <AlreadyThere job={job} />}
+        <SosButton job={job} />
+      </div>
+    </>
+  )
+}
+
+function AlreadyThere({ job }: { job: JobNow }) {
+  const { tell } = useJobs()
+  const saw = useSaw(job)
+  return (
+    <SteadyButton
+      icon={MapPin}
+      onClick={() => {
+        // Until it counts, and after an undo, "I'm here" is what comes next.
+        goToNewPlace(job)
+        saw()
+        tell(job.id, [{ kind: 'say', text: AT_NEW_PLACE }], { undoFor: UNDO_MS })
+      }}
+    >
+      {t('I am there already')}
+    </SteadyButton>
   )
 }
 

@@ -49,11 +49,33 @@ describe('a team tells the office something', () => {
     expect((await read(id))?.says).toEqual({
       ...{ text: 'The road is blocked', at: NOW - 60_000, gotAt: NOW },
     })
-    // Nothing is over here, so it is no trouble for anyone.
-    expect(await read(id)).not.toHaveProperty('lateWordAt')
+    // Nothing is over here, so it is found with the running jobs.
+    expect(await read(id)).not.toHaveProperty('helpOpen')
     expect(await events(id)).toMatchObject([
       { type: 'team_says', reason: 'The road is blocked', at: NOW - 60_000, actorUid: 'r1' },
     ])
+  })
+
+  run('and all of it waits for somebody to react', async () => {
+    const id = await team()
+    await say(id, 'We cannot find the place')
+    await say(id, 'I am safe now')
+    await say(id, 'There are more people')
+    expect((await read(id))?.told).toEqual({
+      ...{ at: NOW, words: ['We cannot find the place', 'There are more people'] },
+    })
+  })
+
+  run('and is not shown at the old place while they go to the new one', async () => {
+    const id = await team()
+    await say(id, 'We go to the new place')
+    await say(id, 'The road is blocked')
+    expect(await read(id)).toMatchObject({ toNewPlace: true })
+    await say(id, 'We are at the new place')
+    expect(await read(id)).toMatchObject({
+      toNewPlace: false,
+      told: { words: ['The road is blocked'] },
+    })
   })
 
   run('once, even when the phone sends it twice', async () => {
@@ -82,7 +104,9 @@ describe('a team tells the office something', () => {
     const id = await team('cancelled')
     await say(id, 'Two people here')
     expect(await events(id)).toMatchObject([{ reason: 'Two people here' }])
-    expect(await read(id)).toMatchObject({ lateWordAt: NOW, helpOpen: true })
+    expect(await read(id)).toMatchObject({
+      ...{ told: { at: NOW, words: ['Two people here'] }, helpOpen: true },
+    })
   })
 
   run('and opens an incident again that was closed without them', async () => {

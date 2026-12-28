@@ -12,7 +12,7 @@ import {
   type Incident,
   type Team,
 } from '../../lib/incidents'
-import { ago, countdown, teamNow } from '../../lib/words'
+import { ago, countdown, isGoingAgain, teamNow } from '../../lib/words'
 import { Button, Dialog, DialogButtons, Tag, type Tone } from '../../ui/ui'
 import { useWindow } from '../../ui/useWindow'
 import { CallResponder } from './CallResponder'
@@ -24,6 +24,7 @@ type About = Pick<Incident, 'id' | 'type' | 'place' | 'doubt' | 'townId'>
 
 function tone(team: Team, late: boolean): Tone {
   if (late || fellThrough(team) || team.wentSilent) return 'warn'
+  if (isGoingAgain(team)) return 'info'
   if (team.status === 'on_scene' || team.status === 'resolved') return 'good'
   return isWorking(team) ? 'info' : 'quiet'
 }

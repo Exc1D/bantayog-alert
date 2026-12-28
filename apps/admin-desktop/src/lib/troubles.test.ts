@@ -174,8 +174,13 @@ describe('SOS and backup', () => {
   })
 
   it('keeps what a team told after its job was called off, until someone deals with it', () => {
-    const told = { status: 'cancelled', sentAt: NOW - 60 * MIN, lateWordAt: NOW }
+    const told = {
+      ...{ status: 'cancelled', sentAt: NOW - 60 * MIN, changedAt: NOW - MIN },
+      told: { at: NOW, words: ['More people here'] },
+    }
     expect(kinds({ teams: [team(told)] })).toEqual(['late_word'])
+    // Told while it was still their job, and then the job ended.
+    expect(kinds({ teams: [team({ ...told, changedAt: NOW + 1 })] })).toEqual([])
     expect(kinds({ teams: [team({ ...told, handledAt: NOW + 1 })] })).toEqual([])
   })
 
@@ -257,6 +262,25 @@ describe('what rings', () => {
   it('tells the province about an SOS at once', () => {
     const sos = team({ status: 'on_scene', sosAt: NOW })
     expect(rings(incident({ status: 'on_scene' }), { sos: [sos] }, 0, 'province')).toHaveLength(1)
+  })
+})
+
+describe('news from a team that is going', () => {
+  const told = { at: NOW, words: ['We cannot find the place'] }
+  const lost = team({ status: 'en_route', told })
+
+  it('is on top of the list until somebody reacts, also after more were sent', () => {
+    const more = team({ dispatchId: 'd2', status: 'accepted', sentAt: NOW + 30_000 })
+    expect(sent('en_route', { teams: [lost] }).group).toBe('act')
+    expect(kinds({ teams: [lost, more] })).toEqual(['told'])
+    expect(kinds({ teams: [team({ status: 'en_route' })] })).toEqual([])
+  })
+
+  it('rings at once', () => {
+    const look = sent('en_route', { teams: [lost] })
+    expect(alarmKeys(incident({ status: 'en_route' }), look, { level: 'town', now: NOW })).toEqual([
+      `i1:told:${String(NOW)}`,
+    ])
   })
 })
 

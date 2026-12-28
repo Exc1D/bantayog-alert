@@ -7,10 +7,11 @@ import { t } from '../lib/language'
 import { updateText } from '../lib/words'
 import styles from './Job.module.css'
 
-/** One tap can be two steps for the server. The responder said one thing. */
-const isSaid = ({ update }: Saved) => !(update.kind === 'step' && update.to === 'acknowledged')
+/** What the responder said. One tap can be two steps, and that they saw the news goes by itself. */
+const isSaid = ({ update }: Saved) =>
+  !(update.kind === 'step' && update.to === 'acknowledged') && update.kind !== 'seen'
 
-const words = (saved: Saved[]) => saved.filter(isSaid).map(({ update }) => updateText(update))
+const words = (saved: Saved[]) => saved.map(({ update }) => updateText(update))
 
 // A second or two is normal. Saying so every time would only alarm people. Without
 // a line there is nothing to wait for.
@@ -18,7 +19,8 @@ export const slow = (saved: Saved[], now: number, line: Line) =>
   saved.filter(({ at, heldUntil }) => now - Math.max(at, heldUntil) > (line === 'lost' ? 0 : 4_000))
 
 // An SOS has its own bar and screen, on every page.
-const withoutSos = (saved: Saved[]) => saved.filter(({ update }) => update.kind !== 'sos')
+const withoutSos = (saved: Saved[]) =>
+  saved.filter((one) => one.update.kind !== 'sos' && isSaid(one))
 
 /** What the office does not have yet. Quiet when there is nothing to worry about. */
 export function Waiting({ saved, now }: { saved: Saved[]; now: number }) {

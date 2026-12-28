@@ -112,6 +112,7 @@ export type {
   UpdateMunicipalityContactOutput,
 } from './municipalities.js'
 export { CAMARINES_NORTE_BARANGAYS, getBarangayGazetteer } from './barangays.js'
+export { TEAM_WORDS } from './team-words.js'
 export type { BarangayEntry } from './barangays.js'
 export {
   dispatchToReportState,

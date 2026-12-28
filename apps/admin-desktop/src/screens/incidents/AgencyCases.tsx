@@ -36,7 +36,7 @@ import { History } from './History'
 import { PlaceDoubt } from './PlaceDoubt'
 import { QueueGroup, QueueItem } from './Queue'
 import { Teams } from './Teams'
-import { TellTeam } from './TellTeam'
+import { HearTeam, TellTeam } from './TellTeam'
 import { SendButton } from './SendButton'
 import { SentUnsure, type Going } from './SentUnsure'
 import { usePicked } from './usePicked'
@@ -304,6 +304,7 @@ function CaseDetail({ found }: { found: Case }) {
       <RiskBanner life={found.lifeSafety} />
       <CallTown townId={found.townId} label={`${townName(found.townId)} MDRRMO`} />
       <PlaceDoubt incident={found} askTown={`${townName(found.townId)} MDRRMO`} />
+      <HearTeam teams={teams} />
       <TellTeam teams={teams} />
       {words && <p className="whitespace-pre-wrap text-[17px]">“{words}”</p>}
       <CaseStep

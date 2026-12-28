@@ -16,6 +16,7 @@ export function writeTeamEvent(
       | 'problem_handled'
       | 'agency_has_nobody'
       | 'team_told'
+      | 'team_heard'
       | 'team_says'
       | 'team_saw'
     dispatchId: string

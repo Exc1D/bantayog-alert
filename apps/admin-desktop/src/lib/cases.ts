@@ -56,6 +56,7 @@ export function ownTroubles({ teams, requests, sos }: Around, now: number): Trou
     ({ kind, at, team }) =>
       kind === 'sos' ||
       kind === 'tell' ||
+      kind === 'told' ||
       (!isForTown(kind, team) &&
         // The town keeps an old problem on its own list. An agency has moved on.
         Math.max(team?.movedOnAt ?? 0, saidNoAt) < at &&

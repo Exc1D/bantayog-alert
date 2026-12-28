@@ -17,12 +17,14 @@ export async function takeAnswer(calls: string[]): Promise<string | null> {
   return isFresh ? dispatchId : null
 }
 
-/** It was answered in the app, so the alert outside is over too. */
+/** It was answered in the app, so the alerts outside are over too. */
 export async function closeAlert(dispatchId: string): Promise<void> {
   const worker = navigator.serviceWorker as ServiceWorkerContainer | undefined
   const registration = await worker?.getRegistration()
-  const alerts = (await registration?.getNotifications({ tag: `job-${dispatchId}` })) ?? []
-  alerts.forEach((alert) => {
-    alert.close()
-  })
+  const alerts = (await registration?.getNotifications()) ?? []
+  alerts
+    .filter(({ tag }) => tag === `job-${dispatchId}` || tag === `news-${dispatchId}`)
+    .forEach((alert) => {
+      alert.close()
+    })
 }

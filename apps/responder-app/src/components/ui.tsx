@@ -46,9 +46,6 @@ export function Button({
 
 /** Longer than the second tap of a shaking hand, shorter than reading. */
 const STEADY_MS = 800
-/** Not the time of day: a phone that corrects its clock must not go deaf. */
-const passed = () => performance.now()
-
 let sheetClosedAt = -Infinity
 let lastDownAt = 0
 /**
@@ -74,6 +71,9 @@ export function guardTaps(target: Document = document): void {
     true,
   )
 }
+
+/** Not the time of day: a phone that corrects its clock must not go deaf. */
+export const passed = () => performance.now()
 
 /** For a finger that comes down now: it may be meant for the question that is gone. */
 export const isSecondTap = () => passed() - sheetClosedAt < STEADY_MS
@@ -124,8 +124,9 @@ export function ButtonLink({
   className,
   href,
   children,
+  onOpen,
   ...rest
-}: LookProps & ComponentProps<'a'>) {
+}: LookProps & Omit<ComponentProps<'a'>, 'onClick'> & { onOpen?: () => void }) {
   const { onPointerDown, isMeant } = useSteady()
   return (
     <a
@@ -133,7 +134,8 @@ export function ButtonLink({
       className={lookOf({ ...(look && { look }), ...(start && { start }) }, className)}
       onPointerDown={onPointerDown}
       onClick={(event) => {
-        if (!isMeant(event)) event.preventDefault()
+        if (isMeant(event)) onOpen?.()
+        else event.preventDefault()
       }}
       {...rest}
     >

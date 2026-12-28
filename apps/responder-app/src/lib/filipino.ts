@@ -57,10 +57,12 @@ export const FILIPINO = {
   'The pin may be wrong. Ask first.': 'Baka mali ang pin. Magtanong muna.',
   'Caller: “{words}”': 'Tumawag: “{words}”',
   'Place not known. Ask the office.': 'Hindi alam ang lugar. Tanungin ang opisina.',
-  'The pin shows the caller, not the people.':
-    'Ang pin ay kung nasaan ang tumawag, hindi ang mga tao.',
-  'The pin shows only the middle of the town.': 'Ang pin ay nasa gitna lang ng bayan.',
-  'Callers named different places.': 'Magkaibang lugar ang sinabi ng mga tumawag.',
+  'The pin is the caller, not the people. Ask first.':
+    'Nasa tumawag ang pin, wala sa mga tao. Magtanong muna.',
+  'The pin is only the middle of the town. Ask first.':
+    'Nasa gitna lang ng bayan ang pin. Magtanong muna.',
+  'Callers named different places. Ask first.':
+    'Magkaibang lugar ang sinabi ng mga tumawag. Magtanong muna.',
   'People are trapped and hurt': 'May mga na-trap at nasaktan',
   'People are trapped': 'May mga na-trap',
   'People are hurt': 'May mga nasaktan',
@@ -97,7 +99,7 @@ export const FILIPINO = {
   Route: 'Ruta',
   'Route to the place': 'Ruta papunta sa lugar',
   'Route to the new place': 'Ruta papunta sa bagong lugar',
-  Caller: 'Tumawag',
+  Caller: 'Caller',
   'Call the caller': 'Tawagan ang caller',
   Office: 'Opisina',
   'Call the office': 'Tawagan ang opisina',

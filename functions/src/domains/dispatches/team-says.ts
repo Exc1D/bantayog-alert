@@ -7,7 +7,7 @@ import {
   type Transaction,
 } from 'firebase-admin/firestore'
 import { z } from 'zod'
-import { BantayogError } from '@bantayog/shared-validators'
+import { BantayogError, TEAM_WORDS } from '@bantayog/shared-validators'
 import { adminDb } from '../../admin-init.js'
 import { withIdempotency } from '../../idempotency/guard.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
@@ -32,15 +32,28 @@ const schema = z.union([
 
 type TeamSaysDeps = z.infer<typeof schema> & { actor: { uid: string }; now: Timestamp }
 
+const { safe, toNewPlace, atNewPlace } = TEAM_WORDS
+const NO_ANSWER_NEEDED: string[] = [safe, toNewPlace, atNewPlace]
+/** More than this is history. Whoever calls them hears the rest. */
+const MOST_WORDS = 5
+
 function said(text: string, at: number, gotAt: number, dispatch: DocumentData) {
   const { at: newest = 0 } = (dispatch.says ?? {}) as { at?: number }
-  // Two that waited for signal can arrive in any order. The newest one counts.
-  const changes = at >= newest ? { says: { text, at, gotAt } } : null
+  const { words = [] } = (dispatch.told ?? {}) as { words?: string[] }
+  const changes = {
+    // Two that waited for signal can arrive in any order. The newest one counts.
+    ...(at >= newest && { says: { text, at, gotAt } }),
+    // For the server they stay "on scene": there is no way back from that.
+    ...(text === toNewPlace && { toNewPlace: true }),
+    ...(text === atNewPlace && { toNewPlace: false }),
+    // "We cannot find the place": it stays on top of the list until somebody reacts.
+    ...(!NO_ANSWER_NEEDED.includes(text) && {
+      told: { at: gotAt, words: [...words, text].slice(-MOST_WORDS) },
+    }),
+  }
   return { type: 'team_says', reason: text, changes } as const
 }
 
-/** The responder app sends this under an SOS, which has its own answer. */
-const SAFE = 'I am safe now'
 const STOPPED = ['cancelled', 'superseded']
 
 /** The office does not have to call them about it any more, unless more has changed since. */
@@ -65,7 +78,7 @@ async function afterTheEnd(
     const change = { reportId, from: 'closed', to: 'reopened', hasOps } as const
     writeReopened(tx, db, { ...change, ...told, actorRole: 'responder' })
   }
-  return { lateWordAt: told.at, helpOpen: true }
+  return { helpOpen: true }
 }
 
 /**
@@ -98,15 +111,13 @@ export async function teamSaysCore(
         // They were there without signal while the office ended it. Nobody would look at
         // this any more, and it can be "there are more people".
         const late =
-          'text' in payload && payload.text !== SAFE
+          'text' in payload && payload.text !== safe
             ? await afterTheEnd(tx, db, dispatch, {
                 ...{ actorUid: actor.uid, at: own.now, correlationId: idempotencyKey },
                 reason: `The team told us: ${payload.text}`,
               })
             : null
-        if (changes || late) {
-          tx.update(db.collection('dispatches').doc(dispatchId), { ...changes, ...late })
-        }
+        tx.update(db.collection('dispatches').doc(dispatchId), { ...changes, ...late })
         writeTeamEvent(tx, db, { ...event, dispatchId, dispatch, actorUid: actor.uid, at })
         return { status: 'said' as const, at }
       })

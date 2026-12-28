@@ -217,6 +217,10 @@
   flex: none;
 }
 
+.risk {
+  display: block;
+}
+
 .ringing {
   background: var(--danger);
   color: var(--on-danger);
@@ -400,6 +404,25 @@
 
   .far {
     display: none;
+  }
+}
+
+/* An SOS and another call at the same time leave little room: the address must stay in it. */
+@media (max-height: 44em) {
+  .other ~ .other ~ * .body {
+    flex-basis: 170px;
+  }
+
+  .other ~ .other ~ * .title {
+    order: -4;
+  }
+
+  .other ~ .other ~ * .place {
+    order: -3;
+  }
+
+  .other ~ .other ~ * .people {
+    order: -1;
   }
 }
 

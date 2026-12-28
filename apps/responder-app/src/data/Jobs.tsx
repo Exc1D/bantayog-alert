@@ -49,6 +49,8 @@ interface Jobs {
 
 const JobsContext = createContext<Jobs | null>(null)
 
+/** What an alert on the lock screen asks for. */
+const ANSWERS: Update['kind'][] = ['accept', 'decline', 'seen']
 const stopAlert = (jobId: string) => {
   closeAlert(jobId).catch((err: unknown) => {
     console.warn('[alert] could not be closed', err)
@@ -139,7 +141,7 @@ export function JobsProvider({ uid, children }: { uid: string; children: ReactNo
 
   const tell = useCallback<Jobs['tell']>(
     (jobId, updates, options) => {
-      if (updates.some(({ kind }) => kind === 'accept' || kind === 'decline')) stopAlert(jobId)
+      if (updates.some(({ kind }) => ANSWERS.includes(kind))) stopAlert(jobId)
       const callAt = live.jobs.find(({ id }) => id === jobId)?.sentAt
       return outbox.add(uid, jobId, updates, { ...options, callAt })
     },

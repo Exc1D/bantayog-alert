@@ -132,6 +132,7 @@ export const callables = {
     { id: string; idempotencyKey: IdempotencyKey } & (
       | { kind: 'team' | 'request' }
       | { kind: 'told'; newsAt: number }
+      | { kind: 'heard'; toldAt: number }
     ),
     { id: string }
   >('markHandled'),

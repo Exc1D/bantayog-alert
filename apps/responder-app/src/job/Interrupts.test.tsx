@@ -174,6 +174,11 @@ describe('a tap that was meant for the screen before', () => {
     fireEvent.pointerDown(button)
     fireEvent.pointerUp(window)
     expect(screen.queryByText('Are you in danger?')).toBeNull()
+    // Too long for a slip of the finger.
+    fireEvent.pointerDown(button)
+    looked += 600
+    fireEvent.pointerUp(window)
+    expect(screen.getByText('Are you in danger?')).toBeInTheDocument()
     holdTime()
     fireEvent.pointerDown(button)
     vi.advanceTimersByTime(1_600)
@@ -481,16 +486,43 @@ describe('what the office changes', () => {
         name: 'Route to the new place. The pin may be wrong. Ask first.',
       }),
     ).toBeInTheDocument()
-    expect(screen.getByText('The pin may be wrong. Ask first.')).toBeInTheDocument()
+    expect(screen.getByText('The pin is the caller, not the people. Ask first.')).toBeVisible()
   })
 
   it('tells the office when they are at the new place already', async () => {
-    show([at('at_scene', { news: { at: 9, what: ['place'] } })], JOB)
+    const say = show([at('at_scene', { news: { at: 9, what: ['place'] } })], JOB)
     await tap('I am there already')
+    say({})
+    expect(jobs.tell).toHaveBeenCalledWith('j1', [{ kind: 'seen', newsAt: 9 }])
+    // One slip must not tell the office that they are there.
+    const there = [{ kind: 'say', text: 'We are at the new place' }]
+    expect(jobs.tell).toHaveBeenCalledWith('j1', there, { undoFor: 5_000 })
+    // That is what comes next when they take it back.
+    expect(screen.getByRole('button', { name: "I'm here" })).toBeInTheDocument()
+  })
+
+  it('takes opening the way there for "I saw this" and "I\'m going there"', async () => {
+    const news = { location: { lat: 14.1, lng: 122.9 }, news: { at: 9, what: ['place' as const] } }
+    const say = show([at('at_scene', news)], JOB)
+    looked += 1_000
+    const stay = (event: Event) => {
+      event.preventDefault()
+    }
+    window.addEventListener('click', stay, { once: true })
+    await userEvent.click(screen.getByRole('link', { name: 'Route to the new place' }))
     expect(jobs.tell).toHaveBeenCalledWith('j1', [
       { kind: 'seen', newsAt: 9 },
-      { kind: 'say', text: 'We are at the new place' },
+      { kind: 'say', text: 'We go to the new place' },
     ])
+    say({})
+    expect(screen.queryByText('The place has changed')).toBeNull()
+  })
+
+  it('says on another call how bad it is', () => {
+    const people = { trapped: true, injured: false }
+    show([at('on_the_way'), job({ id: 'j2', people })], JOB)
+    const call = screen.getByRole('link', { name: /another call/i })
+    expect(call).toHaveTextContent(/^People are trapped/)
   })
 
   it('does not say "not needed" to somebody whose call for help came after the end', () => {

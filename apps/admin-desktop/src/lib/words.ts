@@ -35,13 +35,18 @@ const TEAM_STATUS: Record<string, string> = {
 
 export const teamStatus = (status: string) => TEAM_STATUS[status] ?? typeName(status)
 
+/** For the server they are still at the scene, which is the old place. */
+export const isGoingAgain = ({ status, toNewPlace }: Pick<Team, 'status' | 'toNewPlace'>) =>
+  status === 'on_scene' && toNewPlace === true
+
 /** Where a team stands now. After its time is up, "waiting" would be untrue. */
 export function teamNow(
-  team: Pick<Team, 'status' | 'answerBy' | 'wentSilent' | 'unheard'>,
+  team: Pick<Team, 'status' | 'answerBy' | 'wentSilent' | 'unheard' | 'toNewPlace'>,
   now: number,
 ): string {
   if (isLate(team, now) && team.unheard) return ANSWER_UNKNOWN
-  return isLate(team, now) || team.wentSilent ? 'Did not answer' : teamStatus(team.status)
+  if (isLate(team, now) || team.wentSilent) return 'Did not answer'
+  return isGoingAgain(team) ? 'On the way to the new place' : teamStatus(team.status)
 }
 
 /** The time is over, and without a line nobody here can see an answer. */
@@ -56,7 +61,9 @@ export interface Names {
 
 /** "Carlo is on the way" */
 export function teamSentence(team: Team, names: Names): string {
-  const now = { en_route: 'is on the way', on_scene: 'is at the scene' }[team.status]
+  const now = isGoingAgain(team)
+    ? 'is on the way to the new place'
+    : { en_route: 'is on the way', on_scene: 'is at the scene' }[team.status]
   return `${names.team(team)} ${now ?? 'said yes'}`
 }
 
@@ -110,6 +117,10 @@ const isUnheard = ({ kind, team, request }: Trouble) =>
   (kind === 'silent' && team?.unheard !== undefined) ||
   (kind === 'agency_silent' && request?.unheard !== undefined)
 
+/** All that nobody has reacted to: “We cannot find the place”, “It is worse here” */
+export const wordsOf = (team?: Pick<Team, 'told'>) =>
+  (team?.told?.words ?? []).map((words) => `“${words}”`).join(', ')
+
 /** One thing that went wrong, in a sentence that names who. */
 export function troubleText(trouble: Trouble, names: Names): string {
   const { kind, team, request } = trouble
@@ -118,7 +129,8 @@ export function troubleText(trouble: Trouble, names: Names): string {
   return {
     sos: `${team?.sosByUid ? names.team({ ...team, responderUid: team.sosByUid }) : who} pressed SOS`,
     backup: `${who} asks for backup`,
-    late_word: `${who} told us: “${team?.says?.text ?? ''}”`,
+    late_word: `${who} told us: ${wordsOf(team)}`,
+    told: `${who} told us: ${wordsOf(team)}`,
     tell: `Tell ${who}: ${worstNews(team?.tell?.what ?? [])}`,
     silent: `${who} ${LOST.silent}`,
     said_no: `${who} ${LOST.said_no}`,
@@ -154,7 +166,7 @@ export function headline(troubles: Trouble[], names: Names): string | null {
   const said = (kinds: TroubleKind[]) =>
     troubles.filter(({ kind }) => kinds.includes(kind)).map((one) => troubleText(one, names))
   const all = [
-    ...said(['sos', 'backup', 'late_word']),
+    ...said(['sos', 'backup', 'late_word', 'told']),
     ...lost,
     ...(unheard.length > 0 ? [notHeard(listOf(unheard))] : []),
     ...tellText(troubles, names),

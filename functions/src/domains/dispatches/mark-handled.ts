@@ -13,24 +13,30 @@ const schema = z.discriminatedUnion('kind', [
   z
     .object({ kind: z.literal('told'), id: docId, newsAt: z.number(), idempotencyKey: z.uuid() })
     .strict(),
+  // Somebody reacted to what the team told. `toldAt` says which words they had read.
+  z
+    .object({ kind: z.literal('heard'), id: docId, toldAt: z.number(), idempotencyKey: z.uuid() })
+    .strict(),
 ])
 
 type Deps = AdminDeps<z.infer<typeof schema>>
 
-function toldAbout(dispatch: DocumentData, newsAt: number) {
-  if ((dispatch.tell as { at?: number } | undefined)?.at !== newsAt) {
-    throw new BantayogError(
-      BantayogErrorCode.CONFLICT,
-      'There is more news for this team. Look at it first',
-    )
+/** Takes away what they dealt with, and never what came in since they looked. */
+function settled(dispatch: DocumentData, what: 'tell' | 'told', at: number) {
+  if ((dispatch[what] as { at?: number } | undefined)?.at !== at) {
+    const news = what === 'tell' ? 'There is more news for this team' : 'The team told us more'
+    throw new BantayogError(BantayogErrorCode.CONFLICT, `${news}. Look at it first`)
   }
-  return { tell: FieldValue.delete() }
+  return { [what]: FieldValue.delete() }
 }
 
 function decision(deps: Deps, doc: DocumentData, at: number) {
   const { uid, claims } = deps.actor
   if (deps.kind === 'told') {
-    return { type: 'team_told', changes: toldAbout(doc, deps.newsAt) } as const
+    return { type: 'team_told', changes: settled(doc, 'tell', deps.newsAt) } as const
+  }
+  if (deps.kind === 'heard') {
+    return { type: 'team_heard', changes: settled(doc, 'told', deps.toldAt) } as const
   }
   return claims.role === 'agency_admin'
     ? ({ type: 'agency_has_nobody', changes: { movedOnAt: at } } as const)
@@ -49,7 +55,8 @@ function decision(deps: Deps, doc: DocumentData, at: number) {
  * agency only: the town still has to decide.
  *
  * "They know" is something else: the team that is going was called about what
- * changed. Whatever went wrong stays, and so does news that came in meanwhile.
+ * changed. Whatever went wrong stays, and so does news that came in meanwhile. The
+ * same goes for "we dealt with it", about what a team told the office.
  */
 export function markHandledCore(db: Firestore, deps: Deps) {
   const { kind, id, actor } = deps

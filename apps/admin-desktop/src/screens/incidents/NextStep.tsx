@@ -38,7 +38,7 @@ import { ChooseTeam, useChoices } from './ChooseTeam'
 import type { Ask } from './IncidentWindow'
 import { SendButton } from './SendButton'
 import { SentUnsure, type Going } from './SentUnsure'
-import { TellTeam } from './TellTeam'
+import { HearTeam, TellTeam } from './TellTeam'
 import { usePicked } from './usePicked'
 import { useSend } from './useSend'
 
@@ -579,7 +579,7 @@ function HelpAfterEnd({
   late: { kind, team },
 }: Pick<StepProps, 'incident' | 'look'> & { late: Trouble }) {
   const isHelp = kind === 'backup'
-  const what = (isHelp ? team?.backupReason : team?.says?.text) ?? 'more help'
+  const what = (isHelp ? team?.backupReason : team?.told?.words.join('. ')) ?? 'more help'
   const names = useNames()
   const [busy, run] = useAction()
   const { label, Icon, onClick, disabled = false } = useDismiss(look.troubles)
@@ -653,6 +653,7 @@ export function NextStep({ incident, teams, ask }: Omit<StepProps, 'look'>) {
   }
   return (
     <>
+      <HearTeam teams={teams} />
       <TellTeam teams={teams} />
       {card[look.stage]}
     </>

@@ -5,15 +5,7 @@ import { t } from '../lib/language'
 import { useMyPlace } from '../hooks/useMyPlace'
 import { Notice } from '../components/ui'
 import type { Job } from '../data/job'
-import {
-  dangerText,
-  distance,
-  peopleText,
-  PIN_DOUBT,
-  PIN_WARNING,
-  placeName,
-  typeName,
-} from '../lib/words'
+import { dangerText, distance, peopleText, PIN_DOUBT, placeName, typeName } from '../lib/words'
 import styles from './Job.module.css'
 
 /** What it is and where. The first thing anyone needs, the same on every screen. */
@@ -37,7 +29,7 @@ export function JobFacts({ job }: { job: Job }) {
         {job.pin !== 'exact' && (
           <p className={styles.doubt}>
             <MapPinOff size={22} strokeWidth={2.4} aria-hidden="true" />
-            <span>{t(PIN_WARNING)}</span>
+            <span>{t(PIN_DOUBT[job.pin])}</span>
           </p>
         )}
         {job.landmark && (
@@ -49,11 +41,6 @@ export function JobFacts({ job }: { job: Job }) {
           </p>
         )}
       </div>
-      {job.pin !== 'exact' && (
-        <Notice tone="warn" icon={MapPinOff}>
-          {t(PIN_DOUBT[job.pin])}
-        </Notice>
-      )}
       {words && <p className={styles.near}>{t('Caller: “{words}”', { words })}</p>}
     </>
   )

@@ -74,8 +74,10 @@ export interface Team {
   backupReason?: string
   /** The last thing the team told the office from the field. */
   says?: { text: string; at: number }
-  /** They told it from a job that the office had ended by then. Nobody was looking any more. */
-  lateWordAt?: number
+  /** What they told, and nobody here has reacted to it yet. */
+  told?: { at: number; words: string[] }
+  /** The place moved, and they are on the way again from the old one. */
+  toNewPlace?: boolean
   /** When they read in the app what the office had changed. */
   sawNewsAt?: number
   /** Everything that went wrong before this moment was dealt with. */
@@ -283,7 +285,7 @@ function toOutcome(doc: Record<string, unknown>, uid: string): Partial<Team> {
 
 /** What they asked for or told, and when it got here. */
 const toCalls = (doc: Record<string, unknown>): Partial<Team> => ({
-  ...(doc.lateWordAt != null && { lateWordAt: toMillis(doc.lateWordAt) }),
+  ...(doc.toNewPlace === true && { toNewPlace: true }),
   ...(doc.backupRequestedAt != null && {
     backupAt: toMillis(doc.backupRequestedAt),
     backupReason: text(doc.backupReason),
@@ -301,6 +303,12 @@ function toTell(value: unknown): Team['tell'] {
   return news.length > 0 ? { at: toMillis(at), what: news } : undefined
 }
 
+function toTold(value: unknown): Team['told'] {
+  const { at, words } = (value ?? {}) as { at?: unknown; words?: unknown }
+  const said = Array.isArray(words) ? words.map(text).filter(Boolean) : []
+  return said.length > 0 ? { at: toMillis(at), words: said } : undefined
+}
+
 export function toTeam(dispatchId: string, doc: Record<string, unknown>): Team {
   const assignedTo = (doc.assignedTo ?? {}) as Record<string, unknown>
   const incident = doc.incident as Record<string, unknown> | undefined
@@ -314,6 +322,7 @@ export function toTeam(dispatchId: string, doc: Record<string, unknown>): Team {
   const person = toPerson(doc.person)
   const tell = toTell(doc.tell)
   const says = toSays(doc.says)
+  const told = toTold(doc.told)
   return {
     dispatchId,
     incidentId: text(doc.reportId),
@@ -332,6 +341,7 @@ export function toTeam(dispatchId: string, doc: Record<string, unknown>): Team {
     ...(person && { person }),
     ...(tell && { tell }),
     ...(says && { says }),
+    ...(told && { told }),
     ...(toMillis(doc.sawNewsAt) > 0 && { sawNewsAt: toMillis(doc.sawNewsAt) }),
     ...(incident && { incident: toWhat(incident, lifeSafety) }),
     ...(lifeSafety && { lifeSafety }),

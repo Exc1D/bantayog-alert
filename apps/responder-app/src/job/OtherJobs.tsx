@@ -5,8 +5,14 @@ import { useJobs } from '../data/Jobs'
 import { isWorking, type JobNow } from '../data/job'
 import { ring } from '../lib/alarm'
 import { t } from '../lib/language'
-import { placeName, stageName, typeName } from '../lib/words'
+import { dangerText, placeName, stageName, typeName } from '../lib/words'
 import styles from './Job.module.css'
+
+/** They have to choose between this call and the job in hand, so the danger comes first. */
+function Danger({ people }: { people: JobNow['people'] }) {
+  if (!people || !(people.trapped || people.injured)) return null
+  return <strong className={styles.risk}>{dangerText(people)}</strong>
+}
 
 function JobBar({ job, isCall = false }: { job: JobNow; isCall?: boolean }) {
   const Icon = isCall ? BellRing : ListChecks
@@ -17,6 +23,7 @@ function JobBar({ job, isCall = false }: { job: JobNow; isCall?: boolean }) {
     >
       <Icon size={24} aria-hidden="true" />
       <span>
+        {isCall && <Danger people={job.people} />}
         {isCall ? t('Another call') : stageName(job.now)}: {typeName(job.type)}, {placeName(job)}
       </span>
       <ChevronRight size={24} aria-hidden="true" />

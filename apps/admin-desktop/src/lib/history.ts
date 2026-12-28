@@ -83,6 +83,7 @@ const LINES: Record<string, Words> = {
   agency_has_nobody: ({ who, team, agency }) =>
     `${who} said ${agency} has nobody to send in place of ${team}`,
   team_told: ({ who, team }) => `${who} told ${team} what changed`,
+  team_heard: ({ who, team }) => `${who} dealt with what ${team} told us`,
   problem_handled: ({ who, team }) => `${who} decided nobody is needed in place of ${team}`,
 }
 

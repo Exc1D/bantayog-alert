@@ -12,10 +12,11 @@ interface Props {
   name: Words
   words: Words
   className?: string | undefined
+  onOpen?: () => void
 }
 
 /** Opens the map app of the phone. Shows on itself when the pin may lead them to the wrong place. */
-export function RouteLink({ job, name, words, className }: Props) {
+export function RouteLink({ job, name, words, className, onOpen }: Props) {
   const url = directionsUrl(job)
   if (!url) return null
   const isSure = job.pin === 'exact'
@@ -24,6 +25,7 @@ export function RouteLink({ job, name, words, className }: Props) {
       look="call"
       icon={isSure ? Navigation : MapPinOff}
       className={className}
+      {...(onOpen && { onOpen })}
       href={url}
       target="_blank"
       rel="noreferrer"
