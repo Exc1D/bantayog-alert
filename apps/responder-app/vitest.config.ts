@@ -15,6 +15,10 @@ export default defineConfig({
         replacement: path.resolve(__dirname, '../../packages/shared-ui/src/image-compress.ts'),
       },
       {
+        find: /^@bantayog\/shared-ui\/(sky|bantay|town-views)$/,
+        replacement: path.resolve(__dirname, '../../packages/shared-ui/src/town/$1'),
+      },
+      {
         find: /^@bantayog\/shared-types/,
         replacement: path.resolve(__dirname, '../../packages/shared-types/src/index.ts'),
       },

@@ -52,6 +52,9 @@ export function Held({ saved, jobId }: { saved: Saved[]; jobId?: string }) {
   )
 }
 
+/** It is hard to say no. Nobody should drive home wondering if it was wrong. */
+const COULD_NOT: Update['kind'][] = ['decline', 'stop']
+
 /** The job is gone from the screen. This says that the office got the end of it. */
 export function LastTold({ uid, now, forMs }: { uid: string; now: number; forMs: number }) {
   const told = recall(lastTold(uid)) as { update: Update; at: number } | null
@@ -59,6 +62,9 @@ export function LastTold({ uid, now, forMs }: { uid: string; now: number; forMs:
   return (
     <Notice tone="good" icon={CheckCheck} role="status">
       {t('The office has this:')} {updateText(told.update)} ({clock(told.at)})
+      {COULD_NOT.includes(told.update.kind) && (
+        <p>{t('Good that you said so. They can ask someone else now.')}</p>
+      )}
     </Notice>
   )
 }
@@ -69,7 +75,7 @@ export function JustTold() {
   const { uid } = useJobs()
   const now = useNow(1_000)
   const recent = useHeld()
-  if (pathname === '/' || pathname.startsWith('/dispatches/')) return null
+  if (pathname === '/' || pathname === '/after' || pathname.startsWith('/dispatches/')) return null
   return (
     <div className={styles.justTold}>
       {recent.length > 0 ? (

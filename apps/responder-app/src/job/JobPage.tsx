@@ -12,8 +12,9 @@ import { SosScreen } from './SosScreen'
 import { sosState } from './sos'
 import styles from './Job.module.css'
 
-export function JobPage() {
-  const { dispatchId } = useParams()
+export function JobPage({ id }: { id?: string }) {
+  const params = useParams()
+  const dispatchId = id ?? params.dispatchId
   const { open, line } = useJobs()
   const job = open.find(({ id }) => id === dispatchId)
   if (job?.now === 'asked') return <CallScreen key={job.id} job={job} />
@@ -51,8 +52,9 @@ function NotHereYet({ isLost }: { isLost: boolean }) {
   )
 }
 
-export function SosPage() {
-  const { dispatchId } = useParams()
+export function SosPage({ id }: { id?: string }) {
+  const params = useParams()
+  const dispatchId = id ?? params.dispatchId
   const job = useJobs().sos.find(({ id }) => id === dispatchId)
   const state = job ? sosState(job) : 'none'
   return job && state !== 'none' ? (

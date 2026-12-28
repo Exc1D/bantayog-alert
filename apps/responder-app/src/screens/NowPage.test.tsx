@@ -24,6 +24,7 @@ vi.mock('../job/JobScreen', () => ({ JobScreen: () => null }))
 vi.mock('./Frame', () => ({ Frame: ({ children }: { children: React.ReactNode }) => children }))
 
 const { NowPage } = await import('./NowPage')
+const { lastTold } = await import('../data/seen-jobs')
 
 const ME = { townId: 'daet', duty: 'available' }
 function show(more: Partial<typeof now> = {}) {
@@ -78,4 +79,29 @@ it('takes a break with a reason, and comes back with one tap', async () => {
   show({ me: { ...ME, duty: 'off_duty' } })
   await userEvent.click(screen.getByRole('button', { name: "I'm ready again" }))
   expect(now.setDuty).toHaveBeenLastCalledWith('available')
+})
+
+it('offers a quiet minute after a job, and a game only on other days', () => {
+  const told = (kind: string, at = Date.now()) => {
+    localStorage.setItem(
+      'bantayog.responder.' + lastTold('u'),
+      JSON.stringify({ update: { kind }, at }),
+    )
+  }
+  const offer = () => {
+    const { unmount } = show()
+    const found = screen.queryByRole('button', { name: 'Take a breath' }) !== null
+    expect(screen.queryByRole('button', { name: 'Practice' }) === null).toBe(found)
+    unmount()
+    return found
+  }
+  expect(offer()).toBe(false)
+  told('finish')
+  expect(offer()).toBe(true)
+  told('stop')
+  expect(offer()).toBe(true)
+  told('decline')
+  expect(offer()).toBe(false)
+  told('finish', Date.now() - 3 * 3_600_000)
+  expect(offer()).toBe(false)
 })

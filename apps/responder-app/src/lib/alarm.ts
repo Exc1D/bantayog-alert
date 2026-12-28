@@ -32,12 +32,18 @@ const RISES_S = 4
 export const loudness = (since: number) =>
   LOUD * Math.min(1, SOFTEST + ((1 - SOFTEST) * since) / RISES_S)
 
-function tone(from: number, hertz: number, seconds: number, loud = LOUD) {
+function tone(
+  from: number,
+  hertz: number,
+  seconds: number,
+  loud = LOUD,
+  type: OscillatorType = 'square',
+) {
   if (audio?.state !== 'running') return
   const start = audio.currentTime + from
   const sound = audio.createOscillator()
   const volume = audio.createGain()
-  sound.type = 'square'
+  sound.type = type
   sound.frequency.value = hertz
   volume.gain.setValueAtTime(loud, start)
   volume.gain.setValueAtTime(0, start + seconds)
@@ -55,6 +61,19 @@ function buzz(pattern: number[]) {
 function beep(): void {
   for (const at of [0, 0.25, 0.5]) tone(at, 1_050, 0.15, LOUD * (0.5 + at))
   buzz([200, 100, 200, 100, 200])
+}
+
+/** Felt through a glove: this tap counted. */
+export const tick = (): void => {
+  buzz([18])
+}
+
+/** Three soft notes up, nothing like a call. Only in practice. */
+export function cheer(): void {
+  for (const [i, hertz] of [523, 659, 784].entries()) {
+    tone(i * 0.13, hertz, 0.2, LOUD * 0.5, 'triangle')
+  }
+  buzz([30, 60, 30])
 }
 
 const BEEP_AGAIN_MS = 15_000

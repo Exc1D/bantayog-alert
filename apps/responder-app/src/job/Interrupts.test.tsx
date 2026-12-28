@@ -32,7 +32,7 @@ vi.mock('../lib/language', async (original) => {
 vi.mock('../hooks/useMyPlace', () => ({ useMyPlace: () => null }))
 const alarm = vi.hoisted(() => ({
   ring: vi.fn(() => () => undefined),
-  beep: vi.fn(),
+  tick: vi.fn(),
   keepBeeping: vi.fn(() => () => undefined),
 }))
 vi.mock('../lib/alarm', () => alarm)
@@ -607,5 +607,33 @@ describe('what the office changes', () => {
   it('says why a job opened from an alert is not here yet', () => {
     show([], { ...JOB, line: 'lost' })
     expect(screen.getByText('No signal for this job yet')).toBeInTheDocument()
+  })
+})
+
+describe('a call for more help', () => {
+  const asked = { backupAt: 10, backupWhat: 'Ambulance' }
+  const help = (state: 'called' | 'coming' | 'cannot_come', at: number) => ({
+    ...asked,
+    help: { state, who: ['BFP'], at },
+  })
+
+  it('says who is coming, and does not say the same twice', () => {
+    show([at('at_scene', help('coming', 20))], JOB)
+    expect(screen.getByText('BFP: coming to help you')).toBeInTheDocument()
+    expect(screen.queryByText('The office has this from you:')).toBeNull()
+  })
+
+  it('does not let them wait for a team that cannot come, or for nobody', () => {
+    show([at('at_scene', help('cannot_come', 20))], JOB)
+    expect(screen.getByText('BFP: cannot come. Call the office.')).toBeInTheDocument()
+    cleanup()
+    show([at('at_scene', { ...asked, handledAt: 20 })], JOB)
+    expect(screen.getByText(/sends nobody else for now/)).toBeInTheDocument()
+  })
+
+  it('never takes the answer to the last call for one to this call', () => {
+    show([at('at_scene', { ...help('coming', 5), handledAt: 6 })], JOB)
+    expect(screen.queryByText(/coming to help you|sends nobody else/)).toBeNull()
+    expect(screen.getByText('The office has this from you:')).toBeInTheDocument()
   })
 })

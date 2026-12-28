@@ -1,0 +1,195 @@
+/* Stripes like on a training vehicle: nothing in a real job looks like this. */
+.practice {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+
+.practice > :last-child:not(.toast),
+.practice > :nth-child(2) {
+  flex: 1;
+  min-height: 0;
+}
+
+.band {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  /* Two lines of the coach, so that nothing moves under a thumb. */
+  min-height: calc(5.6rem + var(--safe-top));
+  padding: calc(6px + var(--safe-top)) 4px 6px 16px;
+  border-bottom: 6px solid transparent;
+  border-image: repeating-linear-gradient(135deg, var(--play) 0 10px, var(--card) 10px 20px) 6;
+  background: var(--play-tint);
+  font-size: 1.0625rem;
+  line-height: 1.25;
+}
+
+.band > div {
+  flex: 1;
+}
+
+.band strong {
+  color: var(--play);
+}
+
+.band p {
+  margin: 0;
+  font-weight: 600;
+}
+
+.band button {
+  display: grid;
+  flex: none;
+  width: 56px;
+  height: 56px;
+  place-items: center;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.toast {
+  position: fixed;
+  z-index: 5;
+  inset: auto 16px 40%;
+  margin: 0;
+  padding: 14px 16px;
+  border: 2px solid var(--play);
+  border-radius: 16px;
+  background: var(--play-tint);
+  font-size: 1.125rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.real {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--soft);
+  font-size: 1rem;
+}
+
+.real svg {
+  flex: none;
+}
+
+.drill {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--raised);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.drill:active {
+  transform: scale(0.98);
+}
+
+.drill > span {
+  display: grid;
+  gap: 2px;
+}
+
+.drill strong {
+  font-size: 1.1875rem;
+  line-height: 1.2;
+}
+
+.patch {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+}
+
+.missing {
+  filter: grayscale(1);
+  opacity: 0.45;
+}
+
+.earned {
+  filter: none;
+}
+
+.sharp {
+  outline: 4px solid #e5b13a;
+  outline-offset: 1px;
+}
+
+.end {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+  padding: 16px 16px calc(16px + var(--safe-bottom));
+  overflow-y: auto;
+  font-size: 1.1875rem;
+  line-height: 1.35;
+}
+
+.end h1 {
+  margin: 0;
+  font-size: 1.75rem;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.end p {
+  margin: 0;
+}
+
+.dog {
+  width: 116px;
+  height: auto;
+}
+
+.prize {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 18px;
+  padding: 10px 0 4px;
+}
+
+.prize .patch {
+  width: 132px;
+  height: 132px;
+  animation: stick 0.55s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+@keyframes stick {
+  from {
+    transform: scale(1.9) rotate(-24deg);
+    opacity: 0;
+  }
+}
+
+.quiz {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.quiz legend {
+  margin-bottom: 8px;
+  font-weight: 700;
+}
+
+.next {
+  display: grid;
+  gap: 10px;
+  margin-top: auto;
+}

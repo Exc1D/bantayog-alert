@@ -6,10 +6,11 @@ import { useMyPlace } from '../hooks/useMyPlace'
 import { Notice } from '../components/ui'
 import type { Job } from '../data/job'
 import { dangerText, distance, peopleText, PIN_DOUBT, placeName, typeName } from '../lib/words'
+import { ReadAloud } from './ReadAloud'
 import styles from './Job.module.css'
 
 /** What it is and where. The first thing anyone needs, the same on every screen. */
-export function JobFacts({ job }: { job: Job }) {
+export function JobFacts({ job, canRead = false }: { job: Job; canRead?: boolean }) {
   const here = useMyPlace()
   const { words } = useCaller(job.id)
   // The middle of the town says nothing about how far it is.
@@ -22,6 +23,7 @@ export function JobFacts({ job }: { job: Job }) {
       <div className={styles.title}>
         <h1 className={styles.what}>{typeName(job.type)}</h1>
         {isBad && <p className={styles.bad}>{t('Very serious')}</p>}
+        {canRead && <ReadAloud job={job} />}
       </div>
       <PeopleAtRisk job={job} />
       <div className={styles.place}>

@@ -231,8 +231,8 @@ export const FILIPINO = {
 
   // No job
   'You can be called': 'Puwede kang tawagin',
-  'No job now. This phone rings when the office needs you. Keep its sound on.':
-    'Wala kang pupuntahan ngayon. Tutunog ang phone kapag kailangan ka. Buksan ang tunog nito.',
+  'This phone rings when the office needs you. Keep its sound on.':
+    'Tutunog ang phone kapag kailangan ka. Buksan ang tunog nito.',
   'Checking…': 'Tinitingnan…',
   'One moment.': 'Sandali lang.',
   'No signal': 'Walang signal',
@@ -362,6 +362,154 @@ export const FILIPINO = {
     'Hindi pang-responder ang account na ito. Tanungin ang ahensya mo.',
   'This account needs a code this app cannot ask for. Ask your agency.':
     'Kailangan nito ng code na hindi kaya ng app na ito. Tanungin ang ahensya mo.',
+
+  // The station
+  'Bantay, the dog of the station': 'Si Bantay, ang aso ng istasyon',
+  'Is the radio charged?': 'Naka-charge ba ang radyo?',
+  'Is there fuel in the tank?': 'May gasolina ba ang tangke?',
+  'Is your water bottle full?': 'Puno ba ang tubigan mo?',
+  'Do the flashlights work?': 'Gumagana ba ang mga flashlight?',
+  'Are your boots dry?': 'Tuyo ba ang bota mo?',
+  'Are the gloves and the rope in the truck?': 'Nasa sasakyan ba ang guwantes at lubid?',
+  'I found a slipper. It is mine now.': 'May nakita akong tsinelas. Akin na ito.',
+  'Somebody has fried fish. I know it.': 'May nagprito ng isda. Amoy ko.',
+  'Behind the ear, please.': 'Sa likod ng tainga, pakiusap.',
+  'I would drive, but they never let me.': 'Marunong sana akong magmaneho, ayaw lang nila.',
+  'I barked at a gecko today. I won.': 'Tinahulan ko ang tuko kanina. Panalo ako.',
+  'Good that you are back.': 'Buti at nakabalik ka.',
+  'Rest well. You earned it.': 'Magpahinga ka. Pinaghirapan mo iyan.',
+  'My ride': 'Sasakyan ko',
+  'Rescue truck': 'Rescue truck',
+  'Fire truck': 'Trak ng bumbero',
+  'Patrol car': 'Patrol car',
+  Motorcycle: 'Motorsiklo',
+  'Rescue boat': 'Bangkang pang-rescue',
+  'My practice patches': 'Mga patch ko sa pagsasanay',
+  Earned: 'Nakuha na',
+  'Not yet': 'Hindi pa',
+
+  // Practice
+  Practice: 'Pagsasanay',
+  'Practice a call': 'Magsanay sa tawag',
+  'The real screens, with a made-up call. Nothing is sent. A real call always comes first.':
+    'Totoong mga screen, kunwaring tawag. Walang ipinapadala. Laging mauuna ang totoong tawag.',
+  'Surprise me': 'Ikaw na ang pumili',
+  'PRACTICE. Nobody is called.': 'PAGSASANAY. Walang tinatawagan.',
+  'Stop the practice': 'Itigil ang pagsasanay',
+  'Practice: this would open the phone or the map.':
+    'Pagsasanay: bubuksan sana nito ang telepono o ang mapa.',
+  'In real danger? This SOS goes nowhere. Stop the practice and call 911.':
+    'Totoong nanganganib? Walang mararating ang SOS na ito. Itigil ang pagsasanay at tumawag sa 911.',
+  'Cat on the roof': 'Pusa sa bubong',
+  'The four taps of every job': 'Ang apat na tap ng bawat trabaho',
+  'She climbed up. Now she only shouts at us.': 'Umakyat siya. Ngayon, sinisigawan niya lang kami.',
+  'The bakery': 'Ang panaderya',
+  'The town hall': 'Ang munisipyo',
+  'The barber shop': 'Ang barberya',
+  'The cat is down? Tap the green button, and say how it ended.':
+    'Nakababa na ang pusa? I-tap ang berdeng button at sabihin kung paano natapos.',
+  'The cat is down. She did not say thank you.': 'Nakababa na ang pusa. Hindi siya nagpasalamat.',
+  'Carabao asleep on the road': 'Kalabaw na tulog sa kalsada',
+  'The place changes on the way': 'Nagbabago ang lugar habang papunta',
+  'We asked it to move. It said no.': 'Pinakiusapan naming umalis. Ayaw daw niya.',
+  'The old bridge': 'Ang lumang tulay',
+  'The basketball court': 'Ang basketball court',
+  'The rice mill': 'Ang kiskisan',
+  'It is awake and walking home? Tap the green button.':
+    'Gising na at pauwi na? I-tap ang berdeng button.',
+  'The carabao is home, and asleep again.': 'Nakauwi na ang kalabaw, at tulog na ulit.',
+  'Giant kite on the church tower': 'Higanteng saranggola sa kampanaryo',
+  'The signal goes away': 'Nawawala ang signal',
+  'It took three uncles to fly it. Now it flies alone.':
+    'Tatlong tiyuhin ang nagpalipad. Ngayon, mag-isa na itong lumilipad.',
+  'The church': 'Ang simbahan',
+  'The fish port': 'Ang pantalan ng isda',
+  'The plaza': 'Ang plaza',
+  'The kite is free? Tap the green button.':
+    'Nakawala na ang saranggola? I-tap ang berdeng button.',
+  'The kite is free. The three uncles want it back.':
+    'Nakawala na ang saranggola. Gusto na itong bawiin ng tatlong tiyuhin.',
+  'Tricycle deep in the mud': 'Tricycle na lubog sa putik',
+  'Asking for more help': 'Paghingi ng dagdag na tulong',
+  'It is in up to the seat. The driver is still sitting in it.':
+    'Lubog hanggang upuan. Nakaupo pa rin ang drayber.',
+  'The market': 'Ang palengke',
+  'The rice field': 'Ang palayan',
+  'The school': 'Ang paaralan',
+  'Too heavy for you. Tap "Tell the office", and ask for more people.':
+    'Masyadong mabigat. I-tap ang "Mag-ulat sa opisina" at humingi ng dagdag na tao.',
+  'The tricycle is out. So is most of the mud.':
+    'Nakaahon na ang tricycle. Pati ang karamihan ng putik.',
+  'Angry geese at the gate': 'Galit na mga gansa sa tarangkahan',
+  'Sending an SOS': 'Pagpapadala ng SOS',
+  'There are nine of them. They know what they want.': 'Siyam sila. Alam nila ang gusto nila.',
+  'The gate of the school': 'Ang tarangkahan ng paaralan',
+  'The seawall': 'Ang seawall',
+  'The chapel': 'Ang kapilya',
+  'The geese are after you! Hold SOS until it is sent.':
+    'Hinahabol ka ng mga gansa! I-hold ang SOS hanggang maipadala.',
+  'You got away from the geese. We tell nobody.':
+    'Nakatakas ka sa mga gansa. Hindi namin ipagsasabi.',
+  'Read what and where. Then answer.': 'Basahin kung ano at saan. Saka sumagot.',
+  'You leave now? Tap the green button.': 'Aalis ka na? I-tap ang berdeng button.',
+  'You are there? Tap the green button.': 'Naroon ka na? I-tap ang berdeng button.',
+  'It is on its way to the office.': 'Papunta na ito sa opisina.',
+  'The office still calls you to be sure.': 'Tatawag pa rin ang opisina para makasiguro.',
+  'It got there, but nobody opened it yet. For real, you call now.':
+    'Dumating na, pero wala pang nagbubukas. Kung totoo, tatawag ka na ngayon.',
+  'Somebody opened it. Are you away from the geese? Say that you are safe.':
+    'May nagbukas na. Nakalayo ka na sa mga gansa? Sabihing ligtas ka na.',
+  'Read the answer, and go back to the job.': 'Basahin ang sagot, at bumalik sa trabaho.',
+  'It walked away! Say that you saw the new place.':
+    'Umalis ito! Sabihing nakita mo ang bagong lugar.',
+  'No signal. Tap as always: the phone keeps it and sends it later.':
+    'Walang signal. Mag-tap gaya ng dati: itatago ito ng phone at ipapadala mamaya.',
+  'Well done. Now finish the job.': 'Magaling. Tapusin mo na ang trabaho.',
+  '{who}: called, no answer yet': '{who}: tinawag na, wala pang sagot',
+  '{who}: coming to help you': '{who}: papunta na para tumulong sa inyo',
+  '{who}: at the scene to help you': '{who}: nasa lugar na para tumulong sa inyo',
+  '{who}: cannot come. Call the office.': '{who}: hindi makakapunta. Tawagan ang opisina.',
+  'The office sends nobody else for now. Call them if you still need help.':
+    'Wala munang ibang ipapadala ang opisina. Tawagan sila kung kailangan pa ng tulong.',
+  'Read it to me': 'Basahin sa akin',
+  'That was a hard one?': 'Mabigat ba ang trabahong iyon?',
+  'Shaking, no sleep, seeing it again: this happens to many who help others. It is not weakness.':
+    'Panginginig, hindi makatulog, paulit-ulit na nakikita: nangyayari ito sa maraming tumutulong. Hindi ito kahinaan.',
+  'Drink water, eat, rest. Stay near somebody you trust. You do not have to tell it.':
+    'Uminom ng tubig, kumain, magpahinga. Lumapit sa taong pinagkakatiwalaan mo. Hindi mo kailangang ikuwento.',
+  'Talk to somebody trained': 'Makipag-usap sa taong sanay dito',
+  'The national crisis line, day and night. Also when it does not go away.':
+    'Ang pambansang crisis line, araw at gabi. Tumawag din kung hindi ito nawawala.',
+  'Call from {network}': 'Tumawag mula sa {network}',
+  'Nobody at the office sees that you opened this page.':
+    'Hindi nakikita ng opisina na binuksan mo ang pahinang ito.',
+  'One minute, with Bantay': 'Isang minuto, kasama si Bantay',
+  'Good. Again, if you like.': 'Mabuti. Ulitin kung gusto mo.',
+  'Breathe in': 'Huminga nang malalim',
+  'Breathe out, slowly': 'Dahan-dahang ilabas',
+  'Breathe with me': 'Sabay tayong huminga',
+  'Good that you said so. They can ask someone else now.':
+    'Mabuti at sinabi mo. Makakahanap na sila ng iba.',
+  'Take a breath': 'Huminga muna',
+  'After a hard job': 'Pagkatapos ng mabigat na trabaho',
+  'The phone says who is coming. Watch the top of the page.':
+    'Sasabihin ng phone kung sino ang parating. Tingnan sa itaas ng pahina.',
+  'That was it.': 'Iyon na iyon.',
+  'A slip? For five seconds you can take it back.': 'Nagkamali ng tap? Limang segundo para bawiin.',
+  'One question: where was it?': 'Isang tanong: nasaan ito?',
+  'Right! You get the gold ring.': 'Tama! Sa iyo ang gintong singsing ng patch.',
+  'It was here: {place}. Next time, read where before you go.':
+    'Dito iyon: {place}. Sa susunod, basahin muna kung saan bago umalis.',
+  'Almost!': 'Muntik na!',
+  'You said that you cannot go': 'Sinabi mong hindi ka makakapunta',
+  'That is a good answer too. The office asks someone else at once.':
+    'Tamang sagot din iyan. May iba nang tatanungin ang opisina.',
+  'This one was about the SOS. Hold it at the scene, before you finish.':
+    'Tungkol ito sa SOS. I-hold ito sa lugar, bago tapusin.',
+  'This one was about more help. Tap "Tell the office" before you finish.':
+    'Tungkol ito sa dagdag na tulong. I-tap ang "Mag-ulat sa opisina" bago tapusin.',
+  'Another one': 'Isa pa',
+  'Try it again': 'Subukan ulit',
 
   // Time
   'just now': 'ngayon lang',

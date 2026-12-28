@@ -38,8 +38,9 @@ export function Interrupts({ children }: { children: ReactNode }) {
 
 function OnTop({ children }: { children: ReactNode }) {
   const { pathname } = useLocation()
-  const { open, ended } = useJobs()
-  if (pathname.endsWith('/sos')) return children
+  const { open, ended, sos } = useJobs()
+  // Only their own SOS. The one in practice must not keep a real call away.
+  if ([...open, ...sos].some(({ id }) => pathname === `/dispatches/${id}/sos`)) return children
   return (
     <div className={styles.whole}>
       <SosBar />

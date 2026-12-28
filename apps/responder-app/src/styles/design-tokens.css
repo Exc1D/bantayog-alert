@@ -22,6 +22,9 @@
 /* Night: the default. Not black and white, which glares in the dark. */
 :root {
   color-scheme: dark;
+  /* Practice, and nothing else. */
+  --play: #c9b6ee;
+  --play-tint: #2a2540;
   --base: #12171d;
   --card: #1a2028;
   --raised: #262f39;
@@ -52,6 +55,9 @@
 /* Sun: dark letters on white can still be read in hard sunlight. */
 :root[data-look='sun'] {
   color-scheme: light;
+  /* Practice, and nothing else. */
+  --play: #5a3f94;
+  --play-tint: #ebe4f8;
   --base: #fafbfc;
   --card: #eef1f4;
   --raised: #e1e6eb;

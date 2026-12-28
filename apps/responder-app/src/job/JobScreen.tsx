@@ -14,8 +14,7 @@ import {
 import { StatusBar } from '../components/StatusBar'
 import { Button, ButtonLink, Choices, Notice, Sheet, SteadyButton } from '../components/ui'
 import { UNDO_MS, useJobs } from '../data/Jobs'
-import type { JobNow } from '../data/job'
-import type { Stage } from '../data/job'
+import { PRACTICE_JOB, type JobNow, type Stage } from '../data/job'
 import type { Saved, Update } from '../data/outbox'
 import type { Line } from '../data/useOpenJobs'
 import { useNow } from '../hooks/useNow'
@@ -25,8 +24,10 @@ import { tryPlaceAgain, usePlaceSent } from '../data/place-sent'
 import type { Words } from '../lib/filipino'
 import { t, translated } from '../lib/language'
 import { AT_NEW_PLACE, clock, FINISHES, stageName, TO_NEW_PLACE, updateText } from '../lib/words'
+import { Road } from '../station/Road'
 import { Held, useHeld } from './Held'
 import { isToNewPlace, settleNewPlace } from './new-place'
+import { HelpLine, helpState } from './HelpLine'
 import { JobFacts } from './JobFacts'
 import { OtherJobs } from './OtherJobs'
 import { RouteLink } from './RouteLink'
@@ -55,18 +56,20 @@ export function JobScreen({ job }: { job: JobNow }) {
   }
   return (
     <div className={styles.screen}>
-      <StatusBar menu />
+      <StatusBar menu={job.id !== PRACTICE_JOB} />
       <OtherJobs job={job} />
       <main className={styles.body}>
         <StageLine job={job} now={now} />
+        {!helpState(job) && <Road at={isMoving ? 'on_the_way' : job.now} />}
         <Refused
           saved={job.refused}
           onKnow={() => {
             know(job.id)
           }}
         />
+        <HelpLine job={job} />
         <NoPlace />
-        <JobFacts job={job} />
+        <JobFacts job={job} canRead />
         <Reach key={job.id} job={job} />
         <Waiting saved={job.waiting} now={now} />
         <Told job={job} />
@@ -129,8 +132,13 @@ function FinishChoices({ jobId, onPick }: FinishChoicesProps) {
 
 const isMessage = ({ update }: Saved) => update.kind === 'say' || update.kind === 'backup'
 
+/** With an answer to it, the call for help has its own line on top. */
+const openAsk = (job: JobNow) => (helpState(job) ? undefined : job.backupAt)
+
 /** The newest thing they asked or told, once the office has it. */
-function newestTold({ says, backupAt = 0, backupWhat = 'more help' }: JobNow) {
+function newestTold(job: JobNow) {
+  const { says, backupWhat = 'more help' } = job
+  const backupAt = openAsk(job) ?? 0
   const asked: Update = { kind: 'backup', reason: backupWhat }
   const said = says && says.text !== SAFE ? says : undefined
   if (said && said.at > backupAt) return { what: translated(said.text), at: said.at }
@@ -179,7 +187,8 @@ const isWorthRepeating = ({ says, sosAt }: JobNow) =>
 
 /** Reads back what the office got, so nobody has to wonder. */
 function Told({ job }: { job: JobNow }) {
-  const { backupAt, backupWhat = 'more help' } = job
+  const { backupWhat = 'more help' } = job
+  const backupAt = openAsk(job)
   const says = isWorthRepeating(job) ? job.says : undefined
   if (!says && backupAt === undefined) return null
   return (

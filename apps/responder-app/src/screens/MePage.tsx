@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { BellOff, BellRing, CloudOff, LogOut } from 'lucide-react'
+import { BellOff, BellRing, CloudOff, LogOut, Wind } from 'lucide-react'
 import { LanguageButton } from '../components/LanguageButton'
 import { Button, Notice, Sheet } from '../components/ui'
 import { useJobs } from '../data/Jobs'
@@ -11,11 +11,13 @@ import { usePastJobs } from '../hooks/usePastJobs'
 import { ring } from '../lib/alarm'
 import { t } from '../lib/language'
 import { placeName, stageName, typeName } from '../lib/words'
+import { Garage } from '../station/Garage'
 import { Frame } from './Frame'
 import styles from './Page.module.css'
 
 export function MePage({ uid }: { uid: string }) {
   const { me } = useMe(uid)
+  const navigate = useNavigate()
   return (
     <Frame>
       <h1>{me?.name ?? t('Me')}</h1>
@@ -25,6 +27,10 @@ export function MePage({ uid }: { uid: string }) {
         </p>
       )}
       <TestSound />
+      <Garage agency={me?.agency} />
+      <Button icon={Wind} onClick={() => void navigate('/after')}>
+        {t('After a hard job')}
+      </Button>
       <LanguageButton />
       <PastJobs uid={uid} />
       <SignOut uid={uid} />

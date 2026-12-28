@@ -4,13 +4,14 @@ import { ArrowLeft, Check, CheckCheck, CloudOff, Eye, MapPinOff, Phone, Siren } 
 import { ButtonLink, Sheet, SteadyButton } from '../components/ui'
 import { useJobs } from '../data/Jobs'
 import { suspectLine } from '../data/dead-line'
-import { isWorking, type JobNow } from '../data/job'
+import { isWorking, PRACTICE_JOB, type JobNow } from '../data/job'
 import { usePlaceSent } from '../data/place-sent'
 import { useNow } from '../hooks/useNow'
 import { NATIONAL, useOffice } from '../hooks/useOffice'
 import type { Words } from '../lib/filipino'
 import { t, translated } from '../lib/language'
 import { clock } from '../lib/words'
+import { RealDanger } from '../practice/RealDanger'
 import { isUnsent, SAFE, saidSafe, type SosState } from './sos'
 import styles from './Job.module.css'
 
@@ -63,7 +64,7 @@ export function SosScreen({ job, state }: { job: JobNow; state: Shown }) {
         <When job={job} state={state} />
         {state === 'answered' && job.sosOutcome && <p>{t(ANSWERS[job.sosOutcome])}</p>}
         <WhatNow job={job} state={state} />
-        {state !== 'answered' && <WhereAmI />}
+        {job.id === PRACTICE_JOB ? <RealDanger /> : state !== 'answered' && <WhereAmI />}
         <HowAmI job={job} state={state} onOver={goHome} />
       </div>
       <div className={`${styles.sosDock ?? ''} ${isUnsent(state) ? (styles.callNow ?? '') : ''}`}>

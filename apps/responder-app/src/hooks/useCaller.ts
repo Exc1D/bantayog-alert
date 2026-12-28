@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { doc, onSnapshot } from 'firebase/firestore'
 import { db } from '../app/firebase'
+import { PRACTICE_JOB } from '../data/job'
 import { forgetAll, recall, remember } from '../lib/remember'
 
 const STORE = 'caller:'
@@ -30,21 +31,20 @@ function toCaller(value: unknown): Caller {
  */
 export function useCaller(jobId: string): Caller {
   const [caller, setCaller] = useState(() => toCaller(recall(storeOf(jobId))))
-  useEffect(
-    () =>
-      onSnapshot(
-        doc(db, 'dispatch_contacts', jobId),
-        (snapshot) => {
-          if (snapshot.metadata.fromCache && !snapshot.exists()) return
-          const next = toCaller(snapshot.data())
-          remember(storeOf(jobId), next.phone || next.words ? next : null)
-          setCaller(next)
-        },
-        (err) => {
-          console.error('[caller] cannot read the number', err)
-        },
-      ),
-    [jobId],
-  )
+  useEffect(() => {
+    if (jobId === PRACTICE_JOB) return
+    return onSnapshot(
+      doc(db, 'dispatch_contacts', jobId),
+      (snapshot) => {
+        if (snapshot.metadata.fromCache && !snapshot.exists()) return
+        const next = toCaller(snapshot.data())
+        remember(storeOf(jobId), next.phone || next.words ? next : null)
+        setCaller(next)
+      },
+      (err) => {
+        console.error('[caller] cannot read the number', err)
+      },
+    )
+  }, [jobId])
   return caller
 }

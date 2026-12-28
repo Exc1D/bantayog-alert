@@ -1,0 +1,285 @@
+.station {
+  position: relative;
+  flex: none;
+  height: clamp(128px, 25dvh, 210px);
+  overflow: hidden;
+  border-radius: 20px;
+}
+
+.view {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* A bright picture must not blind anyone at night. */
+:root:not([data-look='sun']) :is(.view, .station > .ride, .dog) {
+  filter: brightness(0.82) saturate(0.82);
+}
+
+.ride {
+  position: absolute;
+  right: 3%;
+  bottom: 5%;
+  width: 41%;
+  max-width: 190px;
+  animation: arrive 0.9s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+@keyframes arrive {
+  from {
+    transform: translateX(-70%);
+    opacity: 0;
+  }
+}
+
+.bantay {
+  position: absolute;
+  bottom: 2%;
+  left: 2%;
+  height: 62%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.dog {
+  display: block;
+  width: auto;
+  height: 100%;
+}
+
+.hop {
+  animation: hop 0.45s ease-out;
+}
+
+@keyframes hop {
+  40% {
+    transform: translateY(-14%) scale(0.97, 1.04);
+  }
+}
+
+/* He is glad to see them, and then he sits still: moving pictures cost battery. */
+.dog [class~='bantay-tail'] {
+  transform-box: view-box;
+  transform-origin: 138px 192px;
+  animation: wag 0.32s ease-in-out 10 alternate;
+}
+
+@keyframes wag {
+  from {
+    transform: rotate(-9deg);
+  }
+
+  to {
+    transform: rotate(9deg);
+  }
+}
+
+.top {
+  display: flex;
+  position: absolute;
+  inset: 8px 8px auto;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.bubble {
+  position: relative;
+  min-width: 0;
+  margin: 0;
+  padding: 7px 11px;
+  border-radius: 14px;
+  background: #fffaf0;
+  color: #1d2730;
+  font-size: min(0.9375rem, 4.4vw);
+  font-weight: 700;
+  line-height: 1.2;
+  animation: pop 0.25s ease-out;
+}
+
+/* The point of the bubble, to who says it. */
+.bubble::after {
+  position: absolute;
+  top: calc(100% - 1px);
+  left: 38px;
+  border: 7px solid transparent;
+  border-top-color: #fffaf0;
+  border-bottom: 0;
+  content: '';
+}
+
+.play,
+.rest {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  margin-left: auto;
+  padding: 0 14px;
+  border: 2px solid var(--play);
+  border-radius: 26px;
+  background: var(--play-tint);
+  color: var(--text);
+  font-size: 1.0625rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.rest {
+  border-color: var(--line);
+  background: var(--raised);
+}
+
+.play:active,
+.rest:active {
+  transform: scale(0.96);
+}
+
+/* The buttons to call must stay in sight on a small phone. */
+@media (max-height: 42em) {
+  .station {
+    height: 112px;
+  }
+
+  /* No room for words over his ears. */
+  .bubble {
+    display: none;
+  }
+}
+
+@keyframes pop {
+  from {
+    transform: scale(0.85);
+    opacity: 0;
+  }
+}
+
+/* The way of a job: from the station to the place, in one look. */
+.road {
+  position: relative;
+  flex: none;
+  height: 44px;
+  margin: 0 2px;
+}
+
+.road::before {
+  position: absolute;
+  right: 0;
+  bottom: 3px;
+  left: 0;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--edge);
+  content: '';
+}
+
+.stop {
+  position: absolute;
+  bottom: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--line);
+}
+
+.stop:nth-child(1) {
+  left: 0;
+}
+
+.stop:nth-child(2) {
+  left: calc(50% - 5px);
+}
+
+.flag {
+  position: absolute;
+  right: -2px;
+  bottom: 4px;
+  color: var(--soft);
+}
+
+.onRoad {
+  position: absolute;
+  bottom: 5px;
+  left: 0;
+  width: 62px;
+  filter: saturate(0.75);
+  transition: left 0.9s cubic-bezier(0.3, 0, 0.2, 1);
+}
+
+.onRoad[data-at='on_the_way'] {
+  left: calc(50% - 31px);
+}
+
+.onRoad[data-at='at_scene'] {
+  left: calc(100% - 90px);
+}
+
+/* Facts come first. The road is only there when there is room for it. */
+@media (max-height: 45em) {
+  .road {
+    display: none;
+  }
+}
+
+.rides {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.rides legend {
+  margin-bottom: 10px;
+  font-size: 1.3125rem;
+  font-weight: 700;
+}
+
+.rides button {
+  display: grid;
+  gap: 4px;
+  padding: 10px 6px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--raised);
+  color: var(--text);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.15;
+  cursor: pointer;
+}
+
+.rides button[aria-pressed='true'] {
+  border-color: var(--info);
+  background: var(--info-tint);
+  outline: 2px solid var(--info);
+}
+
+.patches {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Only for a screen reader. */
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.patches svg {
+  width: 100%;
+  height: auto;
+}

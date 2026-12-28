@@ -42,12 +42,22 @@
 .state {
   display: grid;
   gap: 8px;
-  padding: 18px 16px;
+  padding: 14px 16px;
   border-radius: 20px;
   background: var(--card);
 }
 
-.state > svg {
+.stateTitle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.stateTitle svg {
+  flex: none;
+}
+
+.state svg {
   color: var(--go);
 }
 
@@ -57,7 +67,7 @@
   background: var(--warn-tint);
 }
 
-.unreachable > svg {
+.unreachable svg {
   color: var(--warn);
 }
 
@@ -201,4 +211,56 @@
   width: 1px;
   height: 1px;
   opacity: 0;
+}
+
+.breathe {
+  display: grid;
+  gap: 14px;
+  justify-items: stretch;
+  padding: 18px;
+  border-radius: 20px;
+  background: var(--card);
+}
+
+.breathe p {
+  margin: 0;
+  font-size: 1.375rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* It grows with the breath in, and sinks with the breath out. */
+.lungs {
+  display: grid;
+  width: 150px;
+  height: 150px;
+  margin: 8px auto;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--info-tint);
+  transform: scale(0.82);
+}
+
+.lungs[data-way='in'] {
+  transform: scale(1.08);
+  transition: transform 4s ease-in-out;
+}
+
+.lungs[data-way='out'] {
+  transition: transform 6s ease-in-out;
+}
+
+.breather {
+  width: 92px;
+  height: auto;
+}
+
+.onlyHere {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.onlyHere svg {
+  flex: none;
 }

@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { X, type LucideIcon } from 'lucide-react'
 import type { Words } from '../lib/filipino'
+import { tick } from '../lib/alarm'
 import { t, translated } from '../lib/language'
 import styles from './ui.module.css'
 
@@ -117,7 +118,9 @@ export function SteadyButton({ onClick, ...rest }: LookProps & ComponentProps<'b
     <Button
       onPointerDown={onPointerDown}
       onClick={(event) => {
-        if (isMeant(event)) onClick?.(event)
+        if (!isMeant(event)) return
+        onClick?.(event)
+        tick()
       }}
       {...rest}
     />

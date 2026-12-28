@@ -40,6 +40,11 @@ const STAGES: Record<string, Stage> = {
   timed_out: 'too_late',
 }
 
+/** The id of the made-up job in practice. The server knows no job like this. */
+export const PRACTICE_JOB = 'practice'
+
+const HELP = ['called', 'coming', 'there', 'cannot_come'] as const
+
 export interface Job {
   id: string
   reportId: string
@@ -72,6 +77,10 @@ export interface Job {
   sosOutcome?: 'safe' | 'help_there'
   backupAt?: number
   backupWhat?: string
+  /** Who was sent after they asked. The office's word, never a guess. */
+  help?: { state: (typeof HELP)[number]; who: string[]; at: number }
+  /** The office said that nobody else is needed. */
+  handledAt?: number
   replacedAt?: number
   /** The last thing this team told the office. Proof that it arrived. */
   says?: { text: string; at: number; gotAt?: number }
@@ -107,6 +116,13 @@ function toSays(value: unknown): Job['says'] {
   return { text: said, at: toMillis(at) ?? 0, gotAt: toMillis(gotAt) ?? toMillis(at) ?? 0 }
 }
 
+function toHelp(value: unknown): Job['help'] {
+  const { state, who, at } = record(value)
+  const known = HELP.find((one) => one === state)
+  if (!known) return undefined
+  return { state: known, who: Array.isArray(who) ? who.map(text) : [], at: toMillis(at) ?? 0 }
+}
+
 const toOutcome = (value: unknown) => (value === 'safe' || value === 'help_there' ? value : null)
 
 function toSos(doc: Record<string, unknown>) {
@@ -119,6 +135,7 @@ const TIMES = {
   sosSeenAt: 'sosSeenAt',
   backupAt: 'backupRequestedAt',
   replacedAt: 'supersededAt',
+  handledAt: 'handledAt',
 } as const
 
 function toTimes(doc: Record<string, unknown>) {
@@ -140,6 +157,7 @@ export function toJob(id: string, doc: Record<string, unknown>): Job {
   const location = toLocation(incident.location)
   const news = toNews(doc.tell)
   const says = toSays(doc.says)
+  const help = toHelp(doc.help)
   const sosOutcome = toOutcome(doc.sosOutcome)
   const status = text(doc.status)
   return {
@@ -160,6 +178,7 @@ export function toJob(id: string, doc: Record<string, unknown>): Job {
     answerBy: toMillis(doc.acknowledgementDeadlineAt) ?? 0,
     ...(news && { news }),
     ...(says && { says }),
+    ...(help && { help }),
     ...(sosOutcome && { sosOutcome }),
     ...(text(doc.backupReason) && { backupWhat: text(doc.backupReason) }),
     ...(doc.sosOpen === true && toSos(doc)),

@@ -36,6 +36,7 @@ describe.each(Object.entries(LOOKS))('the colors for %s', (_, colors) => {
     ['on-go', 'go'],
     ['on-look', 'look'],
     ['warn', 'card'],
+    ['text', 'play-tint'],
   ])('%s can be read on %s', (letters, under) => {
     expect(contrast(colors[letters], colors[under])).toBeGreaterThanOrEqual(7)
   })
@@ -46,6 +47,10 @@ describe.each(Object.entries(LOOKS))('the colors for %s', (_, colors) => {
       expect(contrast(colors[edge], colors.card)).toBeGreaterThanOrEqual(3)
     },
   )
+
+  it('practice is seen as practice', () => {
+    expect(contrast(colors.play, colors['play-tint'])).toBeGreaterThanOrEqual(4.5)
+  })
 
   it('an SOS that was not sent can be read', () => {
     expect(contrast(colors['on-danger'], colors.danger)).toBeGreaterThanOrEqual(5.5)

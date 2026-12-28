@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Ban, Eye, MessageCircleWarning, Send, UsersRound, type LucideIcon } from 'lucide-react'
 import { Button, Choices, Sheet, SteadyButton } from '../components/ui'
+import { PRACTICE_JOB } from '../data/job'
 import type { Update } from '../data/outbox'
 import { forgetWords, readWords, saveWords } from '../lib/draft'
 import type { Words } from '../lib/filipino'
@@ -74,9 +75,12 @@ export function TellSheet({ jobId, onTell, onClose }: Props) {
           {t(name)}
         </SteadyButton>
       ))}
-      <SteadyButton start icon={Eye} onClick={() => void navigate('/report')}>
-        {t('I see another emergency')}
-      </SteadyButton>
+      {/* That page is real, also in the middle of a practice. */}
+      {jobId !== PRACTICE_JOB && (
+        <SteadyButton start icon={Eye} onClick={() => void navigate('/report')}>
+          {t('I see another emergency')}
+        </SteadyButton>
+      )}
     </Sheet>
   )
 }

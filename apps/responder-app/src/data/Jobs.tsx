@@ -24,7 +24,7 @@ export const NO_JOB = 'none'
 /** A slip can be taken back for this long. */
 export const UNDO_MS = 5_000
 
-interface Jobs {
+export interface Jobs {
   /** Whose jobs these are. */
   uid: string
   /** The most urgent first: a call that waits for an answer, then the newest. */
@@ -47,7 +47,8 @@ interface Jobs {
   closeSos: (job: JobNow) => void
 }
 
-const JobsContext = createContext<Jobs | null>(null)
+/** Practice puts its own made-up jobs here. */
+export const JobsContext = createContext<Jobs | null>(null)
 
 /** What an alert on the lock screen asks for. */
 const ANSWERS: Update['kind'][] = ['accept', 'decline', 'seen']

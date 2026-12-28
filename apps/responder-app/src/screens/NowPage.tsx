@@ -16,7 +16,8 @@ import {
 import { Button, ButtonLink, Choices, Notice, Sheet } from '../components/ui'
 import { useJobs } from '../data/Jobs'
 import { isWorking } from '../data/job'
-import { lastJob } from '../data/seen-jobs'
+import type { Update } from '../data/outbox'
+import { lastJob, lastTold } from '../data/seen-jobs'
 import { useReach, type Reachable } from '../data/Reach'
 import { useMe, type Duty, type Me } from '../data/useMe'
 import type { Line } from '../data/useOpenJobs'
@@ -25,6 +26,9 @@ import { useOfficialAlerts } from '../hooks/useOfficialAlerts'
 import { useOffice } from '../hooks/useOffice'
 import type { Words } from '../lib/filipino'
 import { t, translated } from '../lib/language'
+import { recall } from '../lib/remember'
+import { rideOf } from '../station/my-ride'
+import { Station, type StationMood } from '../station/Station'
 import { ago } from '../lib/words'
 import { Held, LastTold, useHeld } from '../job/Held'
 import { JobScreen } from '../job/JobScreen'
@@ -52,6 +56,7 @@ function NoJob({ uid }: { uid: string }) {
   return (
     <Frame foot={last && <SosButton job={last} />}>
       <JustNow uid={uid} />
+      <Home known={{ me, isKnown, line, reach, isEnding }} uid={uid} />
       <Reachability
         {...{ me, isKnown, line, reach, setDuty }}
         isEnding={isEnding}
@@ -154,7 +159,7 @@ const ENDING: Problem = {
 const CHECKING: Problem = { icon: LoaderCircle, title: 'Checking…', text: 'One moment.' }
 const READY: Problem = {
   ...{ icon: CircleCheck, title: 'You can be called' },
-  text: 'No job now. This phone rings when the office needs you. Keep its sound on.',
+  text: 'This phone rings when the office needs you. Keep its sound on.',
 }
 
 interface ReachabilityProps {
@@ -166,6 +171,31 @@ interface ReachabilityProps {
   reach: Reachable
   onTurnOn: () => void
   setDuty: (duty: Duty, reason?: string) => void
+}
+
+/** The body comes down slowly. For so long the first page offers rest, and not practice. */
+const BACK_MS = 2 * 60 * 60_000
+
+/** They finished a job a moment ago, or had to stop. */
+function isJustBack(uid: string, now: number): boolean {
+  const told = recall(lastTold(uid)) as { update: Update; at: number } | null
+  if (told?.update.kind !== 'finish' && told?.update.kind !== 'stop') return false
+  return now - told.at < BACK_MS
+}
+
+function moodOf(known: Known, isBack: boolean): StationMood {
+  const { me } = known
+  if (me && me.duty !== 'available') return 'resting'
+  if (stateOf(known) === CHECKING || known.isEnding) return 'checking'
+  if (problemOf(known)) return 'trouble'
+  return isBack ? 'back' : 'ready'
+}
+
+function Home({ known, uid }: { known: Known; uid: string }) {
+  const now = useNow()
+  const { me } = known
+  const mood = moodOf(known, isJustBack(uid, now))
+  return <Station mood={mood} ride={rideOf(me?.agency)} townId={me?.townId} now={now} />
 }
 
 const NOT_READY = `${styles.state ?? ''} ${styles.unreachable ?? ''}`
@@ -184,8 +214,10 @@ function Reachability({ onTurnOn, setDuty, ...known }: ReachabilityProps) {
   return (
     <>
       <section className={title === READY.title ? styles.state : NOT_READY} role="status">
-        <Icon size={56} strokeWidth={2.2} aria-hidden="true" />
-        <h1>{t(title)}</h1>
+        <div className={styles.stateTitle}>
+          <Icon size={36} strokeWidth={2.4} aria-hidden="true" />
+          <h1>{t(title)}</h1>
+        </div>
         <p className={styles.text}>{t(text)}</p>
         {fix && (
           <Button

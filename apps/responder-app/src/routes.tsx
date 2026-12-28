@@ -6,11 +6,15 @@ import {
   useOutletContext,
 } from 'react-router-dom'
 import { useAccount } from './data/account'
+import { PRACTICE_JOB } from './data/job'
 import { Interrupts } from './job/Interrupts'
 import { JobPage, SosPage } from './job/JobPage'
 import { useLanguage } from './lib/language'
 import { LoginPage } from './pages/LoginPage'
 import { TotpEnrollmentPage } from './pages/TotpEnrollmentPage'
+import { PracticeLayout } from './practice/PracticeLayout'
+import { PracticeJobPage, PracticePage, PracticeSosPage } from './practice/PracticePage'
+import { AfterPage } from './screens/AfterPage'
 import { AroundPage } from './screens/AroundPage'
 import { Gate } from './screens/Gate'
 import { MePage } from './screens/MePage'
@@ -49,12 +53,21 @@ const router = createBrowserRouter([
     element: <Protected />,
     children: [
       { path: '/', element: <Now /> },
+      {
+        element: <PracticeLayout />,
+        children: [
+          { path: '/practice', element: <PracticePage /> },
+          { path: `/dispatches/${PRACTICE_JOB}`, element: <PracticeJobPage /> },
+          { path: `/dispatches/${PRACTICE_JOB}/sos`, element: <PracticeSosPage /> },
+        ],
+      },
       { path: '/dispatches/:dispatchId', element: <JobPage /> },
       { path: '/dispatches/:dispatchId/sos', element: <SosPage /> },
       { path: '/report', element: <ReportPage /> },
       { path: '/around', element: <AroundPage /> },
       { path: '/alerts', element: <WarningsPage /> },
       { path: '/me', element: <Me /> },
+      { path: '/after', element: <AfterPage /> },
       { path: '*', element: <Navigate to="/" replace /> },
     ],
   },
