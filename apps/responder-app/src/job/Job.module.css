@@ -26,6 +26,13 @@
   overflow-y: auto;
 }
 
+/* On the smallest phones the SOS under it must stay in sight. */
+@media (max-height: 36em) {
+  .body {
+    flex-basis: 200px;
+  }
+}
+
 .doubt {
   display: flex;
   align-items: flex-start;
@@ -323,6 +330,26 @@
   color: var(--on-look);
   font-size: min(1.5rem, 7.5vw);
   font-weight: 700;
+}
+
+/* On amber. It is not an answer, so it is not where the answers are. */
+.later {
+  flex: none;
+  width: auto;
+  min-height: 52px;
+  margin-left: auto;
+  padding: 6px 14px;
+  border-color: var(--on-look);
+  background: none;
+  color: var(--on-look);
+  font-size: min(1.0625rem, 5vw);
+}
+
+.asks {
+  flex: none;
+  padding-right: 10px;
+  font-size: min(1.3125rem, 5.8vw);
+  line-height: 1.2;
 }
 
 /* No word is cut, however large the letters are set. */

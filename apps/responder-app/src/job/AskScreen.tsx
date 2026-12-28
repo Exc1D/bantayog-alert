@@ -51,9 +51,14 @@ export function AskScreen({ asked: { ask, job }, onLater, onSaid }: Props) {
   return (
     <div className={styles.screen}>
       <StatusBar />
-      <div className={styles.banner} role="alert">
+      <div className={`${styles.banner ?? ''} ${styles.asks ?? ''}`}>
         <Icon size={28} aria-hidden="true" />
-        <span>{isTask(ask) ? t('The office asks you to do this') : t('The office asks you')}</span>
+        <span role="alert">
+          {isTask(ask) ? t('The office asks you to do this') : t('The office asks you')}
+        </span>
+        <SteadyButton className={styles.later} onClick={onLater}>
+          {t('Later')}
+        </SteadyButton>
       </div>
       <main className={styles.body}>
         <h1 className={styles.question}>{askText(ask.words)}</h1>
@@ -70,9 +75,8 @@ export function AskScreen({ asked: { ask, job }, onLater, onSaid }: Props) {
             say(A_PHOTO, keepPhoto(uid, file))
           }}
         >
-          <SteadyButton onClick={onLater}>{t('Later')}</SteadyButton>
+          {job && <SosButton job={job} />}
         </Answers>
-        {job && <SosButton job={job} />}
       </div>
     </div>
   )
@@ -113,7 +117,7 @@ interface AnswersProps {
   ask: AskNow
   onSay: (text: string) => void
   onPhoto: (file: File) => void
-  /** "Later" */
+  /** The SOS, at the right as on the job: on a small phone a row of its own was out of sight. */
   children: ReactNode
 }
 
@@ -153,7 +157,7 @@ function Answers({ ask, onSay, onPhoto, children }: AnswersProps) {
   return (
     <>
       {first}
-      <div className={styles.two}>
+      <div className={children ? styles.two : styles.stack}>
         {button(cannot)}
         {children}
       </div>

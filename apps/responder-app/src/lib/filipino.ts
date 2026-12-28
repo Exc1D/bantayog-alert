@@ -528,7 +528,7 @@ export const FILIPINO = {
   'OK, doing it': 'OK, gagawin ko na',
   Done: 'Tapos na',
   "I can't do it": 'Hindi ko magagawa',
-  Later: 'Mamaya na',
+  Later: 'Mamaya',
   'Show them a photo': 'Magpakita ng litrato',
   'A photo is not sent yet. It goes by itself.':
     'May litratong hindi pa naipapadala. Kusa itong ipapadala.',
