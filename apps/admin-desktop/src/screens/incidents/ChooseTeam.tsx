@@ -8,8 +8,11 @@ import { rankChoices, type Choice, type Incident, type Place } from '../../lib/i
 import { townName, type Scope } from '../../lib/scope'
 import { distance, teamStatus } from '../../lib/words'
 import { Button, Tag, Tick } from '../../ui/ui'
+import { usePaused } from '../../ui/usePaused'
 
 const SHOWN = 3
+/** A finger that is already on its way down. */
+const MOVED_MS = 500
 const NOWHERE = new Map<string, Place>()
 
 /**
@@ -150,8 +153,10 @@ function useSteady(choices: Choice[], located: boolean) {
   const hold = () => {
     setIsTouched(true)
   }
+  // Whoever is new comes last and moves nobody.
+  const order = (held ?? choices).map(uidOf).join()
   return {
-    steady,
+    ...{ steady, order },
     handlers: {
       onPointerEnter: hold,
       onFocus: hold,
@@ -180,7 +185,9 @@ export function ChooseTeam({
 }) {
   const { scope } = useLive()
   const [all, setAll] = useState(false)
-  const { steady, handlers } = useSteady(choices, located)
+  const { steady, order, handlers } = useSteady(choices, located)
+  // When the distances come the rows change places once. A tick then is for another person.
+  const [hasMoved] = usePaused(order, MOVED_MS)
   if (steady.length === 0) {
     return (
       <div className="rounded-lg border border-dashed border-line p-4">
@@ -200,6 +207,7 @@ export function ChooseTeam({
     ({ responder }, i) => all || i < SHOWN || picked.includes(responder.uid),
   )
   const toggle = (uid: string) => {
+    if (hasMoved) return
     if (one) onPick([uid])
     else onPick(picked.includes(uid) ? picked.filter((id) => id !== uid) : [...picked, uid])
   }
