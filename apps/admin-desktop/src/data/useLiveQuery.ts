@@ -53,7 +53,7 @@ export function useLiveQuery<T>(
         setResult({ key, items, ready: true, failed: false, cached })
       },
       (err) => {
-        console.error(`[live] ${key}`, err)
+        console.error('[live]', key, err)
         setResult((previous) => ({
           key,
           items: previous.key === key ? previous.items : [],

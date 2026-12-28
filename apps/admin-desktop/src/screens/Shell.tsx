@@ -114,41 +114,168 @@ function Tabs({ waiting, place }: { waiting: number; place: 'top' | 'bottom' }) 
   )
 }
 
-export function Shell() {
-  const { signOut } = useAuth()
-  const { scope, stale, ready, line } = useLive()
-  const notices = useNotices()
-  const { name, level } = useOfficeName()
-  const { isSeen, markSeen } = useSeen()
-  const { waiting, keys, arrivals } = useWaiting()
-  const ring = keys.filter((key) => !isSeen(key))
-  // A line that dies rings once. After that the bar says it.
-  const lost = line.down ? [`no-line:${String(line.heardAt)}`] : []
-  const alarm = useAlarm(ring, [...arrivals, ...lost])
-  const [searching, setSearching] = useState(false)
-  const [warning, setWarning] = useState<{ townId?: string; incidentId?: string } | null>(null)
-  const canWarn = scope.level !== 'agency'
-
-  useEffect(() => {
-    document.title = `${waiting > 0 ? `(${String(waiting)}) ` : ''}Bantayog Command`
-  }, [waiting])
-
+/** Ctrl K, or Command K on a Mac. */
+function useFindKey(search: () => void) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
-        setSearching(true)
+        search()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => {
       window.removeEventListener('keydown', onKey)
     }
-  }, [])
+  }, [search])
+}
 
+function NoLineBar() {
+  const { stale, ready, line } = useLive()
+  if (!stale || !ready) return null
+  return (
+    <p
+      role="status"
+      className="flex items-center justify-center gap-2 bg-warn px-4 py-2 text-center font-semibold text-black"
+    >
+      <WifiOff size={18} className="shrink-0" aria-hidden="true" />
+      <span>
+        No connection. This may be old
+        {line.down && <> (last update {clockTime(line.heardAt)})</>}. Use radio or phone until it is
+        back.
+      </span>
+    </p>
+  )
+}
+
+function TopBar({
+  alarm,
+  ringing,
+  waiting,
+  onFind,
+  onWarn,
+  onLeave,
+}: {
+  alarm: ReturnType<typeof useAlarm>
+  ringing: boolean
+  waiting: number
+  onFind: () => void
+  onWarn: () => void
+  onLeave: () => void
+}) {
+  const { scope } = useLive()
+  const { name, level } = useOfficeName()
+  return (
+    <header className="flex h-16 shrink-0 items-center gap-3 border-b border-line bg-panel px-4 lg:gap-5">
+      <div className="min-w-0 leading-tight lg:min-w-fit">
+        <p className="truncate text-[16px] font-bold">{name}</p>
+        <p className="truncate text-[13px] text-quiet">{level}</p>
+      </div>
+      <Tabs waiting={waiting} place="top" />
+      <div className="ml-auto flex items-center gap-1 sm:gap-2">
+        <button
+          type="button"
+          onClick={onFind}
+          className="flex h-11 items-center gap-2 rounded-lg border border-line bg-base px-3 text-soft hover:text-ink"
+        >
+          <Search size={18} aria-hidden="true" />
+          <span className="sr-only sm:not-sr-only">Find</span>
+          <kbd className="hidden whitespace-nowrap rounded bg-raised px-1.5 py-0.5 text-[12px] text-quiet 2xl:block">
+            Ctrl K
+          </kbd>
+        </button>
+        {scope.level !== 'agency' && (
+          <Button look="stop" onClick={onWarn} className="hidden whitespace-nowrap sm:inline-flex">
+            <Megaphone size={18} aria-hidden="true" />
+            <span>
+              Warn<span className="sr-only xl:not-sr-only"> the public</span>
+            </span>
+          </Button>
+        )}
+        <AlarmButton alarm={alarm} ringing={ringing} />
+        <Button look="bare" onClick={onLeave} title="Sign out" className="px-3">
+          <LogOut size={18} aria-hidden="true" />
+          <span className="sr-only 2xl:not-sr-only">Sign out</span>
+        </Button>
+      </div>
+    </header>
+  )
+}
+
+function FindWindow({ onClose, onLeave }: { onClose: () => void; onLeave: () => void }) {
+  const notices = useNotices()
+  return (
+    <WindowGuard
+      onBroken={() => {
+        onClose()
+        notices.failed('Find stopped working. Everything else still works.')
+      }}
+    >
+      <SearchBox onClose={onClose} onSignOut={onLeave} />
+    </WindowGuard>
+  )
+}
+
+interface About {
+  townId?: string
+  incidentId?: string
+}
+
+function WarnWindow({ about, onClose }: { about: About; onClose: () => void }) {
+  const notices = useNotices()
+  return (
+    <WindowGuard
+      onBroken={() => {
+        onClose()
+        notices.failed(
+          'The warning window stopped working. Look at Public info to see if your warning went out.',
+        )
+      }}
+    >
+      <WarnDialog about={about} onClose={onClose} />
+    </WindowGuard>
+  )
+}
+
+function useWaitingTitle(waiting: number) {
+  useEffect(() => {
+    document.title = `${waiting > 0 ? `(${String(waiting)}) ` : ''}Bantayog Command`
+  }, [waiting])
+}
+
+/** The two windows that can open from any page. */
+function useWindows() {
+  const [searching, setSearching] = useState(false)
+  const [warning, setWarning] = useState<About | null>(null)
+  const search = useCallback(() => {
+    setSearching(true)
+  }, [])
+  const stopSearch = useCallback(() => {
+    setSearching(false)
+  }, [])
   const warnPublic = useCallback<Office['warnPublic']>((about) => {
     setWarning(about ?? {})
   }, [])
+  const stopWarning = useCallback(() => {
+    setWarning(null)
+  }, [])
+  return { searching, search, stopSearch, warning, warnPublic, stopWarning }
+}
+
+export function Shell() {
+  const { signOut } = useAuth()
+  const { ready, line } = useLive()
+  const notices = useNotices()
+  const { isSeen, markSeen } = useSeen()
+  const { waiting, keys, arrivals } = useWaiting()
+  const ring = keys.filter((key) => !isSeen(key))
+  // A line that dies rings once. After that the bar says it.
+  const lost = line.down ? [`no-line:${String(line.heardAt)}`] : []
+  const alarm = useAlarm(ring, [...arrivals, ...lost])
+  const { searching, search, stopSearch, warning, warnPublic, stopWarning } = useWindows()
+  useWaitingTitle(waiting)
+  useFindKey(search)
+
   const office = useMemo(() => ({ warnPublic, markSeen, isSeen }), [warnPublic, markSeen, isSeen])
   const leave = useCallback(() => {
     signOut().catch(notices.failed)
@@ -158,97 +285,24 @@ export function Shell() {
     <OfficeContext.Provider value={office}>
       <div className="flex h-dvh flex-col overflow-clip">
         <SosBar />
-        {stale && ready && (
-          <p
-            role="status"
-            className="flex items-center justify-center gap-2 bg-warn px-4 py-2 text-center font-semibold text-black"
-          >
-            <WifiOff size={18} className="shrink-0" aria-hidden="true" />
-            <span>
-              No connection. This may be old
-              {line.down && <> (last update {clockTime(line.heardAt)})</>}. Use radio or phone until
-              it is back.
-            </span>
-          </p>
-        )}
-        <header className="flex h-16 shrink-0 items-center gap-3 border-b border-line bg-panel px-4 lg:gap-5">
-          <div className="min-w-0 leading-tight lg:min-w-fit">
-            <p className="truncate text-[16px] font-bold">{name}</p>
-            <p className="truncate text-[13px] text-quiet">{level}</p>
-          </div>
-          <Tabs waiting={waiting} place="top" />
-          <div className="ml-auto flex items-center gap-1 sm:gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setSearching(true)
-              }}
-              className="flex h-11 items-center gap-2 rounded-lg border border-line bg-base px-3 text-soft hover:text-ink"
-            >
-              <Search size={18} aria-hidden="true" />
-              <span className="sr-only sm:not-sr-only">Find</span>
-              <kbd className="hidden whitespace-nowrap rounded bg-raised px-1.5 py-0.5 text-[12px] text-quiet 2xl:block">
-                Ctrl K
-              </kbd>
-            </button>
-            {canWarn && (
-              <Button
-                look="stop"
-                onClick={() => {
-                  warnPublic()
-                }}
-                className="hidden whitespace-nowrap sm:inline-flex"
-              >
-                <Megaphone size={18} aria-hidden="true" />
-                <span>
-                  Warn<span className="sr-only xl:not-sr-only"> the public</span>
-                </span>
-              </Button>
-            )}
-            <AlarmButton alarm={alarm} ringing={ring.length > 0} />
-            <Button look="bare" onClick={leave} title="Sign out" className="px-3">
-              <LogOut size={18} aria-hidden="true" />
-              <span className="sr-only 2xl:not-sr-only">Sign out</span>
-            </Button>
-          </div>
-        </header>
+        <NoLineBar />
+        <TopBar
+          alarm={alarm}
+          ringing={ring.length > 0}
+          waiting={waiting}
+          onFind={search}
+          onWarn={() => {
+            warnPublic()
+          }}
+          onLeave={leave}
+        />
         <TroubleBar />
         {ready ? <Outlet /> : <NotLoaded />}
         <NoticeBar />
         <Tabs waiting={waiting} place="bottom" />
       </div>
-      {searching && (
-        <WindowGuard
-          onBroken={() => {
-            setSearching(false)
-            notices.failed('Find stopped working. Everything else still works.')
-          }}
-        >
-          <SearchBox
-            onClose={() => {
-              setSearching(false)
-            }}
-            onSignOut={leave}
-          />
-        </WindowGuard>
-      )}
-      {warning && (
-        <WindowGuard
-          onBroken={() => {
-            setWarning(null)
-            notices.failed(
-              'The warning window stopped working. Look at Public info to see if your warning went out.',
-            )
-          }}
-        >
-          <WarnDialog
-            about={warning}
-            onClose={() => {
-              setWarning(null)
-            }}
-          />
-        </WindowGuard>
-      )}
+      {searching && <FindWindow onClose={stopSearch} onLeave={leave} />}
+      {warning && <WarnWindow about={warning} onClose={stopWarning} />}
     </OfficeContext.Provider>
   )
 }

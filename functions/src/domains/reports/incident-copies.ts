@@ -47,28 +47,36 @@ export async function readCopies(
   return { dispatches: dispatches.docs, requests: requests.docs }
 }
 
-/** Where the caller is does not change what a team has to do. */
-const aboutPeople = (life: DispatchLifeSafety | undefined) =>
-  JSON.stringify({ ...life, reporterOnScene: undefined })
+const peopleIn = ({ ops }: Known) => {
+  const life = lifeSafetyFromOps(ops)
+  return {
+    trapped: life?.trapped === true,
+    hurt: life?.injured === true,
+    // Where the caller is does not change what a team has to do.
+    all: JSON.stringify({ ...life, reporterOnScene: undefined }),
+  }
+}
 
-function newsBetween(before: Known, after: Known): TeamNews[] {
-  const [was, is] = [lifeSafetyFromOps(before.ops), lifeSafetyFromOps(after.ops)]
+function newsOfPeople(before: Known, after: Known) {
+  const [was, is] = [peopleIn(before), peopleIn(after)]
+  const trapped = is.trapped && !was.trapped
+  const hurt = is.hurt && !was.hurt
+  const takenOut = (was.trapped && !is.trapped) || (was.hurt && !is.hurt)
+  const people = !trapped && !hurt && !takenOut && was.all !== is.all
+  return { trapped, hurt, taken_out: takenOut, people }
+}
+
+function newsOfPlace(before: Known, after: Known) {
   const [from, to] = [placeOf(before), placeOf(after)]
-  const trapped = is?.trapped === true && was?.trapped !== true
-  const hurt = is?.injured === true && was?.injured !== true
-  const takenOut =
-    (was?.trapped === true && is?.trapped !== true) ||
-    (was?.injured === true && is?.injured !== true)
   const moved = JSON.stringify(from.location) !== JSON.stringify(to.location)
   const described = from.landmark !== to.landmark || (from.doubt && !to.doubt)
+  return { place: moved, unsure: to.doubt && !from.doubt, landmark: !moved && described }
+}
+
+function newsBetween(before: Known, after: Known): TeamNews[] {
   const news: Record<TeamNews, boolean> = {
-    trapped,
-    hurt,
-    taken_out: takenOut,
-    people: !trapped && !hurt && !takenOut && aboutPeople(was) !== aboutPeople(is),
-    place: moved,
-    unsure: to.doubt && !from.doubt,
-    landmark: !moved && described,
+    ...newsOfPeople(before, after),
+    ...newsOfPlace(before, after),
   }
   return teamNewsSchema.options.filter((one) => news[one])
 }
@@ -85,12 +93,13 @@ function untold(
   doubt: boolean,
 ) {
   const { what: earlier = [] } = (dispatch.tell ?? {}) as { what?: TeamNews[] }
+  const isStillTrue: Partial<Record<TeamNews, boolean>> = {
+    trapped: life?.trapped === true,
+    hurt: life?.injured === true,
+    unsure: doubt,
+  }
   return teamNewsSchema.options.filter(
-    (one) =>
-      (earlier.includes(one) || news.includes(one)) &&
-      (one !== 'trapped' || life?.trapped) &&
-      (one !== 'hurt' || life?.injured) &&
-      (one !== 'unsure' || doubt),
+    (one) => (earlier.includes(one) || news.includes(one)) && isStillTrue[one] !== false,
   )
 }
 

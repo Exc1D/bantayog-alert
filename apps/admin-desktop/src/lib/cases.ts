@@ -24,12 +24,14 @@ export interface Case extends About {
 
 const DAY = 24 * 60 * 60_000
 
+const lifeSafetyIn = (request: HelpRequest | undefined, teams: Team[]) =>
+  request?.incident?.lifeSafety ?? teams.find((team) => team.lifeSafety)?.lifeSafety
+
 /** The request says more than a team's own copy, but there may be only a team. */
 function about(id: string, request: HelpRequest | undefined, teams: Team[]): About {
   const own = teams.find((team) => team.incident)?.incident
   const townId = (request ?? teams[0])?.townId ?? ''
-  const lifeSafety =
-    request?.incident?.lifeSafety ?? teams.find((team) => team.lifeSafety)?.lifeSafety
+  const lifeSafety = lifeSafetyIn(request, teams)
   const unknown: What = { type: 'other', severity: 'medium', town: townName(townId), barangay: '' }
   return {
     ...(request?.incident ?? own ?? unknown),
@@ -59,16 +61,18 @@ export function ownTroubles({ teams, requests, sos }: Around, now: number): Trou
 export const needsSomeone = ({ troubles }: Pick<Case, 'troubles'>) =>
   troubles.filter((trouble) => !isNews(trouble))
 
+const idleGroup = (teams: Team[]) => (teams.some(isWorking) ? 'moving' : 'past')
+
 function toCase(id: string, around: Around, now: number): Case {
   const { teams, requests } = around
   // Requests arrive newest first; an older one for the same incident is history.
   const request = requests[0]
   const state = request && requestState(request, now)
-  const going = teams.some(isWorking)
   const troubles = ownTroubles(around, now)
+  const isTheirTurn = state === 'pending' || troubles.length > 0
   return {
     ...about(id, request, teams),
-    group: state === 'pending' || troubles.length > 0 ? 'answer' : going ? 'moving' : 'past',
+    group: isTheirTurn ? 'answer' : idleGroup(teams),
     troubles,
     teams,
     at: request?.createdAt ?? teams[0]?.sentAt ?? 0,

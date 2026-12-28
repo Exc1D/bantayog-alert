@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useParams } from 'react-router-dom'
 import { XCircle } from 'lucide-react'
 import { declineRequest, markHandled } from '../../data/actions'
@@ -190,6 +190,9 @@ interface StepProps {
   onRefuse: () => void
 }
 
+const sendLabel = (who: string, open: HelpRequest | undefined) =>
+  who && `${open?.status === 'pending' ? 'Yes. ' : ''}Send ${who}`
+
 function Answer({ found, onRefuse }: StepProps) {
   const now = useNow()
   const { choices, located, names } = useChoices(found)
@@ -200,6 +203,7 @@ function Answer({ found, onRefuse }: StepProps) {
   const send = useSend(names)
   const who = picked.length > 2 ? count(picked.length, 'person', 'people') : names(picked)
   const open = openRequest(found, now)
+  const isTheirsAlready = open?.status === 'accepted' && found.teams.some(isWorking)
   if (busy && stale && going) {
     return (
       <section aria-label="Next step" className={STEP}>
@@ -218,7 +222,7 @@ function Answer({ found, onRefuse }: StepProps) {
         </div>
       </section>
       <SendButton
-        label={who && `${open?.status === 'pending' ? 'Yes. ' : ''}Send ${who}`}
+        label={sendLabel(who, open)}
         busy={busy}
         paused={paused}
         onSend={() => {
@@ -226,11 +230,7 @@ function Answer({ found, onRefuse }: StepProps) {
           void run(() => send(found.id, picked, open?.id))
         }}
       />
-      <CannotSend
-        found={found}
-        onRefuse={onRefuse}
-        open={open?.status === 'accepted' && found.teams.some(isWorking) ? undefined : open}
-      />
+      <CannotSend found={found} onRefuse={onRefuse} open={isTheirsAlready ? undefined : open} />
     </>
   )
 }
@@ -248,32 +248,40 @@ function useHeard({ id, request }: Case) {
   }, [keys, markSeen])
 }
 
+function Said({ children }: { children: ReactNode }) {
+  return (
+    <p className="rounded-xl border border-line bg-panel px-4 py-3 font-semibold">{children}</p>
+  )
+}
+
+const refusal = (request: HelpRequest | undefined) =>
+  request?.declinedReason && `“${request.declinedReason}”`
+
 function CaseStep({ found, onRefuse }: StepProps) {
   const now = useNow()
-  const { request, group, teams } = found
-  const lost = needsSomeone(found)
-  const finished = lost.every(({ kind }) => kind === 'sos') && !teams.some(isWorking)
-  if (group === 'answer' && !openRequest(found, now) && finished) {
+  const { request, group } = found
+  if (group === 'moving') return null
+  if (group === 'past') {
+    return <Said>{[pastWord(found, now), refusal(request)].filter(Boolean).join(': ')}</Said>
+  }
+  if (isOnlySos(found, now)) {
     return (
-      <p className="rounded-xl border border-line bg-panel px-4 py-3 font-semibold">
+      <Said>
         Your team’s work here has ended, but their SOS has no answer yet. Use the red bar.
-      </p>
+      </Said>
     )
   }
   // Our team is going, and only has to be told something. That has its own box.
   const asked = request && requestState(request, now) === 'pending'
-  if (group === 'answer' && !asked && lost.length === 0) return null
-  if (group === 'answer') {
-    return <Answer key={request?.id ?? found.id} found={found} onRefuse={onRefuse} />
-  }
-  if (group !== 'past') return null
-  return (
-    <p className="rounded-xl border border-line bg-panel px-4 py-3 font-semibold">
-      {pastWord(found, now)}
-      {request?.declinedReason && `: “${request.declinedReason}”`}
-    </p>
-  )
+  if (!asked && needsSomeone(found).length === 0) return null
+  return <Answer key={request?.id ?? found.id} found={found} onRefuse={onRefuse} />
 }
+
+/** Nobody is asked for and nobody is going, but someone still waits for an answer to an SOS. */
+const isOnlySos = (found: Case, now: number) =>
+  !openRequest(found, now) &&
+  needsSomeone(found).every(({ kind }) => kind === 'sos') &&
+  !found.teams.some(isWorking)
 
 function CaseDetail({ found }: { found: Case }) {
   useHeard(found)

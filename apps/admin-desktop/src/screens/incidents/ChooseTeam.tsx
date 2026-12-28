@@ -1,4 +1,4 @@
-import { useMemo, useState, type FocusEvent } from 'react'
+import { useId, useMemo, useState, type FocusEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { PhoneCall } from 'lucide-react'
 import { useLive } from '../../data/LiveData'
@@ -56,6 +56,29 @@ function reasonFor({ nearest, code, fits, before }: Choice, level: Scope['level'
   return fits ? 'Right agency for this' : null
 }
 
+function ChoiceTags({
+  choice: { responder, before },
+  reason,
+  gone,
+}: {
+  choice: Choice
+  reason: string | null
+  gone: boolean
+}) {
+  return (
+    <span className="flex shrink-0 flex-col items-end gap-1">
+      {gone && <Tag>No longer free</Tag>}
+      {reason && <Tag tone="good">{reason}</Tag>}
+      {before && <Tag tone="warn">{teamStatus(before)}</Tag>}
+      {!responder.canReceiveAlerts && (
+        <Tag tone="warn">
+          <PhoneCall size={13} aria-hidden="true" /> Call them too
+        </Tag>
+      )}
+    </span>
+  )
+}
+
 function ChoiceRow({
   choice,
   picked,
@@ -73,14 +96,17 @@ function ChoiceRow({
   located: boolean
   onToggle: () => void
 }) {
-  const { responder, code, km, before, local } = choice
+  const id = useId()
+  const { responder, code, km, local } = choice
   const missing = located ? 'distance not known' : 'Getting the distance…'
   const where = local ? missing : `from ${townName(responder.townId)}, ${missing}`
   return (
     <label
+      htmlFor={id}
       className={`flex min-h-14 items-center gap-3 rounded-lg border px-3 py-2 ${gone ? 'border-line text-quiet' : 'cursor-pointer'} ${picked ? 'border-info bg-info/10' : 'border-line hover:bg-raised'}`}
     >
       <Tick
+        id={id}
         type={one ? 'radio' : 'checkbox'}
         checked={picked}
         disabled={gone}
@@ -92,16 +118,7 @@ function ChoiceRow({
           {code} · {km === undefined ? where : `${distance(km)} away`}
         </span>
       </span>
-      <span className="flex shrink-0 flex-col items-end gap-1">
-        {gone && <Tag>No longer free</Tag>}
-        {reason && <Tag tone="good">{reason}</Tag>}
-        {before && <Tag tone="warn">{teamStatus(before)}</Tag>}
-        {!responder.canReceiveAlerts && (
-          <Tag tone="warn">
-            <PhoneCall size={13} aria-hidden="true" /> Call them too
-          </Tag>
-        )}
-      </span>
+      <ChoiceTags choice={choice} reason={reason} gone={gone} />
     </label>
   )
 }

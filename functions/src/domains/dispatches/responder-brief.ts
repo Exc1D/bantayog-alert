@@ -125,6 +125,15 @@ export function writeDispatchContact(
  * apps parse it as one.
  */
 export async function eraseReporterDetails(db: Firestore, reportId: string): Promise<void> {
+  await eraseFromOps(db, reportId)
+  await eraseFromHistory(db, reportId)
+  const contacts = await db.collection('dispatch_contacts').where('reportId', '==', reportId).get()
+  for (const contact of contacts.docs) await contact.ref.update({ phone: null })
+  await eraseFromDispatches(db, reportId)
+  await eraseFromRequests(db, reportId)
+}
+
+async function eraseFromOps(db: Firestore, reportId: string): Promise<void> {
   const opsRef = db.collection('report_ops').doc(reportId)
   const ops = (await opsRef.get()).data()
   await eraseFromJoined(db, reportId, ops)
@@ -137,17 +146,18 @@ export async function eraseReporterDetails(db: Firestore, reportId: string): Pro
     // runs unchanged against the rules-unit-testing client in tests.
     await opsRef.update({ triage: without(triage, SENSITIVE_TRIAGE_FIELDS) })
   }
+}
 
-  // The history repeats those words, and keeps the old ones to put back.
+/** The history repeats those words, and keeps the old ones to put back. */
+async function eraseFromHistory(db: Firestore, reportId: string): Promise<void> {
   const events = await db.collection('report_events').where('reportId', '==', reportId).get()
   for (const event of events.docs) {
     const before = asRecord(event.data().before)
     if (before) await event.ref.update({ reason: null, before: { ...before, landmark: '' } })
   }
+}
 
-  const contacts = await db.collection('dispatch_contacts').where('reportId', '==', reportId).get()
-  for (const contact of contacts.docs) await contact.ref.update({ phone: null })
-
+async function eraseFromDispatches(db: Firestore, reportId: string): Promise<void> {
   const dispatches = await db.collection('dispatches').where('reportId', '==', reportId).get()
   for (const dispatch of dispatches.docs) {
     const data = dispatch.data()
@@ -159,7 +169,9 @@ export async function eraseReporterDetails(db: Firestore, reportId: string): Pro
     if (incident && 'landmark' in incident) update.incident = without(incident, ['landmark'])
     if (Object.keys(update).length > 0) await dispatch.ref.update(update)
   }
+}
 
+async function eraseFromRequests(db: Firestore, reportId: string): Promise<void> {
   const requests = await db
     .collection('agency_assistance_requests')
     .where('reportId', '==', reportId)

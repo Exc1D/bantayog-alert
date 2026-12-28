@@ -32,7 +32,7 @@ export function useTownContact(townId: string): TownContact | undefined {
         setKnown({ townId, contact })
       },
       (err) => {
-        console.error(`[live] hotline of ${townId}`, err)
+        console.error('[live] hotline of', townId, err)
         retry = setTimeout(() => {
           setAttempt((n) => n + 1)
         }, RETRY_MS)

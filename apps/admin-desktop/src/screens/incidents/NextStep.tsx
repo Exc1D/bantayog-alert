@@ -62,8 +62,12 @@ function Card({
   )
 }
 
-function answerOf(request: HelpRequest, teams: Team[], now: number): { tone: Tone; text: string } {
-  const own = teams.filter((team) => team.agencyId === request.agencyId)
+interface Said {
+  tone: Tone
+  text: string
+}
+
+function answerOf(request: HelpRequest, teams: Team[], now: number): Said {
   const state = requestState(request, now)
   if (state === 'declined') return { tone: 'warn', text: 'Said no' }
   if (state === 'expired') {
@@ -71,7 +75,14 @@ function answerOf(request: HelpRequest, teams: Team[], now: number): { tone: Ton
   }
   if (state === 'pending') return { tone: 'info', text: 'Asked, waiting' }
   if (state === 'withdrawn') return { tone: 'quiet', text: 'Taken back' }
-  // An agency says yes by sending someone. It counts once that person says yes.
+  return answerOfTeam(
+    teams.filter((team) => team.agencyId === request.agencyId),
+    now,
+  )
+}
+
+/** An agency says yes by sending someone. It counts once that person says yes. */
+function answerOfTeam(own: Team[], now: number): Said {
   const going = own.filter(isWorking)
   if (going.some((team) => !isWaitingForAnswer(team))) return { tone: 'good', text: 'Said yes' }
   if (going.some((team) => !isLate(team, now))) {
@@ -208,6 +219,20 @@ interface SendCardProps {
   sending: Sending
 }
 
+function SendingCard({ going, stale }: { going: Going; stale: boolean }) {
+  return stale ? (
+    <Card title="The connection was lost">
+      <SentUnsure {...going} />
+    </Card>
+  ) : (
+    <Card title={`Sending ${going.who}…`}>
+      <p role="status" className="text-soft">
+        Keep this page open for a moment.
+      </p>
+    </Card>
+  )
+}
+
 function SendCard(props: SendCardProps) {
   const { incident, teams, check, title, hint, troubles, ways, onSent, sending } = props
   const { choices, located, names } = useChoices(incident)
@@ -227,22 +252,7 @@ function SendCard(props: SendCardProps) {
   const who = picked.length > 2 ? `${String(picked.length)} people` : names(picked)
 
   // The list updates while they are being sent. Only the people chosen are shown.
-  if (going && stale) {
-    return (
-      <Card title="The connection was lost">
-        <SentUnsure {...going} />
-      </Card>
-    )
-  }
-  if (going) {
-    return (
-      <Card title={`Sending ${going.who}…`}>
-        <p role="status" className="text-soft">
-          Keep this page open for a moment.
-        </p>
-      </Card>
-    )
-  }
+  if (going) return <SendingCard going={going} stale={stale} />
   const go = () => {
     let left = picked
     sending.start()

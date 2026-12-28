@@ -73,15 +73,17 @@ function entry(
 
 // The report follows its team, so these would say everything twice.
 const FROM_THE_TEAM = ['assigned', 'acknowledged', 'en_route', 'on_scene', 'resolved']
+const SAID_ELSEWHERE = ['report_submitted', ...FROM_THE_TEAM]
+
+const newsOf = ({ news }: DocumentData) =>
+  teamNewsSchema.options.filter((one) => Array.isArray(news) && news.includes(one))
 
 function reportEntry(data: DocumentData, putBack?: PutBack): Entry | null {
   const what = text(data.eventType) ?? text(data.to)
-  if (!what || what === 'report_submitted' || FROM_THE_TEAM.includes(what)) return null
+  if (!what || SAID_ELSEWHERE.includes(what)) return null
   // Going back to 'verified' only says that the last team left.
   if (what === 'verified' && FROM_THE_TEAM.includes(String(data.from))) return null
-  const news = teamNewsSchema.options.filter(
-    (one) => Array.isArray(data.news) && data.news.includes(one),
-  )
+  const news = newsOf(data)
   return {
     ...entry(data, what, { whoUid: data.actor }),
     ...(typeof data.movedKm === 'number' && { movedKm: data.movedKm }),
@@ -149,6 +151,14 @@ function teamEntries(reportId: string, events: DocumentData[]): Entry[] {
 
 const SAID_SILENT: readonly unknown[] = ['deadline_exceeded', 'needs_admin', 'timed_out']
 
+/** Still no answer, or one that came after the time was up. */
+function wasLate(team: DocumentData, deadline: number): boolean {
+  if (['pending', ...SAID_SILENT].includes(String(team.status))) return true
+  const stoppedAt: unknown = team.status === 'cancelled' ? team.lastStatusAt : team.supersededAt
+  const endedAt = team.acceptedAt ?? team.acknowledgedAt ?? stoppedAt ?? team.statusUpdatedAt
+  return Number(endedAt) > deadline
+}
+
 /**
  * Nobody writes anything down at the moment someone's time runs out, so their
  * silence is read from the dispatch itself.
@@ -161,17 +171,13 @@ function silences(
   return dispatches.flatMap((doc) => {
     const team = doc.data()
     const deadline = Number(team.acknowledgementDeadlineAt)
-    const waiting = ['pending', ...SAID_SILENT].includes(String(team.status))
-    const stoppedAt: unknown = team.status === 'cancelled' ? team.lastStatusAt : team.supersededAt
-    const endedAt = team.acceptedAt ?? team.acknowledgedAt ?? stoppedAt ?? team.statusUpdatedAt
-    const silent = waiting || Number(endedAt) > deadline
     const isSaid = events.some(
       (event) =>
         event.dispatchId === doc.id &&
         millis(event.at) >= Number(team.dispatchedAt) &&
         (SAID_SILENT.includes(event.type) || SAID_SILENT.includes(event.to)),
     )
-    if (!(deadline <= now) || !silent || isSaid) return []
+    if (!(deadline <= now) || !wasLate(team, deadline) || isSaid) return []
     const { uid, agencyId } = (team.assignedTo ?? {}) as DocumentData
     return [entry({ at: deadline, agencyId }, 'deadline_exceeded', { teamUid: uid })]
   })

@@ -6,7 +6,7 @@ import { addResponder, pauseAccount, removeAccount, resumeAccount, setDuty } fro
 import { useLive } from '../data/LiveData'
 import { useNow } from '../data/useNow'
 import { agencyCode, isWorking, type Responder, type Team } from '../lib/incidents'
-import { TOWNS, townName } from '../lib/scope'
+import { TOWNS, townName, type Scope } from '../lib/scope'
 import { matches } from '../lib/find'
 import { teamNow } from '../lib/words'
 import { Button, Dialog, DialogButtons, Field, Page, Select, Tag } from '../ui/ui'
@@ -32,19 +32,28 @@ function placeOf(responder: Responder, team: Team | undefined): Place {
   return responder.availability === 'busy' ? 'busy' : 'off'
 }
 
+const alreadyDone = (name: string) => ({
+  gone: `${name} was already removed.`,
+  isPaused: `${name} is already paused.`,
+  isBack: `${name} can already sign in again.`,
+})
+
+/** What someone else did to this account since the window opened. */
+function changedMeanwhile({ name, paused }: Responder, now: Responder | undefined): string | null {
+  const { gone, isPaused, isBack } = alreadyDone(name)
+  if (!now || !(now.active || now.paused)) return gone
+  if (now.paused === paused) return null
+  return now.paused ? isPaused : isBack
+}
+
 /** `responder` stays as it was when this opened, so no button changes its meaning. */
 function AccountDialog({ responder, onClose }: { responder: Responder; onClose: () => void }) {
   const { responders } = useLive()
   const [removing, setRemoving] = useState(false)
   const { name, uid, paused } = responder
+  const { gone, isPaused, isBack } = alreadyDone(name)
   const now = responders.find((one) => one.uid === uid)
-  const isPaused = `${name} is already paused.`
-  const isBack = `${name} can already sign in again.`
-  const isThere = now && (now.active || now.paused)
-  const gone = `${name} was already removed.`
-  const changed = now?.paused ? isPaused : isBack
-  const over = !isThere ? gone : now.paused === paused ? null : changed
-  const { act, busy, isOver } = useWindow(onClose, over)
+  const { act, busy, isOver } = useWindow(onClose, changedMeanwhile(responder, now))
   if (isOver) return null
   if (removing) {
     return (
@@ -268,6 +277,12 @@ function AddDialog({ onClose }: { onClose: () => void }) {
   )
 }
 
+function whose(scope: Scope): string {
+  if (scope.level === 'agency') return 'Your agency’s people, in every town.'
+  if (scope.level === 'province') return 'Everyone in the province.'
+  return `Everyone who can be sent in ${townName(scope.townId)}.`
+}
+
 export default function RespondersScreen() {
   const { scope, responders, teams, agencies } = useLive()
   const [params, setParams] = useSearchParams()
@@ -299,16 +314,11 @@ export default function RespondersScreen() {
       ),
     )
     .sort((a, b) => a.name.localeCompare(b.name))
-  const whose = {
-    agency: 'Your agency’s people, in every town.',
-    town: `Everyone who can be sent in ${scope.level === 'town' ? townName(scope.townId) : 'town'}.`,
-    province: 'Everyone in the province.',
-  }[scope.level]
 
   return (
     <Page
       title="Responders"
-      hint={whose}
+      hint={whose(scope)}
       action={
         <Button
           look="act"
@@ -343,11 +353,10 @@ export default function RespondersScreen() {
           />
         )}
       </div>
-      {shown.length === 0 && (
-        <Nothing title={staff.length === 0 ? 'No responders yet.' : 'Nobody matches.'}>
-          {staff.length === 0 && 'Add the first one to be able to send help.'}
-        </Nothing>
+      {staff.length === 0 && (
+        <Nothing title="No responders yet.">Add the first one to be able to send help.</Nothing>
       )}
+      {staff.length > 0 && shown.length === 0 && <Nothing title="Nobody matches." />}
       {PLACES.map(({ id, title, hint }) => {
         const rows = shown.filter((r) => placeOf(r, teamOf.get(r.uid)) === id)
         if (rows.length === 0) return null

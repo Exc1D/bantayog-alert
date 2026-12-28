@@ -1,4 +1,4 @@
-import type { Firestore } from 'firebase-admin/firestore'
+import type { DocumentData, Firestore } from 'firebase-admin/firestore'
 import { z } from 'zod'
 import {
   agencyAssistanceRequestDocSchema,
@@ -8,6 +8,7 @@ import {
 } from '@bantayog/shared-validators'
 import { writeReportEvent } from '../reports/report-event.js'
 import { reportedAt } from '../reports/report-time.js'
+import { reportInTown } from '../reports/town-report.js'
 import { adminCallable, onceForAdmin, type AdminDeps } from '../shared/admin-callable.js'
 import { coversTown, isActiveTeamStatus } from './dispatch-scope.js'
 import { readTeamsInTrouble, writeMovedOn } from './moved-on.js'
@@ -84,9 +85,41 @@ function incidentCopy(
   }
 }
 
+type RequestDeps = AdminDeps<z.infer<typeof requestSchema>>
+
+function newRequest(
+  { reportId, agencyId, message = '', actor, now }: RequestDeps,
+  report: DocumentData,
+  brief: ResponderBrief,
+  shortCode: unknown,
+) {
+  const nowMs = now.toMillis()
+  const { lifeSafety } = brief
+  const atRisk = lifeSafety?.trapped === true || lifeSafety?.injured === true
+  return agencyAssistanceRequestDocSchema.parse({
+    reportId,
+    requestedByMunicipalId: actor.uid,
+    requestedByMunicipality: report.municipalityId as string,
+    targetAgencyId: agencyId,
+    requestType: REQUEST_TYPES.find((type) => type === shortCode) ?? 'OTHER',
+    message,
+    priority: lifeSafety || report.severity === 'high' ? 'urgent' : 'normal',
+    status: 'pending',
+    fulfilledByDispatchIds: [],
+    createdAt: nowMs,
+    expiresAt: nowMs + (atRisk ? URGENT_LIFETIME_MS : REQUEST_LIFETIME_MS),
+    schemaVersion: 1,
+    incident: incidentCopy(report, brief, nowMs),
+  })
+}
+
+const isStillOpen = (request: DocumentData | undefined, nowMs: number) =>
+  request?.status === 'accepted' ||
+  (request?.status === 'pending' && (request.expiresAt as number) > nowMs)
+
 export async function requestAgencyHelpCore(
   db: Firestore,
-  deps: AdminDeps<z.infer<typeof requestSchema>>,
+  deps: RequestDeps,
 ): Promise<{ requestId: string; status: 'pending' }> {
   const nowMs = deps.now.toMillis()
   return onceForAdmin(db, 'requestAgencyHelp', deps, () =>
@@ -96,49 +129,22 @@ export async function requestAgencyHelpCore(
         tx.get(reportRef),
         tx.get(db.collection('agencies').doc(deps.agencyId)),
       ])
-      const report = reportSnap.data()
-      if (!report) throw new BantayogError(BantayogErrorCode.NOT_FOUND, 'Report not found')
+      const report = reportInTown(reportSnap, deps.actor.claims)
       if (!agencySnap.exists) {
         throw new BantayogError(BantayogErrorCode.NOT_FOUND, 'Agency not found')
-      }
-      if (!coversTown(deps.actor.claims, report.municipalityId)) {
-        throw new BantayogError(BantayogErrorCode.FORBIDDEN, 'Report not in your municipality')
       }
       assertCanAskForHelp(report.status as ReportStatus)
 
       // One request per agency per incident, so a double tap cannot ask twice.
       const requestId = deps.reportId + '_' + deps.agencyId
       const ref = db.collection('agency_assistance_requests').doc(requestId)
-      const existing = (await tx.get(ref)).data()
-      const stillOpen =
-        existing?.status === 'accepted' ||
-        (existing?.status === 'pending' && (existing.expiresAt as number) > nowMs)
-      if (stillOpen) {
+      if (isStillOpen((await tx.get(ref)).data(), nowMs)) {
         throw new BantayogError(BantayogErrorCode.CONFLICT, 'This agency was already asked')
       }
       const inTrouble = await readTeamsInTrouble(tx, db, deps.reportId, nowMs)
       const brief = await readResponderBrief(tx, db, deps.reportId)
-      const atRisk = brief.lifeSafety?.trapped === true || brief.lifeSafety?.injured === true
-      const shortCode: unknown = agencySnap.data()?.shortCode
       writeMovedOn(tx, inTrouble, nowMs)
-      tx.set(
-        ref,
-        agencyAssistanceRequestDocSchema.parse({
-          reportId: deps.reportId,
-          requestedByMunicipalId: deps.actor.uid,
-          requestedByMunicipality: report.municipalityId as string,
-          targetAgencyId: deps.agencyId,
-          requestType: REQUEST_TYPES.find((type) => type === shortCode) ?? 'OTHER',
-          message: deps.message ?? '',
-          priority: brief.lifeSafety || report.severity === 'high' ? 'urgent' : 'normal',
-          status: 'pending',
-          fulfilledByDispatchIds: [],
-          createdAt: nowMs,
-          expiresAt: nowMs + (atRisk ? URGENT_LIFETIME_MS : REQUEST_LIFETIME_MS),
-          schemaVersion: 1,
-          incident: incidentCopy(report, brief, nowMs),
-        }),
-      )
+      tx.set(ref, newRequest(deps, report, brief, agencySnap.data()?.shortCode))
       writeReportEvent(tx, db, {
         eventType: 'agency_asked',
         reportId: deps.reportId,

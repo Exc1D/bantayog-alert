@@ -105,13 +105,14 @@ function useCheckAtDeadline(deadlines: (number | undefined)[], heardAt: number, 
   }, [next, check])
 }
 
-export function LiveData({ scope, children }: { scope: Scope; children: ReactNode }) {
-  const key =
-    scope.level === 'province'
-      ? 'province'
-      : scope.level === 'town'
-        ? `town:${scope.townId}`
-        : `agency:${scope.agencyId}`
+function keyOf(scope: Scope): string {
+  if (scope.level === 'province') return 'province'
+  return scope.level === 'town' ? `town:${scope.townId}` : `agency:${scope.agencyId}`
+}
+
+/** Everything this office may see, kept up to date by the server. */
+function useLists(scope: Scope) {
+  const key = keyOf(scope)
 
   // Agencies cannot read reports. They see an incident through the request a
   // town sends them, or through the team they sent.
@@ -171,7 +172,24 @@ export function LiveData({ scope, children }: { scope: Scope; children: ReactNod
       ),
     toHelpRequest,
   )
+  return { reports, teams, sos, responders, requests }
+}
 
+function gather(sent: Team[], asked: HelpRequest[], sos: Team[]): Map<string, Around> {
+  const map = new Map<string, Around>()
+  const at = (id: string) => {
+    const found = map.get(id) ?? { teams: [], requests: [], sos: [] }
+    map.set(id, found)
+    return found
+  }
+  for (const team of sent) at(team.incidentId).teams.push(team)
+  for (const request of asked) at(request.incidentId).requests.push(request)
+  for (const team of sos) at(team.incidentId).sos.push(team)
+  return map
+}
+
+export function LiveData({ scope, children }: { scope: Scope; children: ReactNode }) {
+  const { reports, teams, sos, responders, requests } = useLists(scope)
   const agencies = useAgencies()
   const lists = [reports, teams, sos, responders, requests]
   // One list that is refused must not hide the others. Without any, nothing is known.
@@ -198,18 +216,7 @@ export function LiveData({ scope, children }: { scope: Scope; children: ReactNod
   )
   const sent = useMemo(() => withLine(teams.items, answerBy, line), [teams.items, line])
   const asked = useMemo(() => withLine(requests.items, expiresAt, line), [requests.items, line])
-  const byIncident = useMemo(() => {
-    const map = new Map<string, Around>()
-    const at = (id: string) => {
-      const found = map.get(id) ?? { teams: [], requests: [], sos: [] }
-      map.set(id, found)
-      return found
-    }
-    for (const team of sent) at(team.incidentId).teams.push(team)
-    for (const request of asked) at(request.incidentId).requests.push(request)
-    for (const team of sos.items) at(team.incidentId).sos.push(team)
-    return map
-  }, [sent, asked, sos.items])
+  const byIncident = useMemo(() => gather(sent, asked, sos.items), [sent, asked, sos.items])
   const respondersById = useMemo(
     () => new Map(responders.items.map((responder) => [responder.uid, responder])),
     [responders.items],

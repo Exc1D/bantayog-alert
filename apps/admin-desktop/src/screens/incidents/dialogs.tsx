@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   askAgency,
@@ -262,6 +262,102 @@ export function JoinDialog(props: Props) {
   )
 }
 
+interface Other {
+  other: Incident
+  km: number | undefined
+}
+
+/** Every other open report of the town: those we can measure, then those we cannot. */
+function othersInTown(incident: Incident, incidents: Incident[], likely: Incident[]) {
+  const all = incidents
+    .filter(
+      (other) => other.id !== incident.id && other.townId === incident.townId && !other.partial,
+    )
+    .map((other) => ({ other, km: kmApart(incident, other), likely: likely.includes(other) }))
+  // Nothing says that these are close by. The same kind, around the same time, comes first.
+  const unlike = ({ other }: Other) =>
+    Number(other.type !== incident.type) * DAY_MS + Math.abs(other.reportedAt - incident.reportedAt)
+  return {
+    measured: all
+      .filter(({ km }) => km !== undefined)
+      .sort((a, b) => Number(b.likely) - Number(a.likely) || (a.km ?? 0) - (b.km ?? 0))
+      .slice(0, SHOWN_OTHERS),
+    unmeasured: all
+      .filter(({ km }) => km === undefined)
+      .sort((a, b) => unlike(a) - unlike(b))
+      .slice(0, SHOWN_OTHERS),
+  }
+}
+
+/** What joining these will do, said before it is done. */
+function JoinPreview({
+  keep,
+  gone,
+  alsoHasTeam,
+}: {
+  keep: Incident | undefined
+  gone: Incident[]
+  alsoHasTeam: boolean
+}) {
+  return (
+    <div aria-live="polite" className="mt-3 space-y-1 text-[15px]">
+      {alsoHasTeam && (
+        <p className="text-warn">
+          Teams are already going to two of these. Untick one, or stop its team first.
+        </p>
+      )}
+      {keep && gone.length > 0 && !alsoHasTeam && (
+        <p>
+          {gone.length + 1} reports become one:{' '}
+          <strong>{inWords({ ...keep, ...worstOf([keep, ...gone]) })}</strong>
+        </p>
+      )}
+      {gone.filter(isLifeAtRisk).map((one) => (
+        <p key={one.id} className="font-semibold text-warn">
+          {inWords(one)}: join only if these are the same people.
+        </p>
+      ))}
+    </div>
+  )
+}
+
+function OthersToTick({
+  measured,
+  unmeasured,
+  tick,
+}: ReturnType<typeof othersInTown> & { tick: (one: Other) => ReactNode }) {
+  if (measured.length + unmeasured.length === 0) {
+    return <p className="text-soft">There is no other open report in this town.</p>
+  }
+  return (
+    <fieldset>
+      <legend className="mb-2 text-soft">Tick every report about this same incident.</legend>
+      <div className="max-h-[44dvh] space-y-2 overflow-y-auto">
+        {measured.map(tick)}
+        {unmeasured.length > 0 && (
+          <p className="pt-2 font-semibold text-warn">
+            We cannot tell how far these are. Ask the callers before you join.
+          </p>
+        )}
+        {unmeasured.map(tick)}
+      </div>
+    </fieldset>
+  )
+}
+
+function toggled(ids: Set<string>, id: string): Set<string> {
+  const next = new Set(ids)
+  if (!next.delete(id)) next.add(id)
+  return next
+}
+
+/** Empty when everyone means the same place, or when these cannot be joined. */
+const placesToAsk = (keep: Incident | undefined, gone: Incident[], alsoHasTeam: boolean) =>
+  keep && !alsoHasTeam ? placesToChoose(keep, gone) : []
+
+const awayWords = (km: number | undefined) =>
+  km === undefined ? 'distance not known' : `${distance(km)} away`
+
 function JoinForm({
   incident,
   act,
@@ -274,44 +370,27 @@ function JoinForm({
   const [ticked, setTicked] = useState(
     () => new Set(safeToJoin(incident, likely).map((other) => other.id)),
   )
-  const all = incidents
-    .filter(
-      (other) => other.id !== incident.id && other.townId === incident.townId && !other.partial,
-    )
-    .map((other) => ({ other, km: kmApart(incident, other), likely: likely.includes(other) }))
-  const measured = all
-    .filter(({ km }) => km !== undefined)
-    .sort((a, b) => Number(b.likely) - Number(a.likely) || (a.km ?? 0) - (b.km ?? 0))
-    .slice(0, SHOWN_OTHERS)
-  // Nothing says that these are close by. The same kind, around the same time, comes first.
-  const unlike = ({ other }: { other: Incident }) =>
-    Number(other.type !== incident.type) * DAY_MS + Math.abs(other.reportedAt - incident.reportedAt)
-  const unmeasured = all
-    .filter(({ km }) => km === undefined)
-    .sort((a, b) => unlike(a) - unlike(b))
-    .slice(0, SHOWN_OTHERS)
+  const { measured, unmeasured } = othersInTown(incident, incidents, likely)
   const others = [...measured, ...unmeasured]
   const together = [
     incident,
     ...others.map(({ other }) => other).filter(({ id }) => ticked.has(id)),
   ]
-  const tick = ({ other, km }: { other: Incident; km: number | undefined }) => (
+  const tick = ({ other, km }: Other) => (
     <SameTick
       key={other.id}
       report={other}
-      away={km === undefined ? 'distance not known' : `${distance(km)} away`}
+      away={awayWords(km)}
       ticked={ticked.has(other.id)}
       onToggle={() => {
-        const next = new Set(ticked)
-        if (!next.delete(other.id)) next.add(other.id)
-        setTicked(next)
+        setTicked(toggled(ticked, other.id))
       }}
     />
   )
   const [keep, ...gone] = keepFirst(together, teamsOn)
-  const alsoHasTeam = gone.find((one) => teamsOn(one.id).some(isWorking))
-  const inDanger = gone.filter(isLifeAtRisk)
-  const places = keep && !alsoHasTeam ? placesToChoose(keep, gone) : []
+  const alsoHasTeam = gone.some((one) => teamsOn(one.id).some(isWorking))
+  const isNoneTicked = gone.length === 0
+  const places = placesToAsk(keep, gone, alsoHasTeam)
   const [askPlace, setAskPlace] = useState(false)
   const join = async (placeFrom?: string) => {
     if (!keep) return
@@ -337,49 +416,15 @@ function JoinForm({
   }
   return (
     <Dialog title="Which reports are the same?" onClose={onClose}>
-      {others.length === 0 ? (
-        <p className="text-soft">There is no other open report in this town.</p>
-      ) : (
-        <fieldset>
-          <legend className="mb-2 text-soft">Tick every report about this same incident.</legend>
-          <div className="max-h-[44dvh] space-y-2 overflow-y-auto">
-            {measured.map(tick)}
-            {unmeasured.length > 0 && (
-              <p className="pt-2 font-semibold text-warn">
-                We cannot tell how far these are. Ask the callers before you join.
-              </p>
-            )}
-            {unmeasured.map(tick)}
-          </div>
-        </fieldset>
-      )}
-      <div aria-live="polite" className="mt-3 space-y-1 text-[15px]">
-        {alsoHasTeam && (
-          <p className="text-warn">
-            Teams are already going to two of these. Untick one, or stop its team first.
-          </p>
-        )}
-        {keep && gone.length > 0 && !alsoHasTeam && (
-          <p>
-            {gone.length + 1} reports become one:{' '}
-            <strong>{inWords({ ...keep, ...worstOf(together) })}</strong>
-          </p>
-        )}
-        {inDanger.map((one) => (
-          <p key={one.id} className="font-semibold text-warn">
-            {inWords(one)}: join only if these are the same people.
-          </p>
-        ))}
-      </div>
+      <OthersToTick measured={measured} unmeasured={unmeasured} tick={tick} />
+      <JoinPreview keep={keep} gone={gone} alsoHasTeam={alsoHasTeam} />
       <p className="mt-2 text-[14px] text-soft">You can separate them again later.</p>
-      <DialogButtons
-        missing={gone.length === 0 && others.length > 0 && 'Tick at least one report.'}
-      >
+      <DialogButtons missing={isNoneTicked && others.length > 0 && 'Tick at least one report.'}>
         <Button onClick={onClose}>Go back</Button>
         <Button
           look="act"
           busy={busy}
-          disabled={gone.length === 0 || alsoHasTeam !== undefined}
+          disabled={isNoneTicked || alsoHasTeam}
           onClick={() => {
             if (places.length > 0) setAskPlace(true)
             else void join()
@@ -392,95 +437,148 @@ function JoinForm({
   )
 }
 
-export function AskAgencyDialog({ incident, onClose }: Props) {
-  const { agencies, requests } = useLive()
+/** Agencies that were asked, or that said yes, cannot be asked again. */
+function useAsked(incident: Incident) {
+  const { requests } = useLive()
   const now = useNow()
-  // An agency that was asked, or that said yes, cannot be asked again.
-  const asked = new Map(
+  return new Map(
     requests
       .filter((one) => one.incidentId === incident.id)
       .map((one) => [one.agencyId, requestState(one, now)] as const)
       .filter(([, state]) => state === 'pending' || state === 'accepted'),
   )
-  const best = bestAgencies(incident.type)
+}
+
+/** The agencies that can be asked, the best for this kind of incident first. */
+function agencyOptions(
+  { type }: Incident,
+  agencies: ReturnType<typeof useLive>['agencies'],
+  canAsk: (id: string) => boolean,
+) {
+  const best = bestAgencies(type)
   const rank = (id: string) => {
     const at = best.indexOf(agencyCode(agencies.get(id), id))
     return at === -1 ? best.length : at
   }
-  const [chosen, setChosen] = useState<string>()
-  const options = [...agencies.values()]
-    .filter((one) => !one.id.includes('mdrrmo') && (one.id === chosen || !asked.has(one.id)))
+  return [...agencies.values()]
+    .filter(({ id }) => !id.includes('mdrrmo') && canAsk(id))
     .sort((a, b) => rank(a.id) - rank(b.id) || a.name.localeCompare(b.name))
     .map((agency) => ({ value: agency.id, label: agency.name }))
-  const [message, setMessage] = useState('')
-  const agencyId = chosen ?? options[0]?.value
+}
+
+function whyNotAsk(short: string, answer: string | undefined) {
+  if (!answer) return undefined
+  const said =
+    answer === 'pending' ? 'was already asked. Wait for their answer' : 'already said yes'
+  return `${short} ${said}, or choose another agency.`
+}
+
+export function AskAgencyDialog(props: Props) {
+  const { agencies } = useLive()
+  const asked = useAsked(props.incident)
+  const [chosen, setChosen] = useState<string>()
+  const options = agencyOptions(props.incident, agencies, (id) => id === chosen || !asked.has(id))
+  const first = options[0]?.value
   // From here on only a person changes it, whoever else is asked meanwhile.
-  if (!chosen && agencyId) setChosen(agencyId)
-  const name = agencyId ? (agencies.get(agencyId)?.name ?? agencyId) : ''
+  if (!chosen && first) setChosen(first)
+  const agencyId = chosen ?? first
+  if (agencyId) {
+    return (
+      <AskForm
+        {...props}
+        agencyId={agencyId}
+        asked={asked}
+        choice={<Select label="Agency" value={agencyId} onChange={setChosen} options={options} />}
+      />
+    )
+  }
+  return (
+    <NobodyToAsk {...props}>
+      {agencies.size === 0
+        ? 'Getting the agencies… They appear here as soon as the server answers.'
+        : 'Every agency was already asked. Wait for their answer.'}
+    </NobodyToAsk>
+  )
+}
+
+const isUnchecked = ({ status }: Incident) => status === 'new' || status === 'awaiting_verify'
+const ASK_TITLE = 'Ask an agency to send its own team'
+const overForAgencies = (incident: Incident) =>
+  alreadyOver(incident) ?? (incident.status === 'resolved' ? 'The team already finished.' : null)
+
+function NobodyToAsk({ incident, onClose, children }: Props & { children: ReactNode }) {
+  const { isOver } = useWindow(onClose, overForAgencies(incident))
+  if (isOver) return null
+  return (
+    <Dialog title={ASK_TITLE} onClose={onClose}>
+      <p role="status" className="text-soft">
+        {children}
+      </p>
+      <DialogButtons>
+        <Button onClick={onClose}>Go back</Button>
+        <Button look="act" disabled>
+          Ask
+        </Button>
+      </DialogButtons>
+    </Dialog>
+  )
+}
+
+function AskForm({
+  incident,
+  onClose,
+  agencyId,
+  asked,
+  choice,
+}: Props & { agencyId: string; asked: ReturnType<typeof useAsked>; choice: ReactNode }) {
+  const { agencies } = useLive()
+  const agency = agencies.get(agencyId)
+  const name = agency?.name ?? agencyId
+  const short = agencyCode(agency, agencyId)
+  const [message, setMessage] = useState('')
   // Tried from here: when it turns out that it was asked, there is nothing left to do.
   const [tried, setTried] = useState<string>()
   const already = `${name} was already asked.`
-  const over =
-    alreadyOver(incident) ??
-    (incident.status === 'resolved' ? 'The team already finished.' : null) ??
-    (tried && asked.has(tried) ? already : null)
-  const { act, busy, isOver } = useWindow(onClose, over)
-  const answer = agencyId && !busy ? asked.get(agencyId) : undefined
-  const short = agencyId ? agencyCode(agencies.get(agencyId), agencyId) : ''
-  // An agency is only asked about something the town has confirmed.
-  const check = incident.status === 'new' || incident.status === 'awaiting_verify'
+  const isAsked = tried !== undefined && asked.has(tried)
+  const { act, busy, isOver } = useWindow(
+    onClose,
+    overForAgencies(incident) ?? (isAsked ? already : null),
+  )
+  const answer = busy ? undefined : asked.get(agencyId)
   if (isOver) return null
+  const ask = () => {
+    setTried(agencyId)
+    void act(
+      async () => {
+        // An agency is only asked about something the town has confirmed.
+        await confirmReal(incident)
+        await askAgency(incident.id, agencyId, message)
+      },
+      `Asked ${name}.`,
+      already,
+    )
+  }
   return (
-    <Dialog title="Ask an agency to send its own team" onClose={onClose}>
-      {options.length === 0 ? (
-        <p role="status" className="text-soft">
-          {agencies.size === 0
-            ? 'Getting the agencies… They appear here as soon as the server answers.'
-            : 'Every agency was already asked. Wait for their answer.'}
-        </p>
-      ) : (
-        <div className="space-y-4">
-          <Select label="Agency" value={agencyId ?? ''} onChange={setChosen} options={options} />
-          <TextArea
-            label="What do you need? (optional)"
-            placeholder="One fire truck. The road from the plaza is open."
-            maxLength={500}
-            value={message}
-            onChange={(e) => {
-              setMessage(e.target.value)
-            }}
-          />
-          <p className="text-[14px] text-soft">
-            They see the place and what happened, not the caller’s phone number. They choose who
-            goes.
-          </p>
-        </div>
-      )}
-      <DialogButtons
-        missing={
-          answer &&
-          `${short} ${answer === 'pending' ? 'was already asked. Wait for their answer' : 'already said yes'}, or choose another agency.`
-        }
-      >
-        <Button onClick={onClose}>Go back</Button>
-        <Button
-          look="act"
-          busy={busy}
-          disabled={!agencyId || answer !== undefined}
-          onClick={() => {
-            if (!agencyId) return
-            setTried(agencyId)
-            void act(
-              async () => {
-                await confirmReal(incident)
-                await askAgency(incident.id, agencyId, message)
-              },
-              `Asked ${name}.`,
-              already,
-            )
+    <Dialog title={ASK_TITLE} onClose={onClose}>
+      <div className="space-y-4">
+        {choice}
+        <TextArea
+          label="What do you need? (optional)"
+          placeholder="One fire truck. The road from the plaza is open."
+          maxLength={500}
+          value={message}
+          onChange={(e) => {
+            setMessage(e.target.value)
           }}
-        >
-          {check ? `It is real. Ask ${short}` : `Ask ${short}`}
+        />
+        <p className="text-[14px] text-soft">
+          They see the place and what happened, not the caller’s phone number. They choose who goes.
+        </p>
+      </div>
+      <DialogButtons missing={whyNotAsk(short, answer)}>
+        <Button onClick={onClose}>Go back</Button>
+        <Button look="act" busy={busy} disabled={answer !== undefined} onClick={ask}>
+          {isUnchecked(incident) ? `It is real. Ask ${short}` : `Ask ${short}`}
         </Button>
       </DialogButtons>
     </Dialog>

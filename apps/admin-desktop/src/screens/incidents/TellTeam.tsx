@@ -1,4 +1,5 @@
 import { Check, PhoneCall } from 'lucide-react'
+import type { TeamNews } from '@bantayog/shared-validators'
 import { markTold } from '../../data/actions'
 import { useLive } from '../../data/LiveData'
 import { useNames } from '../../data/useLook'
@@ -10,18 +11,27 @@ import { useAction } from '../../ui/Notices'
 import { Button } from '../../ui/ui'
 import { CallResponder } from './CallResponder'
 
+function Near({ landmark }: { landmark: string | undefined }) {
+  if (!landmark) return null
+  return (
+    <p className="text-[15px]">
+      Near: <strong>{landmark}</strong>
+    </p>
+  )
+}
+
+function whoIsThere({ lifeSafety }: Team): string {
+  const now = [peopleAtRisk(lifeSafety), ...rescueDetails(lifeSafety)].filter(Boolean).join('. ')
+  return now ? `It now says: ${now}.` : 'Nobody is known to be in danger now.'
+}
+
 function OneTeam({ team, tell }: { team: Team; tell: NonNullable<Team['tell']> }) {
   const { responder } = useLive()
   const name = useNames().team(team)
   const [busy, run] = useAction()
   const person = responder(team.responderUid) ?? team.person
-  const isWorse = tell.what.includes('trapped') || tell.what.includes('hurt')
-  const landmark = team.incident?.landmark
-  const isAboutPlace = tell.what.some((one) => ['place', 'unsure', 'landmark'].includes(one))
-  const isAboutPeople = tell.what.includes('taken_out') || tell.what.includes('people')
-  const now = [peopleAtRisk(team.lifeSafety), ...rescueDetails(team.lifeSafety)]
-    .filter(Boolean)
-    .join('. ')
+  const isAbout = (...news: TeamNews[]) => tell.what.some((one) => news.includes(one))
+  const isWorse = isAbout('trapped', 'hurt')
   return (
     <section
       aria-label={`Tell ${name}`}
@@ -30,15 +40,9 @@ function OneTeam({ team, tell }: { team: Team; tell: NonNullable<Team['tell']> }
       <p className="flex items-center gap-2 text-[17px] font-bold">
         <PhoneCall size={20} className="shrink-0" aria-hidden="true" /> {newsText(tell.what)}
       </p>
-      {isAboutPlace && landmark && (
-        <p className="text-[15px]">
-          Near: <strong>{landmark}</strong>
-        </p>
-      )}
+      {isAbout('place', 'unsure', 'landmark') && <Near landmark={team.incident?.landmark} />}
       <p className="mb-3 text-[15px]">
-        {isAboutPeople && (
-          <strong>{now ? `It now says: ${now}. ` : 'Nobody is known to be in danger now. '}</strong>
-        )}
+        {isAbout('taken_out', 'people') && <strong>{whoIsThere(team)} </strong>}
         Call {name} and tell them. Their app shows it too, but they may not be looking.
       </p>
       <div className="space-y-2">

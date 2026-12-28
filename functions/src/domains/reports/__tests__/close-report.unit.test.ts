@@ -40,24 +40,24 @@ interface MockDbSeed {
 
 const RAMON = { uid: 'ramon', agencyId: 'bfp', municipalityId: 'daet' }
 
-function createMockDb(seed?: MockDbSeed) {
-  const reportSeed =
-    seed?.report ??
-    (seed && typeof seed.reportId === 'string'
-      ? (Object.fromEntries(
-          Object.entries(seed).filter(([k]) => !['report', 'dispatch', 'reportOps'].includes(k)),
-        ) as MockDbSeed['report'])
-      : undefined)
+function reportIn(seed: MockDbSeed): MockDbSeed['report'] {
+  if (seed.report || typeof seed.reportId !== 'string') return seed.report
+  const { report: _, dispatch: __, reportOps: ___, ...report } = seed
+  return report as MockDbSeed['report']
+}
 
-  const activeTeam =
-    seed?.dispatch && !['resolved', 'cancelled'].includes(seed.dispatch.status)
-      ? [{ id: seed.dispatch.dispatchId, data: () => ({ assignedTo: RAMON, ...seed.dispatch }) }]
-      : []
+const activeTeamIn = ({ dispatch }: MockDbSeed) =>
+  dispatch && !['resolved', 'cancelled'].includes(dispatch.status)
+    ? [{ id: dispatch.dispatchId, data: () => ({ assignedTo: RAMON, ...dispatch }) }]
+    : []
 
+function createMockDb(seed: MockDbSeed = {}) {
+  const report = reportIn(seed)
+  const activeTeam = activeTeamIn(seed)
   const stored = new Map<string, object | undefined>([
-    [`reports/${reportSeed?.reportId ?? ''}`, reportSeed],
-    [`dispatches/${seed?.dispatch?.dispatchId ?? ''}`, seed?.dispatch],
-    [`report_ops/${seed?.reportOps?.reportId ?? ''}`, seed?.reportOps],
+    [`reports/${report?.reportId ?? ''}`, report],
+    [`dispatches/${seed.dispatch?.dispatchId ?? ''}`, seed.dispatch],
+    [`report_ops/${seed.reportOps?.reportId ?? ''}`, seed.reportOps],
   ])
   const txGetFn = vi.fn((ref: { path?: string }) => {
     if (ref.path === 'query:requests') return Promise.resolve({ docs: [] })

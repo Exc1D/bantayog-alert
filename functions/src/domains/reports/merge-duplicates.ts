@@ -1,7 +1,13 @@
 import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https'
-import { FieldValue, Timestamp, type Firestore, type Transaction } from 'firebase-admin/firestore'
+import {
+  FieldValue,
+  Timestamp,
+  type DocumentSnapshot,
+  type Firestore,
+  type Transaction,
+} from 'firebase-admin/firestore'
 import { z } from 'zod'
-import { BantayogError, kmBetween, logDimension } from '@bantayog/shared-validators'
+import { BantayogError, kmBetween, logDimension, type TeamNews } from '@bantayog/shared-validators'
 import type { UserRole } from '@bantayog/shared-types'
 import { adminDb } from '../../admin-init.js'
 import { bantayogErrorToHttps } from '../shared/https-error.js'
@@ -45,9 +51,15 @@ import { reportedAt } from './report-time.js'
 
 const STATUSES_WITH_A_TEAM = new Set(['assigned', 'acknowledged', 'en_route', 'on_scene'])
 
+interface JoinedBefore {
+  id: string
+  mergedInto: unknown
+  photos: string[]
+}
+
 /** Reports that were joined into one of these before. They move along with it. */
 async function readJoinedBefore(tx: Transaction, db: Firestore, ids: string[]) {
-  const found: { id: string; mergedInto: unknown; photos: string[] }[] = []
+  const found: JoinedBefore[] = []
   // Firestore takes 30 values in one "in".
   for (let i = 0; i < ids.length; i += 30) {
     const snap = await tx.get(
@@ -93,6 +105,91 @@ export interface MergeDuplicatesActor {
 export type MergeDuplicatesResult =
   | { success: true; mergedCount: number }
   | { success: false; errorCode: string }
+
+/** The error code, when these reports may not be joined. */
+function whyNot(
+  primaryReportId: string,
+  opsSnaps: DocumentSnapshot[],
+  reportSnaps: DocumentSnapshot[],
+  actor: MergeDuplicatesActor,
+): string | undefined {
+  if (opsSnaps.some((snap) => !snap.exists)) return 'not-found'
+  const opsRows = opsSnaps.map(
+    (snap): MergeOpsRow => ({ id: snap.id, municipalityId: snap.data()?.municipalityId }),
+  )
+  const opsPolicy = validateMergeOpsRows(opsRows, actor.claims)
+  if (!opsPolicy.success) return opsPolicy.errorCode
+  if (reportSnaps.some((snap) => !snap.exists)) return 'not-found'
+  // Merging would strand a team that was already sent to the duplicate.
+  const hasTeam = reportSnaps.some(
+    (snap) => snap.id !== primaryReportId && STATUSES_WITH_A_TEAM.has(String(snap.data()?.status)),
+  )
+  return hasTeam ? 'failed-precondition' : undefined
+}
+
+/** What the history says about the place, and the event that can take it back. */
+function writePlaceEvents(
+  tx: Transaction,
+  db: Firestore,
+  change: {
+    reportId: string
+    actor: string
+    at: number
+    before: Known
+    after: Known
+    news: TeamNews[]
+    placeFrom: string | undefined
+  },
+): { placeEventId?: string } {
+  const { before, after, news, placeFrom, ...about } = change
+  const isKept = placeFrom === about.reportId
+  if (isKept) writeReportEvent(tx, db, { eventType: 'place_kept', ...about })
+  if (!isAboutPlace(news)) return {}
+  const [from, to] = [placeOf(before), placeOf(after)]
+  const placeEventId = writeReportEvent(tx, db, {
+    eventType: placeFrom === undefined || isKept ? 'place_joined' : 'place_chosen',
+    ...{ ...about, before: from, news },
+    ...(to.landmark !== from.landmark && { reason: to.landmark }),
+    ...(news.includes('place') &&
+      from.location &&
+      to.location && { movedKm: kmBetween(from.location, to.location) }),
+  })
+  return { placeEventId }
+}
+
+function writeDuplicate(
+  tx: Transaction,
+  db: Firestore,
+  join: {
+    primaryReportId: string
+    dupId: string
+    one: Known | undefined
+    its: JoinedBefore[]
+    at: number
+  },
+): void {
+  const { primaryReportId, dupId, one = { report: {}, ops: {} }, its, at } = join
+  const update = { ...buildMergeDuplicateReportUpdate(primaryReportId) }
+  const updatedAt = Timestamp.now()
+  if (its.length === 0) {
+    tx.update(db.collection('reports').doc(dupId), { ...update, updatedAt })
+    tx.update(db.collection('report_ops').doc(dupId), { status: update.status, updatedAt })
+    return
+  }
+  // It goes back to what it said itself. The others now belong to the one that stays.
+  writeKnown(tx, db, dupId, alone(one), {
+    at,
+    more: {
+      ...update,
+      firstReportedAt: FieldValue.delete(),
+      mediaRefs: photosOf(one.report).filter(
+        (photo) => !its.some(({ photos }) => photos.includes(photo)),
+      ),
+      updatedAt,
+    },
+    moreOps: { status: update.status, updatedAt },
+  })
+}
 
 export async function mergeDuplicatesCore(
   db: FirebaseFirestore.Firestore,
@@ -144,35 +241,11 @@ export async function mergeDuplicatesCore(
           allIds.map((id) => tx.get(db.collection('report_ops').doc(id))),
         )
 
-        if (opsSnaps.some((snap) => !snap.exists)) {
-          return { success: false, errorCode: 'not-found' }
-        }
-
-        const opsData: MergeOpsRow[] = opsSnaps.map((s) => {
-          const d = s.data()
-          return {
-            id: s.id,
-            municipalityId: d?.municipalityId,
-          }
-        })
-
-        const opsPolicy = validateMergeOpsRows(opsData, actor.claims)
-        if (!opsPolicy.success) return { success: false, errorCode: opsPolicy.errorCode }
-
         const reportSnaps = await Promise.all(
           allIds.map((id) => tx.get(db.collection('reports').doc(id))),
         )
-
-        if (reportSnaps.some((snap) => !snap.exists)) {
-          return { success: false, errorCode: 'not-found' }
-        }
-
-        // Merging would strand a team that was already sent to the duplicate.
-        const hasTeam = reportSnaps.some(
-          (snap) =>
-            snap.id !== primaryReportId && STATUSES_WITH_A_TEAM.has(String(snap.data()?.status)),
-        )
-        if (hasTeam) return { success: false, errorCode: 'failed-precondition' }
+        const refusal = whyNot(primaryReportId, opsSnaps, reportSnaps, actor)
+        if (refusal) return { success: false, errorCode: refusal }
 
         const reportRows: MergeReportRow[] = reportSnaps.map((snap) => ({
           id: snap.id,
@@ -206,29 +279,17 @@ export async function mergeDuplicatesCore(
         const after = withJoined(before, joined, pinFrom)
         tell = writeCopies(tx, copies, { before, after, at })
         const { news } = tell
-        const [from, to] = [placeOf(before), placeOf(after)]
-        const about = { reportId: primaryReportId, actor: actor.uid, at }
-        const isChosen = placeFrom !== undefined && placeFrom !== primaryReportId
-        if (placeFrom === primaryReportId) {
-          writeReportEvent(tx, db, { eventType: 'place_kept', ...about })
-        }
-        const placeEventId =
-          isAboutPlace(news) &&
-          writeReportEvent(tx, db, {
-            eventType: isChosen ? 'place_chosen' : 'place_joined',
-            ...{ ...about, before: from, news },
-            ...(to.landmark !== from.landmark && { reason: to.landmark }),
-            ...(news.includes('place') &&
-              from.location &&
-              to.location && { movedKm: kmBetween(from.location, to.location) }),
-          })
+        const placeEventId = writePlaceEvents(tx, db, {
+          ...{ reportId: primaryReportId, actor: actor.uid, at },
+          ...{ before, after, news, placeFrom },
+        })
         writeKnown(tx, db, primaryReportId, after, {
           at,
           more: {
             ...buildPrimaryMergeReportUpdate(primaryReportId, reportRows),
             updatedAt: Timestamp.now(),
           },
-          moreOps: { ...(placeEventId && { placeEventId }), updatedAt: Timestamp.now() },
+          moreOps: { ...placeEventId, updatedAt: Timestamp.now() },
         })
 
         const eventRef = db.collection('report_events').doc()
@@ -248,33 +309,8 @@ export async function mergeDuplicatesCore(
         })
 
         duplicateReportIds.forEach((dupId, i) => {
-          const one = going[i] ?? { report: {}, ops: {} }
           const its = joinedBefore.filter(({ mergedInto }) => mergedInto === dupId)
-          const update = { ...buildMergeDuplicateReportUpdate(primaryReportId) }
-          if (its.length === 0) {
-            tx.update(db.collection('reports').doc(dupId), {
-              ...update,
-              updatedAt: Timestamp.now(),
-            })
-            tx.update(db.collection('report_ops').doc(dupId), {
-              status: update.status,
-              updatedAt: Timestamp.now(),
-            })
-            return
-          }
-          // It goes back to what it said itself. The others now belong to the one that stays.
-          writeKnown(tx, db, dupId, alone(one), {
-            at,
-            more: {
-              ...update,
-              firstReportedAt: FieldValue.delete(),
-              mediaRefs: photosOf(one.report).filter(
-                (photo) => !its.some(({ photos }) => photos.includes(photo)),
-              ),
-              updatedAt: Timestamp.now(),
-            },
-            moreOps: { status: update.status, updatedAt: Timestamp.now() },
-          })
+          writeDuplicate(tx, db, { primaryReportId, dupId, one: going[i], its, at })
         })
         for (const { id } of joinedBefore) {
           tx.update(db.collection('reports').doc(id), { mergedInto: primaryReportId })

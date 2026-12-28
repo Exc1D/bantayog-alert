@@ -117,6 +117,18 @@ function factsOf(known: Known): JoinedFacts {
   }
 }
 
+/** The place `at`, with the words of others added. In doubt while danger is unsettled. */
+function placeWith(at: KnownPlace, joined: Joined, places: KnownPlace[]): KnownPlace {
+  const { doubt, disputed, ...rest } = at
+  const isOpen = Object.values(joined).some((one) => isInDanger(one) && !one.settled)
+  return {
+    ...rest,
+    landmark: allWords(places),
+    doubt: doubt || isOpen,
+    ...((disputed === true || (isOpen && !doubt)) && { disputed: true }),
+  }
+}
+
 /**
  * The report as it must be with exactly these reports joined into it. Its pin is
  * its own, or that of the report a person chose (`placeFrom`). It is in doubt
@@ -138,14 +150,8 @@ export function withJoined(
   const adding = Object.entries(joined).filter(
     ([id]) => ops.ownPlace !== undefined || !(id in before),
   )
-  const { doubt, disputed, ...at } = chosen ? { ...chosen, doubt: false } : own
-  const isOpen = Object.values(joined).some((one) => isInDanger(one) && !one.settled)
-  const place: KnownPlace = {
-    ...at,
-    landmark: allWords([own, ...adding.map(([, one]) => one.place)]),
-    doubt: doubt || isOpen,
-    ...((disputed === true || (isOpen && !doubt)) && { disputed: true }),
-  }
+  const at = chosen ? { ...chosen, doubt: false } : own
+  const place = placeWith(at, joined, [own, ...adding.map(([, one]) => one.place)])
   const isOwn = isSamePlace(place, own)
   const ownSeverity = severityOf(ops) ?? severityOf(report) ?? 'medium'
 

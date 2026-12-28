@@ -34,7 +34,7 @@ export function useRead<T>(key: string | null, read: () => Promise<T>): Read<T> 
         const value = await latest.current()
         if (current) setResult({ key, value, refused: false, failing: false })
       } catch (err) {
-        console.warn(`[read] ${key}`, err)
+        console.warn('[read]', key, err)
         // `current` changes while the server is asked.
         if (!current) return
         const refused = REFUSED.includes(String((err as { code?: unknown } | null)?.code))

@@ -6,11 +6,11 @@ import {
   kmBetween,
   MAX_LANDMARK,
 } from '@bantayog/shared-validators'
-import { coversTown } from '../dispatches/dispatch-scope.js'
 import { adminCallable, onceForAdmin, type AdminDeps } from '../shared/admin-callable.js'
 import { pushNews, readCopies, writeCopies, writeKnown } from './incident-copies.js'
 import { joinedOf, placeOf, settle, type Known, type KnownPlace } from './joined-reports.js'
 import { writeReportEvent } from './report-event.js'
+import { reportInTown } from './town-report.js'
 
 const locationSchema = z
   .object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) })
@@ -51,14 +51,19 @@ async function changedPlace(
   known: Known,
 ): Promise<KnownPlace> {
   const { disputed, ...now } = placeOf(known)
-  if (putBack === undefined) {
-    return location
-      ? { ...now, landmark, location, doubt: false }
-      : { ...now, landmark, ...(disputed && { disputed }) }
+  if (putBack !== undefined) {
+    const event = (await tx.get(db.collection('report_events').doc(putBack))).data()
+    const isSeen = event?.reportId === reportId && known.ops.placeEventId === seen
+    return placeBefore(now, isSeen ? event.before : undefined)
   }
-  const event = (await tx.get(db.collection('report_events').doc(putBack))).data()
-  const before = beforeSchema.safeParse(event?.before)
-  if (event?.reportId !== reportId || !before.success || known.ops.placeEventId !== seen) {
+  return location
+    ? { ...now, landmark, location, doubt: false }
+    : { ...now, landmark, ...(disputed && { disputed }) }
+}
+
+function placeBefore(now: KnownPlace, kept: unknown): KnownPlace {
+  const before = beforeSchema.safeParse(kept)
+  if (!before.success) {
     throw new BantayogError(
       BantayogErrorCode.CONFLICT,
       'The place was changed again after that. Look at it first',
@@ -71,6 +76,40 @@ async function changedPlace(
     ...(was && { disputed: was }),
     ...(barangayId && { barangayId }),
   }
+}
+
+/** The report with its new place. */
+function withPlace(
+  { report, ops: { ownPlace, placeDisputed: _, placeFrom, ...ops } }: Known,
+  { location, landmark, doubt, disputed, barangayId }: KnownPlace,
+  isPinSet: boolean,
+): Known {
+  // A person has said where it is. Only words leave a joined pin what it was.
+  const joining = isPinSet
+    ? ops.joined !== undefined && { joined: settle(joinedOf(ops), () => true) }
+    : {
+        ...(placeFrom !== undefined && { placeFrom }),
+        ...(ownPlace !== undefined && { ownPlace: { ...ownPlace, landmark } }),
+      }
+  return {
+    report: {
+      ...report,
+      ...(location && { publicLocation: location }),
+      ...(barangayId && { barangayId }),
+    },
+    ops: {
+      ...ops,
+      nearestLandmark: landmark,
+      requiresLocationFollowUp: doubt,
+      ...(disputed && { placeDisputed: true }),
+      ...joining,
+    },
+  }
+}
+
+function kindOf({ putBack, location }: z.infer<typeof schema>) {
+  if (putBack) return 'place_put_back'
+  return location ? 'place_set' : 'landmark_set'
 }
 
 const OVER = ['closed', 'rejected', 'cancelled', 'cancelled_false_report', 'merged_as_duplicate']
@@ -91,44 +130,20 @@ export async function setIncidentPlaceCore(db: Firestore, deps: AdminDeps<z.infe
         tx.get(opsRef),
         readCopies(tx, db, reportId),
       ])
-      const report = reportSnap.data()
-      if (!report) throw new BantayogError(BantayogErrorCode.NOT_FOUND, 'Report not found')
-      if (!coversTown(actor.claims, report.municipalityId)) {
-        throw new BantayogError(BantayogErrorCode.FORBIDDEN, 'Report not in your municipality')
-      }
+      const report = reportInTown(reportSnap, actor.claims)
       if (OVER.includes(String(report.status))) {
         throw new BantayogError(BantayogErrorCode.FAILED_PRECONDITION, 'Report is already closed')
       }
       const before: Known = { report, ops: opsSnap.data() ?? {} }
       const old = placeOf(before)
       const place = await changedPlace(tx, db, deps, before)
-      const { location, landmark, doubt, disputed, barangayId } = place
+      const { location, landmark } = place
       const at = deps.now.toMillis()
-      // A person has said where it is. Only words leave a joined pin what it was.
-      const { ownPlace, placeDisputed: _, placeFrom, ...ops } = before.ops
       const isPinSet = deps.location !== undefined || putBack !== undefined
-      const after: Known = {
-        report: {
-          ...report,
-          ...(location && { publicLocation: location }),
-          ...(barangayId && { barangayId }),
-        },
-        ops: {
-          ...ops,
-          nearestLandmark: landmark,
-          requiresLocationFollowUp: doubt,
-          ...(disputed && { placeDisputed: true }),
-          ...(isPinSet
-            ? ops.joined !== undefined && { joined: settle(joinedOf(ops), () => true) }
-            : {
-                ...(placeFrom !== undefined && { placeFrom }),
-                ...(ownPlace !== undefined && { ownPlace: { ...ownPlace, landmark } }),
-              }),
-        },
-      }
+      const after = withPlace(before, place, isPinSet)
       const tell = writeCopies(tx, copies, { before, after, at })
       const eventId = writeReportEvent(tx, db, {
-        eventType: putBack ? 'place_put_back' : deps.location ? 'place_set' : 'landmark_set',
+        eventType: kindOf(deps),
         ...{ reportId, actor: actor.uid, at },
         ...(landmark && { reason: landmark }),
         ...(isPinSet && old.location && location && { movedKm: kmBetween(old.location, location) }),

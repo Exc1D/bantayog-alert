@@ -57,6 +57,18 @@ async function saveFile(cache, path) {
 const filesOf = async (page) =>
   [...(await page.clone().text()).matchAll(/"(\/assets\/[^"]+)"/g)].map(([, path]) => path)
 
+/** Makes this the saved version, and forgets the ones before the last. */
+async function keep(cache, page, needed) {
+  // A page that opened just now may still be asking for the files of the version before.
+  const before = await cache.match(PAGE)
+  const kept = [PAGE, ...needed, ...(before ? await filesOf(before) : [])]
+  await cache.put(PAGE, page.clone())
+  const old = (await cache.keys())
+    .map(({ url }) => new URL(url).pathname)
+    .filter((path) => !kept.includes(path))
+  await Promise.all(old.map((path) => cache.delete(path)))
+}
+
 let newestAsk = 0
 
 /** The newest page, once all its files are here. */
@@ -71,14 +83,7 @@ async function newestPage(asked) {
   const saved = await Promise.all(needed.map((path) => cache.match(path)))
   // An older answer that comes in late must not replace a newer one.
   if (ask !== newestAsk || !saved.every(Boolean)) return page
-  // A page that opened just now may still be asking for the files of the version before.
-  const before = await cache.match(PAGE)
-  const kept = [PAGE, ...needed, ...(before ? await filesOf(before) : [])]
-  await cache.put(PAGE, page.clone())
-  const old = (await cache.keys())
-    .map(({ url }) => new URL(url).pathname)
-    .filter((path) => !kept.includes(path))
-  await Promise.all(old.map((path) => cache.delete(path)))
+  await keep(cache, page, needed)
   return page
 }
 
@@ -103,13 +108,15 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(self.clients.claim())
 })
 
+// /__/ is Firebase's own sign-in pages.
+const isOurs = ({ method }, { origin, pathname }) =>
+  origin === self.location.origin && method === 'GET' && !pathname.startsWith('/__/')
+
 self.addEventListener('fetch', (event) => {
   const { request } = event
-  const { origin, pathname } = new URL(request.url)
-  // /__/ is Firebase's own sign-in pages.
-  if (origin !== self.location.origin || request.method !== 'GET' || pathname.startsWith('/__/')) {
-    return
-  }
+  const url = new URL(request.url)
+  const { pathname } = url
+  if (!isOurs(request, url)) return
   if (pathname.startsWith('/assets/')) {
     event.respondWith(
       files()

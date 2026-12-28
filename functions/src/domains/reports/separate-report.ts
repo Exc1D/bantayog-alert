@@ -1,12 +1,12 @@
-import { FieldValue, type Firestore } from 'firebase-admin/firestore'
+import { FieldValue, type DocumentData, type Firestore } from 'firebase-admin/firestore'
 import { z } from 'zod'
 import { BantayogError, BantayogErrorCode } from '@bantayog/shared-validators'
-import { coversTown } from '../dispatches/dispatch-scope.js'
 import { adminCallable, onceForAdmin, type AdminDeps } from '../shared/admin-callable.js'
 import { isAboutPlace, pushNews, readCopies, writeCopies, writeKnown } from './incident-copies.js'
 import { joinedOf, photosOf, placeOf, withJoined, type Known } from './joined-reports.js'
 import { writeReportEvent } from './report-event.js'
 import { reportedAt } from './report-time.js'
+import { reportInTown } from './town-report.js'
 
 const schema = z
   .object({
@@ -14,6 +14,15 @@ const schema = z
     idempotencyKey: z.uuid(),
   })
   .strict()
+
+/** The join copied its photos across. They show something else. */
+function photosWithout(report: DocumentData, kept: DocumentData, others: DocumentData[]) {
+  const itsPhotos = photosOf(report).filter(
+    (photo) => !others.some((other) => photosOf(other).includes(photo)),
+  )
+  if (itsPhotos.length === 0) return {}
+  return { mediaRefs: photosOf(kept).filter((photo) => !itsPhotos.includes(photo)) }
+}
 
 /**
  * Undoes one join. The report goes back to "Needs checking" as its own
@@ -26,11 +35,7 @@ export function separateReportCore(db: Firestore, deps: AdminDeps<z.infer<typeof
       const ref = db.collection('reports').doc(reportId)
       const opsRef = db.collection('report_ops').doc(reportId)
       const [snap, opsSnap] = await Promise.all([tx.get(ref), tx.get(opsRef)])
-      const report = snap.data()
-      if (!report) throw new BantayogError(BantayogErrorCode.NOT_FOUND, 'Report not found')
-      if (!coversTown(actor.claims, report.municipalityId)) {
-        throw new BantayogError(BantayogErrorCode.FORBIDDEN, 'Report not in your municipality')
-      }
+      const report = reportInTown(snap, actor.claims)
       if (report.status !== 'merged_as_duplicate' || typeof report.mergedInto !== 'string') {
         throw new BantayogError(
           BantayogErrorCode.FAILED_PRECONDITION,
@@ -72,17 +77,11 @@ export function separateReportCore(db: Firestore, deps: AdminDeps<z.infer<typeof
       })
       const others = joined.docs.filter((d) => d.id !== reportId).map((d) => d.data())
       const own = reportedAt({ ...kept, firstReportedAt: undefined })
-      // The join copied its photos across. They show something else.
-      const itsPhotos = photosOf(report).filter(
-        (photo) => !others.some((other) => photosOf(other).includes(photo)),
-      )
       writeKnown(tx, db, keptId, after, {
         at,
         more: {
           firstReportedAt: Math.min(own, ...others.map(reportedAt)),
-          ...(itsPhotos.length > 0 && {
-            mediaRefs: photosOf(kept).filter((photo) => !itsPhotos.includes(photo)),
-          }),
+          ...photosWithout(report, kept, others),
         },
         moreOps: isPlaceBack ? { placeEventId: eventId } : {},
       })

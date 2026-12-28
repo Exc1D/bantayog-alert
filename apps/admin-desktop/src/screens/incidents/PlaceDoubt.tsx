@@ -19,26 +19,92 @@ const placeKey = ({ place, doubt, landmark }: Incident) =>
 const savedWords = (newPin: Place | undefined, doubt: unknown) =>
   newPin ? 'Place saved.' : `Words saved.${doubt ? ' The pin is still not sure.' : ''}`
 
-export function SetPlaceDialog({ incident, onClose }: { incident: Incident; onClose: () => void }) {
-  const [landmark, setLandmark] = useState(incident.landmark ?? '')
-  const [place, setPlaceTo] = useState(incident.place)
-  const [moved, setMoved] = useState(false)
-  // Only a person says that the pin is right. A map moves by accident too.
-  const [sure, setSure] = useState(!incident.doubt)
-  const [asking, setAsking] = useState(false)
+/** Why there is nothing left to decide here, if someone else was first. */
+function useOver(incident: Incident): string | null {
   const [before] = useState(placeKey(incident))
   const isMoved = placeKey(incident) !== before
-  const over =
-    alreadyOver(incident) ?? (isMoved ? 'The place was just changed. Look at it first.' : null)
-  const { act, busy, isOver } = useWindow(onClose, over)
-  const notices = useNotices()
-  const move = (to: Place) => {
-    setPlaceTo(to)
-    setMoved(true)
-    setSure(false)
+  return alreadyOver(incident) ?? (isMoved ? 'The place was just changed. Look at it first.' : null)
+}
+
+/** Only a person says that the pin is right. A map moves by accident too. */
+function usePin(incident: Incident) {
+  const [place, setPlaceTo] = useState(incident.place)
+  const [moved, setMoved] = useState(false)
+  const [isSure, setSure] = useState(!incident.doubt)
+  return {
+    place,
+    move: (to: Place) => {
+      setPlaceTo(to)
+      setMoved(true)
+      setSure(false)
+    },
+    isSure,
+    setSure,
+    /** Moved, and nobody has said yet that it is right. */
+    isUnsaid: moved && !isSure,
+    /** What there is to save. */
+    newPin: isSure && place && (moved || incident.doubt) ? place : undefined,
   }
-  const newPin = sure && place && (moved || incident.doubt) ? place : undefined
+}
+
+function FarOffDialog({
+  farOff,
+  town,
+  busy,
+  onSave,
+  onBack,
+  onClose,
+}: {
+  farOff: string
+  town: string
+  busy: boolean
+  onSave: () => void
+  onBack: () => void
+  onClose: () => void
+}) {
+  return (
+    <Dialog title="Is this place right?" onClose={onClose}>
+      <p className="text-[17px]">
+        It is <strong>{farOff}</strong>.
+      </p>
+      <p className="mt-2 text-soft">Teams will be sent there. The incident stays with {town}.</p>
+      <DialogButtons>
+        <Button look="warn" busy={busy} onClick={onSave}>
+          Yes, save this place
+        </Button>
+        <Button look="act" onClick={onBack}>
+          Go back to the map
+        </Button>
+      </DialogButtons>
+    </Dialog>
+  )
+}
+
+function PinIsRight({ isSure, onToggle }: { isSure: boolean; onToggle: () => void }) {
+  return (
+    <label
+      htmlFor="pin-is-right"
+      className="flex min-h-11 cursor-pointer items-center gap-3 font-semibold"
+    >
+      <Tick id="pin-is-right" type="checkbox" checked={isSure} onChange={onToggle} />
+      The pin is on the right place
+    </label>
+  )
+}
+
+function whatIsMissing(isUnsaid: boolean, canSave: boolean) {
+  if (isUnsaid) return 'Tick the box if the pin is right. If not, the pin stays where it was.'
+  return canSave ? undefined : 'Write what is near them, or move the map.'
+}
+
+export function SetPlaceDialog({ incident, onClose }: { incident: Incident; onClose: () => void }) {
+  const [landmark, setLandmark] = useState(incident.landmark ?? '')
+  const { place, move, newPin, isSure, setSure, isUnsaid } = usePin(incident)
+  const [asking, setAsking] = useState(false)
+  const { act, busy, isOver } = useWindow(onClose, useOver(incident))
+  const notices = useNotices()
   const newWords = landmark.trim() !== (incident.landmark ?? '')
+  const canSave = newPin !== undefined || newWords
   const farOff = newPin && outsideTown(newPin, incident.townId)
 
   async function save() {
@@ -57,33 +123,16 @@ export function SetPlaceDialog({ incident, onClose }: { incident: Incident; onCl
   if (isOver) return null
   if (asking && farOff) {
     return (
-      <Dialog title="Is this place right?" onClose={onClose}>
-        <p className="text-[17px]">
-          It is <strong>{farOff}</strong>.
-        </p>
-        <p className="mt-2 text-soft">
-          Teams will be sent there. The incident stays with {townName(incident.townId)}.
-        </p>
-        <DialogButtons>
-          <Button
-            look="warn"
-            busy={busy}
-            onClick={() => {
-              void save()
-            }}
-          >
-            Yes, save this place
-          </Button>
-          <Button
-            look="act"
-            onClick={() => {
-              setAsking(false)
-            }}
-          >
-            Go back to the map
-          </Button>
-        </DialogButtons>
-      </Dialog>
+      <FarOffDialog
+        farOff={farOff}
+        town={townName(incident.townId)}
+        busy={busy}
+        onSave={() => void save()}
+        onBack={() => {
+          setAsking(false)
+        }}
+        onClose={onClose}
+      />
     )
   }
   return (
@@ -107,32 +156,20 @@ export function SetPlaceDialog({ incident, onClose }: { incident: Incident; onCl
       </div>
       <DialogButtons
         confirm={
-          <label
-            htmlFor="pin-is-right"
-            className="flex min-h-11 cursor-pointer items-center gap-3 font-semibold"
-          >
-            <Tick
-              id="pin-is-right"
-              type="checkbox"
-              checked={sure}
-              onChange={() => {
-                setSure(!sure)
-              }}
-            />
-            The pin is on the right place
-          </label>
+          <PinIsRight
+            isSure={isSure}
+            onToggle={() => {
+              setSure(!isSure)
+            }}
+          />
         }
-        missing={
-          moved && !sure
-            ? 'Tick the box if the pin is right. If not, the pin stays where it was.'
-            : !newPin && !newWords && 'Write what is near them, or move the map.'
-        }
+        missing={whatIsMissing(isUnsaid, canSave)}
       >
         <Button onClick={onClose}>Go back</Button>
         <Button
           look="act"
           busy={busy}
-          disabled={!newPin && !newWords}
+          disabled={!canSave}
           onClick={() => {
             if (farOff) setAsking(true)
             else void save()

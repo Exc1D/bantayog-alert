@@ -15,6 +15,8 @@ const schema = z.discriminatedUnion('kind', [
     .strict(),
 ])
 
+type Deps = AdminDeps<z.infer<typeof schema>>
+
 function toldAbout(dispatch: DocumentData, newsAt: number) {
   if ((dispatch.tell as { at?: number } | undefined)?.at !== newsAt) {
     throw new BantayogError(
@@ -23,6 +25,16 @@ function toldAbout(dispatch: DocumentData, newsAt: number) {
     )
   }
   return { tell: FieldValue.delete() }
+}
+
+function decision(deps: Deps, doc: DocumentData, at: number) {
+  const { uid, claims } = deps.actor
+  if (deps.kind === 'told') {
+    return { type: 'team_told', changes: toldAbout(doc, deps.newsAt) } as const
+  }
+  return claims.role === 'agency_admin'
+    ? ({ type: 'agency_has_nobody', changes: { movedOnAt: at } } as const)
+    : ({ type: 'problem_handled', changes: { handledAt: at, handledBy: uid } } as const)
 }
 
 /**
@@ -36,7 +48,7 @@ function toldAbout(dispatch: DocumentData, newsAt: number) {
  * "They know" is something else: the team that is going was called about what
  * changed. Whatever went wrong stays, and so does news that came in meanwhile.
  */
-export function markHandledCore(db: Firestore, deps: AdminDeps<z.infer<typeof schema>>) {
+export function markHandledCore(db: Firestore, deps: Deps) {
   const { kind, id, actor } = deps
   const isTeam = kind !== 'request'
   return onceForAdmin(db, 'markHandled', deps, () =>
@@ -49,18 +61,11 @@ export function markHandledCore(db: Firestore, deps: AdminDeps<z.infer<typeof sc
         : coversTown(actor.claims, doc.requestedByMunicipality)
       if (!allowed) throw new BantayogError(BantayogErrorCode.FORBIDDEN, 'Not yours to decide')
       const at = deps.now.toMillis()
-      const givesUp = kind !== 'told' && actor.claims.role === 'agency_admin'
-      tx.update(
-        ref,
-        kind === 'told'
-          ? toldAbout(doc, deps.newsAt)
-          : givesUp
-            ? { movedOnAt: at }
-            : { handledAt: at, handledBy: actor.uid },
-      )
+      const { type, changes } = decision(deps, doc, at)
+      tx.update(ref, changes)
       if (isTeam) {
         writeTeamEvent(tx, db, {
-          type: kind === 'told' ? 'team_told' : givesUp ? 'agency_has_nobody' : 'problem_handled',
+          type,
           dispatchId: id,
           dispatch: doc,
           actorUid: actor.uid,

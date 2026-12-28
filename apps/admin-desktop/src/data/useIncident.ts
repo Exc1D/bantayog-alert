@@ -17,17 +17,9 @@ import { useLiveQuery } from './useLiveQuery'
 import { useOps } from './useOps'
 import { useRead, type Read } from './useRead'
 
-/** One incident, open or finished. Undefined while loading, null if it is gone. */
-export function useIncident(id: string): Incident | null | undefined {
-  const { incidents, ready } = useLive()
-  const open = incidents.find((incident) => incident.id === id)
+/** An incident that is not in the live list. Undefined while loading, null if it is gone. */
+function useFurther(id: string, lookFurther: boolean): Incident | null | undefined {
   const [other, setOther] = useState<{ id: string; data: Record<string, unknown> | null }>()
-  const lookFurther = ready && !open
-  // An incident that was just closed leaves the live list. Its page stays as it
-  // was until the finished one is read, instead of starting over.
-  const [last, setLast] = useState(open)
-  if (open && open !== last) setLast(open)
-
   useEffect(() => {
     if (!lookFurther) return
     return onSnapshot(
@@ -46,7 +38,18 @@ export function useIncident(id: string): Incident | null | undefined {
   const found = other?.id === id ? other.data : undefined
   const opsOf = useOps(useMemo(() => (found ? [{ id, data: found }] : []), [id, found]))
   const ops = opsOf(id)
-  const further = useMemo(() => found && toLiveIncident(id, found, ops), [id, found, ops])
+  return useMemo(() => found && toLiveIncident(id, found, ops), [id, found, ops])
+}
+
+/** One incident, open or finished. Undefined while loading, null if it is gone. */
+export function useIncident(id: string): Incident | null | undefined {
+  const { incidents, ready } = useLive()
+  const open = incidents.find((incident) => incident.id === id)
+  // An incident that was just closed leaves the live list. Its page stays as it
+  // was until the finished one is read, instead of starting over.
+  const [last, setLast] = useState(open)
+  if (open && open !== last) setLast(open)
+  const further = useFurther(id, ready && !open)
 
   if (open) return open
   const before = last?.id === id ? last : undefined
