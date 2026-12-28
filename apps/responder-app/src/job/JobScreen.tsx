@@ -23,7 +23,16 @@ import { useCaller } from '../hooks/useCaller'
 import { tryPlaceAgain, usePlaceSent } from '../data/place-sent'
 import type { Words } from '../lib/filipino'
 import { t, translated } from '../lib/language'
-import { AT_NEW_PLACE, clock, FINISHES, stageName, TO_NEW_PLACE, updateText } from '../lib/words'
+import {
+  A_PHOTO,
+  askText,
+  AT_NEW_PLACE,
+  clock,
+  FINISHES,
+  stageName,
+  TO_NEW_PLACE,
+  updateText,
+} from '../lib/words'
 import { Road } from '../station/Road'
 import { Held, useHeld } from './Held'
 import { isToNewPlace, settleNewPlace } from './new-place'
@@ -34,6 +43,7 @@ import { RouteLink } from './RouteLink'
 import { SAFE } from './sos'
 import { SosButton } from './SosButton'
 import { OwnWords, TellSheet } from './TellSheet'
+import { PhotosLeft } from './PhotosLeft'
 import { Refused, slow, Waiting } from './Updates'
 import styles from './Job.module.css'
 
@@ -72,6 +82,7 @@ export function JobScreen({ job }: { job: JobNow }) {
         <JobFacts job={job} canRead />
         <Reach key={job.id} job={job} />
         <Waiting saved={job.waiting} now={now} />
+        <PhotosLeft now={now} />
         <Told job={job} />
       </main>
       <div className={styles.dock}>
@@ -130,19 +141,23 @@ function FinishChoices({ jobId, onPick }: FinishChoicesProps) {
   )
 }
 
-const isMessage = ({ update }: Saved) => update.kind === 'say' || update.kind === 'backup'
+const MESSAGES: readonly Update['kind'][] = ['say', 'backup', 'answer', 'photo']
+const isMessage = ({ update }: Saved) => MESSAGES.includes(update.kind)
 
 /** With an answer to it, the call for help has its own line on top. */
 const openAsk = (job: JobNow) => (helpState(job) ? undefined : job.backupAt)
 
 /** The newest thing they asked or told, once the office has it. */
 function newestTold(job: JobNow) {
-  const { says, backupWhat = 'more help' } = job
-  const backupAt = openAsk(job) ?? 0
+  const { says, backupWhat = 'more help', ask, photoAt = 0 } = job
   const asked: Update = { kind: 'backup', reason: backupWhat }
-  const said = says && says.text !== SAFE ? says : undefined
-  if (said && said.at > backupAt) return { what: translated(said.text), at: said.at }
-  return { what: updateText(asked), at: backupAt }
+  const told = [
+    { what: updateText(asked), at: openAsk(job) ?? 0 },
+    { what: t(A_PHOTO), at: photoAt },
+    ...(says && says.text !== SAFE ? [{ what: translated(says.text), at: says.at }] : []),
+    ...(ask?.answer ? [{ what: translated(ask.answer.text), at: ask.answer.at }] : []),
+  ]
+  return told.reduce((newest, one) => (one.at > newest.at ? one : newest))
 }
 
 /** "Ambulance: NOT sent yet" matters more than "On the way. Office knows". */
@@ -185,28 +200,36 @@ const isWorthRepeating = ({ says, sosAt }: JobNow) =>
   says?.text !== TO_NEW_PLACE &&
   (says?.text !== SAFE || sosAt !== undefined)
 
+function toldLines(job: JobNow): { words: string; at: number }[] {
+  const { backupWhat = 'more help', photoAt, says, ask } = job
+  const backupAt = openAsk(job)
+  return [
+    backupAt !== undefined && {
+      words: t('You need: {what}', { what: translated(backupWhat) }),
+      at: backupAt,
+    },
+    says && isWorthRepeating(job) && { words: translated(says.text), at: says.at },
+    ask?.answer && {
+      words: `${askText(ask.words)} ${translated(ask.answer.text)}`,
+      at: ask.answer.at,
+    },
+    photoAt !== undefined && { words: t(A_PHOTO), at: photoAt },
+  ].filter((line) => typeof line === 'object')
+}
+
 /** Reads back what the office got, so nobody has to wonder. */
 function Told({ job }: { job: JobNow }) {
-  const { backupWhat = 'more help' } = job
-  const backupAt = openAsk(job)
-  const says = isWorthRepeating(job) ? job.says : undefined
-  if (!says && backupAt === undefined) return null
+  const lines = toldLines(job)
+  if (lines.length === 0) return null
   return (
     <Notice tone="good" icon={CheckCheck} role="status">
       {t('The office has this from you:')}
       <ul className={styles.said}>
-        {backupAt !== undefined && (
-          <li>
-            {t('You need: {what} ({time})', {
-              ...{ what: translated(backupWhat), time: clock(backupAt) },
-            })}
+        {lines.map(({ words, at }) => (
+          <li key={words}>
+            {words} ({clock(at)})
           </li>
-        )}
-        {says && (
-          <li>
-            {translated(says.text)} ({clock(says.at)})
-          </li>
-        )}
+        ))}
       </ul>
     </Notice>
   )

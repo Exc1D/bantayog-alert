@@ -23,6 +23,7 @@ vi.mock('../lib/alarm', () => ({
   ...{ ring: () => () => undefined, keepBeeping: () => () => undefined },
   ...{ tick: vi.fn(), cheer: vi.fn() },
 }))
+vi.mock('../data/photos', () => ({ usePhotos: () => [] }))
 const { Interrupts } = await import('../job/Interrupts')
 const { PracticeLayout } = await import('./PracticeLayout')
 const { PracticeJobPage, PracticePage, PracticeSosPage } = await import('./PracticePage')
@@ -30,7 +31,7 @@ const { setLanguage } = await import('../lib/language')
 
 const real = { tell: vi.fn(), callForHelp: vi.fn(), undo: vi.fn(), know: vi.fn() }
 const jobs = (open: JobNow[] = []): Jobs => ({
-  ...{ uid: 'u', ended: [], sos: [], loose: [], ready: true, line: 'live', open },
+  ...{ uid: 'u', ended: [], sos: [], asks: [], loose: [], ready: true, line: 'live', open },
   ...real,
   tell: real.tell,
   closeSos: vi.fn(),

@@ -79,9 +79,14 @@ export function cheer(): void {
 const BEEP_AGAIN_MS = 15_000
 
 /** On a motorcycle three beeps are missed. It says so again until somebody has read it. */
-export function keepBeeping(): () => void {
+export function keepBeeping(times = Infinity): () => void {
+  let left = times - 1
   beep()
-  const timer = setInterval(beep, BEEP_AGAIN_MS)
+  const timer = setInterval(() => {
+    if (left <= 0) return
+    left -= 1
+    beep()
+  }, BEEP_AGAIN_MS)
   return () => {
     clearInterval(timer)
   }

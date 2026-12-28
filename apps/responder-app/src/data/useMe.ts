@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { doc, onSnapshot } from 'firebase/firestore'
 import { db } from '../app/firebase'
 import { recall, remember } from '../lib/remember'
-import { NO_JOB, useJobs } from './Jobs'
+import { useJobs } from './Jobs'
+import { NO_JOB } from './outbox'
 
 export type Duty = 'available' | 'on_break' | 'off_duty' | 'unavailable'
 

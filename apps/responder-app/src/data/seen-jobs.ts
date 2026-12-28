@@ -53,3 +53,5 @@ export const saveSeenJobs = (uid: string, ids: string[]) => {
 
 /** Where the last word about a finished job is kept, once the office has it. */
 export const lastTold = (uid: string) => `told:${uid}`
+/** When the last job was over for them. */
+export const backAt = (uid: string) => `back:${uid}`

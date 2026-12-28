@@ -1,3 +1,5 @@
+import { NO_JOB } from './outbox'
+
 /** The same names as in public/sw.js. */
 const ANSWERS = 'bantayog_answers'
 const ANSWER = '/answer'
@@ -22,8 +24,11 @@ export async function closeAlert(dispatchId: string): Promise<void> {
   const worker = navigator.serviceWorker as ServiceWorkerContainer | undefined
   const registration = await worker?.getRegistration()
   const alerts = (await registration?.getNotifications()) ?? []
+  // A question to somebody who is free is about no job.
+  const about = dispatchId === NO_JOB ? '' : dispatchId
+  const tags = ['job', 'news', 'ask'].map((kind) => `${kind}-${about}`)
   alerts
-    .filter(({ tag }) => tag === `job-${dispatchId}` || tag === `news-${dispatchId}`)
+    .filter(({ tag }) => tags.includes(tag))
     .forEach((alert) => {
       alert.close()
     })

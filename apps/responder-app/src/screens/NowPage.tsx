@@ -16,8 +16,7 @@ import {
 import { Button, ButtonLink, Choices, Notice, Sheet } from '../components/ui'
 import { useJobs } from '../data/Jobs'
 import { isWorking } from '../data/job'
-import type { Update } from '../data/outbox'
-import { lastJob, lastTold } from '../data/seen-jobs'
+import { backAt, lastJob } from '../data/seen-jobs'
 import { useReach, type Reachable } from '../data/Reach'
 import { useMe, type Duty, type Me } from '../data/useMe'
 import type { Line } from '../data/useOpenJobs'
@@ -33,6 +32,7 @@ import { ago } from '../lib/words'
 import { Held, LastTold, useHeld } from '../job/Held'
 import { JobScreen } from '../job/JobScreen'
 import { SosButton } from '../job/SosButton'
+import { PhotosLeft } from '../job/PhotosLeft'
 import { Refused, Waiting } from '../job/Updates'
 import { Frame } from './Frame'
 import styles from './Page.module.css'
@@ -85,6 +85,7 @@ function JustNow({ uid }: { uid: string }) {
       <Held saved={recent} />
       <LastTold uid={uid} now={now} forMs={10 * 60_000} />
       <Waiting saved={all.filter(({ isRefused }) => !isRefused)} now={now} />
+      <PhotosLeft now={now} />
       <Refused
         saved={refused}
         onKnow={() => {
@@ -178,9 +179,7 @@ const BACK_MS = 2 * 60 * 60_000
 
 /** They finished a job a moment ago, or had to stop. */
 function isJustBack(uid: string, now: number): boolean {
-  const told = recall(lastTold(uid)) as { update: Update; at: number } | null
-  if (told?.update.kind !== 'finish' && told?.update.kind !== 'stop') return false
-  return now - told.at < BACK_MS
+  return now - Number(recall(backAt(uid))) < BACK_MS
 }
 
 function moodOf(known: Known, isBack: boolean): StationMood {

@@ -9,20 +9,26 @@ import {
 } from 'react'
 import { forgetCallers } from '../hooks/useCaller'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
+import { needsAnswer, type AskNow } from './ask'
 import { renewLine, useDeadLine } from './dead-line'
 import { asTold, isOpen, isWorking, withSaved, type Job, type JobNow } from './job'
 import { closeAlert } from './lock-screen-answer'
 import { keepSending, outbox } from './office'
 import type { Saved, Update } from './outbox'
+import { dropPhoto, keepSendingPhotos } from './photos'
 import { rememberLastJob } from './seen-jobs'
+import { useFreeAsk } from './useFreeAsk'
 import { useEndedJobs, useOpenJobs, type Line, type OpenJobs } from './useOpenJobs'
 import { useSos } from './useSos'
 
-/** For what they saw, which belongs to no job. */
-export const NO_JOB = 'none'
-
 /** A slip can be taken back for this long. */
 export const UNDO_MS = 5_000
+
+export interface Asked {
+  ask: AskNow
+  /** Missing for somebody who is free. */
+  job?: JobNow
+}
 
 export interface Jobs {
   /** Whose jobs these are. */
@@ -33,6 +39,8 @@ export interface Jobs {
   ended: Job[]
   /** Where they pressed SOS and it is not settled, whatever became of the job. */
   sos: JobNow[]
+  /** What the office wants to know from them now, or wants done. */
+  asks: Asked[]
   /** Updates of a job that is not open any more. */
   loose: Saved[]
   /** False until there is something true to show. */
@@ -51,7 +59,7 @@ export interface Jobs {
 export const JobsContext = createContext<Jobs | null>(null)
 
 /** What an alert on the lock screen asks for. */
-const ANSWERS: Update['kind'][] = ['accept', 'decline', 'seen']
+const ANSWERS: Update['kind'][] = ['accept', 'decline', 'seen', 'answer']
 const stopAlert = (jobId: string) => {
   closeAlert(jobId).catch((err: unknown) => {
     console.warn('[alert] could not be closed', err)
@@ -109,6 +117,28 @@ function useMine({ jobs }: OpenJobs, mine: Saved[]) {
   }, [jobs, mine])
 }
 
+/** On a job the question stands on the job. Whoever is free has it on their own record. */
+function useAsks(uid: string, { ready }: OpenJobs, open: JobNow[], mine: Saved[]) {
+  const working = useMemo(() => open.filter(({ now }) => isWorking(now)), [open])
+  const free = useFreeAsk(uid, ready && working.length === 0, mine)
+  return useMemo(() => {
+    const onJobs = working.flatMap((job) => (job.ask ? [{ ask: job.ask, job }] : []))
+    const all: Asked[] = free ? [{ ask: free }] : onJobs
+    return all.filter(({ ask }) => needsAnswer(ask))
+  }, [working, free])
+}
+
+/** Taken back, the photo that went with it is not sent either. */
+function undo(ids: string[]) {
+  outbox
+    .all()
+    .filter(({ id }) => ids.includes(id))
+    .forEach(({ update }) => {
+      if ('photoUploadId' in update && update.photoUploadId) dropPhoto(update.photoUploadId)
+    })
+  outbox.undo(ids)
+}
+
 /** What this phone keeps about jobs, and what it must not keep. */
 function useUpkeep(uid: string, open: JobNow[], line: Line) {
   const working = open.find(({ now }) => isWorking(now))
@@ -122,6 +152,12 @@ function useUpkeep(uid: string, open: JobNow[], line: Line) {
   }, [line, openIds])
 }
 
+function useSending(uid: string, isDead: boolean) {
+  // Again at once when the line is back.
+  useEffect(() => keepSending(uid), [uid, isDead])
+  useEffect(() => keepSendingPhotos(uid), [uid, isDead])
+}
+
 /** The one place that knows what this responder has to do. */
 export function JobsProvider({ uid, children }: { uid: string; children: ReactNode }) {
   const saved = useSyncExternalStore(outbox.subscribe, outbox.all)
@@ -129,13 +165,12 @@ export function JobsProvider({ uid, children }: { uid: string; children: ReactNo
   const { ended, forget } = useEndedJobs(uid, live)
   const online = useOnlineStatus()
   const isDead = useDeadLine()
-
-  // Again at once when the line is back.
-  useEffect(() => keepSending(uid), [uid, isDead])
+  useSending(uid, isDead)
 
   const mine = useMemo(() => saved.filter((one) => one.uid === uid), [saved, uid])
 
   const { open, loose } = useMine(live, mine)
+  const asks = useAsks(uid, live, open, mine)
   useUpkeep(uid, open, live.line)
   const { sos, sosJobs, callForHelp, closeSos } = useSos(uid, open, mine)
   useSettled(live, sosJobs, mine)
@@ -158,11 +193,11 @@ export function JobsProvider({ uid, children }: { uid: string; children: ReactNo
   )
   const jobs = useMemo<Jobs>(
     () => ({
-      ...{ uid, open, ended, sos, loose, tell, know, callForHelp, closeSos },
-      ...{ undo: outbox.undo, ready: live.ready },
+      ...{ uid, open, ended, sos, asks, loose, tell, undo, know, callForHelp, closeSos },
+      ready: live.ready,
       line: online && !isDead ? live.line : 'lost',
     }),
-    [uid, open, ended, sos, loose, tell, know, callForHelp, closeSos, live, online, isDead],
+    [uid, open, ended, sos, asks, loose, tell, know, callForHelp, closeSos, live, online, isDead],
   )
   return <JobsContext.Provider value={jobs}>{children}</JobsContext.Provider>
 }

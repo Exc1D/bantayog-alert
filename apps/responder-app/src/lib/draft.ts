@@ -5,6 +5,8 @@ interface Draft {
   kind: string
   severity: string
   text: string
+  /** The photo itself is in data/photos.ts. */
+  photoUploadId?: string | undefined
 }
 const EMPTY: Draft = { kind: '', severity: '', text: '' }
 /** Older ones are about another emergency. */
@@ -28,7 +30,8 @@ export const forgetWords = () => {
 export function readDraft(): Draft {
   const saved = recall(STORE) as (Draft & { at: number }) | null
   if (!saved || Date.now() - saved.at > FRESH_MS) return EMPTY
-  return { kind: saved.kind, severity: saved.severity, text: saved.text }
+  const { at: _, ...draft } = saved
+  return draft
 }
 export const saveDraft = (draft: Draft) => {
   remember(STORE, { ...draft, at: Date.now() })

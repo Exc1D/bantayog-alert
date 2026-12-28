@@ -1,11 +1,15 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowLeft, Camera, Check, CloudOff, LoaderCircle, MapPin, Send } from 'lucide-react'
+import { ArrowLeft, Check, LoaderCircle, MapPin, Send } from 'lucide-react'
+import { PhotoButton } from '../components/PhotoButton'
 import { StatusBar } from '../components/StatusBar'
 import { Button, Notice } from '../components/ui'
-import { NO_JOB, useJobs, useRunningJob } from '../data/Jobs'
+import { useJobs, useRunningJob } from '../data/Jobs'
+import { NO_JOB } from '../data/outbox'
+import { dropPhoto, keepPhoto, releasePhoto, usePhotos } from '../data/photos'
 import { SosButton } from '../job/SosButton'
-import { usePhoto } from '../hooks/usePhoto'
+import { PhotosLeft } from '../job/PhotosLeft'
+import { useNow } from '../hooks/useNow'
 import type { Words } from '../lib/filipino'
 import { t } from '../lib/language'
 import { forgetDraft, readDraft, saveDraft } from '../lib/draft'
@@ -60,19 +64,22 @@ function useHere(): [here: Here, again: () => void] {
 /** Two taps and "Send". Words and a photo only if there is time. */
 export function ReportPage() {
   const navigate = useNavigate()
-  const { tell } = useJobs()
+  const { uid, tell } = useJobs()
   const running = useRunningJob()
   const [here, findAgain] = useHere()
   // A call can take the screen in the middle of this. What was tapped stays.
-  const [{ kind, severity, text }, setDraft] = useState(readDraft)
+  const [{ kind, severity, text, photoUploadId }, setDraft] = useState(readDraft)
   const change = (more: Partial<ReturnType<typeof readDraft>>) => {
-    const next = { kind, severity, text, ...more }
+    const next = { kind, severity, text, photoUploadId, ...more }
     saveDraft(next)
     setDraft(next)
   }
   const bad = Object.keys(HOW_BAD).find((key): key is HowBad => key === severity)
   const [isDone, setIsDone] = useState(false)
-  const { photo, choose, send: sendPhoto, state: photoState } = usePhoto()
+  const choosePhoto = (file: File) => {
+    if (photoUploadId) dropPhoto(photoUploadId)
+    change({ photoUploadId: keepPhoto(uid, file, 'draft') })
+  }
 
   function send() {
     if (!kind || !bad || typeof here !== 'object') return
@@ -80,22 +87,16 @@ export function ReportPage() {
       ...{ reportType: kind, severity, publicLocation: here },
       // The office reads English.
       description: text.trim() || `${englishType(kind)}. ${HOW_BAD[bad]}.`,
-      ...(photo && { photoUploadId: photo.uploadId }),
+      ...(photoUploadId && { photoUploadId }),
     }
     tell(NO_JOB, [{ kind: 'report', seen }])
     forgetDraft()
+    if (photoUploadId) releasePhoto(photoUploadId)
     setIsDone(true)
-    void sendPhoto()
   }
 
   if (isDone) {
-    return (
-      <Done
-        photo={photoState}
-        onRetry={() => void sendPhoto()}
-        onBack={() => void navigate('/', { replace: true })}
-      />
-    )
+    return <Done photoId={photoUploadId} onBack={() => void navigate('/', { replace: true })} />
   }
   const missing = !kind ? t('Tap what it is') : !bad ? t('Tap how bad it is') : null
   return (
@@ -141,7 +142,9 @@ export function ReportPage() {
             }}
           />
         </label>
-        <PhotoButton hasPhoto={photo !== null} onChoose={choose} />
+        <PhotoButton onPhoto={choosePhoto}>
+          {photoUploadId ? t('Photo added. Tap to change') : t('Add a photo')}
+        </PhotoButton>
       </main>
       <div className={styles.foot}>
         <PlaceLine here={here} onAgain={findAgain} />
@@ -159,6 +162,7 @@ export function ReportPage() {
             icon={ArrowLeft}
             onClick={() => {
               forgetDraft()
+              if (photoUploadId) dropPhoto(photoUploadId)
               void navigate(-1)
             }}
           >
@@ -189,37 +193,15 @@ function PlaceLine({ here, onAgain }: { here: Here; onAgain: () => void }) {
   )
 }
 
-function PhotoButton({
-  hasPhoto,
-  onChoose,
-}: {
-  hasPhoto: boolean
-  onChoose: (file: File | undefined) => void
-}) {
-  return (
-    <label className={styles.photo}>
-      <Camera size={26} aria-hidden="true" />
-      {hasPhoto ? t('Photo added. Tap to change') : t('Add a photo')}
-      <input
-        type="file"
-        accept="image/*"
-        className={styles.hiddenInput}
-        onChange={(event) => {
-          onChoose(event.target.files?.[0])
-        }}
-      />
-    </label>
-  )
-}
-
 interface DoneProps {
-  photo: ReturnType<typeof usePhoto>['state']
-  onRetry: () => void
+  photoId: string | undefined
   onBack: () => void
 }
 
-function Done({ photo, onRetry, onBack }: DoneProps) {
+function Done({ photoId, onBack }: DoneProps) {
   const { loose } = useJobs()
+  const now = useNow(1_000)
+  const photo = usePhotos().find(({ id }) => id === photoId)
   const isWaiting = loose.some(({ update }) => update.kind === 'report')
   return (
     <div className={styles.app}>
@@ -231,22 +213,17 @@ function Done({ photo, onRetry, onBack }: DoneProps) {
             ? t('It sends by itself, also when the signal comes back later.')
             : t('They see it as a report from a responder.')}
         </p>
-        {photo === 'sending' && (
+        {photo?.state === 'ready' && (
           <Notice icon={LoaderCircle} role="status">
-            {t('Sending the photo. Keep the app open.')}
+            {t('The photo is on its way. You can go on.')}
           </Notice>
         )}
-        {photo === 'sent' && (
+        {photoId && !photo && (
           <Notice tone="good" icon={Check} role="status">
             {t('The photo is there too.')}
           </Notice>
         )}
-        {photo === 'failed' && (
-          <Notice tone="warn" icon={CloudOff} role="alert">
-            {t('The photo was not sent.')}
-            <Button onClick={onRetry}>{t('Try the photo again')}</Button>
-          </Notice>
-        )}
+        <PhotosLeft now={now} />
       </main>
       <div className={styles.foot}>
         <Button look="go" icon={ArrowLeft} onClick={onBack}>

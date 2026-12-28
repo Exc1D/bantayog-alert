@@ -1,9 +1,15 @@
-import type { Job } from '../data/job'
+import type { Incident } from '../data/incident'
 
 /** On Android the phone's own map app, which can work without signal. */
 const hasGeoLinks = () => /android/i.test(navigator.userAgent)
 
-export function directionsUrl({ location, pin, landmark, barangay, town }: Job): string | null {
+export function directionsUrl({
+  location,
+  pin,
+  landmark,
+  barangay,
+  town,
+}: Incident): string | null {
   // The pin of a town is its middle: look for the words instead.
   const words = [landmark, barangay, town, 'Camarines Norte'].filter(Boolean).join(', ')
   const isExact = location && pin !== 'town'

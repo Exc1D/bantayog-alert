@@ -105,6 +105,7 @@ export const FILIPINO = {
   'Call the office': 'Tawagan ang opisina',
   'Tell the office': 'Mag-ulat sa opisina',
   'The office has this from you:': 'Natanggap ito ng opisina mula sa iyo:',
+  'You need: {what}': 'Kailangan mo: {what}',
   'You need: {what} ({time})': 'Kailangan mo: {what} ({time})',
   'more help': 'dagdag na tulong',
   'The office cannot see where you are. Allow location for this app.':
@@ -291,10 +292,7 @@ export const FILIPINO = {
   'It sends by itself, also when the signal comes back later.':
     'Kusa itong ipapadala, kahit mamaya pa bumalik ang signal.',
   'They see it as a report from a responder.': 'Nakikita nila ito bilang ulat ng responder.',
-  'Sending the photo. Keep the app open.': 'Ipinapadala ang larawan. Panatilihing bukas ang app.',
   'The photo is there too.': 'Nandoon na rin ang larawan.',
-  'The photo was not sent.': 'Hindi naipadala ang larawan.',
-  'Try the photo again': 'Subukan ulit ang larawan',
 
   // Around me and warnings
   You: 'Ikaw',
@@ -510,6 +508,35 @@ export const FILIPINO = {
     'Tungkol ito sa dagdag na tulong. I-tap ang "Mag-ulat sa opisina" bago tapusin.',
   'Another one': 'Isa pa',
   'Try it again': 'Subukan ulit',
+
+  // Eyes on: what the office asks
+  'The office asks you': 'May tanong ang opisina',
+  'The office asks you to do this': 'May ipinapagawa ang opisina',
+  'The office waits for your answer': 'Hinihintay ng opisina ang sagot mo',
+  'Done with this?': 'Tapos na ba ito?',
+  'Asked {ago}': 'Itinanong {ago}',
+  Yes: 'Oo',
+  No: 'Hindi',
+  "I can't tell": 'Hindi ko masabi',
+  Nobody: 'Wala',
+  '1 to 5': '1 hanggang 5',
+  '6 to 20': '6 hanggang 20',
+  'More than 20': 'Mahigit 20',
+  'Take the photo': 'Kunan ng litrato',
+  'A photo': 'Litrato',
+  "I can't now": 'Hindi ko magawa ngayon',
+  'OK, doing it': 'OK, gagawin ko na',
+  Done: 'Tapos na',
+  "I can't do it": 'Hindi ko magagawa',
+  Later: 'Mamaya na',
+  'Show them a photo': 'Magpakita ng litrato',
+  'A photo is not sent yet. It goes by itself.':
+    'May litratong hindi pa naipapadala. Kusa itong ipapadala.',
+  '{count} photos are not sent yet. They go by themselves.':
+    'May {count} litratong hindi pa naipapadala. Kusa itong ipapadala.',
+  'A photo did not get to the office. Take it again if it matters.':
+    'May litratong hindi nakarating sa opisina. Kunan ulit kung mahalaga.',
+  'The photo is on its way. You can go on.': 'Papunta na ang litrato. Puwede ka nang magpatuloy.',
 
   // Time
   'just now': 'ngayon lang',

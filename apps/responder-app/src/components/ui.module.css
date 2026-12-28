@@ -1,3 +1,8 @@
+/* The button beside it opens it. */
+.hidden {
+  display: none;
+}
+
 /* Every tap target is at least 56px high: gloves, rain, a moving boat. */
 .button {
   display: flex;

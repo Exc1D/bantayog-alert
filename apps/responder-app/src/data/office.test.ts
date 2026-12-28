@@ -46,3 +46,16 @@ it('gives an SOS the job and the time of the press, which tells a new one from a
     { ...base, sawNewsAt: 5, saidAt: 7 },
   ])
 })
+
+it("answers for the job, or for nobody's job when they are free", () => {
+  const answer = { kind: 'answer', askId: 'a', words: 'Is it?', text: 'No' } as const
+  const data = { askId: 'a', text: 'No', saidAt: 7, idempotencyKey: 'k' }
+  expect(ask(answer)).toEqual(['answerAsk', { ...data, dispatchId: 'd' }])
+  const free = { dispatchId: 'none', id: 'k', uid: 'u', at: 7, heldUntil: 0 }
+  expect(request({ update: { ...answer, photoUploadId: 'p' }, ...free })).toEqual([
+    ...['answerAsk', { ...data, photoUploadId: 'p' }],
+  ])
+  expect(ask({ kind: 'photo', photoUploadId: 'p' })).toEqual([
+    ...['teamSays', { ...base, photoUploadId: 'p', saidAt: 7 }],
+  ])
+})

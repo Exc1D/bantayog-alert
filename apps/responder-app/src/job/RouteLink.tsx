@@ -1,13 +1,13 @@
 import { MapPinOff, Navigation } from 'lucide-react'
 import { ButtonLink } from '../components/ui'
-import type { Job } from '../data/job'
+import type { Incident } from '../data/incident'
 import { directionsUrl } from '../lib/directions'
 import type { Words } from '../lib/filipino'
 import { t } from '../lib/language'
 import { PIN_WARNING } from '../lib/words'
 
 interface Props {
-  job: Job
+  job: Incident
   /** What a screen reader says. */
   name: Words
   words: Words

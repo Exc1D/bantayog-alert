@@ -153,8 +153,12 @@ const RING = {
     ],
   },
   news: { vibrate: LONG, requireInteraction: true },
+  // One question. It is on the alert itself, and the answer is one tap in the app.
+  ask: { vibrate: [400, 150, 400], requireInteraction: true },
   called_off: { vibrate: [300, 150, 300], requireInteraction: true },
 }
+
+const BESIDE = ['news', 'ask']
 
 const UNREADABLE = {
   title: 'Tinatawag ka ng opisina. The office is calling',
@@ -207,8 +211,8 @@ async function ringPhone({ notification, data = {} }) {
     data: { dispatchId },
     icon: '/icons/icon-192.png',
     badge: '/icons/badge.png',
-    // "Called off" takes the place of the call itself. News stands beside it.
-    tag: `${kind === 'news' ? 'news' : 'job'}-${dispatchId}`,
+    // "Called off" takes the place of the call itself. News and questions stand beside it.
+    tag: `${BESIDE.includes(kind) ? kind : 'job'}-${dispatchId}`,
     renotify: true,
   })
 }

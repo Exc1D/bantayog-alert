@@ -24,7 +24,8 @@ vi.mock('../job/JobScreen', () => ({ JobScreen: () => null }))
 vi.mock('./Frame', () => ({ Frame: ({ children }: { children: React.ReactNode }) => children }))
 
 const { NowPage } = await import('./NowPage')
-const { lastTold } = await import('../data/seen-jobs')
+vi.mock('../data/photos', () => ({ usePhotos: () => [] }))
+const { backAt } = await import('../data/seen-jobs')
 
 const ME = { townId: 'daet', duty: 'available' }
 function show(more: Partial<typeof now> = {}) {
@@ -82,11 +83,8 @@ it('takes a break with a reason, and comes back with one tap', async () => {
 })
 
 it('offers a quiet minute after a job, and a game only on other days', () => {
-  const told = (kind: string, at = Date.now()) => {
-    localStorage.setItem(
-      'bantayog.responder.' + lastTold('u'),
-      JSON.stringify({ update: { kind }, at }),
-    )
+  const back = (at = Date.now()) => {
+    localStorage.setItem('bantayog.responder.' + backAt('u'), String(at))
   }
   const offer = () => {
     const { unmount } = show()
@@ -96,12 +94,8 @@ it('offers a quiet minute after a job, and a game only on other days', () => {
     return found
   }
   expect(offer()).toBe(false)
-  told('finish')
+  back()
   expect(offer()).toBe(true)
-  told('stop')
-  expect(offer()).toBe(true)
-  told('decline')
-  expect(offer()).toBe(false)
-  told('finish', Date.now() - 3 * 3_600_000)
+  back(Date.now() - 3 * 3_600_000)
   expect(offer()).toBe(false)
 })

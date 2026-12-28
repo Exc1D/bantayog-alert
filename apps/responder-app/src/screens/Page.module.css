@@ -188,31 +188,6 @@
   gap: 10px;
 }
 
-.photo {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  min-height: var(--tap);
-  border: 2px solid var(--line);
-  border-radius: 16px;
-  background: var(--raised);
-  font-size: 1.1875rem;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.photo:focus-within {
-  outline: 3px solid var(--info);
-}
-
-.hiddenInput {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-}
-
 .breathe {
   display: grid;
   gap: 14px;

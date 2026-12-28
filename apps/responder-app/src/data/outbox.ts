@@ -10,6 +10,9 @@ import type { Duty } from './useMe'
  * can be dead for half a minute while the server has the tap already.
  */
 
+/** For what belongs to no job: what they saw, whether they can be sent, a question. */
+export const NO_JOB = 'none'
+
 export type Update =
   | { kind: 'accept' }
   | { kind: 'step'; to: Exclude<AdvanceDispatchTarget, 'resolved'> }
@@ -22,6 +25,10 @@ export type Update =
   | { kind: 'sos'; isAgain?: true }
   /** They read what the office changed. */
   | { kind: 'seen'; newsAt: number }
+  /** `words`: what was asked. Somebody who is on no job can be asked too. */
+  | { kind: 'answer'; askId: string; words: string; text: string; photoUploadId?: string }
+  /** "Look at this", without being asked. The photo itself is in photos.ts. */
+  | { kind: 'photo'; photoUploadId: string }
   /** Whether they can be sent. It belongs to no job. */
   | { kind: 'duty'; duty: Duty; reason?: string }
   /** Another emergency they saw. It belongs to no job. */

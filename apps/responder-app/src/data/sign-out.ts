@@ -3,8 +3,9 @@ import { arrayRemove, doc, updateDoc } from 'firebase/firestore'
 import { auth, db } from '../app/firebase'
 import { forgetCallers } from '../hooks/useCaller'
 import { forgetDraft, forgetWords } from '../lib/draft'
-import { recall, remember } from '../lib/remember'
+import { forgetAll, recall, remember } from '../lib/remember'
 import { dropPushToken } from '../services/push-client'
+import { ANSWERED } from './ask'
 import { tokenStore } from './Reach'
 import { forgetLastJob, rememberJobs } from './seen-jobs'
 
@@ -33,6 +34,7 @@ export async function leave(uid: string): Promise<void> {
   // What callers and this person wrote is not for the next one.
   forgetCallers()
   forgetWords()
+  forgetAll(ANSWERED)
   forgetDraft()
   await signOut(auth)
 }

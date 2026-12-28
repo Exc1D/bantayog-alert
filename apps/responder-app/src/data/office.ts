@@ -3,8 +3,9 @@ import { httpsCallable } from 'firebase/functions'
 import { db, functions } from '../app/firebase'
 import { remember } from '../lib/remember'
 import { suspectLine } from './dead-line'
-import { createOutbox, type Saved, type Update } from './outbox'
-import { lastTold } from './seen-jobs'
+import { rememberAnswer } from './ask'
+import { createOutbox, NO_JOB, type Saved, type Update } from './outbox'
+import { backAt, lastTold } from './seen-jobs'
 
 /** A line that brings nothing for this long is dead. The update stays saved and is sent again. */
 const PATIENCE_MS = 15_000
@@ -20,10 +21,16 @@ type DutyUpdate = Extract<Update, { kind: 'duty' }>
 type ForServer = Saved & { update: Exclude<Update, DutyUpdate> }
 
 export function request({ update, dispatchId, id, at }: ForServer): [name: string, data: object] {
-  // These two are not an answer to a job, so they do not carry the same things.
+  // These are not about the steps of a job, so they do not carry the same things.
   if (update.kind === 'sos') return ['triggerSOS', { dispatchId, pressedAt: at }]
   if (update.kind === 'report') {
     return ['submitResponderWitnessedReport', { ...update.seen, idempotencyKey: id }]
+  }
+  if (update.kind === 'answer') {
+    const { askId, text, photoUploadId } = update
+    const answer = { askId, text, saidAt: at, idempotencyKey: id }
+    const job = dispatchId === NO_JOB ? {} : { dispatchId }
+    return ['answerAsk', { ...answer, ...job, ...(photoUploadId && { photoUploadId }) }]
   }
   const base = { dispatchId, idempotencyKey: id }
   switch (update.kind) {
@@ -42,6 +49,8 @@ export function request({ update, dispatchId, id, at }: ForServer): [name: strin
       return ['teamSays', { ...base, text: update.text, saidAt: at }]
     case 'seen':
       return ['teamSays', { ...base, sawNewsAt: update.newsAt, saidAt: at }]
+    case 'photo':
+      return ['teamSays', { ...base, photoUploadId: update.photoUploadId, saidAt: at }]
   }
 }
 
@@ -63,6 +72,17 @@ function saveDuty(uid: string, { duty, reason }: DutyUpdate): Promise<void> {
 
 /** After these the job is gone from the screen, so nothing else says that it arrived. */
 const LAST_WORDS: readonly Update['kind'][] = ['finish', 'stop', 'decline']
+const isLastWord = ({ update, dispatchId }: Saved) =>
+  LAST_WORDS.includes(update.kind) || (update.kind === 'answer' && dispatchId === NO_JOB)
+
+/** What this phone keeps of an update, once the server has it. */
+function rememberTold(saved: Saved): void {
+  const { update, uid, dispatchId, at } = saved
+  const now = Date.now()
+  if (isLastWord(saved)) remember(lastTold(uid), { update, at: now })
+  if (update.kind === 'finish' || update.kind === 'stop') remember(backAt(uid), now)
+  if (update.kind === 'answer') rememberAnswer(dispatchId, update, at)
+}
 
 const isDuty = (saved: Saved): saved is Saved & { update: DutyUpdate } =>
   saved.update.kind === 'duty'
@@ -70,9 +90,12 @@ const isDuty = (saved: Saved): saved is Saved & { update: DutyUpdate } =>
 /** By the clock of the server, for what it writes on the job with that same time. */
 const ITS_OWN_TIME: readonly Update['kind'][] = ['backup', 'say', 'sos']
 
+/** Nothing on the job changes with these. */
+const NOT_ON_JOB: readonly Update['kind'][] = ['report', 'answer', 'photo']
+
 /** What the job on this phone will show, and since when. */
 function arrivedAt({ update }: Saved, answer: unknown): number | undefined {
-  if (update.kind === 'report') return undefined
+  if (NOT_ON_JOB.includes(update.kind)) return undefined
   const { at } = (answer ?? {}) as { at?: unknown }
   if (ITS_OWN_TIME.includes(update.kind)) return typeof at === 'number' ? at : undefined
   return Date.now()
@@ -87,9 +110,7 @@ async function send(saved: Saved): Promise<number | undefined> {
   const isUrgent = outbox.waiting(saved.uid).some(({ update }) => update.kind === 'sos')
   const timeout = isUrgent ? SOS_PATIENCE_MS : PATIENCE_MS
   const { data: answer } = await httpsCallable(functions, name, { timeout })(data)
-  if (LAST_WORDS.includes(saved.update.kind)) {
-    remember(lastTold(saved.uid), { update: saved.update, at: Date.now() })
-  }
+  rememberTold(saved)
   return arrivedAt(saved, answer)
 }
 

@@ -5,6 +5,8 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import type { JobNow } from '../data/job'
 import type { Job } from '../data/job'
+import { needsAnswer, toAsk, type AskNow } from '../data/ask'
+import type { Asked } from '../data/Jobs'
 import type { Saved, Update } from '../data/outbox'
 
 const jobs = vi.hoisted(() => ({
@@ -38,6 +40,9 @@ const alarm = vi.hoisted(() => ({
 vi.mock('../lib/alarm', () => alarm)
 vi.mock('../components/StatusBar', () => ({ StatusBar: () => null }))
 
+const photos = vi.hoisted(() => ({ keepPhoto: vi.fn(() => 'p1'), usePhotos: () => [] }))
+vi.mock('../data/photos', () => photos)
+
 const { guardTaps } = await import('../components/ui')
 const { Interrupts } = await import('./Interrupts')
 const { JobPage, SosPage } = await import('./JobPage')
@@ -65,13 +70,17 @@ interface Show {
   ended?: Job[]
   loose?: Saved[]
   line?: string
+  /** To somebody who is free. */
+  asks?: Asked[]
   /** Jobs that are over, with an SOS that is not. */
   sos?: JobNow[]
 }
 function show(open: JobNow[], options: Show = {}) {
   const { path = '/', ended = [], loose = [], line = 'live' } = options
   const sos = [...open, ...(options.sos ?? [])].filter((one) => sosState(one) !== 'none')
-  jobs.now = { open, ended, sos, loose, ready: true, line }
+  const onJobs = open.flatMap((one) => (one.ask ? [{ ask: one.ask, job: one }] : []))
+  const asks = [...onJobs, ...(options.asks ?? [])].filter(({ ask }) => needsAnswer(ask))
+  jobs.now = { open, ended, sos, asks, loose, ready: true, line }
   const app = () => (
     <MemoryRouter initialEntries={[path]}>
       <Interrupts>
@@ -635,5 +644,89 @@ describe('a call for more help', () => {
     show([at('at_scene', { ...help('coming', 5), handledAt: 6 })], JOB)
     expect(screen.queryByText(/coming to help you|sends nobody else/)).toBeNull()
     expect(screen.getByText('The office has this from you:')).toBeInTheDocument()
+  })
+})
+
+describe('a question of the office', () => {
+  const ask = (more: Partial<AskNow> = {}): AskNow => ({
+    ...{ id: 'a1', kind: 'yes_no', words: 'Is the road open?', at: 1 },
+    ...more,
+  })
+  const working = (more: Partial<AskNow> = {}) => at('on_the_way', { ask: ask(more) })
+  const answered = (text: string, more = {}) => [
+    { kind: 'answer', askId: 'a1', words: 'Is the road open?', text, ...more },
+  ]
+
+  it('takes the screen, and one tap is the answer', async () => {
+    show([working()], JOB)
+    expect(screen.getByRole('heading', { name: 'Is the road open?' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^SOS/ })).toBeInTheDocument()
+    await tap('No')
+    expect(jobs.tell).toHaveBeenCalledWith('j1', answered('No'), { undoFor: 5_000 })
+  })
+
+  it('waits on top of the page when they have no time now', async () => {
+    const change = show([working()], JOB)
+    await tap('Later')
+    expect(screen.getByRole('button', { name: "I'm here" })).toBeInTheDocument()
+    await tap(/The office waits for your answer/)
+    await tap('Yes')
+    expect(jobs.tell).toHaveBeenCalled()
+    change({ open: [working({ said: 'Yes' })], asks: [] })
+    expect(screen.queryByText(/waits for your answer/)).toBeNull()
+  })
+
+  it('never covers a call, a place that changed or an SOS', () => {
+    show([at('on_the_way', { ask: ask(), news: { at: 9, what: ['place'] } })], JOB)
+    expect(screen.getByRole('alert')).toHaveTextContent('The place has changed')
+    cleanup()
+    show([job()], { asks: [{ ask: ask() }] })
+    expect(screen.getByRole('alert')).toHaveTextContent('Can you go?')
+    cleanup()
+    show([at('on_the_way', { ask: ask(), sosAt: 5 })], JOB)
+    expect(screen.queryByRole('heading', { name: 'Is the road open?' })).toBeNull()
+    expect(screen.getByRole('button', { name: /waits for your answer/ })).toBeInTheDocument()
+  })
+
+  it('of a task asks again for the end of it', async () => {
+    const task = { kind: 'task', words: 'Close the road' } as const
+    const change = show([working(task)], JOB)
+    await tap('OK, doing it')
+    const doing = working({ ...task, said: 'OK, doing it' })
+    change({ open: [doing], asks: [{ ask: doing.ask, job: doing }] })
+    await tap(/Done with this\?/)
+    await tap('Done')
+    expect(jobs.tell).toHaveBeenLastCalledWith(
+      'j1',
+      answered('Done', { words: 'Close the road' }),
+      { undoFor: 5_000 },
+    )
+  })
+
+  it('reaches somebody who is free, says where, and takes a photo for an answer', () => {
+    const about = toAsk({
+      ...{ id: 'a', words: 'w' },
+      about: {
+        ...{ reportType: 'flood', barangayId: 'Bagasbas', municipalityLabel: 'Daet' },
+        location: { lat: 14.1, lng: 122.9 },
+      },
+    })?.about
+    show([], { asks: [{ ask: ask({ kind: 'photo', ...(about && { about }) }) }] })
+    expect(screen.getByText('Bagasbas, Daet')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Route to the place' })).toBeInTheDocument()
+    const photo = new File(['x'], 'x.jpg', { type: 'image/jpeg' })
+    fireEvent.change(screen.getByTestId('photo'), { target: { files: [photo] } })
+    expect(jobs.tell).toHaveBeenCalledWith('none', answered('A photo', { photoUploadId: 'p1' }), {
+      undoFor: 5_000,
+    })
+  })
+
+  it('without being asked they can show the office a photo', async () => {
+    show([at('at_scene')], JOB)
+    await tap('Tell the office')
+    const photo = new File(['x'], 'x.jpg', { type: 'image/jpeg' })
+    fireEvent.change(screen.getByTestId('photo'), { target: { files: [photo] } })
+    const shown = [{ kind: 'photo', photoUploadId: 'p1' }]
+    expect(jobs.tell).toHaveBeenCalledWith('j1', shown, { undoFor: 5_000 })
   })
 })

@@ -1,12 +1,12 @@
 import {
   dispatchLifeSafetySchema,
-  pinSchema,
   teamNewsSchema,
   type DispatchLifeSafety,
-  type Pin,
   type TeamNews,
 } from '@bantayog/shared-validators'
 import { toMillis } from '../lib/to-millis'
+import { toAsk, withAnswer, type Ask, type AskNow } from './ask'
+import { record, text, toIncident, type Incident } from './incident'
 import { isWaiting, type Saved } from './outbox'
 
 /** What the screens show: one word for each thing a person can be doing. */
@@ -45,21 +45,14 @@ export const PRACTICE_JOB = 'practice'
 
 const HELP = ['called', 'coming', 'there', 'cannot_come'] as const
 
-export interface Job {
+export interface Job extends Incident {
   id: string
   reportId: string
   /** The server's own word, for what is allowed next. */
   status: string
   /** As the server knows it. */
   stage: Stage
-  type: string
-  severity: string
-  town: string
   townId: string
-  barangay: string
-  landmark: string
-  pin: Pin
-  location?: { lat: number; lng: number }
   people?: DispatchLifeSafety
   sentAt: number
   changedAt: number
@@ -84,29 +77,16 @@ export interface Job {
   replacedAt?: number
   /** The last thing this team told the office. Proof that it arrived. */
   says?: { text: string; at: number; gotAt?: number }
-}
-
-const text = (value: unknown) => (typeof value === 'string' ? value : '')
-const record = (value: unknown) => (value ?? {}) as Record<string, unknown>
-/** The town form says "unknown" when the caller did not know. That is not a place. */
-const place = (value: unknown) => (/^unknown$/i.test(text(value)) ? '' : text(value))
-
-function toLocation(value: unknown): Job['location'] {
-  const { lat, lng } = record(value)
-  return typeof lat === 'number' && typeof lng === 'number' ? { lat, lng } : undefined
+  /** The last thing the office asked. */
+  ask?: Ask
+  /** The last photo of theirs that the office can see. */
+  photoAt?: number
 }
 
 function toNews(value: unknown): Job['news'] {
   const { at, what } = record(value)
   const news = teamNewsSchema.options.filter((one) => Array.isArray(what) && what.includes(one))
   return news.length > 0 ? { at: toMillis(at) ?? 0, what: news } : undefined
-}
-
-/** Dispatches from before the pin was marked say it only through the caller. */
-function toPin(value: unknown, people: DispatchLifeSafety | undefined): Pin {
-  const pin = pinSchema.safeParse(value)
-  if (pin.success) return pin.data
-  return people?.reporterOnScene === false ? 'caller' : 'exact'
 }
 
 function toSays(value: unknown): Job['says'] {
@@ -146,31 +126,30 @@ function toTimes(doc: Record<string, unknown>) {
   >
 }
 
+function newestPhoto(value: unknown): number | undefined {
+  const times = (Array.isArray(value) ? value : []).map((one) => toMillis(record(one).at) ?? 0)
+  return times.length > 0 ? Math.max(...times) : undefined
+}
+
 /**
  * Never fails: a field this build does not know, or one that is broken, must not
  * hide the job itself.
  */
 export function toJob(id: string, doc: Record<string, unknown>): Job {
-  const incident = record(doc.incident)
   const people = dispatchLifeSafetySchema.safeParse(doc.lifeSafety)
   const lifeSafety = people.success ? people.data : undefined
-  const location = toLocation(incident.location)
   const news = toNews(doc.tell)
   const says = toSays(doc.says)
   const help = toHelp(doc.help)
+  const ask = toAsk(doc.ask)
+  const photoAt = newestPhoto(doc.photos)
   const sosOutcome = toOutcome(doc.sosOutcome)
   const status = text(doc.status)
   return {
+    ...toIncident(doc.incident, lifeSafety),
     ...{ id, status, reportId: text(doc.reportId) },
     stage: STAGES[status] ?? 'asked',
-    type: text(incident.reportType) || 'other',
-    severity: text(incident.severity),
-    town: place(incident.municipalityLabel),
     townId: text(doc.municipalityId) || text(record(doc.assignedTo).municipalityId),
-    barangay: place(incident.barangayId),
-    landmark: text(incident.landmark),
-    pin: toPin(incident.pin, lifeSafety),
-    ...(location && { location }),
     ...(lifeSafety && { people: lifeSafety }),
     sentAt: toMillis(doc.dispatchedAt) ?? 0,
     // Not lastStatusAt: an SOS changes that too.
@@ -179,6 +158,8 @@ export function toJob(id: string, doc: Record<string, unknown>): Job {
     ...(news && { news }),
     ...(says && { says }),
     ...(help && { help }),
+    ...(ask && { ask }),
+    ...(photoAt && { photoAt }),
     ...(sosOutcome && { sosOutcome }),
     ...(text(doc.backupReason) && { backupWhat: text(doc.backupReason) }),
     ...(doc.sosOpen === true && toSos(doc)),
@@ -214,6 +195,7 @@ export function stageNow(job: Job, waiting: Saved[]): Stage {
 }
 
 export interface JobNow extends Job {
+  ask?: AskNow
   /** Where the responder stands by their own word. */
   now: Stage
   /** What the office does not have yet, oldest first. */
@@ -280,5 +262,6 @@ export function withSaved(job: Job, mine: Saved[]): JobNow {
   const known = its.filter(({ arrivedAt }) => arrivedAt !== undefined).reduce(asTold, job)
   const waiting = its.filter(isWaiting)
   const refused = its.filter(({ isRefused }) => isRefused)
-  return { ...known, now: stageNow(known, waiting), waiting, refused }
+  const ask = known.ask && withAnswer(known.ask, job.id, its)
+  return { ...known, ...(ask && { ask }), now: stageNow(known, waiting), waiting, refused }
 }

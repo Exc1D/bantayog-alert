@@ -84,7 +84,7 @@ function PracticeJobs({ practice, onChange, children }: PracticeJobsProps) {
   const jobs = useMemo<Jobs>(() => {
     const job = jobOf(practice)
     return {
-      ...{ uid: PRACTICE_JOB, ended: [], loose: [], ready: true },
+      ...{ uid: PRACTICE_JOB, ended: [], asks: [], loose: [], ready: true },
       open: isOpen(job.stage) ? [job] : [],
       sos: sosState(job) === 'none' ? [] : [job],
       line: practice.lostAt === undefined ? 'live' : 'lost',

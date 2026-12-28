@@ -1,9 +1,12 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Ban, Eye, MessageCircleWarning, Send, UsersRound, type LucideIcon } from 'lucide-react'
+import { PhotoButton } from '../components/PhotoButton'
 import { Button, Choices, Sheet, SteadyButton } from '../components/ui'
+import { useJobs } from '../data/Jobs'
 import { PRACTICE_JOB } from '../data/job'
 import type { Update } from '../data/outbox'
+import { keepPhoto } from '../data/photos'
 import { forgetWords, readWords, saveWords } from '../lib/draft'
 import type { Words } from '../lib/filipino'
 import { t } from '../lib/language'
@@ -47,6 +50,7 @@ interface Props {
 
 export function TellSheet({ jobId, onTell, onClose }: Props) {
   const navigate = useNavigate()
+  const { uid } = useJobs()
   const [topic, setTopic] = useState<Topic | null>(null)
   if (topic) {
     const { title, words, toUpdate } = TOPICS[topic]
@@ -75,7 +79,19 @@ export function TellSheet({ jobId, onTell, onClose }: Props) {
           {t(name)}
         </SteadyButton>
       ))}
-      {/* That page is real, also in the middle of a practice. */}
+      {/* These are real, also in the middle of a practice. */}
+      {jobId !== PRACTICE_JOB && (
+        <PhotoButton
+          start
+          isNow
+          onPhoto={(file) => {
+            onTell({ kind: 'photo', photoUploadId: keepPhoto(uid, file) })
+            onClose()
+          }}
+        >
+          {t('Show them a photo')}
+        </PhotoButton>
+      )}
       {jobId !== PRACTICE_JOB && (
         <SteadyButton start icon={Eye} onClick={() => void navigate('/report')}>
           {t('I see another emergency')}

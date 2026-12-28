@@ -1,4 +1,5 @@
 import {
+  READY_ASKS,
   TEAM_WORDS,
   PEOPLE_POSITION_LABELS,
   REPORT_TYPES_IN_FILIPINO,
@@ -91,6 +92,12 @@ const STAGE_NAMES: Record<Stage, Words> = {
 }
 export const stageName = (stage: Stage) => t(STAGE_NAMES[stage])
 
+/** The ready questions are in both languages. What an office wrote itself stays as it is. */
+export function askText(words: string): string {
+  const ready = Object.values(READY_ASKS).find(({ en }) => en === words)
+  return currentLanguage() === 'fil' && ready ? ready.fil : words
+}
+
 /** What is being told, as the responder would say it. */
 export function updateText(update: Update): string {
   switch (update.kind) {
@@ -108,6 +115,10 @@ export function updateText(update: Update): string {
       return t('Send more help: {what}', { what: translated(update.reason) })
     case 'say':
       return translated(update.text)
+    case 'answer':
+      return `${askText(update.words)} ${translated(update.text)}`
+    case 'photo':
+      return t(A_PHOTO)
     case 'seen':
       return t('I saw the change')
     case 'sos':
@@ -153,6 +164,11 @@ export const TO_SAY: Words[] = [
   'We cannot find the place',
   'It is worse here than reported',
 ]
+
+/** Answers to the office. It reads them as they are, in English. */
+export const CANT_TELL: Words = "I can't tell"
+export const HOW_MANY: Words[] = ['Nobody', '1 to 5', '6 to 20', 'More than 20']
+export const A_PHOTO: Words = 'A photo'
 
 /** When the place moved after they got to the old one. */
 export const TO_NEW_PLACE: Words = TEAM_WORDS.toNewPlace

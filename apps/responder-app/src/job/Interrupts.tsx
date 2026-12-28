@@ -1,9 +1,9 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Check, ChevronRight, MapPin, Megaphone, Navigation, Phone, Siren } from 'lucide-react'
 import { StatusBar } from '../components/StatusBar'
 import { ButtonLink, SteadyButton } from '../components/ui'
-import { UNDO_MS, useJobs } from '../data/Jobs'
+import { UNDO_MS, useJobs, type Asked } from '../data/Jobs'
 import { isWorking, type Job, type JobNow } from '../data/job'
 import type { Update } from '../data/outbox'
 import { useOffice } from '../hooks/useOffice'
@@ -12,6 +12,7 @@ import type { Words } from '../lib/filipino'
 import { t, translated } from '../lib/language'
 import { AT_NEW_PLACE, newsText, TO_NEW_PLACE } from '../lib/words'
 import { goToNewPlace, heldThere } from './new-place'
+import { AskBar, AskScreen } from './AskScreen'
 import { CallScreen } from './CallScreen'
 import { EndedScreen } from './EndedScreen'
 import { JobFacts } from './JobFacts'
@@ -26,7 +27,7 @@ import styles from './Job.module.css'
 
 /**
  * What must not be missed takes the whole screen, whatever page is open: a call,
- * a job that is off, a place that changed. One at a time, and never over an SOS.
+ * a job that is off, a place that changed, a question. One at a time, and never over an SOS.
  */
 export function Interrupts({ children }: { children: ReactNode }) {
   return (
@@ -36,17 +37,58 @@ export function Interrupts({ children }: { children: ReactNode }) {
   )
 }
 
+/** A new question is open. Put aside, it is a bar on top, and a tap opens it again. */
+function useOpened(asked: Asked | undefined, mustWait: boolean) {
+  const [chosen, setChosen] = useState<{ id: string; isOpen: boolean } | null>(null)
+  if (!asked) return { isOpened: false, choose: () => undefined }
+  const { id, said } = asked.ask
+  return {
+    isOpened: !mustWait && (chosen?.id === id ? chosen.isOpen : said === undefined),
+    choose: (isOpen: boolean | null) => {
+      setChosen(isOpen === null ? null : { id, isOpen })
+    },
+  }
+}
+
+const isOnSos = (pathname: string, own: Job[]) =>
+  own.some(({ id }) => pathname === `/dispatches/${id}/sos`)
+const isInDanger = (sos: JobNow[]) => sos.some((job) => sosState(job) !== 'answered')
+
 function OnTop({ children }: { children: ReactNode }) {
   const { pathname } = useLocation()
-  const { open, ended, sos } = useJobs()
+  const { open, ended, sos, asks } = useJobs()
+  const urgent = whole(open, ended[0])
+  const asked = urgent === null ? asks[0] : undefined
+  const { isOpened, choose } = useOpened(asked, isInDanger(sos))
   // Only their own SOS. The one in practice must not keep a real call away.
-  if ([...open, ...sos].some(({ id }) => pathname === `/dispatches/${id}/sos`)) return children
+  if (isOnSos(pathname, [...open, ...sos])) return children
   return (
     <div className={styles.whole}>
       <SosBar />
       <OtherCalls />
+      {asked && !isOpened && (
+        <AskBar
+          asked={asked}
+          onOpen={() => {
+            choose(true)
+          }}
+        />
+      )}
       <JustTold />
-      {whole(open, ended[0]) ?? children}
+      {asked && isOpened ? (
+        <AskScreen
+          key={`${asked.ask.id}:${asked.ask.said ?? ''}`}
+          asked={asked}
+          onLater={() => {
+            choose(false)
+          }}
+          onSaid={() => {
+            choose(null)
+          }}
+        />
+      ) : (
+        (urgent ?? children)
+      )}
     </div>
   )
 }
