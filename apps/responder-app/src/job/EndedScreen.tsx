@@ -9,6 +9,7 @@ import { beep } from '../lib/alarm'
 import type { Words } from '../lib/filipino'
 import { t, translated } from '../lib/language'
 import { placeName, stageName, typeName } from '../lib/words'
+import { SosButton } from './SosButton'
 import styles from './Job.module.css'
 
 const WHAT_NOW: Partial<Record<Stage, Words>> = {
@@ -50,6 +51,7 @@ export function EndedScreen({ job }: { job: Job }) {
         >
           {t('OK, I know')}
         </SteadyButton>
+        <SosButton job={job} />
       </div>
     </div>
   )

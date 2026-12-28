@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { doc, onSnapshot } from 'firebase/firestore'
 import { db } from '../app/firebase'
-import { rememberClosed, rememberPressed, sosState } from '../job/sos'
+import { rememberClosed, rememberPressed, SAFE, saidSafe, sosState } from '../job/sos'
 import { toJob, withSaved, type Job, type JobNow } from './job'
 import { outbox } from './office'
 import type { Saved } from './outbox'
@@ -62,8 +62,10 @@ function useSosJobs(uid: string) {
   return { jobs, keep, drop }
 }
 
-function takeBackSos({ refused }: JobNow) {
-  outbox.undo(refused.filter(({ update }) => update.kind === 'sos').map(({ id }) => id))
+const isSos = ({ update }: Saved) => update.kind === 'sos'
+const isSafe = ({ update }: Saved) => update.kind === 'say' && update.text === SAFE
+const takeBack = (saved: Saved[]) => {
+  outbox.undo(saved.map(({ id }) => id))
 }
 
 export function useSos(uid: string, open: JobNow[], mine: Saved[]) {
@@ -75,20 +77,23 @@ export function useSos(uid: string, open: JobNow[], mine: Saved[]) {
   }, [open, sosJobs, mine])
 
   const callForHelp = useCallback(
-    (job: JobNow) => {
-      // Pressed twice, it is still one SOS.
-      if (['sending', 'open'].includes(sosState(job))) return
-      takeBackSos(job)
+    (job: Job) => {
+      const now = withSaved(job, mine)
+      const state = sosState(now)
+      const isAgain = state === 'open' && saidSafe(now)
+      // Pressed twice, it is still one SOS. After "I am safe" it is a new one.
+      if (state === 'sending' || (state === 'open' && !isAgain)) return
+      takeBack([...now.refused.filter(isSos), ...now.waiting.filter(isSafe)])
       rememberPressed(job)
       keep(job)
-      outbox.add(uid, job.id, [{ kind: 'sos' }])
+      outbox.add(uid, job.id, [{ kind: 'sos', ...(isAgain && { isAgain }) }])
     },
-    [uid, keep],
+    [uid, mine, keep],
   )
   const closeSos = useCallback(
     (job: JobNow) => {
       rememberClosed(job)
-      takeBackSos(job)
+      takeBack(job.refused.filter(isSos))
       drop(job.id)
     },
     [drop],

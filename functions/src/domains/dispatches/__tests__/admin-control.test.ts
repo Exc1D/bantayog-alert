@@ -102,9 +102,10 @@ async function seed() {
 
 const send = (actor: typeof ana | typeof fire | typeof province, responderUid: string, x = {}) =>
   dispatchResponderCore(db, { reportId: 'r1', responderUid, actor, ...x, ...key() })
-const sos = (uid: string) =>
+const sos = (uid: string, pressedAt?: number) =>
   triggerSosCore(db, {
     dispatchId: `r1_${uid}`,
+    ...(pressedAt !== undefined && { pressedAt }),
     actor: { uid, claims: { role: 'responder' } },
     now: key().now,
   })
@@ -177,6 +178,37 @@ describe('an SOS', () => {
     await expect(answer(ana)).rejects.toMatchObject({ code: 'FAILED_PRECONDITION' })
     await sos('res1')
     expect(await read('dispatches/r1_res1')).toMatchObject({ sosOpen: true })
+  })
+
+  test('is a new one when they press again after "I am safe", also by a slow phone clock', async () => {
+    await seed()
+    await send(ana, 'res1')
+    await onScene('res1')
+    await sos('res1', 1_000)
+    // A bad line sends the same press again and again. That uses up no tries.
+    for (let i = 0; i < 6; i++) {
+      await expect(sos('res1', 1_000)).rejects.toMatchObject({ code: 'FAILED_PRECONDITION' })
+    }
+    const look = { dispatchId: 'r1_res1', actor: ana }
+    await answerSosCore(db, { ...look, outcome: 'seen', ...key() })
+    const first = await read('dispatches/r1_res1')
+    expect(first).toMatchObject({ sosOpen: true, sosSeenAt: expect.any(Number) })
+
+    await sos('res1', 9_000)
+    const second = await read('dispatches/r1_res1')
+    expect(second).toMatchObject({ sosOpen: true, sosSeenAt: null })
+    expect(second?.sosTriggeredAt).toBeGreaterThan(first?.sosTriggeredAt as number)
+
+    // An answer to the first one must not close the second.
+    const answerTo = (sosAt: unknown) =>
+      answerSosCore(db, { ...look, outcome: 'help_there', sosAt: Number(sosAt), ...key() })
+    await expect(answerTo(first?.sosTriggeredAt)).rejects.toMatchObject({
+      code: 'FAILED_PRECONDITION',
+    })
+    await answerTo(second?.sosTriggeredAt)
+    expect(await read('dispatches/r1_res1')).toMatchObject({
+      ...{ sosOpen: false, sosOutcome: 'help_there' },
+    })
   })
 })
 

@@ -39,8 +39,8 @@ it('sends words with the time they were said, not the time the signal came back'
   ])
 })
 
-it('gives an SOS only the job: the server refuses anything more', () => {
-  expect(ask({ kind: 'sos' })).toEqual(['triggerSOS', { dispatchId: 'd' }])
+it('gives an SOS the job and the time of the press, which tells a new one from a repeat', () => {
+  expect(ask({ kind: 'sos' })).toEqual(['triggerSOS', { dispatchId: 'd', pressedAt: 7 }])
   expect(ask({ kind: 'seen', newsAt: 5 })).toEqual([
     'teamSays',
     { ...base, sawNewsAt: 5, saidAt: 7 },

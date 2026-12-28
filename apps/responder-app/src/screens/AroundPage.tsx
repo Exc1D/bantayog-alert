@@ -7,6 +7,7 @@ import { kmBetween } from '@bantayog/shared-validators'
 import { MAP_TILES } from '@bantayog/shared-ui/map-tiles'
 import { Notice } from '../components/ui'
 import { useJobs } from '../data/Jobs'
+import { isWorking } from '../data/job'
 import { useMyPlace, type Place } from '../hooks/useMyPlace'
 import { useNow } from '../hooks/useNow'
 import { usePublicFeed, type PublicFeedItem } from '../hooks/usePublicFeed'
@@ -43,7 +44,8 @@ export function AroundPage() {
     () => [
       ...(here ? [{ ...here, name: t('You'), kind: 'me' as const }] : []),
       ...open.flatMap(({ location, type, now: stage }) => {
-        // Not theirs before they said yes.
+        // Not theirs before they said yes, and not after they said no.
+        if (stage !== 'asked' && !isWorking(stage)) return []
         const words = stage === 'asked' ? 'Another call: {what}' : 'Your job: {what}'
         const name = t(words, { what: typeName(type) })
         return location ? [{ ...location, name, kind: 'job' as const }] : []

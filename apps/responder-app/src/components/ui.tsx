@@ -1,5 +1,13 @@
-import { useEffect, useId, useRef, type ComponentProps, type ReactNode } from 'react'
+import {
+  useEffect,
+  useId,
+  useRef,
+  type ComponentProps,
+  type MouseEvent,
+  type ReactNode,
+} from 'react'
 import { X, type LucideIcon } from 'lucide-react'
+import type { Words } from '../lib/filipino'
 import { t, translated } from '../lib/language'
 import styles from './ui.module.css'
 
@@ -40,35 +48,64 @@ export function Button({
 const STEADY_MS = 800
 
 /**
+ * A tap counts only when the finger came down on this button, and the button was
+ * there long enough to be read. Lifting a finger that was already on the screen
+ * is a tap too, for the browser.
+ */
+function useSteady() {
+  const since = useRef(Infinity)
+  const downAt = useRef(0)
+  useEffect(() => {
+    since.current = Date.now()
+  }, [])
+  return {
+    onPointerDown: () => {
+      downAt.current = Date.now()
+    },
+    // A keyboard or a screen reader has no finger, and then detail is 0.
+    isMeant: ({ detail }: MouseEvent) =>
+      (detail === 0 ? Date.now() : downAt.current) - since.current >= STEADY_MS,
+  }
+}
+
+/**
  * For a button that comes up where another one was a moment ago. A tap that was
  * meant for that one must not answer this question.
  */
 export function SteadyButton({ onClick, ...rest }: LookProps & ComponentProps<'button'>) {
-  const since = useRef(Infinity)
-  useEffect(() => {
-    since.current = Date.now()
-  }, [])
+  const { onPointerDown, isMeant } = useSteady()
   return (
     <Button
+      onPointerDown={onPointerDown}
       onClick={(event) => {
-        if (Date.now() - since.current >= STEADY_MS) onClick?.(event)
+        if (isMeant(event)) onClick?.(event)
       }}
       {...rest}
     />
   )
 }
 
-/** Looks the same and opens the phone's own dialer or map. */
+/** Looks the same and opens the phone's own dialer or map. A second tap by accident must not. */
 export function ButtonLink({
   look,
   icon: Icon,
   start,
   className,
+  href,
   children,
   ...rest
 }: LookProps & ComponentProps<'a'>) {
+  const { onPointerDown, isMeant } = useSteady()
   return (
-    <a className={lookOf({ ...(look && { look }), ...(start && { start }) }, className)} {...rest}>
+    <a
+      href={href}
+      className={lookOf({ ...(look && { look }), ...(start && { start }) }, className)}
+      onPointerDown={onPointerDown}
+      onClick={(event) => {
+        if (!isMeant(event)) event.preventDefault()
+      }}
+      {...rest}
+    >
       {Icon && <Icon size={26} strokeWidth={2.4} aria-hidden="true" />}
       <span>{children}</span>
     </a>
@@ -92,10 +129,13 @@ export function Notice({ tone = 'plain', icon: Icon, children, className, ...res
 /** Questions come from the bottom, where the thumb is. */
 export function Sheet({
   title,
+  back = 'Go back',
   onClose,
   children,
 }: {
   title: string
+  /** The way out, in words that answer the title. */
+  back?: Words
   onClose: () => void
   children: ReactNode
 }) {
@@ -110,9 +150,9 @@ export function Sheet({
       <h2 id={titleId}>{title}</h2>
       <div className={styles.choices}>
         {children}
-        <Button icon={X} look="quiet" onClick={onClose}>
-          {t('Go back')}
-        </Button>
+        <SteadyButton icon={X} look="quiet" onClick={onClose}>
+          {t(back)}
+        </SteadyButton>
       </div>
     </dialog>
   )
@@ -121,7 +161,7 @@ export function Sheet({
 /** One tap is the whole answer. Anything else can be written. */
 export function Choices({ words, onPick }: { words: string[]; onPick: (word: string) => void }) {
   return words.map((word) => (
-    <Button
+    <SteadyButton
       key={word}
       start
       onClick={() => {
@@ -129,6 +169,6 @@ export function Choices({ words, onPick }: { words: string[]; onPick: (word: str
       }}
     >
       {translated(word)}
-    </Button>
+    </SteadyButton>
   ))
 }

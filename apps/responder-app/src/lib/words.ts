@@ -150,6 +150,9 @@ export const TO_SAY: Words[] = [
   'It is worse here than reported',
 ]
 
+/** When the place moved after they got to the old one. */
+export const TO_NEW_PLACE: Words = 'We go to the new place'
+
 const HOUR = 60
 export function ago(at: number, now: number): string {
   const minutes = Math.floor((now - at) / 60_000)

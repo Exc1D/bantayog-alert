@@ -8,13 +8,16 @@ import { adminCallable, onceForAdmin, type AdminDeps } from '../shared/admin-cal
 const schema = z
   .object({
     dispatchId: z.string().min(1).max(128),
-    outcome: z.enum(['safe', 'help_there']),
+    /** "seen": somebody has opened it. The person in danger is told, and it stays open. */
+    outcome: z.enum(['seen', 'safe', 'help_there']),
+    /** The SOS this is about. They can press again while the admin is answering. */
+    sosAt: z.number().optional(),
     idempotencyKey: z.uuid(),
   })
   .strict()
 
 /**
- * The only way an SOS leaves the admin screens. Finishing, replacing or
+ * An answer is the only way an SOS leaves the admin screens. Finishing, replacing or
  * stopping the team does not answer it: someone has to say the person is safe.
  */
 export function answerSosCore(db: Firestore, deps: AdminDeps<z.infer<typeof schema>>) {
@@ -32,16 +35,27 @@ export function answerSosCore(db: Firestore, deps: AdminDeps<z.infer<typeof sche
           'This SOS was already answered',
         )
       }
+      if (deps.sosAt !== undefined && deps.sosAt !== dispatch.sosTriggeredAt) {
+        throw new BantayogError(
+          BantayogErrorCode.FAILED_PRECONDITION,
+          'They pressed SOS again after this one',
+        )
+      }
+      if (deps.outcome === 'seen' && dispatch.sosSeenAt != null) {
+        return { dispatchId: deps.dispatchId }
+      }
       const at = deps.now.toMillis()
-      tx.update(ref, { sosOpen: false, sosAnsweredAt: at, sosAnsweredBy: deps.actor.uid })
-      writeTeamEvent(tx, db, {
-        type: 'sos_answered',
-        dispatchId: deps.dispatchId,
-        dispatch,
-        actorUid: deps.actor.uid,
-        at,
-        reason: deps.outcome,
-      })
+      const event = { dispatchId: deps.dispatchId, dispatch, actorUid: deps.actor.uid, at }
+      if (deps.outcome === 'seen') {
+        tx.update(ref, { sosSeenAt: at })
+        writeTeamEvent(tx, db, { ...event, type: 'sos_seen' })
+      } else {
+        tx.update(ref, {
+          ...{ sosOpen: false, sosAnsweredAt: at, sosAnsweredBy: deps.actor.uid },
+          sosOutcome: deps.outcome,
+        })
+        writeTeamEvent(tx, db, { ...event, type: 'sos_answered', reason: deps.outcome })
+      }
       return { dispatchId: deps.dispatchId }
     }),
   )

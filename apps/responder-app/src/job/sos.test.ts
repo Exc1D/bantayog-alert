@@ -1,6 +1,6 @@
 import { beforeEach, expect, it } from 'vitest'
 import type { Saved } from '../data/outbox'
-import { rememberClosed, rememberPressed, sosState } from './sos'
+import { rememberClosed, rememberPressed, SAFE, saidSafe, sosState } from './sos'
 
 const sos = (more: Partial<Saved> = {}): Saved => ({
   ...{ id: 's', uid: 'u', dispatchId: 'j', update: { kind: 'sos' }, at: 1, heldUntil: 0 },
@@ -35,4 +35,14 @@ it('does not take the answer to the first SOS for an answer to the second', () =
   rememberPressed(again)
   expect(sosState(again)).toBe('open')
   expect(sosState({ ...again, sosAnsweredAt: 20 })).toBe('answered')
+})
+
+it('is not sent yet when they press again after "I am safe", though the first is open', () => {
+  const safe = { ...job, sosAt: 5, says: { text: SAFE, at: 6 } }
+  expect(saidSafe(safe)).toBe(true)
+  const again = sos({ update: { kind: 'sos', isAgain: true } })
+  expect(sosState({ ...safe, waiting: [again] })).toBe('sending')
+  expect(sosState({ ...safe, refused: [{ ...again, isRefused: true }] })).toBe('refused')
+  // The office has the new one: the old "I am safe" does not count any more.
+  expect(saidSafe({ ...safe, sosAt: 8 })).toBe(false)
 })

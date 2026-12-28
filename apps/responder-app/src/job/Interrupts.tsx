@@ -1,21 +1,24 @@
 import { useEffect, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { Check, ChevronRight, Megaphone, Phone, Siren } from 'lucide-react'
+import { Check, ChevronRight, Megaphone, Navigation, Phone, Siren } from 'lucide-react'
 import { StatusBar } from '../components/StatusBar'
 import { ButtonLink, SteadyButton } from '../components/ui'
 import { useJobs } from '../data/Jobs'
 import { isWorking, type Job, type JobNow } from '../data/job'
+import type { Update } from '../data/outbox'
 import { useOffice } from '../hooks/useOffice'
 import { beep } from '../lib/alarm'
 import type { Words } from '../lib/filipino'
 import { t, translated } from '../lib/language'
 import { recall, remember } from '../lib/remember'
-import { newsText } from '../lib/words'
+import { newsText, TO_NEW_PLACE } from '../lib/words'
 import { CallScreen } from './CallScreen'
 import { EndedScreen } from './EndedScreen'
 import { JobFacts } from './JobFacts'
+import { JustTold } from './Held'
 import { OtherCalls } from './OtherJobs'
 import { sosState, type SosState } from './sos'
+import { SosButton } from './SosButton'
 import styles from './Job.module.css'
 
 const seenStore = (jobId: string) => `news:${jobId}`
@@ -34,10 +37,14 @@ export function Interrupts({ children }: { children: ReactNode }) {
     <div className={styles.whole}>
       <SosBar />
       <OtherCalls />
+      <JustTold />
       {whole(open, ended[0]) ?? children}
     </div>
   )
 }
+
+/** News that comes in while they read is new news: a tap for the first must not count for it. */
+const newsKey = ({ id, news }: JobNow) => `${id}:${String(news?.at)}`
 
 function whole(open: JobNow[], off: Job | undefined): ReactNode {
   const working = open.filter(({ now }) => isWorking(now))
@@ -45,13 +52,20 @@ function whole(open: JobNow[], off: Job | undefined): ReactNode {
   const changed = working.find(hasUnseenNews)
   if (call && working.length === 0) return <CallScreen key={call.id} job={call} />
   if (off) return <EndedScreen key={off.id} job={off} />
-  return changed ? <NewsScreen key={changed.id} job={changed} /> : null
+  return changed ? <NewsScreen key={newsKey(changed)} job={changed} /> : null
 }
 
 function NewsScreen({ job }: { job: JobNow }) {
   const { tell } = useJobs()
   const office = useOffice(job.townId)
   const { at = 0, what = [] } = job.news ?? {}
+  // They stand at the old place, and the app would go on saying "at the scene".
+  const hasMoved = job.now === 'at_scene' && what.includes('place')
+  const saw = (more: Update[] = []) => {
+    remember(seenStore(job.id), at)
+    // The office sees that it reached them.
+    tell(job.id, [{ kind: 'seen', newsAt: at }, ...more])
+  }
   useEffect(beep, [at])
   const [first = '', ...more] = newsText(what)
   return (
@@ -75,17 +89,29 @@ function NewsScreen({ job }: { job: JobNow }) {
         </ButtonLink>
       </main>
       <div className={styles.dock}>
-        <SteadyButton
-          look="go"
-          icon={Check}
-          onClick={() => {
-            remember(seenStore(job.id), at)
-            // The office sees that it reached them.
-            tell(job.id, [{ kind: 'seen', newsAt: at }])
-          }}
-        >
-          {t('I saw this')}
-        </SteadyButton>
+        {hasMoved && (
+          <SteadyButton
+            look="go"
+            icon={Navigation}
+            onClick={() => {
+              saw([{ kind: 'say', text: TO_NEW_PLACE }])
+            }}
+          >
+            {t("I'm going there")}
+          </SteadyButton>
+        )}
+        <div className={styles.two}>
+          <SteadyButton
+            {...(!hasMoved && { look: 'go' })}
+            icon={Check}
+            onClick={() => {
+              saw()
+            }}
+          >
+            {hasMoved ? t('I am there already') : t('I saw this')}
+          </SteadyButton>
+          <SosButton job={job} />
+        </div>
       </div>
     </div>
   )

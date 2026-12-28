@@ -3,7 +3,14 @@ import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { askAgency, pauseAccount, sendTeams, takeBackRequest, wasSent } from '../data/actions'
+import {
+  answerSos,
+  askAgency,
+  pauseAccount,
+  sendTeams,
+  takeBackRequest,
+  wasSent,
+} from '../data/actions'
 import type { Incident, Team } from '../lib/incidents'
 import { IncidentWindow, type Question } from '../screens/incidents/IncidentWindow'
 import { SosBar } from '../screens/Bars'
@@ -26,6 +33,7 @@ vi.mock('../data/useIncident', () => ({
   useWhereabouts: () => new Map(),
 }))
 vi.mock('../data/actions', () => ({
+  answerSos: vi.fn(() => Promise.resolve()),
   askAgency: vi.fn(() => Promise.resolve()),
   confirmReal: vi.fn(() => Promise.resolve()),
   pauseAccount: vi.fn(),
@@ -198,6 +206,18 @@ it('closes the SOS window when someone else answered it', async () => {
   rerender(page(<SosBar />))
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(screen.getByText('The SOS of Responder ana was already answered.')).toBeVisible()
+})
+
+it('never lets an answer to one SOS close the next one', async () => {
+  const user = userEvent.setup()
+  known = { sos: [team({ sosAt: 5 })] }
+  const { rerender } = render(page(<SosBar />))
+  await user.click(screen.getByRole('button', { name: 'Call and answer' }))
+  expect(answerSos).toHaveBeenCalledWith(expect.objectContaining({ sosAt: 5 }), 'seen')
+  known = { sos: [team({ sosAt: 9 })] }
+  rerender(page(<SosBar />))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.getByText('Responder ana pressed SOS again. Call them now.')).toBeVisible()
 })
 
 it('never turns “Pause the account” into its opposite', async () => {

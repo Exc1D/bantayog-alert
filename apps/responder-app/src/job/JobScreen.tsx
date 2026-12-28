@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import {
   CheckCheck,
   CloudOff,
@@ -17,7 +16,8 @@ import { Button, ButtonLink, Choices, Notice, Sheet, SteadyButton } from '../com
 import { UNDO_MS, useJobs } from '../data/Jobs'
 import type { JobNow } from '../data/job'
 import type { Stage } from '../data/job'
-import type { Update } from '../data/outbox'
+import type { Saved, Update } from '../data/outbox'
+import type { Line } from '../data/useOpenJobs'
 import { useNow } from '../hooks/useNow'
 import { useOffice } from '../hooks/useOffice'
 import { useCaller } from '../hooks/useCaller'
@@ -25,10 +25,11 @@ import { tryPlaceAgain, usePlaceSent } from '../data/place-sent'
 import { directionsUrl } from '../lib/directions'
 import type { Words } from '../lib/filipino'
 import { t, translated } from '../lib/language'
-import { clock, FINISHES, stageName } from '../lib/words'
+import { clock, FINISHES, stageName, updateText } from '../lib/words'
 import { Held, useHeld } from './Held'
 import { JobFacts } from './JobFacts'
 import { OtherJobs } from './OtherJobs'
+import { SAFE } from './sos'
 import { SosButton } from './SosButton'
 import { OwnWords, TellSheet } from './TellSheet'
 import { Refused, slow, Waiting } from './Updates'
@@ -36,15 +37,13 @@ import styles from './Job.module.css'
 
 /** One screen from "yes" to "done". The next step is always the green button. */
 export function JobScreen({ job }: { job: JobNow }) {
-  const navigate = useNavigate()
-  const { tell, know, callForHelp } = useJobs()
+  const { tell, know } = useJobs()
   const now = useNow(1_000)
   const [sheet, setSheet] = useState<'tell' | 'finish' | null>(null)
 
   const recent = useHeld()
   const say = (update: Update) => {
-    const canUndo = update.kind === 'stop' || update.kind === 'finish'
-    tell(job.id, [update], canUndo ? { undoFor: UNDO_MS } : {})
+    tell(job.id, [update], { undoFor: UNDO_MS })
   }
   const close = () => {
     setSheet(null)
@@ -88,12 +87,7 @@ export function JobScreen({ job }: { job: JobNow }) {
           >
             {t('Tell the office')}
           </Button>
-          <SosButton
-            onSos={() => {
-              callForHelp(job)
-              void navigate(`/dispatches/${job.id}/sos`)
-            }}
-          />
+          <SosButton job={job} />
         </div>
       </div>
       {sheet === 'tell' && <TellSheet onTell={say} onClose={close} />}
@@ -124,27 +118,58 @@ function FinishChoices({ onPick }: { onPick: (summary: string) => void }) {
 const knownSince = (at: number) =>
   at ? t('Office knows, {time}', { time: clock(at) }) : t('Office knows')
 
-/** Where I stand, and whether the office knows it. */
-function StageLine({ job, now: time }: { job: JobNow; now: number }) {
-  const { now, stage, changedAt } = job
-  const isKnown = now === stage
-  const [Icon, words] = isKnown
-    ? [CheckCheck, knownSince(changedAt)]
-    : slow(job.waiting, time).length > 0
-      ? [CloudOff, t('The office does not know yet')]
-      : [LoaderCircle, t('Sending…')]
+const isMessage = ({ update }: Saved) => update.kind === 'say' || update.kind === 'backup'
+
+/** The newest thing they asked or told, once the office has it. */
+function newestTold({ says, backupAt = 0, backupWhat = 'more help' }: JobNow) {
+  const asked: Update = { kind: 'backup', reason: backupWhat }
+  const said = says && says.text !== SAFE ? says : undefined
+  if (said && said.at > backupAt) return { what: translated(said.text), at: said.at }
+  return { what: updateText(asked), at: backupAt }
+}
+
+/** "Ambulance: NOT sent yet" matters more than "On the way. Office knows". */
+function stageLine(job: JobNow, time: number, line: Line): [LucideIcon, string] {
+  const messages = job.waiting.filter((one) => isMessage(one) && one.heldUntil <= time)
+  // A call for help that is not out yet comes before anything else.
+  const unsent = messages.find(({ update }) => update.kind === 'backup') ?? messages.at(-1)
+  if (unsent) {
+    const what = updateText(unsent.update)
+    return slow([unsent], time, line).length > 0
+      ? [CloudOff, t('{what}: NOT sent yet', { what })]
+      : [LoaderCircle, `${what}: ${t('Sending…')}`]
+  }
+  const stage = stageName(job.now)
+  if (job.now !== job.stage) {
+    return slow(job.waiting, time, line).length > 0
+      ? [CloudOff, `${stage}. ${t('The office does not know yet')}`]
+      : [LoaderCircle, `${stage}. ${t('Sending…')}`]
+  }
+  const { what, at } = newestTold(job)
+  return [
+    CheckCheck,
+    `${at > job.changedAt ? what : stage}. ${knownSince(Math.max(at, job.changedAt))}`,
+  ]
+}
+
+/** The newest thing I said or did, and whether the office knows it. */
+function StageLine({ job, now }: { job: JobNow; now: number }) {
+  const { line } = useJobs()
+  const [Icon, words] = stageLine(job, now, line)
+  const isKnown = Icon === CheckCheck
   return (
     <p className={`${styles.stage ?? ''} ${isKnown ? (styles.known ?? '') : ''}`} role="status">
       <Icon size={20} strokeWidth={2.6} aria-hidden="true" />
-      <span>
-        {stageName(now)}. {words}
-      </span>
+      <span>{words}</span>
     </p>
   )
 }
 
 /** Reads back what the office got, so nobody has to wonder. */
-function Told({ job: { says, backupAt, backupWhat = 'more help' } }: { job: JobNow }) {
+function Told({ job }: { job: JobNow }) {
+  const { backupAt, backupWhat = 'more help', sosAt } = job
+  // About an SOS that is over, it only takes up room.
+  const says = job.says?.text === SAFE && sosAt === undefined ? undefined : job.says
   if (!says && backupAt === undefined) return null
   return (
     <Notice tone="good" icon={CheckCheck} role="status">

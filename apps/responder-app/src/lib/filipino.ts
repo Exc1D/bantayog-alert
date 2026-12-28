@@ -88,6 +88,7 @@ export const FILIPINO = {
   'The time to answer ran out': 'Naubos ang oras para sumagot',
   'Office knows, {time}': 'Alam nila, {time}',
   'Office knows': 'Alam ng opisina',
+  '{what}: NOT sent yet': '{what}: HINDI PA naipapadala',
   'The office does not know yet': 'Hindi pa alam ng opisina',
   'Sending…': 'Ipinapadala…',
   "I'm on my way": 'Papunta na ako',
@@ -162,6 +163,9 @@ export const FILIPINO = {
     'Hindi umabot ang sagot sa opisina. Wala ka sa trabahong ito.',
   'OK, I know': 'OK, alam ko na',
   'I saw this': 'Nakita ko ito',
+  "I'm going there": 'Pupunta ako roon',
+  'I am there already': 'Nandoon na ako',
+  'We go to the new place': 'Pupunta kami sa bagong lugar',
   'People are trapped now': 'May mga na-trap na',
   'People are hurt now': 'May mga nasaktan na',
   'The report of people in danger was about another place':
@@ -197,6 +201,14 @@ export const FILIPINO = {
   'Your SOS is NOT SENT yet': 'HINDI PA NAIPAPADALA ang SOS mo',
   'Back to my job': 'Bumalik sa trabaho ko',
   'I am safe now': 'Ligtas na ako',
+  'Are you safe now?': 'Ligtas ka na ba?',
+  'Yes, I am safe': 'Oo, ligtas na ako',
+  'No, I still need help': 'Hindi, kailangan ko pa ng tulong',
+  'I am in danger again': 'Nanganganib ulit ako',
+  'Nobody there has opened it yet.': 'Wala pang nagbubukas nito roon.',
+  'Somebody there opened it, {time}.': 'May nagbukas na nito roon, {time}.',
+  'They wrote down that you are safe.': 'Isinulat nila na ligtas ka.',
+  'They wrote down that help is with you.': 'Isinulat nila na may tulong na sa iyo.',
   'You said that you are safe. The office still calls to be sure.':
     'Sinabi mong ligtas ka na. Tatawag pa rin ang opisina para makasiguro.',
   'The office does not know where you are. Tell them when you call.':

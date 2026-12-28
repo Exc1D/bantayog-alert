@@ -3,7 +3,6 @@ import { Link, useNavigate } from 'react-router-dom'
 import {
   Bell,
   BellOff,
-  CheckCheck,
   CircleCheck,
   CloudOff,
   Coffee,
@@ -17,8 +16,7 @@ import {
 import { Button, ButtonLink, Choices, Notice, Sheet } from '../components/ui'
 import { useJobs } from '../data/Jobs'
 import { isWorking } from '../data/job'
-import { lastTold } from '../data/office'
-import type { Update } from '../data/outbox'
+import { lastJob } from '../data/seen-jobs'
 import { useReach, type Reachable } from '../data/Reach'
 import { useMe, type Duty, type Me } from '../data/useMe'
 import type { Line } from '../data/useOpenJobs'
@@ -27,10 +25,10 @@ import { useOfficialAlerts } from '../hooks/useOfficialAlerts'
 import { useOffice } from '../hooks/useOffice'
 import type { Words } from '../lib/filipino'
 import { t, translated } from '../lib/language'
-import { recall } from '../lib/remember'
-import { ago, clock, updateText } from '../lib/words'
-import { Held, useHeld } from '../job/Held'
+import { ago } from '../lib/words'
+import { Held, LastTold, useHeld } from '../job/Held'
 import { JobScreen } from '../job/JobScreen'
+import { SosButton } from '../job/SosButton'
 import { Refused, Waiting } from '../job/Updates'
 import { Frame } from './Frame'
 import styles from './Page.module.css'
@@ -48,6 +46,7 @@ function NoJob({ uid }: { uid: string }) {
   const { line } = useJobs()
   const { state: reach, turnOn } = useReach()
   const office = useOffice(me?.townId)
+  const last = lastJob(uid)
   return (
     <Frame>
       <JustNow uid={uid} />
@@ -55,6 +54,7 @@ function NoJob({ uid }: { uid: string }) {
       <ButtonLink start look="call" icon={Phone} href={`tel:${office.phone}`}>
         {t('Call {office}', { office: translated(office.name) })}
       </ButtonLink>
+      {last && <SosButton job={last} />}
       <LatestWarning />
       <Button start icon={Eye} onClick={() => void navigate('/report')}>
         {t('I see an emergency')}
@@ -73,7 +73,7 @@ function JustNow({ uid }: { uid: string }) {
   return (
     <>
       <Held saved={recent} />
-      <LastTold uid={uid} now={now} />
+      <LastTold uid={uid} now={now} forMs={10 * 60_000} />
       <Waiting saved={all.filter(({ isRefused }) => !isRefused)} now={now} />
       <Refused
         saved={refused}
@@ -84,19 +84,6 @@ function JustNow({ uid }: { uid: string }) {
         }}
       />
     </>
-  )
-}
-
-const FRESH_MS = 10 * 60_000
-
-/** The job is gone from the screen. This says that the office got the end of it. */
-function LastTold({ uid, now }: { uid: string; now: number }) {
-  const told = recall(lastTold(uid)) as { update: Update; at: number } | null
-  if (!told || now - told.at > FRESH_MS) return null
-  return (
-    <Notice tone="good" icon={CheckCheck} role="status">
-      {t('The office has this:')} {updateText(told.update)} ({clock(told.at)})
-    </Notice>
   )
 }
 

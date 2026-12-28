@@ -29,6 +29,7 @@
 /* Where the thumb is. It never moves. */
 .dock {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   padding: 10px 16px calc(12px + var(--safe-bottom));
   border-top: 2px solid var(--line);
@@ -114,8 +115,8 @@
   flex-direction: column;
   gap: 4px;
   min-height: 64px;
-  padding: 6px 4px;
-  font-size: 1.0625rem;
+  padding: 6px 2px;
+  font-size: min(1.0625rem, 6vw);
 }
 
 .two {
@@ -127,7 +128,7 @@
 .two > * {
   gap: 8px;
   padding-inline: 8px;
-  font-size: 1.0625rem;
+  font-size: min(1.0625rem, 5.6vw);
 }
 
 .step {
@@ -144,9 +145,30 @@
   line-height: 1.25;
 }
 
+/* Two lines at most: SOS is below it and must not move. They tapped these words just now. */
+.step > span {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: min(1.125rem, 5.4vw);
+}
+
 .step button {
+  flex: none;
+  gap: 8px;
+  padding-inline: 14px;
+  font-size: min(1.1875rem, 6vw);
   width: auto;
   min-height: 60px;
+}
+
+/* Over a page that is not about the job. */
+.justTold:not(:empty) {
+  flex: none;
+  padding: 8px 16px;
+  background: var(--card);
 }
 
 .hold {
@@ -155,6 +177,8 @@
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+  /* A sliding finger must not become a scroll, which would end the hold. */
+  touch-action: none;
 }
 
 .hold > span {
@@ -268,11 +292,28 @@
 .sos {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  min-height: 100dvh;
-  padding: calc(20px + var(--safe-top)) 16px calc(16px + var(--safe-bottom));
+  height: 100dvh;
   background: var(--danger);
   color: var(--on-danger);
+}
+
+.sosBody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: calc(20px + var(--safe-top)) 16px 14px;
+  overflow-y: auto;
+}
+
+/* The same in every state, so nothing ever moves under the thumb. */
+.sosDock {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 10px 16px calc(12px + var(--safe-bottom));
+  border-top: 2px solid var(--on-danger);
 }
 
 .sos h1 {
@@ -283,19 +324,25 @@
 
 .sos p {
   margin: 0;
-  font-size: 1.3125rem;
-  line-height: 1.4;
+  font-size: min(1.3125rem, 6.2vw);
+  line-height: 1.35;
 }
 
-.sos .lost {
+.sos .lost,
+.sos .seen {
   display: flex;
+  align-items: flex-start;
   gap: 10px;
-  padding: 10px 12px;
-  border: 2px solid var(--on-danger);
-  border-radius: 14px;
   font-weight: 700;
 }
 
+.sos .lost {
+  padding: 10px 12px;
+  border: 2px solid var(--on-danger);
+  border-radius: 14px;
+}
+
+.seen svg,
 .lost svg {
   flex: none;
 }
@@ -343,9 +390,26 @@
   }
 }
 
-/* And with very large letters the address must not hide behind the buttons. */
+/* With very large letters: what, where and the way there. The rest is below. */
 @media (max-height: 33.5em) {
-  .tiles {
-    position: static;
+  .title {
+    order: -4;
+  }
+
+  .place {
+    order: -3;
+  }
+
+  /* Only when the office does not know. */
+  .stage:not(.known) {
+    order: -2;
+  }
+
+  .people {
+    order: -1;
+  }
+
+  .far {
+    display: none;
   }
 }

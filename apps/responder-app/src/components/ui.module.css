@@ -25,6 +25,12 @@
   flex: none;
 }
 
+/* A long word may break. It must not run out of its button. */
+.button > span {
+  max-width: 100%;
+  overflow-wrap: break-word;
+}
+
 .button:active {
   transform: scale(0.98);
   filter: brightness(1.15);
@@ -39,7 +45,7 @@
   border-color: var(--go);
   background: var(--go);
   color: var(--on-go);
-  font-size: 1.5rem;
+  font-size: min(1.5rem, 7.6vw);
 }
 
 .danger {

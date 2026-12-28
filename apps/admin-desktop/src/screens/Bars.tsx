@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { AlertTriangle, Siren } from 'lucide-react'
 import { answerSos } from '../data/actions'
@@ -13,16 +13,28 @@ import { CallResponder } from './incidents/CallResponder'
 
 /** The two bars above every page: an SOS, and an incident that is stuck. */
 
+/** Why this window has nothing left to answer, or null while it has. */
+function overWhy(sos: Team[], team: Team, name: string, already: string): string | null {
+  const open = sos.find(({ dispatchId }) => dispatchId === team.dispatchId)
+  if (!open) return already
+  return open.sosAt === team.sosAt ? null : `${name} pressed SOS again. Call them now.`
+}
+
 function AnswerDialog({ team, name, onClose }: { team: Team; name: string; onClose: () => void }) {
   const { responder, sos } = useLive()
-  const isOpen = sos.some(({ dispatchId }) => dispatchId === team.dispatchId)
   const already = `The SOS of ${name} was already answered.`
-  const over = isOpen ? null : already
+  const over = overWhy(sos, team, name, already)
   const { act, busy, isOver } = useWindow(onClose, over)
+  // The person in danger sees that somebody has it.
+  useEffect(() => {
+    answerSos(team, 'seen').catch((err: unknown) => {
+      console.warn('[sos] could not tell them that it was seen', err)
+    })
+  }, [team])
   if (isOver) return null
   const person = responder(team.sosByUid ?? team.responderUid)
   const answer = (outcome: 'safe' | 'help_there') => {
-    void act(() => answerSos(team.dispatchId, outcome), `The SOS of ${name} is answered.`, already)
+    void act(() => answerSos(team, outcome), `The SOS of ${name} is answered.`, already)
   }
   return (
     <Dialog title={`Is ${name} safe?`} onClose={onClose}>

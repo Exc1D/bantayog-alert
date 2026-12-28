@@ -77,6 +77,7 @@ const LINES: Record<string, Words> = {
   team_saw: ({ team }) => `${team} saw what changed`,
   backup_requested: ({ team }) => `${team} asked for backup`,
   sos: ({ team }) => `${team} pressed SOS`,
+  sos_seen: ({ who, team }) => `${who} opened the SOS of ${team}`,
   sos_answered: ({ who, team, reason }) =>
     `${who} answered the SOS of ${team}. ${SOS_ANSWERS[reason] ?? ''}`.trim(),
   agency_has_nobody: ({ who, team, agency }) =>

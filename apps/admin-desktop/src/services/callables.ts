@@ -136,7 +136,12 @@ export const callables = {
     { id: string }
   >('markHandled'),
   answerSos: callable<
-    { dispatchId: string; outcome: 'safe' | 'help_there'; idempotencyKey: IdempotencyKey },
+    {
+      dispatchId: string
+      outcome: 'seen' | 'safe' | 'help_there'
+      sosAt?: number
+      idempotencyKey: IdempotencyKey
+    },
     { dispatchId: string }
   >('answerSos'),
   separateReport: callable<

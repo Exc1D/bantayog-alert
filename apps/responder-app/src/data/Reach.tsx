@@ -4,12 +4,14 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react'
 import { arrayUnion, doc, getDoc, serverTimestamp, updateDoc } from 'firebase/firestore'
 import { db } from '../app/firebase'
 import { recall, remember } from '../lib/remember'
+import { useJobs } from './Jobs'
 import { askPermission, pushPermission, pushToken } from '../services/push-client'
 
 /** Can the office ring this phone when the app is closed? */
@@ -44,28 +46,38 @@ async function register(uid: string): Promise<Reachable> {
 
 export function ReachProvider({ uid, children }: { uid: string; children: ReactNode }) {
   const [state, setState] = useState<Reachable>('checking')
+  const { line } = useJobs()
+  const isLive = useRef(false)
+  const newest = useRef(0)
 
   const check = useCallback(() => {
+    const mine = ++newest.current
     register(uid)
       .catch((err: unknown): Reachable => {
         console.error('[reach] the office cannot ring this phone', err)
         // Without a line nothing new can be asked. What was set up before still rings.
-        return !navigator.onLine && recall(tokenStore(uid)) ? 'yes' : 'broken'
+        return !isLive.current && recall(tokenStore(uid)) ? 'yes' : 'broken'
       })
-      .then(setState)
+      .then((found) => {
+        // One that hung on a dead line must not speak over the one after it.
+        if (mine === newest.current) setState(found)
+      })
       .catch(console.error)
   }, [uid])
+
+  // Again when the line is back. The browser itself does not notice a dead one.
+  useEffect(() => {
+    isLive.current = line === 'live'
+    if (line !== 'checking') check()
+  }, [line, check])
 
   useEffect(() => {
     // The permission can be changed in the phone's settings while the app is open.
     const onShow = () => {
       if (document.visibilityState === 'visible') check()
     }
-    check()
-    window.addEventListener('online', check)
     document.addEventListener('visibilitychange', onShow)
     return () => {
-      window.removeEventListener('online', check)
       document.removeEventListener('visibilitychange', onShow)
     }
   }, [check])

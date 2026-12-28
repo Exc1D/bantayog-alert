@@ -16,7 +16,8 @@ export type Update =
   | { kind: 'stop'; reason: string }
   | { kind: 'backup'; reason: string }
   | { kind: 'say'; text: string }
-  | { kind: 'sos' }
+  /** isAgain: they said "I am safe", and they are not. */
+  | { kind: 'sos'; isAgain?: true }
   /** They read what the office changed. */
   | { kind: 'seen'; newsAt: number }
   /** Whether they can be sent. It belongs to no job. */
@@ -172,9 +173,11 @@ export function createOutbox({ send, now = Date.now }: { send: Send; now?: () =>
 
   return {
     add: (uid: string, dispatchId: string, updates: Update[], { undoFor = 0 } = {}): string[] => {
+      const at = now()
       const added = updates.map((update) => ({
         ...{ id: crypto.randomUUID(), uid, dispatchId, update },
-        ...{ at: now(), heldUntil: now() + undoFor },
+        // Said with one tap, so they have one time and are taken back together.
+        ...{ at, heldUntil: at + undoFor },
       }))
       change((all) => [...all, ...added])
       return added.map(({ id }) => id)

@@ -10,10 +10,11 @@ import {
 import { forgetCaller } from '../hooks/useCaller'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import { useDeadLine } from './dead-line'
-import { withSaved, type Job, type JobNow } from './job'
+import { isWorking, withSaved, type Job, type JobNow } from './job'
 import { closeAlert } from './lock-screen-answer'
 import { keepSending, outbox } from './office'
 import type { Saved, Update } from './outbox'
+import { rememberLastJob } from './seen-jobs'
 import { useEndedJobs, useOpenJobs, type Line } from './useOpenJobs'
 import { useSos } from './useSos'
 
@@ -24,6 +25,8 @@ export const NO_JOB = 'none'
 export const UNDO_MS = 5_000
 
 interface Jobs {
+  /** Whose jobs these are. */
+  uid: string
   /** The most urgent first: a call that waits for an answer, then the newest. */
   open: JobNow[]
   /** Taken back by the office, and the responder has not said "I know" yet. */
@@ -39,7 +42,7 @@ interface Jobs {
   undo: (ids: string[]) => void
   /** They read that the job is over, or what the office did not take. */
   know: (jobId: string) => void
-  callForHelp: (job: JobNow) => void
+  callForHelp: (job: Job) => void
   /** They read the answer to their SOS, or it never got there and they are safe. */
   closeSos: (job: JobNow) => void
 }
@@ -73,6 +76,11 @@ export function JobsProvider({ uid, children }: { uid: string; children: ReactNo
     [live.jobs, mine],
   )
   const { sos, callForHelp, closeSos } = useSos(uid, open, mine)
+  const working = open.find(({ now }) => isWorking(now))
+  useEffect(() => {
+    if (working) rememberLastJob(uid, working)
+  }, [uid, working])
+
   const loose = useMemo(() => {
     const openIds = live.jobs.map(({ id }) => id)
     return mine.filter((one) => !openIds.includes(one.dispatchId))
@@ -96,11 +104,11 @@ export function JobsProvider({ uid, children }: { uid: string; children: ReactNo
   )
   const jobs = useMemo<Jobs>(
     () => ({
-      ...{ open, ended, sos, loose, tell, know, callForHelp, closeSos },
+      ...{ uid, open, ended, sos, loose, tell, know, callForHelp, closeSos },
       ...{ undo: outbox.undo, ready: live.ready },
       line: online && !isDead ? live.line : 'lost',
     }),
-    [open, ended, sos, loose, tell, know, callForHelp, closeSos, live, online, isDead],
+    [uid, open, ended, sos, loose, tell, know, callForHelp, closeSos, live, online, isDead],
   )
   return <JobsContext.Provider value={jobs}>{children}</JobsContext.Provider>
 }

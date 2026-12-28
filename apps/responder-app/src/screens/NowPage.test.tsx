@@ -18,7 +18,6 @@ vi.mock('../data/useMe', () => ({
 }))
 vi.mock('../hooks/useOffice', () => ({ useOffice: () => ({ name: 'the office', phone: '1' }) }))
 vi.mock('../hooks/useOfficialAlerts', () => ({ useOfficialAlerts: () => ({ alerts: [] }) }))
-vi.mock('../data/office', () => ({ lastTold: () => 'told' }))
 vi.mock('../job/JobScreen', () => ({ JobScreen: () => null }))
 vi.mock('./Frame', () => ({ Frame: ({ children }: { children: React.ReactNode }) => children }))
 
@@ -57,7 +56,11 @@ it('says "you can be called" only when phone, line and office all say so', () =>
 it('takes a break with a reason, and comes back with one tap', async () => {
   const { unmount } = show()
   await userEvent.click(screen.getByRole('button', { name: /can't be sent now/i }))
+  // Long enough to read the choices.
+  const later = Date.now() + 1_000
+  vi.spyOn(Date, 'now').mockReturnValue(later)
   await userEvent.click(screen.getByRole('button', { name: 'My shift is over' }))
+  vi.restoreAllMocks()
   expect(now.setDuty).toHaveBeenCalledWith('off_duty', 'My shift is over')
   unmount()
   show({ me: { ...ME, duty: 'off_duty' } })

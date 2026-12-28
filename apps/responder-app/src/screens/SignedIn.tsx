@@ -10,14 +10,14 @@ import { onAlertTap } from '../services/push-client'
 
 export function SignedIn({ uid, children }: { uid: string; children: ReactNode }) {
   return (
-    <ReachProvider uid={uid}>
-      <JobsProvider uid={uid}>
+    <JobsProvider uid={uid}>
+      <ReachProvider uid={uid}>
         <SendPlace uid={uid} />
         <OpenFromAlert />
         <Notice uid={uid} />
         {children}
-      </JobsProvider>
-    </ReachProvider>
+      </ReachProvider>
+    </JobsProvider>
   )
 }
 

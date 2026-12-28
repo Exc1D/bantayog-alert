@@ -1,6 +1,7 @@
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowLeft, Check, MapPinOff, Phone, Siren } from 'lucide-react'
-import { Button, ButtonLink } from '../components/ui'
+import { ArrowLeft, Check, Eye, MapPinOff, Phone, Siren } from 'lucide-react'
+import { ButtonLink, Sheet, SteadyButton } from '../components/ui'
 import { useJobs } from '../data/Jobs'
 import { isWorking, type JobNow } from '../data/job'
 import { usePlaceSent } from '../data/place-sent'
@@ -9,10 +10,12 @@ import { NATIONAL, useOffice } from '../hooks/useOffice'
 import type { Words } from '../lib/filipino'
 import { t, translated } from '../lib/language'
 import { clock } from '../lib/words'
-import type { SosState } from './sos'
+import { SAFE, saidSafe, type SosState } from './sos'
 import styles from './Job.module.css'
 
-const WORDS: Record<Exclude<SosState, 'none'>, { title: Words; text: Words }> = {
+type Shown = Exclude<SosState, 'none'>
+
+const WORDS: Record<Shown, { title: Words; text: Words }> = {
   sending: {
     title: 'NOT SENT YET. Trying…',
     text: 'Call now if you can. If not, move to where there is signal. This phone keeps trying.',
@@ -25,57 +28,39 @@ const WORDS: Record<Exclude<SosState, 'none'>, { title: Words; text: Words }> = 
   answered: { title: 'The office answered your SOS', text: 'If you cannot reach them, call 911.' },
 }
 
-/** For the office, which reads English. */
-const SAFE = 'I am safe now'
-const saidSafe = ({ says, waiting, sosAt = 0 }: JobNow) =>
-  (says?.text === SAFE && says.at >= sosAt) ||
-  waiting.some(({ update }) => update.kind === 'say' && update.text === SAFE)
+const ANSWERS: Record<NonNullable<JobNow['sosOutcome']>, Words> = {
+  safe: 'They wrote down that you are safe.',
+  help_there: 'They wrote down that help is with you.',
+}
 
-/** Never says "help is coming": this phone cannot know that. */
-export function SosScreen({ job, state }: { job: JobNow; state: Exclude<SosState, 'none'> }) {
+/**
+ * Never says "help is coming": this phone cannot know that. The buttons to call
+ * stay in one place, whatever happens to the SOS while the thumb is on its way.
+ */
+export function SosScreen({ job, state }: { job: JobNow; state: Shown }) {
   const navigate = useNavigate()
-  const { callForHelp, closeSos, tell } = useJobs()
+  const { closeSos } = useJobs()
   const { title, text } = WORDS[state]
   const at = state === 'open' ? job.sosAt : state === 'answered' ? job.sosAnsweredAt : undefined
   const home = isWorking(job.now) ? `/dispatches/${job.id}` : '/'
+  const isSafe = state === 'open' && saidSafe(job)
   const goHome = () => void navigate(home, { replace: true })
-  const isSafe = saidSafe(job)
   return (
     <main className={styles.sos}>
-      <h1 role="alert">{t(title)}</h1>
-      {at !== undefined && at > 0 && <p>{clock(at)}</p>}
-      <p>{t(text)}</p>
-      {state !== 'answered' && <WhereAmI />}
-      {isSafe && state !== 'answered' && (
-        <p>{t('You said that you are safe. The office still calls to be sure.')}</p>
-      )}
-      <div className={`${styles.push ?? ''} ${styles.stack ?? ''}`}>
+      <div className={styles.sosBody}>
+        <h1 role="alert">{t(title)}</h1>
+        {at !== undefined && at > 0 && <p>{clock(at)}</p>}
+        {state === 'answered' && job.sosOutcome && <p>{t(ANSWERS[job.sosOutcome])}</p>}
+        {state === 'open' && <Seen at={job.sosSeenAt} />}
+        <p>
+          {isSafe ? t('You said that you are safe. The office still calls to be sure.') : t(text)}
+        </p>
+        {state !== 'answered' && <WhereAmI />}
+        <HowAmI job={job} state={state} onOver={goHome} />
+      </div>
+      <div className={styles.sosDock}>
         <Numbers townId={job.townId} />
-        {state === 'refused' && (
-          <Button
-            icon={Siren}
-            onClick={() => {
-              callForHelp(job)
-            }}
-          >
-            {t('Send SOS again')}
-          </Button>
-        )}
-        {(state === 'open' || state === 'refused') && !isSafe && (
-          <Button
-            icon={Check}
-            onClick={() => {
-              tell(job.id, [{ kind: 'say', text: SAFE }])
-              // The office has an open SOS to answer. A refused one ends here.
-              if (state === 'open') return
-              closeSos(job)
-              goHome()
-            }}
-          >
-            {t('I am safe now')}
-          </Button>
-        )}
-        <Button
+        <SteadyButton
           icon={ArrowLeft}
           onClick={() => {
             if (state === 'answered') closeSos(job)
@@ -83,25 +68,100 @@ export function SosScreen({ job, state }: { job: JobNow; state: Exclude<SosState
           }}
         >
           {home === '/' ? t('Back') : t('Back to my job')}
-        </Button>
+        </SteadyButton>
       </div>
     </main>
+  )
+}
+
+/** Has a person looked at it? Until then, calling is the only thing that is sure. */
+function Seen({ at }: { at: number | undefined }) {
+  return (
+    <p className={styles.seen}>
+      <Eye size={24} aria-hidden="true" />
+      <span>
+        {at === undefined
+          ? t('Nobody there has opened it yet.')
+          : t('Somebody there opened it, {time}.', { time: clock(at) })}
+      </span>
+    </p>
+  )
+}
+
+/** Safe, or in danger again. Neither can be said by a thumb that wanted to call. */
+function HowAmI({ job, state, onOver }: { job: JobNow; state: Shown; onOver: () => void }) {
+  const { callForHelp, closeSos, tell } = useJobs()
+  const [isAsking, setIsAsking] = useState(false)
+  const isSafe = saidSafe(job)
+  const again: Partial<Record<Shown, Words>> = {
+    refused: 'Send SOS again',
+    answered: 'I am in danger again',
+    ...(isSafe && { open: 'I am in danger again' }),
+  }
+  const words = again[state]
+  return (
+    <div className={`${styles.push ?? ''} ${styles.stack ?? ''}`}>
+      {words && (
+        <SteadyButton
+          key={words}
+          icon={Siren}
+          onClick={() => {
+            callForHelp(job)
+          }}
+        >
+          {t(words)}
+        </SteadyButton>
+      )}
+      {(state === 'open' || state === 'refused') && !isSafe && (
+        <SteadyButton
+          icon={Check}
+          onClick={() => {
+            setIsAsking(true)
+          }}
+        >
+          {t('I am safe now')}
+        </SteadyButton>
+      )}
+      {isAsking && (
+        <Sheet
+          title={t('Are you safe now?')}
+          back="No, I still need help"
+          onClose={() => {
+            setIsAsking(false)
+          }}
+        >
+          <SteadyButton
+            icon={Check}
+            onClick={() => {
+              setIsAsking(false)
+              tell(job.id, [{ kind: 'say', text: SAFE }])
+              // The office has an open SOS to answer. A refused one ends here.
+              if (state === 'open') return
+              closeSos(job)
+              onOver()
+            }}
+          >
+            {t('Yes, I am safe')}
+          </SteadyButton>
+        </Sheet>
+      )}
+    </div>
   )
 }
 
 function Numbers({ townId }: { townId: string }) {
   const office = useOffice(townId)
   return (
-    <>
-      <ButtonLink look="call" icon={Phone} href={`tel:${office.phone}`}>
-        {t('Call {office}', { office: translated(office.name) })}
-      </ButtonLink>
+    <div className={office.phone === NATIONAL.phone ? '' : styles.two}>
       {office.phone !== NATIONAL.phone && (
-        <ButtonLink look="call" icon={Phone} href={`tel:${NATIONAL.phone}`}>
-          {t('Call 911')}
+        <ButtonLink look="call" icon={Phone} href={`tel:${office.phone}`}>
+          {t('Call {office}', { office: translated(office.name) })}
         </ButtonLink>
       )}
-    </>
+      <ButtonLink look="call" icon={Phone} href={`tel:${NATIONAL.phone}`}>
+        {t('Call 911')}
+      </ButtonLink>
+    </div>
   )
 }
 

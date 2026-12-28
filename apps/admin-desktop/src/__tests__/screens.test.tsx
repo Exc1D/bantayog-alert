@@ -600,7 +600,10 @@ describe('town admin', () => {
     await user.click(await button('Call and answer'))
     await user.click(await button(/They are safe/))
     await waitFor(() => {
-      expect(data.actions.answerSos).toHaveBeenCalledWith('d1', 'safe')
+      expect(data.actions.answerSos).toHaveBeenCalledWith(
+        expect.objectContaining({ dispatchId: 'd1' }),
+        'safe',
+      )
     })
   })
 

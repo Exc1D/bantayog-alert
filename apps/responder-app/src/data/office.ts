@@ -1,15 +1,16 @@
-import { deleteField, doc, updateDoc } from 'firebase/firestore'
+import { doc, updateDoc } from 'firebase/firestore'
 import { httpsCallable } from 'firebase/functions'
 import { db, functions } from '../app/firebase'
 import { remember } from '../lib/remember'
 import { suspectLine } from './dead-line'
 import { createOutbox, type Saved, type Update } from './outbox'
+import { lastTold } from './seen-jobs'
 
 /** A line that brings nothing for this long is dead. The update stays saved and is sent again. */
 const PATIENCE_MS = 15_000
 /** Somebody in danger cannot wait that long for the next try. */
-const SOS_PATIENCE_MS = 8_000
-const SOS_AGAIN_MS = 3_000
+const SOS_PATIENCE_MS = 5_000
+const SOS_AGAIN_MS = 2_000
 
 const nextStep = (update: Extract<Update, { kind: 'step' | 'finish' }>) =>
   update.kind === 'step' ? { to: update.to } : { to: 'resolved', resolutionSummary: update.summary }
@@ -20,7 +21,7 @@ type ForServer = Saved & { update: Exclude<Update, DutyUpdate> }
 
 export function request({ update, dispatchId, id, at }: ForServer): [name: string, data: object] {
   // These two are not an answer to a job, so they do not carry the same things.
-  if (update.kind === 'sos') return ['triggerSOS', { dispatchId }]
+  if (update.kind === 'sos') return ['triggerSOS', { dispatchId, pressedAt: at }]
   if (update.kind === 'report') {
     return ['submitResponderWitnessedReport', { ...update.seen, idempotencyKey: id }]
   }
@@ -53,13 +54,13 @@ function saveDuty(uid: string, { duty, reason }: DutyUpdate): Promise<void> {
   })
   const saving = updateDoc(doc(db, 'responders', uid), {
     availabilityStatus: duty,
-    availabilityReason: reason ?? deleteField(),
+    // Not deleted: the security rule reads it, and refuses a record without it.
+    availabilityReason: reason ?? null,
     updatedAt: Date.now(),
   })
   return Promise.race([saving, late])
 }
 
-export const lastTold = (uid: string) => `told:${uid}`
 /** After these the job is gone from the screen, so nothing else says that it arrived. */
 const LAST_WORDS: readonly Update['kind'][] = ['finish', 'stop', 'decline']
 

@@ -24,7 +24,9 @@ export function CallScreen({ job }: { job: JobNow }) {
   const [isQuiet, setIsQuiet] = useState(false)
   const [isAsking, setIsAsking] = useState(false)
 
-  useEffect(() => (isQuiet ? undefined : ring()), [isQuiet])
+  // It rings on when they go back without an answer.
+  const isRinging = !isQuiet && !isAsking
+  useEffect(() => (isRinging ? ring() : undefined), [isRinging])
 
   const isLate = job.answerBy > 0 && now >= job.answerBy
   return (
@@ -82,7 +84,6 @@ export function CallScreen({ job }: { job: JobNow }) {
         <SteadyButton
           icon={X}
           onClick={() => {
-            setIsQuiet(true)
             setIsAsking(true)
           }}
         >

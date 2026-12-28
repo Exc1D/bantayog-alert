@@ -121,8 +121,14 @@ export async function wasSent(scope: Scope, one: Unanswered): Promise<string | n
   return null
 }
 
-export const answerSos = (dispatchId: string, outcome: 'safe' | 'help_there') =>
-  once((key) => callables.answerSos({ dispatchId, outcome, ...key }))
+/** `sosAt` is the press this is about: they can press again while someone answers. */
+export const answerSos = (
+  { dispatchId, sosAt }: Pick<Team, 'dispatchId' | 'sosAt'>,
+  outcome: 'seen' | 'safe' | 'help_there',
+) =>
+  once((key) =>
+    callables.answerSos({ dispatchId, outcome, ...(sosAt !== undefined && { sosAt }), ...key }),
+  )
 
 /** Nobody else is needed for these, so they leave the top of the list. */
 export const markHandled = (all: { kind: 'team' | 'request'; id: string }[]) =>

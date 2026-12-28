@@ -1,10 +1,13 @@
-import { Undo2 } from 'lucide-react'
-import { Button } from '../components/ui'
+import { useLocation } from 'react-router-dom'
+import { CheckCheck, Undo2 } from 'lucide-react'
+import { Notice, SteadyButton } from '../components/ui'
 import { useJobs } from '../data/Jobs'
-import type { Saved } from '../data/outbox'
+import type { Saved, Update } from '../data/outbox'
+import { lastTold } from '../data/seen-jobs'
 import { useNow } from '../hooks/useNow'
 import { t } from '../lib/language'
-import { typeName, updateText } from '../lib/words'
+import { recall } from '../lib/remember'
+import { clock, typeName, updateText } from '../lib/words'
 import styles from './Job.module.css'
 
 /** What was tapped a moment ago and can still be taken back, on whatever job. */
@@ -33,14 +36,44 @@ export function Held({ saved, jobId }: { saved: Saved[]; jobId?: string }) {
         {other && `${typeName(other.type)}: `}
         {updateText(last.update)}
       </span>
-      <Button
+      <SteadyButton
         icon={Undo2}
         onClick={() => {
-          undo(saved.map(({ id }) => id))
+          // One tap can be two updates. What was tapped before that stays.
+          undo(saved.filter(({ at }) => at === last.at).map(({ id }) => id))
         }}
       >
         {t('Undo')}
-      </Button>
+      </SteadyButton>
+    </div>
+  )
+}
+
+/** The job is gone from the screen. This says that the office got the end of it. */
+export function LastTold({ uid, now, forMs }: { uid: string; now: number; forMs: number }) {
+  const told = recall(lastTold(uid)) as { update: Update; at: number } | null
+  if (!told || now - told.at > forMs) return null
+  return (
+    <Notice tone="good" icon={CheckCheck} role="status">
+      {t('The office has this:')} {updateText(told.update)} ({clock(told.at)})
+    </Notice>
+  )
+}
+
+/** The job and the start page show it themselves. Every other page shows it on top. */
+export function JustTold() {
+  const { pathname } = useLocation()
+  const { uid } = useJobs()
+  const now = useNow(1_000)
+  const recent = useHeld()
+  if (pathname === '/' || pathname.startsWith('/dispatches/')) return null
+  return (
+    <div className={styles.justTold}>
+      {recent.length > 0 ? (
+        <Held saved={recent} />
+      ) : (
+        <LastTold uid={uid} now={now} forMs={15_000} />
+      )}
     </div>
   )
 }

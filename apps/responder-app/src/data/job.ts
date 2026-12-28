@@ -64,6 +64,10 @@ export interface Job {
   /** An SOS nobody at the office has answered yet. */
   sosAt?: number
   sosAnsweredAt?: number
+  /** Somebody at the office opened it. */
+  sosSeenAt?: number
+  /** What the office found out about them. */
+  sosOutcome?: 'safe' | 'help_there'
   backupAt?: number
   backupWhat?: string
   replacedAt?: number
@@ -99,8 +103,11 @@ function toSays(value: unknown): Job['says'] {
   return said ? { text: said, at: toMillis(record(value).at) ?? 0 } : undefined
 }
 
+const toOutcome = (value: unknown) => (value === 'safe' || value === 'help_there' ? value : null)
+
 const TIMES = {
   sosAnsweredAt: 'sosAnsweredAt',
+  sosSeenAt: 'sosSeenAt',
   backupAt: 'backupRequestedAt',
   replacedAt: 'supersededAt',
 } as const
@@ -124,6 +131,7 @@ export function toJob(id: string, doc: Record<string, unknown>): Job {
   const location = toLocation(incident.location)
   const news = toNews(doc.tell)
   const says = toSays(doc.says)
+  const sosOutcome = toOutcome(doc.sosOutcome)
   const status = text(doc.status)
   return {
     ...{ id, status, reportId: text(doc.reportId) },
@@ -143,6 +151,7 @@ export function toJob(id: string, doc: Record<string, unknown>): Job {
     answerBy: toMillis(doc.acknowledgementDeadlineAt) ?? 0,
     ...(news && { news }),
     ...(says && { says }),
+    ...(sosOutcome && { sosOutcome }),
     ...(text(doc.backupReason) && { backupWhat: text(doc.backupReason) }),
     ...(doc.sosOpen === true && { sosAt: toMillis(doc.sosTriggeredAt) ?? 0 }),
     ...toTimes(doc),

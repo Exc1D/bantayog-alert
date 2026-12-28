@@ -10,6 +10,7 @@ export function writeTeamEvent(
   event: {
     type:
       | 'sos'
+      | 'sos_seen'
       | 'sos_answered'
       | 'backup_requested'
       | 'problem_handled'

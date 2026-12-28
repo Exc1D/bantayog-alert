@@ -24,13 +24,13 @@ export function JobFacts({ job }: { job: Job }) {
         {isBad && <p className={styles.bad}>{t('Very serious')}</p>}
       </div>
       <PeopleAtRisk job={job} />
-      <div>
+      <div className={styles.place}>
         <p className={styles.where}>{placeName(job)}</p>
         {job.landmark && (
           <p className={styles.near}>{t('Near: {place}', { place: job.landmark })}</p>
         )}
         {km !== null && (
-          <p className={styles.soft}>
+          <p className={`${styles.soft ?? ''} ${styles.far ?? ''}`}>
             {t('{distance} from you in a straight line', { distance: distance(km) })}
           </p>
         )}
@@ -50,7 +50,11 @@ function PeopleAtRisk({ job: { people } }: { job: Job }) {
   const isDanger = people.trapped || people.injured
   const details = peopleText(people)
   return (
-    <Notice tone={isDanger ? 'risk' : 'warn'} icon={isDanger ? AlertTriangle : UsersRound}>
+    <Notice
+      className={styles.people}
+      tone={isDanger ? 'risk' : 'warn'}
+      icon={isDanger ? AlertTriangle : UsersRound}
+    >
       <span className={styles.strong}>{dangerText(people)}</span>
       {details && <p className={styles.near}>{details}</p>}
       {people.urgencyReason && (

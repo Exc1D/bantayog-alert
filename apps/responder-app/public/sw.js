@@ -7,8 +7,8 @@
 // A version is opened only when all its files are here, so a page can never stay
 // blank. The server is always asked first, so everyone gets a new version at once.
 const PAGE = '/'
-/** How long the newest version may take before the saved one opens. */
-const PATIENCE_MS = 5_000
+/** How long the newest version may take before the saved one opens. It is saved for next time. */
+const PATIENCE_MS = 1_500
 /** A line that brings nothing for this long is dead, even if nothing says so. */
 const SILENCE_MS = 10_000
 

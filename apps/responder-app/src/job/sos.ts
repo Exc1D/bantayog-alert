@@ -11,9 +11,20 @@ const closedStore = (jobId: string) => `sos:${jobId}`
 
 type SosJob = Pick<Job, 'id' | 'sosAt' | 'sosAnsweredAt'> & { waiting: Saved[]; refused: Saved[] }
 const hasSos = (saved: Saved[]) => saved.some(({ update }) => update.kind === 'sos')
+const hasSosAgain = (saved: Saved[]) =>
+  saved.some(({ update }) => update.kind === 'sos' && update.isAgain)
+
+/** For the office, which reads English. */
+export const SAFE = 'I am safe now'
+export const saidSafe = ({ says, waiting, sosAt = 0 }: Pick<Job, 'says'> & SosJob) =>
+  (says?.text === SAFE && says.at >= sosAt) ||
+  waiting.some(({ update }) => update.kind === 'say' && update.text === SAFE)
 
 /** "Answered" only when the office says so. Everything else is a guess, and could kill. */
 export function sosState({ id, waiting, refused, sosAt, sosAnsweredAt = 0 }: SosJob): SosState {
+  // The office still has the first one, but thinks that they are safe.
+  if (hasSosAgain(waiting)) return 'sending'
+  if (hasSosAgain(refused)) return 'refused'
   if (sosAt !== undefined) return 'open'
   if (hasSos(waiting)) return 'sending'
   if (hasSos(refused)) return 'refused'
@@ -23,12 +34,14 @@ export function sosState({ id, waiting, refused, sosAt, sosAnsweredAt = 0 }: Sos
   return sosAnsweredAt === 0 || recall(closedStore(id)) === sosAnsweredAt ? 'none' : 'answered'
 }
 
-export function rememberPressed({ id, sosAnsweredAt = 0 }: SosJob): void {
+type Answered = Pick<Job, 'id' | 'sosAnsweredAt'>
+
+export function rememberPressed({ id, sosAnsweredAt = 0 }: Answered): void {
   remember(pressedStore(id), sosAnsweredAt)
 }
 
 /** They read the answer, or they are safe and it never got there. */
-export function rememberClosed({ id, sosAnsweredAt }: SosJob): void {
+export function rememberClosed({ id, sosAnsweredAt }: Answered): void {
   remember(pressedStore(id), null)
   if (sosAnsweredAt !== undefined) remember(closedStore(id), sosAnsweredAt)
 }

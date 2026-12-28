@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Ban, Eye, MessageCircleWarning, Send, UsersRound, type LucideIcon } from 'lucide-react'
-import { Button, Choices, Sheet } from '../components/ui'
+import { Button, Choices, Sheet, SteadyButton } from '../components/ui'
 import type { Update } from '../data/outbox'
 import type { Words } from '../lib/filipino'
 import { t } from '../lib/language'
@@ -61,7 +61,7 @@ export function TellSheet({ onTell, onClose }: Props) {
   return (
     <Sheet title={t('Tell the office')} onClose={onClose}>
       {Object.entries(TOPICS).map(([key, { icon, name }]) => (
-        <Button
+        <SteadyButton
           key={key}
           start
           icon={icon}
@@ -70,11 +70,11 @@ export function TellSheet({ onTell, onClose }: Props) {
           }}
         >
           {t(name)}
-        </Button>
+        </SteadyButton>
       ))}
-      <Button start icon={Eye} onClick={() => void navigate('/report')}>
+      <SteadyButton start icon={Eye} onClick={() => void navigate('/report')}>
         {t('I see another emergency')}
-      </Button>
+      </SteadyButton>
     </Sheet>
   )
 }
@@ -86,14 +86,14 @@ export function OwnWords({ onDone }: { onDone: (text: string) => void }) {
   const [text, setText] = useState<string | null>(null)
   if (text === null) {
     return (
-      <Button
+      <SteadyButton
         start
         onClick={() => {
           setText('')
         }}
       >
         {t('Something else…')}
-      </Button>
+      </SteadyButton>
     )
   }
   return (
