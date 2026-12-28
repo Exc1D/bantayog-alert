@@ -16,6 +16,7 @@ import type { Firestore } from 'firebase-admin/firestore'
 import type { DispatchStatus, ReportStatus } from '@bantayog/shared-validators'
 import { dispatchToReportState } from '@bantayog/shared-validators'
 import { readActiveTeams, reportAfterTeamLeft } from '../dispatches/dispatch-scope.js'
+import { pushHelpComing, updateHelpComing } from '../dispatches/help-coming.js'
 
 export type MirrorAction =
   | { action: 'skip'; reason: string }
@@ -225,5 +226,10 @@ export const dispatchMirrorToReport = onDocumentWritten(
       beforeData,
       afterData,
     })
+    // A team moved: another one of this incident may be waiting for exactly that.
+    if (!afterData?.reportId || beforeData?.status === afterData.status) return
+    const { reportId } = afterData
+    const db = change.before.ref.firestore
+    await pushHelpComing(await updateHelpComing(db, { reportId, now: Date.now() }))
   },
 )
