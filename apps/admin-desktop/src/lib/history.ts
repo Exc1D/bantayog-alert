@@ -85,6 +85,9 @@ const LINES: Record<string, Words> = {
     `${who} answered the SOS of ${team}. ${SOS_ANSWERS[reason] ?? ''}`.trim(),
   agency_has_nobody: ({ who, team, agency }) =>
     `${who} said ${agency} has nobody to send in place of ${team}`,
+  camera_on: ({ team }) => `${team} turned the camera on`,
+  camera_off: ({ team }) => `${team} turned the camera off`,
+  camera_watched: ({ who, team }) => `${who} watched through the camera of ${team}`,
   team_told: ({ who, team }) => `${who} told ${team} what changed`,
   team_heard: ({ who, team }) => `${who} dealt with what ${team} told us`,
   problem_handled: ({ who, team }) => `${who} decided nobody is needed in place of ${team}`,

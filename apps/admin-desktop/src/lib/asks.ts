@@ -54,6 +54,10 @@ interface Person {
   name: string
   ask?: Ask | undefined
   photos: TeamPhoto[]
+  /** Not for somebody who is free. */
+  camera?: { on: boolean; at: number } | undefined
+  incidentId?: string
+  dispatchId?: string
 }
 export interface Heard {
   key: string
@@ -64,7 +68,14 @@ export interface Heard {
 }
 
 /** What came in from the people outside: answers, and photos that nobody asked for. */
-export function heardFrom({ name, ask, photos }: Person): Heard[] {
+export function heardFrom({
+  name,
+  ask,
+  photos,
+  camera,
+  incidentId = '',
+  dispatchId = '',
+}: Person): Heard[] {
   const answers = ask?.answer
     ? [
         {
@@ -78,5 +89,14 @@ export function heardFrom({ name, ask, photos }: Person): Heard[] {
     ...{ key: photo.id, spot: photo.id, words: `${name} sent a photo.` },
     incidentId: photo.incidentId,
   }))
-  return [...answers, ...shown]
+  const canLook = camera?.on
+    ? [
+        {
+          key: `camera:${dispatchId}:${String(camera.at)}`,
+          words: `${name} turned the camera on.`,
+          ...{ spot: `camera-${dispatchId}`, incidentId },
+        },
+      ]
+    : []
+  return [...answers, ...shown, ...canLook]
 }

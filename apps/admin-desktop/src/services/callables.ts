@@ -159,6 +159,10 @@ export const callables = {
     },
     { askId: string; hasRung: boolean }
   >('askNearby'),
+  watchCamera: callable<
+    { dispatchId: string; watchId: string; offer?: string },
+    { iceServers: RTCIceServer[] }
+  >('watchCamera'),
   teamPhoto: callable<{ photoId: string }, { mimeType: string; data: string }>('teamPhoto'),
   setIncidentPlace: callable<
     {

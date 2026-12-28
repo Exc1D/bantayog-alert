@@ -11,7 +11,7 @@ export function useHeard(): void {
   const notices = useNotices()
   const heard = useMemo(
     () => [
-      ...teams.flatMap((team) => heardFrom({ photos: team.photos, name: names.team(team) })),
+      ...teams.flatMap((team) => heardFrom({ ...team, name: names.team(team) })),
       ...responders.flatMap(heardFrom),
     ],
     [teams, responders, names],

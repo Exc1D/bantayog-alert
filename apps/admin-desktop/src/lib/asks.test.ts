@@ -39,4 +39,12 @@ it('tells what came in, in one line', () => {
     { key: 'p', words: 'Ben sent a photo.', spot: 'p', incidentId: 'r2' },
   ])
   expect(heardFrom({ name: 'Ben', ask: toAsk(doc), photos: [] })).toEqual([])
+  const job = { name: 'Ben', photos: [], incidentId: 'r1', dispatchId: 'd1' }
+  expect(heardFrom({ ...job, camera: { on: true, at: 7 } })).toEqual([
+    {
+      ...{ key: 'camera:d1:7', spot: 'camera-d1', incidentId: 'r1' },
+      words: 'Ben turned the camera on.',
+    },
+  ])
+  expect(heardFrom({ ...job, camera: { on: false, at: 8 } })).toEqual([])
 })

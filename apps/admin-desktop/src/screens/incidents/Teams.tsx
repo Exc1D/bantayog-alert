@@ -18,6 +18,7 @@ import { useWindow } from '../../ui/useWindow'
 import { CallResponder } from './CallResponder'
 import { ChooseTeam, useChoices } from './ChooseTeam'
 import { SentUnsure, type Going } from './SentUnsure'
+import { TeamCamera } from './TeamCamera'
 import { TeamPhotos } from './TeamPhotos'
 import { usePicked } from './usePicked'
 
@@ -188,6 +189,7 @@ function TeamRow({ team, next, ...buttons }: RowProps & { next: string | undefin
           <span className="text-[13px] text-quiet">{ago(team.says.at, now)}</span>
         </p>
       )}
+      {isWorking(team) && <TeamCamera team={team} name={names.team(team)} />}
       <TeamPhotos photos={team.photos} name={names.team(team)} />
       {team.sawNewsAt !== undefined && (
         <p className="mt-1 text-[14px] text-soft">

@@ -148,6 +148,10 @@ type AskInput = Parameters<typeof callables.askNearby>[0]
 export const askNearby = (responderUid: string, reportId: string, question: AskInput['question']) =>
   once((key) => callables.askNearby({ responderUid, reportId, question, ...key }))
 
+/** Without an offer it only asks for the way to the phone. */
+export const watchCamera = (dispatchId: string, watchId: string, offer?: string) =>
+  callables.watchCamera({ dispatchId, watchId, ...(offer && { offer }) })
+
 /** A photo never changes, so each is read once while the page stays open. */
 const teamPhotos = new Map<string, string>()
 

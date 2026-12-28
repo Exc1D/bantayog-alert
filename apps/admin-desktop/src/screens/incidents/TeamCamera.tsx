@@ -1,0 +1,152 @@
+import { useEffect, useRef, useState } from 'react'
+import { Eye, Maximize, Volume2, VolumeX, X } from 'lucide-react'
+import { watchCamera } from '../../data/actions'
+import type { Team } from '../../lib/incidents'
+import { startLooking, type Looking, type LookState } from '../../lib/looking'
+import { clockTime } from '../../lib/words'
+import { Spot } from '../../ui/Spot'
+import { Button } from '../../ui/ui'
+
+const RADIO = 'Use the radio.'
+const WORDS: Record<Exclude<LookState, 'live'>, (name: string) => string> = {
+  finding: (name) => `Getting the picture from ${name}…`,
+  lost: () => 'The picture stopped. Getting it back…',
+  silent: (name) => `The phone of ${name} does not answer. It may have no signal. ${RADIO}`,
+  blocked: (name) => `The phone of ${name} answered, but no picture gets through. ${RADIO}`,
+  busy: () => 'Two others are looking through this camera already.',
+  cannot: (name) => `The camera of ${name} does not work right now. ${RADIO}`,
+}
+const IS_TRYING: readonly LookState[] = ['finding', 'lost']
+
+/**
+ * The phone on their chest. The responder turned it on, and hears it when somebody looks.
+ * Nothing is asked from them: whoever needs to know looks, and speaks to them by radio.
+ */
+export function TeamCamera({ team, name }: { team: Team; name: string }) {
+  const [isWatching, setIsWatching] = useState(false)
+  const { on = false, at = 0 } = team.camera ?? {}
+  if (!on && !isWatching) return null
+  const stop = () => {
+    setIsWatching(false)
+  }
+  return (
+    <Spot id={`camera-${team.dispatchId}`}>
+      <div className="mt-2 rounded-lg border border-line p-2">
+        {on && isWatching ? (
+          <Picture team={team} name={name} onStop={stop} />
+        ) : (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <p className="mr-auto font-semibold" role="status">
+              {on ? `Camera on since ${clockTime(at)}` : `The camera of ${name} is off now.`}
+            </p>
+            {on ? (
+              <Button
+                look="act"
+                className="px-3"
+                onClick={() => {
+                  setIsWatching(true)
+                }}
+              >
+                <Eye size={18} aria-hidden="true" /> Watch
+              </Button>
+            ) : (
+              <Button className="px-3" onClick={stop}>
+                OK
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+    </Spot>
+  )
+}
+
+function useLooking({ dispatchId, watch }: Team) {
+  const [state, setState] = useState<LookState>('finding')
+  const [stream, setStream] = useState<MediaStream>()
+  const [attempt, setAttempt] = useState(0)
+  const looking = useRef<Looking>(undefined)
+  useEffect(() => {
+    const now = startLooking({
+      ask: (watchId, offer) => watchCamera(dispatchId, watchId, offer),
+      ...{ onState: setState, onPicture: setStream },
+    })
+    looking.current = now
+    return now.stop
+  }, [dispatchId, attempt])
+  useEffect(() => {
+    if (watch) looking.current?.hear(watch)
+  }, [watch])
+  const tryAgain = () => {
+    setState('finding')
+    setAttempt((before) => before + 1)
+  }
+  return { state, stream, tryAgain }
+}
+
+function Picture({ team, name, onStop }: { team: Team; name: string; onStop: () => void }) {
+  const { state, stream, tryAgain } = useLooking(team)
+  const video = useRef<HTMLVideoElement>(null)
+  const [isMuted, setIsMuted] = useState(false)
+  useEffect(() => {
+    const screen = video.current
+    if (!screen || !stream) return
+    screen.srcObject = stream
+    screen.play().catch(() => {
+      // Some browsers play no sound before a click on the page itself.
+      setIsMuted(true)
+    })
+  }, [stream])
+  const Sound = isMuted ? VolumeX : Volume2
+  return (
+    <div className="space-y-2">
+      <div className="relative">
+        {/* eslint-disable-next-line jsx-a11y/media-has-caption -- live from the scene */}
+        <video
+          ref={video}
+          autoPlay
+          playsInline
+          muted={isMuted}
+          aria-label={`What ${name} sees now`}
+          className={`max-h-[60vh] min-h-48 w-full rounded-md bg-black object-contain ${state === 'live' ? '' : 'opacity-40'}`}
+        />
+        {state === 'live' ? (
+          <p className="absolute top-2 left-2 rounded bg-stop px-2 py-0.5 text-[13px] font-bold text-white">
+            Live
+          </p>
+        ) : (
+          <p
+            role="status"
+            className="absolute inset-0 grid place-items-center p-4 text-center font-semibold text-balance"
+          >
+            {WORDS[state](name)}
+          </p>
+        )}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {state !== 'live' && !IS_TRYING.includes(state) && (
+          <Button look="act" className="px-3" onClick={tryAgain}>
+            Try again
+          </Button>
+        )}
+        <Button
+          className="px-3"
+          onClick={() => {
+            setIsMuted(!isMuted)
+          }}
+        >
+          <Sound size={18} aria-hidden="true" /> {isMuted ? 'Sound on' : 'Sound off'}
+        </Button>
+        <Button className="px-3" onClick={() => void video.current?.requestFullscreen()}>
+          <Maximize size={18} aria-hidden="true" /> Full screen
+        </Button>
+        <Button className="ml-auto px-3" onClick={onStop}>
+          <X size={18} aria-hidden="true" /> Stop watching
+        </Button>
+      </div>
+      <p className="text-[13px] text-soft">
+        {name} hears a sound when somebody starts to watch. The video is saved on their phone only.
+      </p>
+    </div>
+  )
+}

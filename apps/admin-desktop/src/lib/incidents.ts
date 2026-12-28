@@ -53,6 +53,12 @@ export interface Incident extends What {
   mergedInto?: string
 }
 
+/** What their phone said to one try to see its picture. */
+export interface WatchAnswer {
+  answer?: string
+  refused?: 'busy' | 'cannot'
+}
+
 export interface Team {
   dispatchId: string
   incidentId: string
@@ -76,6 +82,10 @@ export interface Team {
   /** The last thing the team told the office from the field. */
   says?: { text: string; at: number }
   photos: TeamPhoto[]
+  /** The office may look through their phone, and since when. */
+  camera?: { on: boolean; at: number }
+  /** By the name of the try. */
+  watch?: Record<string, WatchAnswer>
   /** What they told, and nobody here has reacted to it yet. */
   told?: { at: number; words: string[] }
   /** The place moved, and they are on the way again from the old one. */
@@ -302,6 +312,13 @@ function toSays(value: unknown): Team['says'] {
   return text(said) ? { text: text(said), at: toMillis(at) } : undefined
 }
 
+function toCamera(doc: Record<string, unknown>): Partial<Team> {
+  const { on, at } = (doc.camera ?? {}) as Record<string, unknown>
+  if (typeof on !== 'boolean') return {}
+  const watch = doc.watch as Team['watch']
+  return { camera: { on, at: toMillis(at) }, ...(watch && { watch }) }
+}
+
 function toTell(value: unknown): Team['tell'] {
   const { at, what } = (value ?? {}) as { at?: unknown; what?: unknown }
   const news = teamNewsSchema.options.filter((one) => Array.isArray(what) && what.includes(one))
@@ -343,6 +360,7 @@ export function toTeam(dispatchId: string, doc: Record<string, unknown>): Team {
     ...(note && { note }),
     ...toOutcome(doc, text(assignedTo.uid)),
     ...toCalls(doc),
+    ...toCamera(doc),
     ...(doc.sentByProvince === true && { sentByProvince: true }),
     ...(person && { person }),
     ...(tell && { tell }),

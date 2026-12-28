@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor, within } from '@testing-library/react'
+import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import { loadHistory } from '../data/actions'
+import type { Team } from '../lib/incidents'
 import { AGENCY, incident, live, MIN, open, person, PROVINCE, request, team, TOWN } from './office'
 
 const data = vi.hoisted<{
@@ -70,6 +71,7 @@ vi.mock('../data/actions', () => {
     removeAccount: ok(),
     addResponder: ok(),
     askNearby: vi.fn(() => Promise.resolve({ askId: 'a1', hasRung: true })),
+    watchCamera: vi.fn(() => new Promise(() => undefined)),
     loadTeamPhoto: vi.fn(() => Promise.resolve('data:image/webp;base64,AA==')),
   }
   return data.actions
@@ -731,6 +733,37 @@ describe('town admin', () => {
     const dialog = await screen.findByRole('dialog')
     await user.type(within(dialog).getByRole('combobox'), 'palengke')
     expect((await within(dialog).findAllByText(/Fire/)).length).toBeGreaterThan(0)
+  })
+})
+
+describe('the camera of a team', () => {
+  const on = { status: 'on_scene', camera: { on: true, at: Date.now() } }
+  const show = (change: Partial<Team>) => {
+    data.live = live(TOWN, { incidents: [incident()], teams: [team(change)] })
+  }
+
+  it('can be watched while it is on, and says when it was turned off', async () => {
+    show(on)
+    const { user } = open('/incidents/i1')
+    expect(await screen.findByText(/^Camera on since/)).toBeVisible()
+    await user.click(await button('Watch'))
+    expect(screen.getByLabelText('What Responder ana sees now')).toBeInTheDocument()
+    expect(screen.getByText('Getting the picture from Responder ana…')).toBeVisible()
+    expect(data.actions.watchCamera).toHaveBeenCalledWith('d1', expect.any(String), undefined)
+    await user.click(await button('Stop watching'))
+    expect(await button('Watch')).toBeVisible()
+  })
+
+  it('is not there when it is off, or when the job is over', async () => {
+    show({ ...on, camera: { on: false, at: 1 } })
+    open('/incidents/i1')
+    expect(await screen.findByText('Teams')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Watch' })).toBeNull()
+    cleanup()
+    show({ ...on, status: 'resolved' })
+    open('/incidents/i1')
+    expect(await screen.findByText('Teams')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Watch' })).toBeNull()
   })
 })
 
