@@ -1,6 +1,7 @@
+import { type SignalLevel } from '@bantayog/shared-ui/sky'
 import { useState } from 'react'
 import { isEmergencyAlert, leadingAlert, nearbyAlert } from '../components/HomeTab/town-status.js'
-import { signalOf, type SignalLevel } from '../lib/wind-signal.js'
+import { signalOf } from '../lib/wind-signal.js'
 import { useAlerts } from './useAlerts.js'
 
 export interface TownWatch {

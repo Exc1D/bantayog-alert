@@ -1,3 +1,4 @@
+import { skyForHour } from '@bantayog/shared-ui/sky'
 import { useState, useEffect, useCallback, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 
@@ -5,7 +6,6 @@ import { useNavigate } from 'react-router-dom'
 import { onAuthStateChanged, signOut } from 'firebase/auth'
 import type { User } from 'firebase/auth'
 import { BackButton } from '../components/BackButton.js'
-import { skyForHour } from '../components/HomeTab/TownScene.js'
 import { SceneHeader } from '../components/SceneHeader.js'
 import { Toggle } from '../components/Toggle.js'
 import { DeleteAccountFlow } from '../components/DeleteAccountFlow.js'

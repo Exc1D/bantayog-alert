@@ -1,3 +1,4 @@
+import { skyForHour } from '@bantayog/shared-ui/sky'
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -10,7 +11,6 @@ import { useToast } from '../hooks/useToast.js'
 import { BackButton } from '../components/BackButton.js'
 import { FIELD_CLASS } from '../components/field-class.js'
 import { PhoneInput, Problem } from '../components/PhoneInput.js'
-import { skyForHour } from '../components/HomeTab/TownScene.js'
 import { SceneHeader } from '../components/SceneHeader.js'
 import { auth, hasFirebaseConfig } from '../services/firebase.js'
 import { getStoredPhone } from '../services/phone-session-storage.js'

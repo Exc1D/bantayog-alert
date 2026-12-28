@@ -1,6 +1,5 @@
 import type { ReactElement } from 'react'
-import type { Language } from '../../utils/translations.js'
-import type { Palette } from './TownScene.js'
+import type { Palette } from './sky.js'
 
 // What each town is known for, so the view from the hill is the person's own.
 // Landmarks stand on y = 0, centred on x = 0, about 84 wide and 88 tall.
@@ -15,7 +14,7 @@ interface BackdropProps {
 
 export interface TownView {
   /** What people see in the picture. */
-  name: Record<Language, string>
+  name: Record<'en' | 'fil', string>
   Landmark: () => ReactElement
   Backdrop: (props: BackdropProps) => ReactElement
   /** Fields and a river below the hill instead of the sea. */

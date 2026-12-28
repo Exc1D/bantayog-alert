@@ -1,6 +1,5 @@
 import type { ReactElement } from 'react'
-import { levelOfSky } from '../../lib/wind-signal.js'
-import type { Sky } from './TownScene.js'
+import { levelOfSky, type Sky } from './sky.js'
 
 // Bantay, the dog who watches over the town. Each mood has its own pose, so he
 // reads at arm's length. He is a second way to see the status, never the only

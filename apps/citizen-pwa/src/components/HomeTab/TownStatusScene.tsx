@@ -1,3 +1,4 @@
+import { stormSky, skyForHour, type Sky } from '@bantayog/shared-ui/sky'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Bell } from 'lucide-react'
@@ -11,7 +12,7 @@ import { getSeverityPresentation } from '../../utils/status-registry.js'
 import type { MessageKey } from '../../utils/translations.js'
 import { MUNICIPALITY_LABELS } from '../SubmitReportForm/location-constants.js'
 import { TownSelect } from '../TownSelect.js'
-import { Bantay, type BantayMood } from './Bantay.js'
+import { Bantay, type BantayMood } from '@bantayog/shared-ui/bantay'
 import { Backpack } from './Backpack.js'
 import type { TownGift } from './daily-questions.js'
 import { AlertRow } from './AlertRow.js'
@@ -21,8 +22,7 @@ import { GO_BAG_ITEMS, GO_BAG_SECTION_ID, type GoBag } from './go-bag.js'
 import type { TownStatus } from './town-status.js'
 import { isCalmStatus, moodFor, statusMessage } from './town-message.js'
 import { SignalCaption } from '../SignalGuide.js'
-import { stormSky } from '../../lib/wind-signal.js'
-import { skyForHour, TownScene, type Sky } from './TownScene.js'
+import { TownScene } from './TownScene.js'
 
 function skyFor(status: TownStatus, now: number): Sky {
   if (status.kind === 'alert') {

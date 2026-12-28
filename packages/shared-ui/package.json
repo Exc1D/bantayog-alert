@@ -9,7 +9,10 @@
     ".": "./src/index.ts",
     "./theme.css": "./src/theme.css",
     "./image-compress": "./src/image-compress.ts",
-    "./map-tiles": "./src/map-tiles.ts"
+    "./map-tiles": "./src/map-tiles.ts",
+    "./sky": "./src/town/sky.ts",
+    "./bantay": "./src/town/bantay.tsx",
+    "./town-views": "./src/town/town-views.tsx"
   },
   "scripts": {
     "lint": "eslint src",
