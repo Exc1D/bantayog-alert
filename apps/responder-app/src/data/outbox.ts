@@ -29,6 +29,8 @@ export type Update =
   | { kind: 'answer'; askId: string; words: string; text: string; photoUploadId?: string }
   /** "Look at this", without being asked. The photo itself is in photos.ts. */
   | { kind: 'photo'; photoUploadId: string }
+  /** The office may look through this phone, or not any more. */
+  | { kind: 'camera'; on: boolean }
   /** Whether they can be sent. It belongs to no job. */
   | { kind: 'duty'; duty: Duty; reason?: string }
   /** Another emergency they saw. It belongs to no job. */
@@ -75,11 +77,12 @@ const isStep = ({ kind }: Update) => STEPS.includes(kind)
 const PLACE: string[] = [TEAM_WORDS.toNewPlace, TEAM_WORDS.atNewPlace]
 
 /**
- * What must arrive in order: the steps of one job, going on and off duty, and being on
- * the way to a new place or there. The last one that arrives is what the office reads.
+ * What must arrive in order: the steps of one job, going on and off duty, the camera, and
+ * being on the way to a new place or there. The last one that arrives is what the office reads.
  */
 function lineOf({ update, dispatchId }: Saved): string | null {
   if (update.kind === 'duty') return 'duty'
+  if (update.kind === 'camera') return `${dispatchId}:camera`
   if (update.kind === 'say') return PLACE.includes(update.text) ? `${dispatchId}:place` : null
   return isStep(update) ? dispatchId : null
 }
@@ -107,6 +110,7 @@ function read(): Saved[] {
 const FIRST: Partial<Record<Update['kind'], Update['kind']>> = {
   // More help is only for someone who said yes.
   backup: 'accept',
+  camera: 'accept',
   // After the end nobody would look for more help.
   finish: 'backup',
   stop: 'backup',

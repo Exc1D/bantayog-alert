@@ -257,18 +257,27 @@ importers:
       '@capacitor-community/background-geolocation':
         specifier: ^1.2.26
         version: 1.2.26(@capacitor/core@8.4.1)
+      '@capacitor-community/keep-awake':
+        specifier: 8.0.1
+        version: 8.0.1(@capacitor/core@8.4.1)
+      '@capacitor/android':
+        specifier: 8.4.1
+        version: 8.4.1(@capacitor/core@8.4.1)
       '@capacitor/core':
         specifier: ^8.4.1
         version: 8.4.1
       '@capacitor/device':
         specifier: ^8.0.0
         version: 8.0.2(@capacitor/core@8.4.1)
-      '@capacitor/preferences':
-        specifier: ^8.0.0
-        version: 8.0.1(@capacitor/core@8.4.1)
+      '@capacitor/filesystem':
+        specifier: 8.1.7
+        version: 8.1.7(@capacitor/core@8.4.1)
       '@capacitor/push-notifications':
         specifier: ^8.1.1
         version: 8.1.1(@capacitor/core@8.4.1)
+      '@capacitor/share':
+        specifier: 8.0.4
+        version: 8.0.4(@capacitor/core@8.4.1)
       firebase:
         specifier: ^13.1.0
         version: 13.1.0
@@ -284,9 +293,6 @@ importers:
       react-dom:
         specifier: ^19.2.7
         version: 19.2.7(react@19.2.7)
-      react-leaflet:
-        specifier: ^5.0.0
-        version: 5.0.0(leaflet@1.9.4)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       react-router-dom:
         specifier: ^7.18.2
         version: 7.18.5(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
@@ -539,6 +545,16 @@ packages:
     peerDependencies:
       '@capacitor/core': '>=3.0.0'
 
+  '@capacitor-community/keep-awake@8.0.1':
+    resolution: {integrity: sha512-wTI5A6FWl5gWoMduzJ5euuJ1P73SO+rea0jV6vNdmz5TLbwIDhufelFe/GowNvU9gog6kDYbFhJ2pOp9ua1f3w==}
+    peerDependencies:
+      '@capacitor/core': '>=8.0.0'
+
+  '@capacitor/android@8.4.1':
+    resolution: {integrity: sha512-igtDCJ7QQn0P2qHFD9p4KXaa6V1b2PRNt+MxjVwtjTm/BJvqmiazOJq6rPjwFSZnfHm6iFoZk8TfzHd44pyBGw==}
+    peerDependencies:
+      '@capacitor/core': ^8.4.0
+
   '@capacitor/cli@8.4.1':
     resolution: {integrity: sha512-t7F2s7fFHCq113xgrggrmK6ctV0/8E5YfLNVLfPHp4GCTDO+tly9fZvWPf2/sOI8lMm18dLT43qbXLRTz/OZgw==}
     engines: {node: '>=22.0.0'}
@@ -552,8 +568,8 @@ packages:
     peerDependencies:
       '@capacitor/core': '>=8.0.0'
 
-  '@capacitor/preferences@8.0.1':
-    resolution: {integrity: sha512-T6no3ebi79XJCk91U3Jp/liJUwgBdvHR+s6vhvPkPxSuch7z3zx5Rv1bdWM6sWruNx+pViuEGqZvbfCdyBvcHQ==}
+  '@capacitor/filesystem@8.1.7':
+    resolution: {integrity: sha512-q4rSNp6Y1SarjMhBbDtbVT+HAeOQgJmBoXoA82E6dOaQ9K60yGp61nUy4UlVWm8PJmLUCcMNrzOZIOPR+ebpNg==}
     peerDependencies:
       '@capacitor/core': '>=8.0.0'
 
@@ -561,6 +577,14 @@ packages:
     resolution: {integrity: sha512-WqzjPKIbYbARMN+GC0XMAJcxJpUUzqgzS/Ny8RODLrro38pQhm3GXYwX2Mwd+LZlLY39rGImkCkrKyQSNfuikA==}
     peerDependencies:
       '@capacitor/core': '>=8.0.0'
+
+  '@capacitor/share@8.0.4':
+    resolution: {integrity: sha512-ylDnqKDdCPI/1oOVPDw9kXC513L86GpW14JIx1MZHpM8uQdNWEVL+POSd9CyySgeUuDBPDHO/8tFJVC73rKHDQ==}
+    peerDependencies:
+      '@capacitor/core': '>=8.0.0'
+
+  '@capacitor/synapse@1.0.4':
+    resolution: {integrity: sha512-/C1FUo8/OkKuAT4nCIu/34ny9siNHr9qtFezu4kxm6GY1wNFxrCFWjfYx5C1tUhVGz3fxBABegupkpjXvjCHrw==}
 
   '@emnapi/runtime@1.11.3':
     resolution: {integrity: sha512-Xz4Tpyki7XyrpbUK1jR1AhdAdaXyhhY4lZ3neLodmhpuWfy2PAQN5B46sAiU4liOXGLkHypn/qU+jvfWSCYYLA==}
@@ -4712,6 +4736,14 @@ snapshots:
     dependencies:
       '@capacitor/core': 8.4.1
 
+  '@capacitor-community/keep-awake@8.0.1(@capacitor/core@8.4.1)':
+    dependencies:
+      '@capacitor/core': 8.4.1
+
+  '@capacitor/android@8.4.1(@capacitor/core@8.4.1)':
+    dependencies:
+      '@capacitor/core': 8.4.1
+
   '@capacitor/cli@8.4.1':
     dependencies:
       '@ionic/cli-framework-output': 2.2.8
@@ -4742,13 +4774,20 @@ snapshots:
     dependencies:
       '@capacitor/core': 8.4.1
 
-  '@capacitor/preferences@8.0.1(@capacitor/core@8.4.1)':
+  '@capacitor/filesystem@8.1.7(@capacitor/core@8.4.1)':
     dependencies:
       '@capacitor/core': 8.4.1
+      '@capacitor/synapse': 1.0.4
 
   '@capacitor/push-notifications@8.1.1(@capacitor/core@8.4.1)':
     dependencies:
       '@capacitor/core': 8.4.1
+
+  '@capacitor/share@8.0.4(@capacitor/core@8.4.1)':
+    dependencies:
+      '@capacitor/core': 8.4.1
+
+  '@capacitor/synapse@1.0.4': {}
 
   '@emnapi/runtime@1.11.3':
     dependencies:
@@ -7929,7 +7968,7 @@ snapshots:
     dependencies:
       '@babel/parser': 7.29.7
       '@babel/types': 7.29.7
-      source-map-js: 1.2.1
+      source-map-js: 1.2.2
 
   make-dir@4.0.0:
     dependencies:

@@ -68,7 +68,7 @@ describe('stageNow', () => {
     expect(stageNow(job, [saved({ kind: 'say', text: 'x' }), saved({ kind: 'sos' })])).toBe('asked')
   })
 
-  it('does not go back when the office wrote down more by radio than what still waits', () => {
+  it('does not go back when an old tap is still on its way', () => {
     const there = toJob('job', { ...doc, status: 'on_scene' })
     const waiting = [saved({ kind: 'accept' }), saved({ kind: 'step', to: 'en_route' })]
     expect(stageNow(there, waiting)).toBe('at_scene')
@@ -77,6 +77,30 @@ describe('stageNow', () => {
   it('believes the office when it called the job off, whatever still waits', () => {
     const off = toJob('job', { ...doc, status: 'cancelled' })
     expect(stageNow(off, [saved({ kind: 'step', to: 'on_scene' })])).toBe('called_off')
+  })
+})
+
+describe('the camera', () => {
+  const on = toJob('job', { ...doc, camera: { on: true, at: 100 } })
+  const camera = (on: boolean, more: Partial<Saved> = {}) => ({
+    ...saved({ kind: 'camera', on }),
+    ...more,
+  })
+
+  it('is on by their own word, and stays so while the copy on the phone is older', () => {
+    expect(withSaved(toJob('job', doc), []).isCameraOn).toBe(false)
+    expect(withSaved(on, []).isCameraOn).toBe(true)
+    expect(withSaved(on, [camera(false)]).isCameraOn).toBe(false)
+    expect(withSaved(on, [camera(false, { arrivedAt: 200 })]).isCameraOn).toBe(false)
+    // The live copy is newer: nothing left to wait for.
+    expect(asTold(on, camera(true, { arrivedAt: 100 }))).toBe(on)
+  })
+
+  it('gives only the pages that still wait for an answer', () => {
+    const watch = { a: { offer: 'x', iceServers: [] }, b: { answer: 'y' }, c: null }
+    expect(toJob('job', { ...doc, watch }).watches).toEqual([
+      { id: 'a', offer: 'x', iceServers: [] },
+    ])
   })
 })
 

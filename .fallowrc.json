@@ -8,5 +8,6 @@
     "functions/scripts/*.ts",
     "scripts/**/*.ts"
   ],
+  "ignoreDependencies": ["@capacitor/android"],
   "ignorePatterns": ["functions/lib/**", "lib/**", "packages/**/lib/**", "functions-dist/**"]
 }

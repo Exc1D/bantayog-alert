@@ -76,6 +76,13 @@ export function cheer(): void {
   buzz([30, 60, 30])
 }
 
+/** Somebody at the office starts to look. Two soft notes, and a buzz on the chest. */
+export function lookedAt(): void {
+  tone(0, 660, 0.14, LOUD * 0.5, 'triangle')
+  tone(0.18, 880, 0.2, LOUD * 0.5, 'triangle')
+  buzz([60, 80, 60])
+}
+
 const BEEP_AGAIN_MS = 15_000
 
 /** On a motorcycle three beeps are missed. It says so again until somebody has read it. */

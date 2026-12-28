@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { BellOff, BellRing, CloudOff, LogOut, Wind } from 'lucide-react'
+import { MyVideos } from '../camera/MyVideos'
 import { LanguageButton } from '../components/LanguageButton'
 import { Button, Notice, Sheet } from '../components/ui'
 import { useJobs } from '../data/Jobs'
@@ -32,6 +33,7 @@ export function MePage({ uid }: { uid: string }) {
         {t('After a hard job')}
       </Button>
       <LanguageButton />
+      <MyVideos uid={uid} />
       <PastJobs uid={uid} />
       <SignOut uid={uid} />
     </Frame>

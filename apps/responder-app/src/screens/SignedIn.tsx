@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { CameraProvider } from '../camera/Camera'
 import { PrivacyNoticeModal } from '../components/PrivacyNoticeModal'
 import { isWorking } from '../data/job'
 import { JobsProvider, useJobs } from '../data/Jobs'
@@ -15,7 +16,7 @@ export function SignedIn({ uid, children }: { uid: string; children: ReactNode }
         <SendPlace uid={uid} />
         <OpenFromAlert />
         <Notice uid={uid} />
-        {children}
+        <CameraProvider>{children}</CameraProvider>
       </ReachProvider>
     </JobsProvider>
   )

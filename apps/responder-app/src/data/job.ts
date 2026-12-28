@@ -44,6 +44,13 @@ export const PRACTICE_JOB = 'practice'
 
 const HELP = ['called', 'coming', 'there', 'cannot_come'] as const
 
+/** A page at the office that wants to look. */
+export interface Watch {
+  id: string
+  offer: string
+  iceServers: RTCIceServer[]
+}
+
 export interface Job extends Incident {
   id: string
   reportId: string
@@ -78,7 +85,23 @@ export interface Job extends Incident {
   says?: { text: string; at: number; gotAt?: number }
   /** The last photo of theirs that the office can see. */
   photoAt?: number
+  /** Whether the office may look through this phone, and since when. */
+  camera?: { on: boolean; at: number }
+  /** Pages at the office that want to look, and that this phone has not answered. */
+  watches?: Watch[]
 }
+
+function toCamera(value: unknown): Job['camera'] {
+  const { on, at } = record(value)
+  return typeof on === 'boolean' ? { on, at: toMillis(at) ?? 0 } : undefined
+}
+
+const toWatches = (value: unknown): Watch[] =>
+  Object.entries(record(value)).flatMap(([id, one]) => {
+    const { offer, iceServers } = record(one)
+    if (typeof offer !== 'string') return []
+    return [{ id, offer, iceServers: Array.isArray(iceServers) ? iceServers : [] }]
+  })
 
 function toNews(value: unknown): Job['news'] {
   const { at, what } = record(value)
@@ -128,6 +151,12 @@ function newestPhoto(value: unknown): number | undefined {
   return times.length > 0 ? Math.max(...times) : undefined
 }
 
+function toEye(doc: Record<string, unknown>): Pick<Job, 'camera' | 'watches'> {
+  const camera = toCamera(doc.camera)
+  const watches = toWatches(doc.watch)
+  return { ...(camera && { camera }), ...(watches.length > 0 && { watches }) }
+}
+
 /**
  * Never fails: a field this build does not know, or one that is broken, must not
  * hide the job itself.
@@ -155,6 +184,7 @@ export function toJob(id: string, doc: Record<string, unknown>): Job {
     ...(says && { says }),
     ...(help && { help }),
     ...(photoAt && { photoAt }),
+    ...toEye(doc),
     ...(sosOutcome && { sosOutcome }),
     ...(text(doc.backupReason) && { backupWhat: text(doc.backupReason) }),
     ...(doc.sosOpen === true && toSos(doc)),
@@ -169,10 +199,7 @@ export const isOpen = (stage: Stage) =>
 export const isWorking = (stage: Stage) => isOpen(stage) && stage !== 'asked'
 export const endedByOffice = (stage: Stage) => ENDED_BY_OFFICE.includes(stage)
 
-/**
- * Where the responder stands by their own word, which the office may not have yet. Only
- * forward: the office may have written down by radio what comes after a tap that waits.
- */
+/** Where the responder stands by their own word, which the office may not have yet. */
 export function stageNow(job: Job, waiting: Saved[]): Stage {
   return waiting
     .filter(({ dispatchId }) => dispatchId === job.id)
@@ -182,6 +209,8 @@ export function stageNow(job: Job, waiting: Saved[]): Stage {
 export interface JobNow extends Job {
   /** Where the responder stands by their own word. */
   now: Stage
+  /** By their own word, also while the office does not know it yet. */
+  isCameraOn: boolean
   /** What the office does not have yet, oldest first. */
   waiting: Saved[]
   /** What the office did not take. */
@@ -229,6 +258,9 @@ export function asTold(job: Job, { update, at, arrivedAt = 0, callAt }: Saved): 
     case 'say':
       if ((job.says?.at ?? 0) >= arrivedAt) return job
       return { ...job, says: { text: update.text, at: arrivedAt } }
+    case 'camera':
+      if ((job.camera?.at ?? 0) >= arrivedAt) return job
+      return { ...job, camera: { on: update.on, at: arrivedAt } }
     case 'seen': {
       const { news, ...rest } = job
       return news?.at === update.newsAt ? rest : job
@@ -240,11 +272,19 @@ export function asTold(job: Job, { update, at, arrivedAt = 0, callAt }: Saved): 
   }
 }
 
+function isCameraOn({ camera }: Job, waiting: Saved[]): boolean {
+  const last = waiting.filter(({ update }) => update.kind === 'camera').at(-1)?.update
+  return last?.kind === 'camera' ? last.on : (camera?.on ?? false)
+}
+
 /** A job as the office has it, with what this phone still has to tell about it. */
 export function withSaved(job: Job, mine: Saved[]): JobNow {
   const its = mine.filter(({ dispatchId }) => dispatchId === job.id)
   const known = its.filter(({ arrivedAt }) => arrivedAt !== undefined).reduce(asTold, job)
   const waiting = its.filter(isWaiting)
   const refused = its.filter(({ isRefused }) => isRefused)
-  return { ...known, now: stageNow(known, waiting), waiting, refused }
+  return {
+    ...{ ...known, now: stageNow(known, waiting), waiting, refused },
+    isCameraOn: isCameraOn(known, waiting),
+  }
 }

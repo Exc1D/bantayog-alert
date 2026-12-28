@@ -69,7 +69,7 @@ const CALL: JobNow = {
   ...{ id: 'j1', reportId: 'r1', status: 'pending', stage: 'asked', now: 'asked' },
   ...{ type: 'flood', severity: 'high', town: 'Daet', townId: 'daet', barangay: 'Bagasbas' },
   ...{ landmark: '', pin: 'exact', sentAt: 1, changedAt: 1, answerBy: 0 },
-  ...{ waiting: [], refused: [] },
+  ...{ waiting: [], refused: [], isCameraOn: false },
 }
 /** Every button is there long enough to be read. */
 const realNow = performance.now.bind(performance)

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
+  Camera,
   CheckCheck,
   CloudOff,
   Flag,
@@ -7,10 +8,13 @@ import {
   MapPin,
   MapPinOff,
   MessageSquare,
+  Moon,
   Navigation,
   Phone,
   type LucideIcon,
 } from 'lucide-react'
+import { canShow, useCamera } from '../camera/Camera'
+import { CameraWasLow } from '../camera/CameraScreens'
 import { StatusBar } from '../components/StatusBar'
 import { Button, ButtonLink, Choices, Notice, Sheet, SteadyButton } from '../components/ui'
 import { UNDO_MS, useJobs } from '../data/Jobs'
@@ -78,6 +82,7 @@ export function JobScreen({ job }: { job: JobNow }) {
         />
         <HelpLine job={job} />
         <NoPlace />
+        <CameraWasLow />
         <JobFacts job={job} canRead />
         <Reach key={job.id} job={job} />
         <Waiting saved={job.waiting} now={now} />
@@ -267,7 +272,36 @@ function Reach({ job }: { job: JobNow }) {
       >
         {office.phone === '911' ? '911' : t('Office')}
       </ButtonLink>
+      {job.id !== PRACTICE_JOB && canShow() && <CameraTile job={job} />}
     </div>
+  )
+}
+
+/** One tap, and after that the phone needs no hands any more. */
+function CameraTile({ job }: { job: JobNow }) {
+  const { aim, setIsDark } = useCamera()
+  return job.isCameraOn ? (
+    <SteadyButton
+      icon={Moon}
+      className={styles.tile}
+      aria-label={t('Make the screen dark. The camera stays on')}
+      onClick={() => {
+        setIsDark(true)
+      }}
+    >
+      {t('Dark screen')}
+    </SteadyButton>
+  ) : (
+    <SteadyButton
+      icon={Camera}
+      className={styles.tile}
+      aria-label={t('Turn on the camera: the office sees and hears what you do')}
+      onClick={() => {
+        aim(job.id)
+      }}
+    >
+      {t('Camera')}
+    </SteadyButton>
   )
 }
 

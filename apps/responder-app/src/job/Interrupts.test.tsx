@@ -17,6 +17,7 @@ const jobs = vi.hoisted(() => ({
   closeSos: vi.fn(),
 }))
 vi.mock('../data/Jobs', () => ({ UNDO_MS: 5_000, useJobs: () => ({ ...jobs, ...jobs.now }) }))
+vi.mock('../app/firebase', () => ({ functions: {} }))
 vi.mock('../data/dead-line', () => ({ suspectLine: () => undefined }))
 vi.mock('../hooks/useOffice', () => ({
   NATIONAL: { name: '911', phone: '911' },
@@ -51,7 +52,7 @@ const job = (more: Partial<JobNow> = {}): JobNow => ({
   ...{ id: 'j1', reportId: 'r1', status: 'pending', stage: 'asked', now: 'asked' },
   ...{ type: 'flood', severity: 'high', town: 'Daet', townId: 'daet', barangay: 'Bagasbas' },
   ...{ landmark: '', pin: 'exact', sentAt: 1, changedAt: 1, answerBy: 0 },
-  ...{ waiting: [], refused: [] },
+  ...{ waiting: [], refused: [], isCameraOn: false },
   ...more,
 })
 const at = (now: JobNow['now'], more: Partial<JobNow> = {}) => job({ now, stage: now, ...more })

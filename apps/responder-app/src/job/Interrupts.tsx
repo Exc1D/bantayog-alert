@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Check, ChevronRight, MapPin, Megaphone, Navigation, Phone, Siren } from 'lucide-react'
+import { CameraBar, useCameraScreen } from '../camera/CameraScreens'
 import { StatusBar } from '../components/StatusBar'
 import { ButtonLink, SteadyButton } from '../components/ui'
 import { UNDO_MS, useJobs } from '../data/Jobs'
@@ -43,32 +44,36 @@ const isOnSos = (pathname: string, own: Job[]) =>
 
 function OnTop({ children }: { children: ReactNode }) {
   const { pathname } = useLocation()
-  const { open, ended, sos, ask } = useJobs()
-  const [openAsk, setOpenAsk] = useState<string | null>(null)
+  const { open, ended, sos } = useJobs()
   const urgent = whole(open, ended[0])
+  const camera = useCameraScreen()
+  const { waiting, answering } = useQuestion()
   // Only their own SOS. The one in practice must not keep a real call away.
   if (isOnSos(pathname, [...open, ...sos])) return children
-  const isAnswering = ask?.id === openAsk && urgent === null
-  const close = () => {
-    setOpenAsk(null)
-  }
+  if (camera && !urgent) return camera
   return (
     <div className={styles.whole}>
       <SosBar />
       <OtherCalls />
-      {ask && !isAnswering && urgent === null && (
-        <AskBar
-          key={ask.id}
-          ask={ask}
-          onOpen={() => {
-            setOpenAsk(ask.id)
-          }}
-        />
-      )}
+      {!urgent && waiting}
+      {!urgent && <CameraBar />}
       <JustTold />
-      {isAnswering ? <AskScreen key={ask.id} ask={ask} onClose={close} /> : (urgent ?? children)}
+      {urgent ?? answering ?? children}
     </div>
   )
+}
+
+/** A bar on top until they open it, and then the question in place of the page. */
+function useQuestion(): { waiting?: ReactNode; answering?: ReactNode } {
+  const { ask } = useJobs()
+  const [openId, setOpenId] = useState<string | null>(null)
+  if (!ask) return {}
+  const open = (id: string | null) => () => {
+    setOpenId(id)
+  }
+  return ask.id === openId
+    ? { answering: <AskScreen key={ask.id} ask={ask} onClose={open(null)} /> }
+    : { waiting: <AskBar key={ask.id} ask={ask} onOpen={open(ask.id)} /> }
 }
 
 /** News that comes in while they read is new news: a tap for the first must not count for it. */

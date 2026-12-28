@@ -533,6 +533,46 @@ export const FILIPINO = {
     'May litratong hindi nakarating sa opisina. Kunan ulit kung mahalaga.',
   'The photo is on its way. You can go on.': 'Papunta na ang litrato. Puwede ka nang magpatuloy.',
 
+  // The camera on their chest
+  Camera: 'Camera',
+  'Dark screen': 'Dilim',
+  'Turn on the camera: the office sees and hears what you do':
+    'Buksan ang camera: makikita at maririnig ng opisina ang nangyayari',
+  'Make the screen dark. The camera stays on': 'Padilimin ang screen. Bukas pa rin ang camera',
+  'Camera on': 'Bukas ang camera',
+  'Camera off': 'Sarado ang camera',
+  'Camera on. Nobody is looking': 'Bukas ang camera. Walang nanonood',
+  'Camera on. The office does not know yet': 'Bukas ang camera. Hindi pa alam ng opisina',
+  'The office sees and hears you': 'Nakikita at naririnig ka ng opisina',
+  'The camera does not work. Turn it off and on again.':
+    'Ayaw gumana ng camera. Isara at buksan ulit.',
+  'Not saved: this phone is full': 'Hindi nase-save: puno na ang phone',
+  'Battery {n}%. At 20% the camera turns off.': 'Battery {n}%. Kapag 20% na, magsasara ang camera.',
+  'The camera is off. What is left of the battery is for calls and SOS.':
+    'Sarado na ang camera. Ang natitirang battery ay para sa tawag at SOS.',
+  'Turn off': 'Isara',
+  'Opening the camera…': 'Binubuksan ang camera…',
+  'Put the phone on your chest': 'Ilagay ang phone sa dibdib mo',
+  'The screen goes dark by itself. You do not have to touch it.':
+    'Kusang didilim ang screen. Hindi mo na kailangang hawakan.',
+  'It is in place': 'Nakalagay na',
+  'This phone does not let the app use the camera and the microphone. Allow both in the settings of the phone, and try again.':
+    'Hindi pinapayagan ng phone na gamitin ng app ang camera at mikropono. Payagan ang dalawa sa settings ng phone, at subukan ulit.',
+  'Hold here to open the screen': 'Pindutin nang matagal para buksan ang screen',
+
+  // The videos on this phone
+  'My videos': 'Mga video ko',
+  'What the office saw live. Only this phone has it. After {n} days it is deleted by itself.':
+    'Ang nakita ng opisina nang live. Nasa phone na ito lang. Kusang nabubura pagkalipas ng {n} araw.',
+  Play: 'Panoorin',
+  'Give a copy': 'Magbigay ng kopya',
+  Delete: 'Burahin',
+  'Give it only to your office. People you helped can be seen in it.':
+    'Ibigay lang sa opisina mo. Makikita rito ang mga taong tinulungan mo.',
+  'The copy could not be made. Try again.': 'Hindi nagawa ang kopya. Subukan ulit.',
+  'Delete this video? Nobody else has it.': 'Burahin ang video? Wala nang ibang may kopya.',
+  'Yes, delete it': 'Oo, burahin',
+
   // Time
   'just now': 'ngayon lang',
   '{n} min ago': '{n} minuto na',

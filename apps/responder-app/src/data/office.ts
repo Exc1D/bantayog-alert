@@ -48,6 +48,8 @@ export function request({ update, dispatchId, id, at }: ForServer): [name: strin
       return ['teamSays', { ...base, text: update.text, saidAt: at }]
     case 'seen':
       return ['teamSays', { ...base, sawNewsAt: update.newsAt, saidAt: at }]
+    case 'camera':
+      return ['setCamera', { ...base, on: update.on }]
     case 'photo':
       return ['teamSays', { ...base, photoUploadId: update.photoUploadId, saidAt: at }]
   }
@@ -85,7 +87,7 @@ const isDuty = (saved: Saved): saved is Saved & { update: DutyUpdate } =>
   saved.update.kind === 'duty'
 
 /** By the clock of the server, for what it writes on the job with that same time. */
-const ITS_OWN_TIME: readonly Update['kind'][] = ['backup', 'say', 'sos']
+const ITS_OWN_TIME: readonly Update['kind'][] = ['backup', 'say', 'sos', 'camera']
 
 /** Nothing on the job changes with these. */
 const NOT_ON_JOB: readonly Update['kind'][] = ['report', 'answer', 'photo']
