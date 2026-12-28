@@ -1,19 +1,17 @@
-import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import {
   FieldValue,
-  Timestamp,
   type DocumentData,
   type Firestore,
   type Transaction,
 } from 'firebase-admin/firestore'
 import { z } from 'zod'
-import { BantayogError, TEAM_WORDS } from '@bantayog/shared-validators'
-import { adminDb } from '../../admin-init.js'
-import { withIdempotency } from '../../idempotency/guard.js'
-import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
-import { getResponderCallableCorsOrigins } from '../shared/callable-config.js'
-import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
-import { bantayogErrorToHttps, requireAuth } from '../shared/https-error.js'
+import { TEAM_WORDS } from '@bantayog/shared-validators'
+import { claimTeamPhoto, photoUploadId } from '../asks/claim-team-photo.js'
+import {
+  onceForResponder,
+  responderCallable,
+  type ResponderDeps,
+} from '../shared/responder-callable.js'
 import { readClosed, writeReopened, type Reopened } from '../reports/reopen-report.js'
 import { readRecentOwnDispatch, type AssignedDispatch } from './assigned-dispatch.js'
 import { writeTeamEvent } from './team-event.js'
@@ -28,9 +26,11 @@ const schema = z.union([
   z.object({ ...common, text: z.string().trim().min(1).max(500) }).strict(),
   // "I saw this", about the news with this time.
   z.object({ ...common, sawNewsAt: z.number() }).strict(),
+  // "Look at this", without being asked.
+  z.object({ ...common, photoUploadId }).strict(),
 ])
 
-type TeamSaysDeps = z.infer<typeof schema> & { actor: { uid: string }; now: Timestamp }
+type TeamSaysDeps = ResponderDeps<z.infer<typeof schema>>
 
 const { safe, toNewPlace, atNewPlace } = TEAM_WORDS
 const NO_ANSWER_NEEDED: string[] = [safe, toNewPlace, atNewPlace]
@@ -85,67 +85,57 @@ async function afterTheEnd(
  * A team tells the office what it sees: "The road is blocked". It goes on the
  * dispatch, the record every admin screen already watches, and in the history.
  */
-export async function teamSaysCore(
+export function teamSaysCore(
   db: Firestore,
-  { now, ...payload }: TeamSaysDeps,
+  deps: TeamSaysDeps,
 ): Promise<{ status: 'said'; at: number }> {
-  const { dispatchId, saidAt, idempotencyKey, actor } = payload
-  const at = Math.min(saidAt, now.toMillis())
-  const { result } = await withIdempotency(
-    db,
-    { key: `teamSays:${actor.uid}:${idempotencyKey}`, payload, now: () => now.toMillis() },
-    async () => {
-      await enforceRateLimit(db, {
-        key: `teamSays:${actor.uid}`,
-        limit: 30,
-        windowSeconds: 60,
-        now,
-      })
-      return db.runTransaction(async (tx) => {
-        const own = { dispatchId, uid: actor.uid, now: now.toMillis() }
-        const dispatch = await readRecentOwnDispatch(tx, db, own)
-        const { changes, ...event } =
-          'text' in payload
-            ? said(payload.text, at, own.now, dispatch)
-            : saw(payload.sawNewsAt, at, dispatch)
-        // They were there without signal while the office ended it. Nobody would look at
-        // this any more, and it can be "there are more people".
-        const late =
-          'text' in payload && payload.text !== safe
-            ? await afterTheEnd(tx, db, dispatch, {
-                ...{ actorUid: actor.uid, at: own.now, correlationId: idempotencyKey },
-                reason: `The team told us: ${payload.text}`,
-              })
-            : null
-        tx.update(db.collection('dispatches').doc(dispatchId), { ...changes, ...late })
-        writeTeamEvent(tx, db, { ...event, dispatchId, dispatch, actorUid: actor.uid, at })
+  const { dispatchId, actor } = deps
+  const now = deps.now.toMillis()
+  const at = Math.min(deps.saidAt, now)
+  return onceForResponder(db, 'teamSays', deps, () =>
+    db.runTransaction(async (tx) => {
+      const dispatch = await readRecentOwnDispatch(tx, db, { dispatchId, uid: actor.uid, now })
+      if ('photoUploadId' in deps) {
+        await showed(tx, db, { ...deps, dispatch, at })
         return { status: 'said' as const, at }
-      })
-    },
+      }
+      const { changes, ...event } =
+        'text' in deps ? said(deps.text, at, now, dispatch) : saw(deps.sawNewsAt, at, dispatch)
+      // They were there without signal while the office ended it. Nobody would look at
+      // this any more, and it can be "there are more people".
+      const late =
+        'text' in deps && deps.text !== safe
+          ? await afterTheEnd(tx, db, dispatch, {
+              ...{ actorUid: actor.uid, at: now, correlationId: deps.idempotencyKey },
+              reason: `The team told us: ${deps.text}`,
+            })
+          : null
+      tx.update(db.collection('dispatches').doc(dispatchId), { ...changes, ...late })
+      writeTeamEvent(tx, db, { ...event, dispatchId, dispatch, actorUid: actor.uid, at })
+      return { status: 'said' as const, at }
+    }),
   )
-  return result
 }
 
-export const teamSays = onCall(
-  {
-    region: 'asia-southeast1',
-    enforceAppCheck: shouldEnforceAppCheck(),
-    maxInstances: 10,
-    timeoutSeconds: 10,
-    cors: getResponderCallableCorsOrigins(),
+/** The photo writes itself on the dispatch when it lands: it can be much later. */
+async function showed(
+  tx: Transaction,
+  db: Firestore,
+  photo: TeamSaysDeps & {
+    photoUploadId: string
+    dispatch: DocumentData & AssignedDispatch
+    at: number
   },
-  async (request) => {
-    const { uid, claims } = requireAuth(request, ['responder'])
-    if (claims.accountStatus !== 'active') {
-      throw new HttpsError('permission-denied', 'account is not active')
-    }
-    const parsed = schema.safeParse(request.data)
-    if (!parsed.success) throw new HttpsError('invalid-argument', 'malformed payload')
-    try {
-      return await teamSaysCore(adminDb, { ...parsed.data, actor: { uid }, now: Timestamp.now() })
-    } catch (err: unknown) {
-      if (err instanceof BantayogError) throw bantayogErrorToHttps(err)
-      throw err
-    }
-  },
-)
+): Promise<void> {
+  const { dispatch, dispatchId, actor, at } = photo
+  const { agencyId, municipalityId } = dispatch.assignedTo
+  const claim = await claimTeamPhoto(tx, db, photo.photoUploadId, {
+    ...{ holder: { collection: 'dispatches', id: dispatchId }, agencyId },
+    ...{ reportId: dispatch.reportId, responderUid: actor.uid, now: photo.now.toMillis() },
+    municipalityId: (dispatch.municipalityId as string | undefined) ?? municipalityId,
+  })
+  claim()
+  writeTeamEvent(tx, db, { type: 'team_photo', dispatchId, dispatch, actorUid: actor.uid, at })
+}
+
+export const teamSays = responderCallable({ schema, core: teamSaysCore })

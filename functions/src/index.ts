@@ -35,6 +35,9 @@ export { triggerSOS } from './domains/agency/trigger-sos.js'
 export { answerSos } from './domains/agency/answer-sos.js'
 export { requestBackup } from './domains/agency/request-backup.js'
 export { teamSays } from './domains/dispatches/team-says.js'
+export { askTeam } from './domains/asks/ask-team.js'
+export { answerAsk } from './domains/asks/answer-ask.js'
+export { teamPhoto } from './domains/asks/team-photo.js'
 export { markDispatchUnableToComplete } from './domains/dispatches/mark-dispatch-unable-to-complete.js'
 export {
   reinstateResponder,

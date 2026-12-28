@@ -20,10 +20,14 @@ export function writeReportEvent(
       | 'place_set'
       | 'landmark_set'
       | 'place_put_back'
+      | 'near_asked'
+      | 'near_answered'
     reportId: string
     actor: string
     at: number
     agencyId?: string
+    /** Who was asked to look, although nobody sent them there. */
+    responderUid?: string
     reason?: string
     /** How the place was before, so that it can be put back. */
     before?: KnownPlace

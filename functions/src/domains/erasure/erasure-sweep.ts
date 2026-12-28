@@ -5,6 +5,7 @@ import { getStorage, type Storage } from 'firebase-admin/storage'
 import { logDimension } from '@bantayog/shared-validators'
 import { streamAuditEvent } from '../ops/audit-stream.js'
 import { eraseReporterDetails } from '../dispatches/responder-brief.js'
+import { forgetTeamPhotos, teamPhotoFolder } from '../asks/team-photo.js'
 import { reportMediaFolder } from '../media/attach.js'
 
 const log = logDimension('erasureSweep')
@@ -312,6 +313,8 @@ async function deleteReportPhotos(db: Firestore, bucket: Bucket, reportId: strin
   if (typeof municipalityId === 'string') {
     await deleteFilesUnder(bucket, reportMediaFolder(municipalityId, reportId))
   }
+  await deleteFilesUnder(bucket, teamPhotoFolder(reportId))
+  await forgetTeamPhotos(db, reportId)
 }
 
 export async function erasureSweep(): Promise<void> {

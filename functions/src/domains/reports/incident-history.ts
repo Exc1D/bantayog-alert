@@ -85,7 +85,7 @@ function reportEntry(data: DocumentData, putBack?: PutBack): Entry | null {
   if (what === 'verified' && FROM_THE_TEAM.includes(String(data.from))) return null
   const news = newsOf(data)
   return {
-    ...entry(data, what, { whoUid: data.actor }),
+    ...entry(data, what, { whoUid: data.actor, teamUid: data.responderUid }),
     ...(typeof data.movedKm === 'number' && { movedKm: data.movedKm }),
     ...(news.length > 0 && { news }),
     ...(putBack && { putBack }),

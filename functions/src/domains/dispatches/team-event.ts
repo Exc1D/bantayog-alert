@@ -19,6 +19,9 @@ export function writeTeamEvent(
       | 'team_heard'
       | 'team_says'
       | 'team_saw'
+      | 'team_asked'
+      | 'team_answered'
+      | 'team_photo'
     dispatchId: string
     dispatch: DocumentData
     actorUid: string
@@ -38,12 +41,16 @@ export function writeTeamEvent(
   })
 }
 
-/** An SOS nobody has answered must survive a new dispatch written over the old one. */
+/**
+ * An SOS nobody has answered must survive a new dispatch written over the old one, and
+ * so must the photos they took the first time.
+ */
 export function openSosOf(earlier: DocumentData | undefined): Record<string, unknown> {
-  return earlier?.sosOpen === true
-    ? {
-        ...{ sosOpen: true, sosTriggeredAt: earlier.sosTriggeredAt, sosByUid: earlier.sosByUid },
-        ...(earlier.sosPressedAt !== undefined && { sosPressedAt: earlier.sosPressedAt }),
-      }
-    : {}
+  return {
+    ...(earlier?.photos !== undefined && { photos: earlier.photos }),
+    ...(earlier?.sosOpen === true && {
+      ...{ sosOpen: true, sosTriggeredAt: earlier.sosTriggeredAt, sosByUid: earlier.sosByUid },
+      ...(earlier.sosPressedAt !== undefined && { sosPressedAt: earlier.sosPressedAt }),
+    }),
+  }
 }
