@@ -11,7 +11,7 @@ export function useHeard(): void {
   const notices = useNotices()
   const heard = useMemo(
     () => [
-      ...teams.flatMap((team) => heardFrom({ ...team, name: names.team(team) })),
+      ...teams.flatMap((team) => heardFrom({ photos: team.photos, name: names.team(team) })),
       ...responders.flatMap(heardFrom),
     ],
     [teams, responders, names],
@@ -25,6 +25,6 @@ export function useHeard(): void {
     const news = before ? heard.filter(({ key }) => !before.has(key)).at(-1) : undefined
     if (!news) return
     const { words, incidentId, spot } = news
-    notices.heard(words, incidentId && `/incidents/${incidentId}#${spot}`)
+    notices.heard(words, `/incidents/${incidentId}#${spot}`)
   }, [ready, heard, notices])
 }

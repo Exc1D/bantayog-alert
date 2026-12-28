@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Eye, UserPlus } from 'lucide-react'
+import { UserPlus } from 'lucide-react'
 import { MsisdnInvalidError, normalizeMsisdn } from '@bantayog/shared-validators'
 import { addResponder, pauseAccount, removeAccount, resumeAccount, setDuty } from '../data/actions'
 import { useLive } from '../data/LiveData'
@@ -14,7 +14,7 @@ import { Button, Dialog, DialogButtons, Field, Page, Select, Tag } from '../ui/u
 import { Nothing } from './Nothing'
 import { useAction } from '../ui/Notices'
 import { useWindow } from '../ui/useWindow'
-import { AskDialog, AskLine } from './incidents/AskTeam'
+import { AskLine } from './incidents/AskNearby'
 import { CallResponder } from './incidents/CallResponder'
 
 type Place = 'out' | 'ready' | 'busy' | 'off' | 'paused'
@@ -159,33 +159,6 @@ function Who({ responder, place }: { responder: Responder; place: Place }) {
   )
 }
 
-/** A photo belongs to an incident, and so it is asked for there. */
-function AskFree({ responder }: { responder: Responder }) {
-  const [isAsking, setIsAsking] = useState(false)
-  const { uid, name, ask } = responder
-  return (
-    <>
-      <Button
-        className="px-3"
-        onClick={() => {
-          setIsAsking(true)
-        }}
-      >
-        <Eye size={18} aria-hidden="true" /> Ask
-      </Button>
-      {isAsking && (
-        <AskDialog
-          {...{ name, last: ask, to: { responderUid: uid }, over: null }}
-          ready={['road', 'water']}
-          onClose={() => {
-            setIsAsking(false)
-          }}
-        />
-      )}
-    </>
-  )
-}
-
 function Row({
   responder,
   team,
@@ -207,7 +180,6 @@ function Row({
       )}
       <div className="flex flex-wrap gap-2">
         <CallResponder responder={responder} />
-        {place === 'ready' && <AskFree responder={responder} />}
         <DutyButton responder={responder} place={place} />
         <Button look="bare" className="px-3" onClick={onManage}>
           Account<span className="sr-only"> of {responder.name}</span>

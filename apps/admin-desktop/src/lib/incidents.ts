@@ -74,9 +74,7 @@ export interface Team {
   backupAt?: number
   backupReason?: string
   /** The last thing the team told the office from the field. */
-  says?: { text: string; at: number }
-  /** What the office asked them last. */
-  ask?: Ask
+  says?: { text: string; at: number; byRadio?: true }
   photos: TeamPhoto[]
   /** What they told, and nobody here has reacted to it yet. */
   told?: { at: number; words: string[] }
@@ -300,8 +298,9 @@ const toCalls = (doc: Record<string, unknown>): Partial<Team> => ({
 })
 
 function toSays(value: unknown): Team['says'] {
-  const said = (value ?? {}) as { text?: unknown; at?: unknown }
-  return text(said.text) ? { text: text(said.text), at: toMillis(said.at) } : undefined
+  const { text: said, at, byRadio } = (value ?? {}) as Record<string, unknown>
+  if (!text(said)) return undefined
+  return { text: text(said), at: toMillis(at), ...(byRadio === true && { byRadio }) }
 }
 
 function toTell(value: unknown): Team['tell'] {
@@ -330,7 +329,6 @@ export function toTeam(dispatchId: string, doc: Record<string, unknown>): Team {
   const tell = toTell(doc.tell)
   const says = toSays(doc.says)
   const told = toTold(doc.told)
-  const ask = toAsk(doc.ask)
   return {
     dispatchId,
     incidentId: text(doc.reportId),
@@ -342,7 +340,6 @@ export function toTeam(dispatchId: string, doc: Record<string, unknown>): Team {
     changedAt: toMillis(doc.statusUpdatedAt) || sentAt,
     answerBy: toMillis(doc.acknowledgementDeadlineAt),
     photos: toPhotos(doc.photos),
-    ...(ask && { ask }),
     alertReached: doc.fcmResult !== 'no_token' && doc.fcmResult !== 'network_error',
     ...(note && { note }),
     ...toOutcome(doc, text(assignedTo.uid)),

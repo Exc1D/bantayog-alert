@@ -1,7 +1,7 @@
 import { useId, useMemo, useState, type ReactNode } from 'react'
 import { AlertTriangle, Eye } from 'lucide-react'
 import { READY_ASKS, type ReadyAsk } from '@bantayog/shared-validators'
-import { askTeam } from '../../data/actions'
+import { askNearby } from '../../data/actions'
 import { useNow } from '../../data/useNow'
 import { isPhotoComing, isUnanswered, type Ask, type TeamPhoto } from '../../lib/asks'
 import type { Choice, Incident, Responder } from '../../lib/incidents'
@@ -16,21 +16,7 @@ import { ChooseTeam, useChoices } from './ChooseTeam'
 import { TeamPhotos } from './TeamPhotos'
 import { usePicked } from './usePicked'
 
-type To = Parameters<typeof askTeam>[0]
-type Own = 'yes_no' | 'task'
-type Picked = ReadyAsk | Own
-
-const OWN: Record<Own, { label: string; field: string; placeholder: string }> = {
-  yes_no: {
-    ...{ label: 'My own question', field: 'What do you want to know?' },
-    placeholder: 'Is the school gate open?',
-  },
-  task: {
-    ...{ label: 'Something to do', field: 'What should they do?' },
-    placeholder: 'Close the road at the bridge.',
-  },
-}
-const isOwn = (picked: Picked | null): picked is Own => picked === 'yes_no' || picked === 'task'
+type Picked = ReadyAsk | 'own'
 
 function Option({
   picked,
@@ -57,26 +43,22 @@ interface Question {
   picked: Picked | null
   words: string
 }
-const NONE: Question = { picked: null, words: '' }
 
 function missingIn({ picked, words }: Question): string | false {
   if (!picked) return 'Choose what to ask.'
-  return isOwn(picked) && words.trim() === '' && 'Write it first.'
+  return picked === 'own' && words.trim() === '' && 'Write it first.'
 }
 
 const toServer = ({ picked, words }: Question) =>
-  isOwn(picked) ? { words: words.trim(), kind: picked } : { ready: picked ?? 'road' }
+  picked === 'own' || !picked ? { words: words.trim() } : { ready: picked }
 
 function ChooseQuestion({
-  ready,
-  question,
+  question: { picked, words },
   onChange,
 }: {
-  ready: ReadyAsk[]
   question: Question
   onChange: (question: Question) => void
 }) {
-  const { picked, words } = question
   const pick = (next: Picked) => () => {
     onChange({ picked: next, words })
   }
@@ -85,25 +67,19 @@ function ChooseQuestion({
       <legend className="mb-1 text-[14px] text-soft">
         They answer with one tap. What do you want to know?
       </legend>
-      {ready.map((one) => (
+      {NEARBY.map((one) => (
         <Option key={one} picked={picked === one} onPick={pick(one)}>
           {READY_ASKS[one].en}
         </Option>
       ))}
-      {(['yes_no', 'task'] as const).map((own) => (
-        <Option key={own} picked={picked === own} onPick={pick(own)}>
-          {OWN[own].label}
-        </Option>
-      ))}
-      {isOwn(picked) && (
+      <Option picked={picked === 'own'} onPick={pick('own')}>
+        My own question
+      </Option>
+      {picked === 'own' && (
         <Field
-          label={OWN[picked].field}
-          hint={
-            picked === 'yes_no'
-              ? 'Ask so that they can say yes or no. They get your words as you write them.'
-              : 'They tell you when they start, and when it is done.'
-          }
-          placeholder={OWN[picked].placeholder}
+          label="What do you want to know?"
+          hint="Ask so that they can say yes or no. They get your words as you write them."
+          placeholder="Is the school gate open?"
           autoComplete="off"
           maxLength={200}
           value={words}
@@ -117,60 +93,20 @@ function ChooseQuestion({
 }
 
 /** Asks, and says so when their phone stayed silent. */
-function useAsking(onClose: () => void, over: string | null) {
+function useAsking(incidentId: string, onClose: () => void) {
   const notices = useNotices()
-  const { act, ...rest } = useWindow(onClose, over)
-  const ask = (to: To, name: string, question: Question) => {
+  const { act, busy } = useWindow(onClose, null)
+  const ask = (uid: string, name: string, question: Question) => {
     let hasRung = true
     void act(async () => {
-      hasRung = (await askTeam(to, toServer(question))).hasRung
+      hasRung = (await askNearby(uid, incidentId, toServer(question))).hasRung
     }).then((ok) => {
       if (!ok) return
       if (hasRung) notices.done(`${name} was asked. The answer comes here.`)
       else notices.waiting(`${name} was asked, but their phone did not ring. Call them.`)
     })
   }
-  return { ask, ...rest }
-}
-
-interface AskDialogProps {
-  to: To
-  name: string
-  ready: ReadyAsk[]
-  /** What they were asked before. */
-  last: Ask | undefined
-  over: string | null
-  onClose: () => void
-}
-
-export function AskDialog({ to, name, ready, last, over, onClose }: AskDialogProps) {
-  const [question, setQuestion] = useState(NONE)
-  const { ask, busy, isOver } = useAsking(onClose, over)
-  const missing = missingIn(question)
-  if (isOver) return null
-  return (
-    <Dialog title={`Ask ${name}`} onClose={onClose}>
-      <ChooseQuestion ready={ready} question={question} onChange={setQuestion} />
-      {last && !last.answer && (
-        <p className="mt-3 text-[14px] text-warn">
-          They have not answered “{last.words}” yet. A new question takes its place.
-        </p>
-      )}
-      <DialogButtons missing={missing}>
-        <Button onClick={onClose}>Go back</Button>
-        <Button
-          look="act"
-          busy={busy}
-          disabled={missing !== false}
-          onClick={() => {
-            ask(to, name, question)
-          }}
-        >
-          Ask {name}
-        </Button>
-      </DialogButtons>
-    </Dialog>
-  )
+  return { ask, busy }
 }
 
 interface AskLineProps {
@@ -225,8 +161,8 @@ function NearbyDialog({ incident, onClose }: { incident: About; onClose: () => v
   const { choices: best, located, names } = useChoices(incident)
   const choices = useMemo(() => [...best].sort(byDistance), [best])
   const { picked, pick, paused } = usePicked(choices, located)
-  const [question, setQuestion] = useState<Question>({ ...NONE, picked: 'see' })
-  const { ask, busy } = useAsking(onClose, null)
+  const [question, setQuestion] = useState<Question>({ picked: 'see', words: '' })
+  const { ask, busy } = useAsking(incident.id, onClose)
   const uid = picked[0]
   const missing = !uid ? 'Choose who to ask.' : missingIn(question)
   return (
@@ -239,7 +175,7 @@ function NearbyDialog({ incident, onClose }: { incident: About; onClose: () => v
             This does not send them. They tell you what they see from where they are.
           </p>
           <ChooseTeam choices={choices} located={located} picked={picked} onPick={pick} one />
-          <ChooseQuestion ready={NEARBY} question={question} onChange={setQuestion} />
+          <ChooseQuestion question={question} onChange={setQuestion} />
         </div>
       )}
       <DialogButtons missing={choices.length > 0 && missing}>
@@ -250,7 +186,7 @@ function NearbyDialog({ incident, onClose }: { incident: About; onClose: () => v
           paused={paused}
           disabled={missing !== false}
           onClick={() => {
-            if (uid) ask({ responderUid: uid, reportId: incident.id }, names([uid]), question)
+            if (uid) ask(uid, names([uid]), question)
           }}
         >
           {uid ? `Ask ${names([uid])}` : 'Choose someone'}

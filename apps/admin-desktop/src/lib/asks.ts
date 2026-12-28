@@ -3,8 +3,8 @@ export interface Ask {
   id: string
   words: string
   at: number
-  /** Which incident it is about, for somebody who was not sent there. */
-  incidentId?: string
+  /** Which incident it is about. They were not sent there. */
+  incidentId: string
   answer?: { text: string; at: number; hasPhoto: boolean }
 }
 
@@ -24,8 +24,7 @@ export function toAsk(value: unknown): Ask | undefined {
   if (!text(id) || !text(words)) return undefined
   const { text: said, at: saidAt, hasPhoto } = record(answer)
   return {
-    ...{ id: text(id), words: text(words), at: time(at) },
-    ...(text(reportId) && { incidentId: text(reportId) }),
+    ...{ id: text(id), words: text(words), at: time(at), incidentId: text(reportId) },
     ...(text(said) && {
       answer: { text: text(said), at: time(saidAt), hasPhoto: hasPhoto === true },
     }),
@@ -55,25 +54,23 @@ interface Person {
   name: string
   ask?: Ask | undefined
   photos: TeamPhoto[]
-  incidentId?: string | undefined
 }
 export interface Heard {
   key: string
   words: string
   /** Where it is on the page of the incident. */
   spot: string
-  incidentId?: string | undefined
+  incidentId: string
 }
 
 /** What came in from the people outside: answers, and photos that nobody asked for. */
-export function heardFrom({ name, ask, photos, incidentId }: Person): Heard[] {
-  const about = ask?.incidentId ?? incidentId
+export function heardFrom({ name, ask, photos }: Person): Heard[] {
   const answers = ask?.answer
     ? [
         {
           key: `${ask.id}:${ask.answer.text}`,
           words: `${name}: “${ask.words}” ${ask.answer.text}`,
-          ...{ spot: ask.id, incidentId: about },
+          ...{ spot: ask.id, incidentId: ask.incidentId },
         },
       ]
     : []

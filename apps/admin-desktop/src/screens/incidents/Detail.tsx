@@ -36,7 +36,7 @@ import { Button, DangerWord, Dialog, Empty, Getting, TypeIcon } from '../../ui/u
 import { useWide } from '../../ui/useWide'
 import { CallTown } from '../CallTown'
 import { useOffice } from '../office'
-import { AskNearby, EyesNearby } from './AskTeam'
+import { AskNearby, EyesNearby } from './AskNearby'
 import IncidentMap from './IncidentMap'
 import { IncidentWindow, type Ask, type Question } from './IncidentWindow'
 import { History } from './History'

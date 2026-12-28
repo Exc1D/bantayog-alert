@@ -69,7 +69,8 @@ vi.mock('../data/actions', () => {
     resumeAccount: ok(),
     removeAccount: ok(),
     addResponder: ok(),
-    askTeam: vi.fn(() => Promise.resolve({ askId: 'a1', hasRung: true })),
+    askNearby: vi.fn(() => Promise.resolve({ askId: 'a1', hasRung: true })),
+    heardByRadio: ok(),
     loadTeamPhoto: vi.fn(() => Promise.resolve('data:image/webp;base64,AA==')),
   }
   return data.actions
@@ -734,61 +735,76 @@ describe('town admin', () => {
   })
 })
 
-describe('the eyes of the office', () => {
-  const ON_IT = { status: 'on_scene', acceptedAt: Date.now() }
-  const asked = (words: string, change = {}) => ({ id: 'a1', words, at: Date.now(), ...change })
+describe('what a team says by radio', () => {
+  const HEARD = 'Heard by radio'
+  const onScene = { status: 'on_scene' }
 
-  it('asks a team one question, and does not ask who has not said yes', async () => {
+  it('moves the team on with one click, and only forward', async () => {
     data.live = live(TOWN, {
       incidents: [incident({ status: 'assigned' })],
-      teams: [team(ON_IT), team({ dispatchId: 'd2', responderUid: 'ben' })],
+      teams: [team({ status: 'en_route' })],
     })
     const { user } = open('/incidents/i1')
-    await user.click(await button('Ask'))
-    expect(screen.getByRole('button', { name: 'Ask Responder ana' })).toBeDisabled()
-    await user.click(screen.getByRole('radio', { name: 'Is the road open?' }))
-    await user.click(await button('Ask Responder ana'))
-    expect(data.actions.askTeam).toHaveBeenCalledWith({ dispatchId: 'd1' }, { ready: 'road' })
-    expect(await screen.findByText('Responder ana was asked. The answer comes here.')).toBeVisible()
+    await user.click(await button(HEARD))
+    expect(screen.getByRole('button', { name: 'Write it down' })).toBeDisabled()
+    expect(screen.queryByRole('radio', { name: 'We are on the way' })).toBeNull()
+    await user.click(screen.getByRole('radio', { name: 'We are here' }))
+    await user.click(await button('Write it down'))
+    expect(data.actions.heardByRadio).toHaveBeenCalledWith('d1', { step: 'on_scene' })
+    expect(await screen.findByText('Written down: Responder ana is at the scene.')).toBeVisible()
   })
 
-  it('says it when their phone did not ring', async () => {
-    vi.mocked(data.actions.askTeam as () => unknown).mockResolvedValueOnce({ hasRung: false })
-    data.live = live(TOWN, { incidents: [incident()], teams: [team(ON_IT)] })
+  it('needs to know how it ended before it writes that a team is done', async () => {
+    data.live = live(TOWN, { incidents: [incident()], teams: [team(onScene)] })
     const { user } = open('/incidents/i1')
-    await user.click(await button('Ask'))
-    await user.click(screen.getByRole('radio', { name: 'Something to do' }))
-    expect(screen.getByText('Write it first.')).toBeVisible()
-    await user.type(screen.getByLabelText('What should they do?'), 'Close the road.')
-    await user.click(await button('Ask Responder ana'))
-    expect(data.actions.askTeam).toHaveBeenCalledWith(
-      { dispatchId: 'd1' },
-      { words: 'Close the road.', kind: 'task' },
-    )
-    expect(await screen.findByText(/their phone did not ring. Call them/)).toBeVisible()
+    await user.click(await button(HEARD))
+    await user.click(screen.getByRole('radio', { name: 'We are done' }))
+    expect(screen.getByRole('button', { name: 'Write it down' })).toBeDisabled()
+    expect(screen.getByText('Choose how it ended.')).toBeVisible()
+    await user.click(screen.getByRole('radio', { name: 'Taken to the hospital' }))
+    expect(screen.getByRole('radio', { name: 'We are done' })).toBeChecked()
+    await user.click(await button('Write it down'))
+    expect(data.actions.heardByRadio).toHaveBeenCalledWith('d1', {
+      ...{ step: 'resolved', summary: 'Taken to the hospital' },
+    })
   })
 
-  it('shows the answer and the photo with the team, and asks for a call without one', async () => {
-    const answer = { text: 'No', at: Date.now(), hasPhoto: false }
-    data.live = live(TOWN, {
-      incidents: [incident()],
-      teams: [
-        team({
-          ...ON_IT,
-          ask: asked('Is the road open?', { answer }),
-          photos: [{ id: 'p1', incidentId: 'i1', at: Date.now() }],
-        }),
-        team({
-          ...ON_IT,
-          ...{ dispatchId: 'd2', responderUid: 'ben' },
-          ask: asked('Is the water still rising?', { at: Date.now() - 5 * MIN }),
-        }),
-      ],
-    })
+  it('takes what they need, and anything else in their own words', async () => {
+    data.live = live(TOWN, { incidents: [incident()], teams: [team(onScene)] })
+    const { user } = open('/incidents/i1')
+    await user.click(await button(HEARD))
+    await user.click(screen.getByRole('radio', { name: 'Ambulance' }))
+    await user.click(await button('Write it down'))
+    expect(data.actions.heardByRadio).toHaveBeenLastCalledWith('d1', { needs: 'Ambulance' })
+    await user.click(await button(HEARD))
+    await user.type(screen.getByLabelText('Something else they said'), 'Bridge is under water')
+    await user.click(await button('Write it down'))
+    const said = { text: 'Bridge is under water' }
+    expect(data.actions.heardByRadio).toHaveBeenLastCalledWith('d1', said)
+  })
+
+  it('offers no help for a team that has not said yes, and shows what was heard', async () => {
+    const says = { text: 'It is worse here than reported', at: Date.now(), byRadio: true as const }
+    data.live = live(TOWN, { incidents: [incident()], teams: [team({ says })] })
+    const { user } = open('/incidents/i1')
+    expect(await screen.findByText(/Heard by radio: “It is worse/)).toBeVisible()
+    await user.click(await button(HEARD))
+    expect(screen.getByRole('radio', { name: 'We are going' })).toBeVisible()
+    expect(screen.queryByRole('radio', { name: 'Ambulance' })).toBeNull()
+  })
+})
+
+describe('eyes nearby', () => {
+  const asked = (words: string, change = {}) => ({
+    ...{ id: 'a1', words, at: Date.now(), incidentId: 'i1' },
+    ...change,
+  })
+
+  it('shows the photo of a team at its place', async () => {
+    const photos = [{ id: 'p1', incidentId: 'i1', at: Date.now() }]
+    data.live = live(TOWN, { incidents: [incident()], teams: [team({ photos })] })
     open('/incidents/i1')
-    expect(await screen.findByText('No', { selector: 'strong' })).toBeVisible()
     expect(await screen.findByAltText(/^Taken by Responder ana/)).toBeVisible()
-    expect(screen.getByText(/No answer to “Is the water still rising\?”.*Call them/)).toBeVisible()
   })
 
   it('asks someone nearby to look, without sending them', async () => {
@@ -798,16 +814,34 @@ describe('the eyes of the office', () => {
     const dialog = within(screen.getByRole('dialog'))
     await user.click(dialog.getByRole('radio', { name: /Responder ben/ }))
     await user.click(await button('Ask Responder ben'))
-    expect(data.actions.askTeam).toHaveBeenCalledWith(
-      { responderUid: 'ben', reportId: 'i1' },
-      { ready: 'see' },
-    )
+    expect(data.actions.askNearby).toHaveBeenCalledWith('ben', 'i1', { ready: 'see' })
     expect(data.actions.sendTeams).not.toHaveBeenCalled()
+  })
+
+  it('says it when their phone did not ring, and when no answer comes', async () => {
+    vi.mocked(data.actions.askNearby as () => unknown).mockResolvedValueOnce({ hasRung: false })
+    const ask = asked('Is the water still rising?', { at: Date.now() - 5 * MIN })
+    data.live = live(TOWN, {
+      incidents: [incident()],
+      responders: [person('ben'), person('eva', { ask })],
+    })
+    const { user } = open('/incidents/i1')
+    expect(await screen.findByText(/No answer to “Is the water still rising\?”/)).toBeVisible()
+    await user.click(await button('Ask someone nearby to look'))
+    const dialog = within(screen.getByRole('dialog'))
+    await user.click(dialog.getByRole('radio', { name: /Responder ben/ }))
+    await user.click(dialog.getByRole('radio', { name: 'My own question' }))
+    expect(dialog.getByText('Write it first.')).toBeVisible()
+    await user.type(dialog.getByLabelText('What do you want to know?'), 'Is the gate open?')
+    await user.click(await button('Ask Responder ben'))
+    const own = { words: 'Is the gate open?' }
+    expect(data.actions.askNearby).toHaveBeenCalledWith('ben', 'i1', own)
+    expect(await screen.findByText(/their phone did not ring. Call them/)).toBeVisible()
   })
 
   it('keeps what someone nearby saw on the page of the incident', async () => {
     const answer = { text: 'Yes', at: Date.now(), hasPhoto: true }
-    const ask = asked('Show us the place.', { incidentId: 'i1', answer })
+    const ask = asked('Show us the place.', { answer })
     data.live = live(TOWN, { incidents: [incident()], responders: [person('ben', { ask })] })
     open('/incidents/i1')
     const eyes = within(await screen.findByRole('region', { name: 'Eyes nearby' }))

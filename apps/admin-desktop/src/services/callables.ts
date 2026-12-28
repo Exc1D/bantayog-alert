@@ -30,6 +30,13 @@ function callable<P, R>(name: string) {
 
 // Backend-only operations (user suspend/revoke, erasure, ...) have no frontend
 // wrapper by design; see docs/runbooks/pilot-demo.md#backend-only-operations.
+/** What a team said by radio. */
+export type Heard =
+  | { step: 'accepted' | 'en_route' | 'on_scene' }
+  | { step: 'resolved'; summary: string }
+  | { text: string }
+  | { needs: string }
+
 export const callables = {
   suspendResponder: callable<
     { uid: string; idempotencyKey: IdempotencyKey },
@@ -150,14 +157,19 @@ export const callables = {
     { reportId: string; idempotencyKey: IdempotencyKey },
     { reportId: string; status: 'new' }
   >('separateReport'),
-  askTeam: callable<
+  askNearby: callable<
     {
-      to: { dispatchId: string } | { responderUid: string; reportId?: string }
-      question: { ready: ReadyAsk } | { words: string; kind: 'yes_no' | 'task' }
+      responderUid: string
+      reportId: string
+      question: { ready: ReadyAsk } | { words: string }
       idempotencyKey: IdempotencyKey
     },
     { askId: string; hasRung: boolean }
-  >('askTeam'),
+  >('askNearby'),
+  heardByRadio: callable<
+    { dispatchId: string; heard: Heard; idempotencyKey: IdempotencyKey },
+    { status: string }
+  >('heardByRadio'),
   teamPhoto: callable<{ photoId: string }, { mimeType: string; data: string }>('teamPhoto'),
   setIncidentPlace: callable<
     {

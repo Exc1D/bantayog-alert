@@ -12,6 +12,8 @@ export interface HistoryLine {
   insteadOf?: string
   agencyId?: string
   reason?: string
+  /** The team said it by radio, and `who` wrote it down. */
+  byRadio?: true
   movedKm?: number
   /** What it changed for the people who are going there. */
   news?: TeamNews[]
@@ -76,8 +78,6 @@ const LINES: Record<string, Words> = {
   team_says: ({ team }) => `${team} told us`,
   team_saw: ({ team }) => `${team} saw what changed`,
   team_photo: ({ team }) => `${team} sent a photo`,
-  team_asked: ({ who, team }) => `${who} asked ${team}`,
-  team_answered: ({ team }) => `${team} answered`,
   near_asked: ({ who, team }) => `${who} asked ${team} to look from nearby`,
   near_answered: ({ team }) => `${team}, nearby, answered`,
   backup_requested: ({ team }) => `${team} asked for backup`,
@@ -96,6 +96,9 @@ const LINES: Record<string, Words> = {
 const isWritten = ({ what, reason }: HistoryLine) =>
   Boolean(reason) && !['sos_answered', 'merge_duplicates'].includes(what) && !isCode(reason)
 
+const source = ({ byRadio, who = 'an office' }: HistoryLine) =>
+  byRadio ? ` (by radio, written down by ${who})` : ''
+
 /** "Ana Reyes sent Carlo Nieva (MDRRMO)", or null for a line nobody needs. */
 export function historyWords(line: HistoryLine, agencyName: (id: string) => string): string | null {
   // A cancelled report and a stopped team share one status.
@@ -113,5 +116,5 @@ export function historyWords(line: HistoryLine, agencyName: (id: string) => stri
   const about = what === 'place_joined' ? ['unsure'] : ['trapped', 'hurt', 'people']
   const people = (line.news ?? []).filter((one) => about.includes(one))
   const all = people.length > 0 ? `${words}. ${newsText(people)}` : words
-  return isWritten(line) ? `${all}: “${line.reason ?? ''}”` : all
+  return (isWritten(line) ? `${all}: “${line.reason ?? ''}”` : all) + source(line)
 }
