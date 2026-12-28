@@ -1,5 +1,5 @@
 /**
- * What an office can ask its people with one tap, in both languages: the alert that
+ * What an office can ask somebody who is free and near, with one tap, in both languages: the alert that
  * wakes the phone and the two apps must say the same. Every answer is one tap too.
  */
 export const READY_ASKS = {
@@ -20,9 +20,5 @@ export const READY_ASKS = {
 
 export type ReadyAsk = keyof typeof READY_ASKS
 
-/** `task`: not a question, but something to do. */
-export const ASK_KINDS = ['yes_no', 'how_many', 'photo', 'task'] as const
+export const ASK_KINDS = ['yes_no', 'how_many', 'photo'] as const
 export type AskKind = (typeof ASK_KINDS)[number]
-
-/** Not the last word on a task: "Done" comes later. */
-export const ON_IT = 'OK, doing it'

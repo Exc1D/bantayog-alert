@@ -25,6 +25,8 @@ export interface HistoryLine {
   insteadOf?: string
   agencyId?: string
   reason?: string
+  /** The team said it by radio, and `who` wrote it down. */
+  byRadio?: true
   /** How far the pin was moved. */
   movedKm?: number
   /** What it changed for the people who are going there. */
@@ -68,6 +70,7 @@ function entry(
     ...(teamUid && { teamUid }),
     ...(reason && { reason }),
     ...(agencyId && { agencyId }),
+    ...(data.byRadio === true && { byRadio: true as const }),
   }
 }
 

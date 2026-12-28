@@ -19,14 +19,13 @@ export function writeTeamEvent(
       | 'team_heard'
       | 'team_says'
       | 'team_saw'
-      | 'team_asked'
-      | 'team_answered'
       | 'team_photo'
     dispatchId: string
     dispatch: DocumentData
     actorUid: string
     at: number
     reason?: string
+    byRadio?: true
   },
 ): void {
   const { dispatch, ...rest } = event

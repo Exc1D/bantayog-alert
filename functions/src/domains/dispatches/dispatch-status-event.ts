@@ -12,6 +12,7 @@ interface DispatchStatusEvent {
   reason?: string
   at: number
   correlationId: string
+  byRadio?: true
 }
 
 /**

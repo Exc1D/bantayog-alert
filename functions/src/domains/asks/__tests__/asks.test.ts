@@ -11,7 +11,7 @@ import { incidentHistoryCore } from '../../reports/incident-history.js'
 import { openSosOf } from '../../dispatches/team-event.js'
 import { teamSaysCore } from '../../dispatches/team-says.js'
 import { answerAskCore } from '../answer-ask.js'
-import { askTeamCore, type Ask } from '../ask-team.js'
+import { askNearbyCore, type Ask } from '../ask-nearby.js'
 import { forgetTeamPhotos, teamPhotoCore } from '../team-photo.js'
 
 const db = adminTestDb('asks-test')
@@ -31,7 +31,7 @@ const key = () => ({
   now: Timestamp.fromMillis(NOW + ++tick * 1000),
 })
 const read = async (path: string) => (await db.doc(path).get()).data()
-const askOf = async (path: string) => (await read(path))?.ask as Ask
+const askOf = async (uid: string) => (await read(`responders/${uid}`))?.ask as Ask
 
 /** Ben of the fire service in Labo is on a job in Daet. Cora of Daet is free. */
 beforeEach(async () => {
@@ -57,47 +57,51 @@ beforeEach(async () => {
   })
 })
 
-type AskDeps = Parameters<typeof askTeamCore>[1]
+type AskDeps = Parameters<typeof askNearbyCore>[1]
 const ask = (
   actor: AskDeps['actor'],
-  to: AskDeps['to'] = { dispatchId: 'r1_ben' },
-  question: AskDeps['question'] = { ready: 'road' },
-) => askTeamCore(db, { ...key(), actor, to, question })
+  question: AskDeps['question'] = { ready: 'see' },
+  responderUid = 'cora',
+) => askNearbyCore(db, { ...key(), actor, responderUid, reportId: 'r1', question })
 const answer = (uid: string, askId: string, text: string, more = {}) =>
   answerAskCore(db, { ...key(), actor: { uid }, askId, text, saidAt: NOW, ...more })
 
-describe('asking a team on a job', () => {
-  it('puts the question on the job and rings with the question itself', async () => {
+describe('asking somebody who is free and near', () => {
+  it('says what and where, and never what the caller wrote', async () => {
     const { askId, hasRung } = await ask(daet)
     expect(hasRung).toBe(true)
-    expect(await askOf(JOB)).toMatchObject({
-      ...{ id: askId, ready: 'road', kind: 'yes_no', words: 'Is the road open?', byUid: 'ana' },
+    expect(await askOf('cora')).toMatchObject({
+      ...{ id: askId, ready: 'see', kind: 'yes_no', byUid: 'ana', reportId: 'r1' },
+    })
+    expect((await askOf('cora')).about).toEqual({
+      ...{ reportType: 'flood', severity: 'high', municipalityLabel: 'Daet' },
+      ...{ barangayId: 'Bagasbas', location: { lat: 14.1, lng: 122.9 }, pin: 'exact' },
     })
     expect(sendFcmToResponder).toHaveBeenCalledWith(
       expect.objectContaining({
-        ...{ uid: 'ben', body: 'Is the road open?' },
-        fil: { title: 'May tanong ang opisina', body: 'Madadaanan ba ang kalsada?' },
-        data: { kind: 'ask', dispatchId: 'r1_ben', askId },
+        ...{ uid: 'cora', data: { kind: 'ask', dispatchId: '', askId } },
+        body: 'Can you see it from where you are? Flood in Bagasbas, Daet',
       }),
     )
   })
 
   it.each([
-    ['their own agency', fire],
-    ['the town of the incident', daet],
-    ['the province', province],
-  ])('is for %s', async (_, actor) => {
-    await expect(ask(actor)).resolves.toMatchObject({ hasRung: true })
+    ['another town', labo],
+    ['another agency', fire],
+  ])('is not for %s', async (_, actor) => {
+    await expect(ask(actor)).rejects.toThrow('Not one of yours')
   })
 
-  it('is not for another agency', async () => {
-    await expect(ask(police)).rejects.toThrow('Not your team')
-    expect(await askOf(JOB)).toBeUndefined()
-  })
-
-  it('stops when the job is over', async () => {
+  it('is not about an incident of another town', async () => {
     await db.doc(JOB).update({ status: 'resolved' })
-    await expect(ask(daet)).rejects.toThrow('no longer on this job')
+    await expect(ask(labo, undefined, 'ben')).rejects.toThrow('Not your incident')
+  })
+
+  it('never disturbs a team on a job, nor people who are off duty', async () => {
+    await expect(ask(province, undefined, 'ben')).rejects.toThrow('on a job now')
+    await db.doc('responders/cora').update({ availabilityStatus: 'off_duty' })
+    await expect(ask(daet)).rejects.toThrow('not on duty')
+    expect(sendFcmToResponder).not.toHaveBeenCalled()
   })
 
   it('says so when the phone did not ring', async () => {
@@ -106,91 +110,31 @@ describe('asking a team on a job', () => {
   })
 })
 
-describe('asking somebody who is free', () => {
-  const cora = { responderUid: 'cora', reportId: 'r1' }
-
-  it('says what and where, and never what the caller wrote', async () => {
-    await ask(daet, cora, { ready: 'see' })
-    const { about } = await askOf('responders/cora')
-    expect(about).toEqual({
-      ...{ reportType: 'flood', severity: 'high', municipalityLabel: 'Daet' },
-      ...{ barangayId: 'Bagasbas', location: { lat: 14.1, lng: 122.9 }, pin: 'exact' },
-    })
-    expect(sendFcmToResponder).toHaveBeenCalledWith(
-      expect.objectContaining({
-        body: 'Can you see it from where you are? Flood in Bagasbas, Daet',
-      }),
-    )
-  })
-
-  it.each([
-    ['another town', labo, 'Not one of yours'],
-    ['another agency', fire, 'Not one of yours'],
-  ])('is not for %s', async (_, actor, why) => {
-    await expect(ask(actor, cora)).rejects.toThrow(why)
-  })
-
-  it('is not about an incident of another town', async () => {
-    await db.doc(JOB).update({ status: 'resolved' })
-    await expect(ask(labo, { responderUid: 'ben', reportId: 'r1' })).rejects.toThrow(
-      'Not your incident',
-    )
-  })
-
-  it('leaves people alone who are off duty, or on a job', async () => {
-    await expect(ask(fire, { responderUid: 'ben' })).rejects.toThrow('on a job now')
-    await db.doc('responders/cora').update({ availabilityStatus: 'off_duty' })
-    await expect(ask(daet, cora)).rejects.toThrow('not on duty')
-  })
-
-  it('can be about nothing in particular, but then there is no photo', async () => {
-    await ask(daet, { responderUid: 'cora' }, { words: 'Close the gate', kind: 'task' })
-    expect(await askOf('responders/cora')).toMatchObject({ kind: 'task', reportId: null })
-    await expect(ask(daet, { responderUid: 'cora' }, { ready: 'photo' })).rejects.toThrow(
-      'belongs to an incident',
-    )
-  })
-})
-
 describe('the answer', () => {
   it('stands with the question, and in the history with a name', async () => {
-    const { askId } = await ask(daet)
-    await answer('ben', askId, 'No', { dispatchId: 'r1_ben' })
-    expect((await askOf(JOB)).answer).toMatchObject({ text: 'No', at: NOW })
-
-    const near = await ask(daet, { responderUid: 'cora', reportId: 'r1' }, { ready: 'see' })
-    await answer('cora', near.askId, 'Yes')
-    expect((await askOf('responders/cora')).answer).toMatchObject({ text: 'Yes' })
-
+    const { askId } = await ask(daet, { words: 'Is the gate open?' })
+    await answer('cora', askId, 'Yes')
+    expect((await askOf('cora')).answer).toMatchObject({ text: 'Yes', at: NOW })
     const { lines } = await incidentHistoryCore(db, { reportId: 'r1', actor: daet, ...key() })
-    const said = lines.map(({ what, team, reason }) => [what, team, reason])
-    expect(said).toContainEqual(['team_answered', 'Ben Cruz', 'Is the road open? No'])
-    expect(said).toContainEqual([
-      ...['near_answered', 'Cora Diaz', 'Can you see it from where you are? Yes'],
+    expect(lines.map(({ what, team, reason }) => [what, team, reason])).toContainEqual([
+      ...['near_answered', 'Cora Diaz', 'Is the gate open? Yes'],
     ])
   })
 
   it('never answers a newer question, and is not lost either', async () => {
     const first = await ask(daet)
-    await ask(daet, undefined, { ready: 'water' })
-    await answer('ben', first.askId, 'No', { dispatchId: 'r1_ben' })
-    expect((await askOf(JOB)).answer).toBeUndefined()
+    await ask(daet, { ready: 'water' })
+    await answer('cora', first.askId, 'No')
+    expect((await askOf('cora')).answer).toBeUndefined()
     const { lines } = await incidentHistoryCore(db, { reportId: 'r1', actor: daet, ...key() })
-    expect(lines.filter(({ what }) => what === 'team_answered')).toHaveLength(1)
+    expect(lines.filter(({ what }) => what === 'near_answered')).toHaveLength(1)
   })
 
-  it('of a task goes from "we are doing it" to "done", in whatever order they arrive', async () => {
-    const { askId } = await ask(daet, undefined, { words: 'Close the road', kind: 'task' })
-    await answer('ben', askId, 'Done', { dispatchId: 'r1_ben', saidAt: NOW - 1 })
-    await answer('ben', askId, 'We are doing it', { dispatchId: 'r1_ben', saidAt: NOW - 60_000 })
-    expect((await askOf(JOB)).answer).toMatchObject({ text: 'Done' })
-  })
-
-  it('can only come from the person who was asked', async () => {
+  it('that was tapped last counts, in whatever order they arrive', async () => {
     const { askId } = await ask(daet)
-    await expect(answer('cora', askId, 'Yes', { dispatchId: 'r1_ben' })).rejects.toThrow(
-      'Not assigned',
-    )
+    await answer('cora', askId, 'No')
+    await answer('cora', askId, 'Yes', { saidAt: NOW - 60_000 })
+    expect((await askOf('cora')).answer).toMatchObject({ text: 'No' })
   })
 })
 
@@ -252,8 +196,7 @@ describe('a photo for the office', () => {
   })
 
   it('also comes from somebody who was only asked to look', async () => {
-    const near = { responderUid: 'cora', reportId: 'r1' }
-    const { askId } = await ask(daet, near, { ready: 'photo' })
+    const { askId } = await ask(daet, { ready: 'photo' })
     await answer('cora', askId, 'Photo', { photoUploadId: PHOTO })
     await lands('cora')
     expect(await read('responders/cora')).toMatchObject({
