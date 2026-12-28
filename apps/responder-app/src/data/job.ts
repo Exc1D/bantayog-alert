@@ -138,7 +138,8 @@ export function toJob(id: string, doc: Record<string, unknown>): Job {
     ...(location && { location }),
     ...(lifeSafety && { people: lifeSafety }),
     sentAt: toMillis(doc.dispatchedAt) ?? 0,
-    changedAt: toMillis(doc.lastStatusAt) ?? toMillis(doc.statusUpdatedAt) ?? 0,
+    // Not lastStatusAt: an SOS changes that too.
+    changedAt: toMillis(doc.statusUpdatedAt) ?? toMillis(doc.lastStatusAt) ?? 0,
     answerBy: toMillis(doc.acknowledgementDeadlineAt) ?? 0,
     ...(news && { news }),
     ...(says && { says }),
@@ -172,4 +173,21 @@ export function stageNow(job: Job, waiting: Saved[]): Stage {
     } else stage = AFTER[update.kind] ?? stage
   }
   return stage
+}
+
+export interface JobNow extends Job {
+  /** Where the responder stands by their own word. */
+  now: Stage
+  /** What the office does not have yet, oldest first. */
+  waiting: Saved[]
+  /** What the office did not take. */
+  refused: Saved[]
+}
+
+/** A job, with what this phone still has to tell about it. */
+export function withSaved(job: Job, mine: Saved[]): JobNow {
+  const its = mine.filter(({ dispatchId }) => dispatchId === job.id)
+  const waiting = its.filter(({ isRefused }) => !isRefused)
+  const refused = its.filter(({ isRefused }) => isRefused)
+  return { ...job, now: stageNow(job, waiting), waiting, refused }
 }

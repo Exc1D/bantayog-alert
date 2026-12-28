@@ -29,6 +29,11 @@ function AnswerDialog({ team, name, onClose }: { team: Team; name: string; onClo
       <p className="mb-4 text-soft">
         Call them, or ask by radio. The SOS stays on every screen until you answer here.
       </p>
+      {team.says && team.says.at >= (team.sosAt ?? 0) && (
+        <p className="mb-4 text-[17px]">
+          Since then they told you: <strong>“{team.says.text}”</strong> Call them to be sure.
+        </p>
+      )}
       <div className="space-y-2">
         {person && <CallResponder responder={person} big />}
         <Button
@@ -84,6 +89,9 @@ export function SosBar() {
               <span className="font-medium">
                 {about && `${typeName(about.type)}, ${placeLine(about)}. `}
                 Pressed {ago(team.sosAt ?? 0, now)}.
+                {team.says &&
+                  team.says.at >= (team.sosAt ?? 0) &&
+                  ` They told you: “${team.says.text}”`}
               </span>
             </p>
             <div className="flex w-full gap-2 sm:w-auto">

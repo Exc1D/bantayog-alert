@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom'
 import { Ban, Eye, MessageCircleWarning, Send, UsersRound, type LucideIcon } from 'lucide-react'
 import { Button, Choices, Sheet } from '../components/ui'
 import type { Update } from '../data/outbox'
+import type { Words } from '../lib/filipino'
+import { t } from '../lib/language'
 import { CANNOT_GO_ON, MORE_HELP, TO_SAY } from '../lib/words'
 import styles from './Job.module.css'
 
@@ -12,8 +14,8 @@ const TOPICS: Record<
   Topic,
   {
     icon: LucideIcon
-    name: string
-    title: string
+    name: Words
+    title: Words
     words: string[]
     toUpdate: (w: string) => Update
   }
@@ -50,14 +52,14 @@ export function TellSheet({ onTell, onClose }: Props) {
       onClose()
     }
     return (
-      <Sheet key={topic} title={title} onClose={onClose}>
+      <Sheet key={topic} title={t(title)} onClose={onClose}>
         <Choices words={words} onPick={pick} />
         <OwnWords onDone={pick} />
       </Sheet>
     )
   }
   return (
-    <Sheet title="Tell the office" onClose={onClose}>
+    <Sheet title={t('Tell the office')} onClose={onClose}>
       {Object.entries(TOPICS).map(([key, { icon, name }]) => (
         <Button
           key={key}
@@ -67,11 +69,11 @@ export function TellSheet({ onTell, onClose }: Props) {
             setTopic(key as Topic)
           }}
         >
-          {name}
+          {t(name)}
         </Button>
       ))}
       <Button start icon={Eye} onClick={() => void navigate('/report')}>
-        I see another emergency
+        {t('I see another emergency')}
       </Button>
     </Sheet>
   )
@@ -90,7 +92,7 @@ export function OwnWords({ onDone }: { onDone: (text: string) => void }) {
           setText('')
         }}
       >
-        Something else…
+        {t('Something else…')}
       </Button>
     )
   }
@@ -104,7 +106,7 @@ export function OwnWords({ onDone }: { onDone: (text: string) => void }) {
     >
       <textarea
         ref={focus}
-        aria-label="Your own words"
+        aria-label={t('Your own words')}
         className={styles.write}
         maxLength={500}
         value={text}
@@ -113,7 +115,7 @@ export function OwnWords({ onDone }: { onDone: (text: string) => void }) {
         }}
       />
       <Button type="submit" look="go" icon={Send} disabled={!text.trim()}>
-        Send
+        {t('Send')}
       </Button>
     </form>
   )

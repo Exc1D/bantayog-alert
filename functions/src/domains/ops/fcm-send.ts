@@ -16,6 +16,8 @@ export interface FcmSendPayload {
   uid: string
   title: string
   body: string
+  /** The same in Filipino. The phone shows it when its owner chose Filipino. */
+  fil?: { title: string; body: string }
   data?: Record<string, string>
   collapseKey?: string
 }
@@ -46,6 +48,31 @@ const WAKE_THE_PHONE = {
   // eslint-disable-next-line @typescript-eslint/no-deprecated -- we store FCM registration tokens, not FIDs
 } satisfies Partial<MulticastMessage>
 
+const DEAD = ['messaging/invalid-registration-token', 'messaging/registration-token-not-registered']
+
+/**
+ * One phone can fail while the call itself succeeds: Firebase does not throw then.
+ * Whatever failed, except an address that is dead for good, is tried once more.
+ */
+async function ringAll(
+  tokens: string[],
+  send: (to: string[]) => Promise<BatchResponse>,
+): Promise<{ reached: number; invalidTokens: string[] }> {
+  const invalidTokens: string[] = []
+  let reached = 0
+  const ringThem = async (to: string[]) => {
+    const { responses } = await send(to).catch(() => send(to))
+    const failed = to.filter((_, i) => responses[i]?.success !== true)
+    reached += to.length - failed.length
+    const dead = to.filter((_, i) => DEAD.includes(responses[i]?.error?.code ?? ''))
+    invalidTokens.push(...dead)
+    return failed.filter((token) => !dead.includes(token))
+  }
+  const again = await ringThem(tokens)
+  if (again.length > 0) await ringThem(again)
+  return { reached, invalidTokens }
+}
+
 /**
  * Send a push notification to all FCM tokens registered for a responder.
  *
@@ -55,7 +82,7 @@ const WAKE_THE_PHONE = {
  * - Never throws; always returns a result object.
  */
 export async function sendFcmToResponder(payload: FcmSendPayload): Promise<FcmSendResult> {
-  const { uid, title, body, data } = payload
+  const { uid, title, body, fil, data } = payload
   const warnings: string[] = []
 
   // Step 1: Read the responder's FCM tokens.
@@ -81,34 +108,20 @@ export async function sendFcmToResponder(payload: FcmSendPayload): Promise<FcmSe
     tokens,
     notification: { title, body },
     ...WAKE_THE_PHONE,
-    ...(data && { data }),
+    ...((data ?? fil) && { data: { ...data, ...(fil && { fil: JSON.stringify(fil) }) } }),
   }
   // eslint-disable-next-line @typescript-eslint/no-deprecated
-  const send = () => getMessaging().sendEachForMulticast(msg)
-  let result: BatchResponse
+  const send = (to: string[]) => getMessaging().sendEachForMulticast({ ...msg, tokens: to })
+  let reached: number
+  let invalidTokens: string[]
   try {
-    result = await send().catch(send)
+    ;({ reached, invalidTokens } = await ringAll(tokens, send))
   } catch (err: unknown) {
     // Log full error server-side for debugging; keep warnings as stable codes
     console.error('FCM send failed after retry:', err)
     warnings.push('fcm_network_error')
     return { warnings }
   }
-
-  // Step 3: Collect invalid tokens for cleanup.
-  const invalidTokens: string[] = []
-  result.responses.forEach((resp, i) => {
-    if (!resp.success) {
-      const code = resp.error?.code
-      if (
-        code === 'messaging/invalid-registration-token' ||
-        code === 'messaging/registration-token-not-registered'
-      ) {
-        const token = tokens[i]
-        if (token) invalidTokens.push(token)
-      }
-    }
-  })
 
   // Step 4: Remove invalid tokens from the responder's document.
   if (invalidTokens.length > 0) {
@@ -141,6 +154,10 @@ export async function sendFcmToResponder(payload: FcmSendPayload): Promise<FcmSe
       })
     }
     warnings.push('fcm_one_token_invalid')
+  }
+  // "Sent" would be a lie: the office must know that no phone rang.
+  if (reached === 0) {
+    warnings.push(invalidTokens.length === tokens.length ? 'fcm_no_token' : 'fcm_network_error')
   }
 
   return { warnings }

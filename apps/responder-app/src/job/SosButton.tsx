@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Siren } from 'lucide-react'
 import { Button, Sheet } from '../components/ui'
+import { t } from '../lib/language'
 import styles from './Job.module.css'
 
 const HOLD_MS = 1_500
@@ -29,7 +30,7 @@ export function SosButton({ onSos }: { onSos: () => void }) {
         look="danger"
         icon={Siren}
         className={`${styles.hold ?? ''} ${isHeld ? (styles.holding ?? '') : ''}`}
-        aria-label="SOS: I am in danger. Hold to send"
+        aria-label={t('SOS: I am in danger. Hold to send')}
         onContextMenu={(event) => {
           event.preventDefault()
         }}
@@ -51,11 +52,11 @@ export function SosButton({ onSos }: { onSos: () => void }) {
         }}
       >
         <span className={styles.fill} aria-hidden="true" />
-        <span className={styles.above}>{isHeld ? 'Keep holding' : 'Hold for SOS'}</span>
+        <span className={styles.above}>{isHeld ? t('Keep holding') : t('Hold for SOS')}</span>
       </Button>
       {isAsking && (
         <Sheet
-          title="Are you in danger?"
+          title={t('Are you in danger?')}
           onClose={() => {
             setIsAsking(false)
           }}
@@ -68,7 +69,7 @@ export function SosButton({ onSos }: { onSos: () => void }) {
               onSos()
             }}
           >
-            Yes, send SOS
+            {t('Yes, send SOS')}
           </Button>
         </Sheet>
       )}

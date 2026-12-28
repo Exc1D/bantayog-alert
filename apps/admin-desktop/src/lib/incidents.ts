@@ -72,6 +72,8 @@ export interface Team {
   backupReason?: string
   /** The last thing the team told the office from the field. */
   says?: { text: string; at: number }
+  /** When they read in the app what the office had changed. */
+  sawNewsAt?: number
   /** Everything that went wrong before this moment was dealt with. */
   handledAt?: number
   /** Someone else was sent, or the incident closed. An agency cannot see that itself. */
@@ -319,6 +321,7 @@ export function toTeam(dispatchId: string, doc: Record<string, unknown>): Team {
     ...(person && { person }),
     ...(tell && { tell }),
     ...(says && { says }),
+    ...(toMillis(doc.sawNewsAt) > 0 && { sawNewsAt: toMillis(doc.sawNewsAt) }),
     ...(incident && { incident: toWhat(incident, lifeSafety) }),
     ...(lifeSafety && { lifeSafety }),
   }

@@ -2,19 +2,22 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { BellOff, BellRing, Check, Phone, X } from 'lucide-react'
 import { StatusBar } from '../components/StatusBar'
-import { Button, ButtonLink, Choices, Sheet } from '../components/ui'
-import { UNDO_MS, useJobs, type JobNow } from '../data/Jobs'
+import { Button, ButtonLink, Choices, Sheet, SteadyButton } from '../components/ui'
+import { UNDO_MS, useJobs } from '../data/Jobs'
+import { isWorking, type JobNow } from '../data/job'
 import { useNow } from '../hooks/useNow'
-import { useOffice } from '../hooks/useOffice'
+import { NATIONAL, useOffice } from '../hooks/useOffice'
 import { ring } from '../lib/alarm'
-import { ago, CANNOT_GO, timeLeft } from '../lib/words'
+import { t } from '../lib/language'
+import { ago, CANNOT_GO, ON_ANOTHER_JOB, timeLeft } from '../lib/words'
 import { JobFacts } from './JobFacts'
 import { Refused } from './Updates'
 import styles from './Job.module.css'
 
 /** Two answers, one tap each. It rings until there is one. */
 export function CallScreen({ job }: { job: JobNow }) {
-  const { tell, know } = useJobs()
+  const { open, tell, know } = useJobs()
+  const isBusy = open.some((other) => isWorking(other.now))
   const navigate = useNavigate()
   const office = useOffice(job.townId)
   const now = useNow(1_000)
@@ -29,9 +32,9 @@ export function CallScreen({ job }: { job: JobNow }) {
       <StatusBar />
       <div className={styles.banner} role="alert">
         <BellRing size={26} aria-hidden="true" />
-        <span>Can you go?</span>
+        <span>{t('Can you go?')}</span>
         {job.answerBy > 0 && !isLate && (
-          <span className={styles.clock} aria-label="Time left to answer">
+          <span className={styles.clock} aria-label={t('Time left to answer')}>
             {timeLeft(job.answerBy, now)}
           </span>
         )}
@@ -40,8 +43,8 @@ export function CallScreen({ job }: { job: JobNow }) {
         <JobFacts job={job} />
         <p className={styles.soft}>
           {isLate
-            ? 'You are late, and someone else may be asked. You can still answer.'
-            : `Sent ${ago(job.sentAt, now)}`}
+            ? t('You are late, and someone else may be asked. You can still answer.')
+            : t('Sent {ago}', { ago: ago(job.sentAt, now) })}
         </p>
         <Refused
           saved={job.refused}
@@ -51,7 +54,7 @@ export function CallScreen({ job }: { job: JobNow }) {
         />
         <div className={styles.two}>
           <ButtonLink look="call" icon={Phone} href={`tel:${office.phone}`}>
-            Call {office.name}
+            {office.phone === NATIONAL.phone ? t('Call 911') : t('Call the office')}
           </ButtonLink>
           <Button
             icon={BellOff}
@@ -60,12 +63,12 @@ export function CallScreen({ job }: { job: JobNow }) {
               setIsQuiet(true)
             }}
           >
-            {isQuiet ? 'Sound is off' : 'Stop the sound'}
+            {isQuiet ? t('Sound is off') : t('Stop the sound')}
           </Button>
         </div>
       </main>
       <div className={styles.dock}>
-        <Button
+        <SteadyButton
           look="go"
           icon={Check}
           onClick={() => {
@@ -74,27 +77,27 @@ export function CallScreen({ job }: { job: JobNow }) {
             void navigate(`/dispatches/${job.id}`)
           }}
         >
-          I&apos;m going
-        </Button>
-        <Button
+          {t("I'm going")}
+        </SteadyButton>
+        <SteadyButton
           icon={X}
           onClick={() => {
             setIsQuiet(true)
             setIsAsking(true)
           }}
         >
-          I can&apos;t go
-        </Button>
+          {t("I can't go")}
+        </SteadyButton>
       </div>
       {isAsking && (
         <Sheet
-          title="Why can't you go?"
+          title={t("Why can't you go?")}
           onClose={() => {
             setIsAsking(false)
           }}
         >
           <Choices
-            words={CANNOT_GO}
+            words={isBusy ? [ON_ANOTHER_JOB, ...CANNOT_GO] : CANNOT_GO}
             onPick={(reason) => {
               tell(job.id, [{ kind: 'decline', reason }], { undoFor: UNDO_MS })
               setIsAsking(false)

@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import {
   Bell,
   BellOff,
+  CheckCheck,
   CircleCheck,
   CloudOff,
   Coffee,
@@ -16,14 +17,19 @@ import {
 import { Button, ButtonLink, Choices, Notice, Sheet } from '../components/ui'
 import { useJobs } from '../data/Jobs'
 import { isWorking } from '../data/job'
+import { lastTold } from '../data/office'
+import type { Update } from '../data/outbox'
 import { useReach, type Reachable } from '../data/Reach'
 import { useMe, type Duty, type Me } from '../data/useMe'
 import type { Line } from '../data/useOpenJobs'
 import { useNow } from '../hooks/useNow'
 import { useOfficialAlerts } from '../hooks/useOfficialAlerts'
 import { useOffice } from '../hooks/useOffice'
-import { ago } from '../lib/words'
-import { Held, held } from '../job/Held'
+import type { Words } from '../lib/filipino'
+import { t, translated } from '../lib/language'
+import { recall } from '../lib/remember'
+import { ago, clock, updateText } from '../lib/words'
+import { Held, useHeld } from '../job/Held'
 import { JobScreen } from '../job/JobScreen'
 import { Refused, Waiting } from '../job/Updates'
 import { Frame } from './Frame'
@@ -38,40 +44,36 @@ export function NowPage({ uid }: { uid: string }) {
 
 function NoJob({ uid }: { uid: string }) {
   const navigate = useNavigate()
-  const { me, setDuty, isRefused } = useMe(uid)
+  const { me, setDuty } = useMe(uid)
   const { line } = useJobs()
   const { state: reach, turnOn } = useReach()
   const office = useOffice(me?.townId)
   return (
     <Frame>
-      <JustNow />
+      <JustNow uid={uid} />
       <Reachability me={me} line={line} reach={reach} onTurnOn={turnOn} setDuty={setDuty} />
-      {isRefused && (
-        <Notice tone="risk" icon={CloudOff} role="alert">
-          The office did not get your change. Try again, or call them.
-        </Notice>
-      )}
       <ButtonLink start look="call" icon={Phone} href={`tel:${office.phone}`}>
-        Call {office.name}
+        {t('Call {office}', { office: translated(office.name) })}
       </ButtonLink>
       <LatestWarning />
       <Button start icon={Eye} onClick={() => void navigate('/report')}>
-        I see an emergency
+        {t('I see an emergency')}
       </Button>
     </Frame>
   )
 }
 
 /** The end of the last job: still to be undone, still to be sent, or refused. */
-function JustNow() {
+function JustNow({ uid }: { uid: string }) {
   const { open, loose, know } = useJobs()
   const now = useNow(1_000)
   const all = [...open.flatMap((job) => [...job.waiting, ...job.refused]), ...loose]
-  const recent = held(all, now)
+  const recent = useHeld()
   const refused = all.filter(({ isRefused }) => isRefused)
   return (
     <>
       <Held saved={recent} />
+      <LastTold uid={uid} now={now} />
       <Waiting saved={all.filter(({ isRefused }) => !isRefused)} now={now} />
       <Refused
         saved={refused}
@@ -85,11 +87,24 @@ function JustNow() {
   )
 }
 
+const FRESH_MS = 10 * 60_000
+
+/** The job is gone from the screen. This says that the office got the end of it. */
+function LastTold({ uid, now }: { uid: string; now: number }) {
+  const told = recall(lastTold(uid)) as { update: Update; at: number } | null
+  if (!told || now - told.at > FRESH_MS) return null
+  return (
+    <Notice tone="good" icon={CheckCheck} role="status">
+      {t('The office has this:')} {updateText(told.update)} ({clock(told.at)})
+    </Notice>
+  )
+}
+
 interface Problem {
   icon: LucideIcon
-  title: string
-  text: string
-  fix?: string
+  title: Words
+  text: Words
+  fix?: Words
 }
 
 const NO_ALERTS: Record<Exclude<Reachable, 'yes' | 'checking'>, Problem> = {
@@ -112,7 +127,7 @@ const NO_ALERTS: Record<Exclude<Reachable, 'yes' | 'checking'>, Problem> = {
   },
 }
 
-const OFF: Record<Exclude<Duty, 'available'>, string> = {
+const OFF: Record<Exclude<Duty, 'available'>, Words> = {
   on_break: 'You are on a break',
   off_duty: 'You are off duty',
   unavailable: 'You said you cannot go',
@@ -149,7 +164,6 @@ interface ReachabilityProps {
 }
 
 const NOT_READY = `${styles.state ?? ''} ${styles.unreachable ?? ''}`
-const NotSaved = () => <p className={styles.soft}>The office does not know this yet.</p>
 
 /** Never "you can be called" before the phone, the line and the office all say so. */
 function stateOf(me: Me | null, line: Line, reach: Reachable): Problem {
@@ -164,9 +178,8 @@ function Reachability({ me, line, reach, onTurnOn, setDuty }: ReachabilityProps)
     <>
       <section className={title === READY.title ? styles.state : NOT_READY} role="status">
         <Icon size={56} strokeWidth={2.2} aria-hidden="true" />
-        <h1>{title}</h1>
-        <p className={styles.text}>{text}</p>
-        {me?.isSaved === false && <NotSaved />}
+        <h1>{t(title)}</h1>
+        <p className={styles.text}>{t(text)}</p>
         {fix && (
           <Button
             look="go"
@@ -176,7 +189,7 @@ function Reachability({ me, line, reach, onTurnOn, setDuty }: ReachabilityProps)
               else onTurnOn()
             }}
           >
-            {fix}
+            {t(fix)}
           </Button>
         )}
       </section>
@@ -196,19 +209,19 @@ function Pause({ setDuty }: Pick<ReachabilityProps, 'setDuty'>) {
           setIsAsking(true)
         }}
       >
-        I can&apos;t be sent now
+        {t("I can't be sent now")}
       </Button>
       {isAsking && (
         <Sheet
-          title="Why not?"
+          title={t('Why not?')}
           onClose={() => {
             setIsAsking(false)
           }}
         >
           <Choices
-            words={Object.keys(PAUSES)}
+            words={PAUSES.map(([reason]) => reason)}
             onPick={(reason) => {
-              setDuty(PAUSES[reason] ?? 'unavailable', reason)
+              setDuty(PAUSES.find(([one]) => one === reason)?.[1] ?? 'unavailable', reason)
               setIsAsking(false)
             }}
           />
@@ -218,12 +231,12 @@ function Pause({ setDuty }: Pick<ReachabilityProps, 'setDuty'>) {
   )
 }
 
-const PAUSES: Record<string, Duty> = {
-  'On a break': 'on_break',
-  'My shift is over': 'off_duty',
-  'Busy with other work': 'unavailable',
-  'Sick or hurt': 'unavailable',
-}
+const PAUSES: [Words, Duty][] = [
+  ['On a break', 'on_break'],
+  ['My shift is over', 'off_duty'],
+  ['Busy with other work', 'unavailable'],
+  ['Sick or hurt', 'unavailable'],
+]
 
 const DAY_MS = 86_400_000
 
@@ -235,7 +248,7 @@ function LatestWarning() {
   return (
     <Link to="/alerts">
       <Notice tone="warn" icon={Bell}>
-        <strong>Warning, {ago(latest.publishedAtMillis, now)}</strong>
+        <strong>{t('Warning, {ago}', { ago: ago(latest.publishedAtMillis, now) })}</strong>
         <p className={styles.text}>{latest.message}</p>
       </Notice>
     </Link>

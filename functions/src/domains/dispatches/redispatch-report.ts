@@ -161,6 +161,7 @@ export async function redispatchReportCore(
           reportId: oldDispatch.reportId,
           responderUid: deps.newResponderUid,
           reporterPhone: brief.reporterPhone,
+          callerWords: brief.callerWords,
         })
 
         tx.update(reportRef, {

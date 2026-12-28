@@ -74,6 +74,7 @@ describe('dispatchResponderCore', () => {
               urgencyReason: 'Family on the roof',
             },
           })
+        await db.collection('reports').doc(reportId).update({ description: 'Water at the window' })
         await seedActiveAccount(testEnv!, {
           uid: 'admin-1',
           role: 'municipal_admin',
@@ -105,7 +106,9 @@ describe('dispatchResponderCore', () => {
           reportId,
           responderUid: 'r1',
           phone: '+639171234567',
+          words: 'Water at the window',
         })
+        expect(JSON.stringify(dispatch)).not.toContain('Water at the window')
         expect(dispatch.lifeSafety).toEqual({
           trapped: true,
           injured: false,

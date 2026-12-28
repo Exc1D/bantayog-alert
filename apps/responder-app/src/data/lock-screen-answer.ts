@@ -16,3 +16,13 @@ export async function takeAnswer(calls: string[]): Promise<string | null> {
   await answers.delete(ANSWER)
   return isFresh ? dispatchId : null
 }
+
+/** It was answered in the app, so the alert outside is over too. */
+export async function closeAlert(dispatchId: string): Promise<void> {
+  const worker = navigator.serviceWorker as ServiceWorkerContainer | undefined
+  const registration = await worker?.getRegistration()
+  const alerts = (await registration?.getNotifications({ tag: `job-${dispatchId}` })) ?? []
+  alerts.forEach((alert) => {
+    alert.close()
+  })
+}

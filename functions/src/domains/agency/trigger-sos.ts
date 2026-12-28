@@ -6,6 +6,7 @@ import { adminDb } from '../../admin-init.js'
 import { bantayogErrorToHttps, requireAuth } from '../shared/https-error.js'
 import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
+import { readRecentOwnDispatch } from '../dispatches/assigned-dispatch.js'
 import { writeTeamEvent } from '../dispatches/team-event.js'
 
 const triggerSosSchema = z
@@ -35,30 +36,8 @@ export async function triggerSosCore(
 
   return db.runTransaction(async (tx) => {
     const dispatchRef = db.collection('dispatches').doc(dispatchId)
-    const dispatchSnap = await tx.get(dispatchRef)
-
-    if (!dispatchSnap.exists) {
-      throw new BantayogError(BantayogErrorCode.NOT_FOUND, 'Dispatch not found')
-    }
-
-    const dispatch = dispatchSnap.data() as {
-      status: string
-      assignedTo?: { uid: string; agencyId: string; municipalityId: string }
-      sosTriggeredAt?: unknown
-      sosOpen?: boolean
-    }
-
-    if (dispatch.assignedTo?.uid !== actor.uid) {
-      throw new BantayogError(BantayogErrorCode.FORBIDDEN, 'Not assigned to this dispatch')
-    }
-
-    const activeStates = ['accepted', 'acknowledged', 'en_route', 'on_scene']
-    if (!activeStates.includes(dispatch.status)) {
-      throw new BantayogError(
-        BantayogErrorCode.FAILED_PRECONDITION,
-        `Dispatch must be active (current: ${dispatch.status})`,
-      )
-    }
+    const at = now.toMillis()
+    const dispatch = await readRecentOwnDispatch(tx, db, { dispatchId, uid: actor.uid, now: at })
 
     // Once the office has answered, a second call for help must get through.
     if (dispatch.sosTriggeredAt != null && dispatch.sosOpen !== false) {
@@ -69,22 +48,21 @@ export async function triggerSosCore(
     }
 
     tx.update(dispatchRef, {
-      sosTriggeredAt: now.toMillis(),
+      sosTriggeredAt: at,
       // Stays true, whatever happens to the team, until an admin answers it.
       sosOpen: true,
       sosByUid: actor.uid,
-      lastStatusAt: now.toMillis(),
+      lastStatusAt: at,
     })
 
-    const nowMs = now.toMillis()
-    writeTeamEvent(tx, db, { type: 'sos', dispatchId, dispatch, actorUid: actor.uid, at: nowMs })
+    writeTeamEvent(tx, db, { type: 'sos', dispatchId, dispatch, actorUid: actor.uid, at })
     tx.set(db.collection('admin_notifications').doc(), {
       type: 'sos_triggered',
       dispatchId,
       responderUid: actor.uid,
       agencyId: dispatch.assignedTo.agencyId,
       municipalityId: dispatch.assignedTo.municipalityId,
-      createdAt: nowMs,
+      createdAt: at,
       read: false,
       schemaVersion: 1,
     })

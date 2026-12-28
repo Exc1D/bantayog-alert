@@ -3,11 +3,13 @@ import { LoaderCircle, Phone } from 'lucide-react'
 import { StatusBar } from '../components/StatusBar'
 import { Button, ButtonLink } from '../components/ui'
 import { useJobs } from '../data/Jobs'
+import { t, translated } from '../lib/language'
 import { useOffice } from '../hooks/useOffice'
 import { isWorking } from '../data/job'
 import { CallScreen } from './CallScreen'
 import { JobScreen } from './JobScreen'
 import { SosScreen } from './SosScreen'
+import { sosState } from './sos'
 import styles from './Job.module.css'
 
 export function JobPage() {
@@ -31,18 +33,18 @@ function NotHereYet({ isLost }: { isLost: boolean }) {
       <main className={styles.body}>
         <LoaderCircle size={48} aria-hidden="true" />
         <h1 className={styles.what}>
-          {isLost ? 'No signal for this job yet' : 'Getting the job…'}
+          {isLost ? t('No signal for this job yet') : t('Getting the job…')}
         </h1>
         <p className={styles.near}>
           {isLost
-            ? 'It opens by itself when the signal is back. Can you make a call? Ask where to go.'
-            : 'This takes a moment.'}
+            ? t('It opens by itself when the signal is back. Can you make a call? Ask where to go.')
+            : t('This takes a moment.')}
         </p>
         <ButtonLink look="call" icon={Phone} href={`tel:${office.phone}`}>
-          Call {office.name}
+          {t('Call {office}', { office: translated(office.name) })}
         </ButtonLink>
         <Button look="quiet" onClick={() => void navigate('/')}>
-          Go to the start
+          {t('Go to the start')}
         </Button>
       </main>
     </div>
@@ -51,6 +53,11 @@ function NotHereYet({ isLost }: { isLost: boolean }) {
 
 export function SosPage() {
   const { dispatchId } = useParams()
-  const job = useJobs().open.find(({ id }) => id === dispatchId)
-  return job ? <SosScreen job={job} /> : <Navigate to="/" replace />
+  const job = useJobs().sos.find(({ id }) => id === dispatchId)
+  const state = job ? sosState(job) : 'none'
+  return job && state !== 'none' ? (
+    <SosScreen job={job} state={state} />
+  ) : (
+    <Navigate to={`/dispatches/${dispatchId ?? ''}`} replace />
+  )
 }

@@ -1,10 +1,10 @@
 import { expect, it, vi } from 'vitest'
 import type { Update } from './outbox'
 
-vi.mock('../app/firebase', () => ({ functions: {} }))
+vi.mock('../app/firebase', () => ({ functions: {}, db: {} }))
 const { request } = await import('./office')
 
-const ask = (update: Update) =>
+const ask = (update: Exclude<Update, { kind: 'duty' }>) =>
   request({ update, dispatchId: 'd', id: 'k', uid: 'u', at: 7, heldUntil: 0 })
 const base = { dispatchId: 'd', idempotencyKey: 'k' }
 
@@ -41,4 +41,8 @@ it('sends words with the time they were said, not the time the signal came back'
 
 it('gives an SOS only the job: the server refuses anything more', () => {
   expect(ask({ kind: 'sos' })).toEqual(['triggerSOS', { dispatchId: 'd' }])
+  expect(ask({ kind: 'seen', newsAt: 5 })).toEqual([
+    'teamSays',
+    { ...base, sawNewsAt: 5, saidAt: 7 },
+  ])
 })

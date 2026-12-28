@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import type { JobNow } from '../data/Jobs'
+import type { JobNow } from '../data/job'
 import type { Job } from '../data/job'
 import type { Saved, Update } from '../data/outbox'
 
@@ -12,19 +12,30 @@ const jobs = vi.hoisted(() => ({
   tell: vi.fn(),
   undo: vi.fn(),
   know: vi.fn(),
+  callForHelp: vi.fn(),
+  closeSos: vi.fn(),
 }))
 vi.mock('../data/Jobs', () => ({ UNDO_MS: 5_000, useJobs: () => ({ ...jobs, ...jobs.now }) }))
 vi.mock('../hooks/useOffice', () => ({
   NATIONAL: { name: '911', phone: '911' },
   useOffice: () => ({ name: 'Daet MDRRMO', phone: '0547211216' }),
 }))
-vi.mock('../hooks/useCallerPhone', () => ({ useCallerPhone: () => '09171234567' }))
+vi.mock('../hooks/useCaller', () => ({
+  useCaller: () => ({ phone: '09171234567', words: 'Water is at the window' }),
+}))
+vi.mock('../lib/language', async (original) => {
+  const language = await original<typeof import('../lib/language')>()
+  language.setLanguage('en')
+  return language
+})
 vi.mock('../hooks/useMyPlace', () => ({ useMyPlace: () => null }))
-vi.mock('../lib/alarm', () => ({ ring: () => undefined, beep: () => undefined }))
+const alarm = vi.hoisted(() => ({ ring: vi.fn(() => () => undefined), beep: vi.fn() }))
+vi.mock('../lib/alarm', () => alarm)
 vi.mock('../components/StatusBar', () => ({ StatusBar: () => null }))
 
 const { Interrupts } = await import('./Interrupts')
 const { JobPage, SosPage } = await import('./JobPage')
+const { sosState } = await import('./sos')
 
 const job = (more: Partial<JobNow> = {}): JobNow => ({
   ...{ id: 'j1', reportId: 'r1', status: 'pending', stage: 'asked', now: 'asked' },
@@ -39,8 +50,22 @@ const saved = (update: Update, more: Partial<Saved> = {}): Saved => ({
   ...more,
 })
 
-function show(open: JobNow[], { path = '/', ended = [] as Job[], line = 'live' } = {}) {
-  jobs.now = { open, ended, loose: [], ready: true, line }
+const realNow = Date.now
+/** Long enough for the eyes: a button ignores the tap that was meant for the one before. */
+const lookFirst = (ms = 1_000) => vi.spyOn(Date, 'now').mockImplementation(() => realNow() + ms)
+
+interface Show {
+  path?: string
+  ended?: Job[]
+  line?: string
+  /** Jobs that are over, with an SOS that is not. */
+  sos?: JobNow[]
+  isLooking?: boolean
+}
+function show(open: JobNow[], options: Show = {}) {
+  const { path = '/', ended = [], line = 'live', isLooking = true } = options
+  const sos = [...open, ...(options.sos ?? [])].filter((one) => sosState(one) !== 'none')
+  jobs.now = { open, ended, sos, loose: [], ready: true, line }
   render(
     <MemoryRouter initialEntries={[path]}>
       <Interrupts>
@@ -52,12 +77,15 @@ function show(open: JobNow[], { path = '/', ended = [] as Job[], line = 'live' }
       </Interrupts>
     </MemoryRouter>,
   )
+  if (isLooking) lookFirst()
 }
 const tap = (name: string | RegExp) => userEvent.click(screen.getByRole('button', { name }))
 const JOB = { path: '/dispatches/j1' }
 
 beforeEach(() => {
-  vi.resetAllMocks()
+  vi.restoreAllMocks()
+  vi.clearAllMocks()
+  jobs.tell.mockReset()
   localStorage.clear()
 })
 
@@ -90,7 +118,47 @@ describe('a call', () => {
   })
 })
 
+describe('a tap that was meant for the screen before', () => {
+  it('does not answer a call that came up under the thumb', async () => {
+    show([job()], { isLooking: false })
+    await tap("I'm going")
+    expect(jobs.tell).not.toHaveBeenCalled()
+  })
+
+  it('does not say "on my way" right after "I am going"', async () => {
+    show([at('said_yes')], { ...JOB, isLooking: false })
+    await tap("I'm on my way")
+    expect(jobs.tell).not.toHaveBeenCalled()
+  })
+})
+
 describe('on a job', () => {
+  it('hears another call on every page, until it is opened', () => {
+    const jobsNow = [job({ id: 'j2', type: 'fire' }), at('on_the_way')]
+    show(jobsNow)
+    expect(screen.getByText('The start')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /another call: fire/i })).toBeInTheDocument()
+    expect(alarm.ring).toHaveBeenCalled()
+  })
+
+  it('shows what the caller wrote', () => {
+    show([at('on_the_way')], JOB)
+    expect(screen.getByText(/water is at the window/i)).toBeInTheDocument()
+  })
+
+  it('names the job when the last tap was about another one', () => {
+    const waiting = [
+      saved(
+        { kind: 'finish', summary: 'Done' },
+        { heldUntil: realNow() + 9_000, dispatchId: 'j2' },
+      ),
+    ]
+    const other = at('finished', { id: 'j2', type: 'fire', waiting })
+    show([at('on_the_way'), other], JOB)
+    expect(screen.getByText('Fire: Finished: Done')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: "I'm here" })).toBeNull()
+  })
+
   it('leaves with one tap, though the server wants two steps', async () => {
     show([at('said_yes', { status: 'accepted' })], JOB)
     await tap("I'm on my way")
@@ -136,18 +204,18 @@ describe('SOS', () => {
     vi.advanceTimersByTime(700)
     fireEvent.pointerUp(button)
     vi.advanceTimersByTime(5_000)
-    expect(jobs.tell).not.toHaveBeenCalled()
+    expect(jobs.callForHelp).not.toHaveBeenCalled()
     fireEvent.pointerDown(button)
     vi.advanceTimersByTime(1_600)
     vi.useRealTimers()
-    expect(jobs.tell).toHaveBeenCalledWith('j1', [{ kind: 'sos' }])
+    expect(jobs.callForHelp).toHaveBeenCalledWith(expect.objectContaining({ id: 'j1' }))
   })
 
   it('works for a screen reader too, which cannot hold', async () => {
     show([at('at_scene')], JOB)
     await tap(/^sos/i)
     await tap('Yes, send SOS')
-    expect(jobs.tell).toHaveBeenCalledWith('j1', [{ kind: 'sos' }])
+    expect(jobs.callForHelp).toHaveBeenCalledWith(expect.objectContaining({ id: 'j1' }))
   })
 
   it('never says it was sent before the office has it', () => {
@@ -159,6 +227,29 @@ describe('SOS', () => {
     const inDanger = at('at_scene', { sosAt: 5, news: { at: 9, what: ['place'] } })
     show([inDanger], { path: '/dispatches/j1/sos' })
     expect(screen.getByRole('alert')).toHaveTextContent('The office has your SOS')
+  })
+
+  it('says when the office did not take it, and can send it again', async () => {
+    const refused = [saved({ kind: 'sos' }, { isRefused: true })]
+    show([at('at_scene', { refused })], { path: '/dispatches/j1/sos' })
+    expect(screen.getByRole('alert')).toHaveTextContent('The office did NOT get your SOS')
+    await tap('Send SOS again')
+    expect(jobs.callForHelp).toHaveBeenCalled()
+  })
+
+  it('stays when the office calls the job off, on top of that news and on its own page', () => {
+    const over = at('called_off', { sosAt: 5 })
+    show([], { sos: [over], ended: [over] })
+    expect(screen.getByText('Called off')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'The office has your SOS' })).toBeInTheDocument()
+  })
+
+  it('opens also without an open job, and "I am safe" goes to the office in English', async () => {
+    show([], { sos: [at('called_off', { sosAt: 5 })], path: '/dispatches/j1/sos' })
+    expect(screen.getByRole('alert')).toHaveTextContent('The office has your SOS')
+    await tap('I am safe now')
+    expect(jobs.tell).toHaveBeenCalledWith('j1', [{ kind: 'say', text: 'I am safe now' }])
+    expect(jobs.closeSos).not.toHaveBeenCalled()
   })
 
   it('shows as a bar on the start page', () => {
@@ -180,7 +271,7 @@ describe('what the office changes', () => {
     show([at('on_the_way', { news: { at: 9, what: ['place'] } })], JOB)
     expect(screen.getByRole('alert')).toHaveTextContent('The place has changed')
     await tap('I saw this')
-    const seen = [{ kind: 'say', text: 'Seen: the place has changed' }]
+    const seen = [{ kind: 'seen', newsAt: 9 }]
     expect(jobs.tell).toHaveBeenCalledWith('j1', seen)
   })
 

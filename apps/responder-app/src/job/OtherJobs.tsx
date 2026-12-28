@@ -1,36 +1,60 @@
 import { useEffect } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { BellRing, ChevronRight, ListChecks } from 'lucide-react'
-import { useJobs, type JobNow } from '../data/Jobs'
-import { isWorking } from '../data/job'
+import { useJobs } from '../data/Jobs'
+import { isWorking, type JobNow } from '../data/job'
 import { ring } from '../lib/alarm'
-import { placeName, STAGE_NAME, typeName } from '../lib/words'
+import { t } from '../lib/language'
+import { placeName, stageName, typeName } from '../lib/words'
 import styles from './Job.module.css'
 
-/** While on one job, another can come. It never takes the screen away. */
+function JobBar({ job, isCall = false }: { job: JobNow; isCall?: boolean }) {
+  const Icon = isCall ? BellRing : ListChecks
+  return (
+    <Link
+      to={`/dispatches/${job.id}`}
+      className={`${styles.other ?? ''} ${isCall ? (styles.ringing ?? '') : ''}`}
+    >
+      <Icon size={24} aria-hidden="true" />
+      <span>
+        {isCall ? t('Another call') : stageName(job.now)}: {typeName(job.type)}, {placeName(job)}
+      </span>
+      <ChevronRight size={24} aria-hidden="true" />
+    </Link>
+  )
+}
+
+/** The other jobs they said yes to. */
 export function OtherJobs({ job }: { job: JobNow }) {
+  const others = useJobs().open.filter(({ id, now }) => id !== job.id && isWorking(now))
+  return others.map((other) => <JobBar key={other.id} job={other} />)
+}
+
+const RING_AGAIN_MS = 20_000
+
+/**
+ * While on one job, another call can come. On every page, and again and again until
+ * it is opened, but never over the whole screen: that could hide the way out of a flood.
+ */
+export function OtherCalls() {
+  const { pathname } = useLocation()
   const { open } = useJobs()
-  const others = open.filter(({ id, now }) => id !== job.id && (now === 'asked' || isWorking(now)))
-  const calls = others.filter(({ now }) => now === 'asked').length
+  const isBusy = open.some(({ now }) => isWorking(now))
+  const calls = open.filter(({ id, now }) => now === 'asked' && !pathname.endsWith(`/${id}`))
+  const count = isBusy ? calls.length : 0
 
-  useEffect(() => (calls > 0 ? ring(1) : undefined), [calls])
+  useEffect(() => {
+    if (count === 0) return
+    let stop = ring(1)
+    const timer = setInterval(() => {
+      stop()
+      stop = ring(1)
+    }, RING_AGAIN_MS)
+    return () => {
+      clearInterval(timer)
+      stop()
+    }
+  }, [count])
 
-  return others.map((other) => {
-    const isCall = other.now === 'asked'
-    const Icon = isCall ? BellRing : ListChecks
-    return (
-      <Link
-        key={other.id}
-        to={`/dispatches/${other.id}`}
-        className={`${styles.other ?? ''} ${isCall ? (styles.ringing ?? '') : ''}`}
-      >
-        <Icon size={24} aria-hidden="true" />
-        <span>
-          {isCall ? 'Another call' : STAGE_NAME[other.now]}: {typeName(other.type)},{' '}
-          {placeName(other)}
-        </span>
-        <ChevronRight size={24} aria-hidden="true" />
-      </Link>
-    )
-  })
+  return count > 0 && calls.map((call) => <JobBar key={call.id} job={call} isCall />)
 }

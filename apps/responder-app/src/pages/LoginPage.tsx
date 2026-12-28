@@ -9,14 +9,17 @@ import {
   type MultiFactorResolver,
   type UserCredential,
 } from 'firebase/auth'
-import { CircleAlert, LogIn } from 'lucide-react'
+import { ArrowLeft, CircleAlert, LogIn } from 'lucide-react'
 import { auth } from '../app/firebase'
+import { LanguageButton } from '../components/LanguageButton'
 import { Button, Notice } from '../components/ui'
+import type { Words } from '../lib/filipino'
+import { t } from '../lib/language'
 import styles from '../screens/Page.module.css'
 
 const codeOf = (err: unknown) => String((err as { code?: unknown } | null)?.code)
 
-const WORDS: Record<string, string> = {
+const WORDS: Record<string, Words> = {
   'auth/invalid-credential': 'The email or the password is wrong.',
   'auth/wrong-password': 'The email or the password is wrong.',
   'auth/user-not-found': 'The email or the password is wrong.',
@@ -36,7 +39,7 @@ export function LoginPage() {
   const [code, setCode] = useState('')
   /** The password was right, and Firebase now wants the code. */
   const [second, setSecond] = useState<MultiFactorResolver | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<Words | null>(null)
   const [isBusy, setIsBusy] = useState(false)
 
   async function open({ user }: UserCredential) {
@@ -91,16 +94,16 @@ export function LoginPage() {
   return (
     <main className={styles.page}>
       <img src="/icons/icon-192.png" width={72} height={72} alt="" />
-      <h1>Bantayog Alert for responders</h1>
+      <h1>{t('Bantayog Alert for responders')}</h1>
       {error !== null && (
         <Notice tone="risk" icon={CircleAlert} role="alert">
-          {error}
+          {t(error)}
         </Notice>
       )}
       <form className={styles.list} onSubmit={submit}>
         {second ? (
           <label key="code" className={styles.field}>
-            The 6 numbers from your authenticator app
+            {t('The 6 numbers from your authenticator app')}
             <input
               inputMode="numeric"
               autoComplete="one-time-code"
@@ -115,7 +118,7 @@ export function LoginPage() {
         ) : (
           <>
             <label className={styles.field}>
-              Email
+              {t('Email')}
               <input
                 type="email"
                 autoComplete="email"
@@ -127,7 +130,7 @@ export function LoginPage() {
               />
             </label>
             <label className={styles.field}>
-              Password
+              {t('Password')}
               <input
                 type="password"
                 autoComplete="current-password"
@@ -141,10 +144,23 @@ export function LoginPage() {
           </>
         )}
         <Button type="submit" look="go" icon={LogIn} disabled={isBusy}>
-          {isBusy ? 'One moment…' : 'Sign in'}
+          {isBusy ? t('One moment…') : t('Sign in')}
         </Button>
+        {second && (
+          <Button
+            icon={ArrowLeft}
+            onClick={() => {
+              setSecond(null)
+              setCode('')
+              setError(null)
+            }}
+          >
+            {t('Use another account')}
+          </Button>
+        )}
       </form>
-      <p className={styles.soft}>Forgot your password? Ask your agency for a new one.</p>
+      <p className={styles.soft}>{t('Forgot your password? Ask your agency for a new one.')}</p>
+      <LanguageButton />
     </main>
   )
 }

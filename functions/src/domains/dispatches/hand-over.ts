@@ -206,12 +206,13 @@ export function writeHandOver(
   }
 
   // The reporter's number follows the job, and leaves whoever had it before.
-  const { reporterPhone } = brief
+  const { reporterPhone, callerWords } = brief
   writeDispatchContact(tx, db, {
     dispatchRef: toRef,
     reportId,
     responderUid: to.uid,
     reporterPhone,
+    callerWords,
   })
   if (first?.uid) {
     writeDispatchContact(tx, db, {
@@ -219,6 +220,7 @@ export function writeHandOver(
       reportId,
       responderUid: first.uid,
       reporterPhone: null,
+      callerWords: null,
     })
   }
   moveReport(tx, db, handOver, { at, actorUid, actorRole, correlationId })

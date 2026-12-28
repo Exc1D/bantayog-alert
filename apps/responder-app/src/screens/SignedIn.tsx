@@ -21,10 +21,11 @@ export function SignedIn({ uid, children }: { uid: string; children: ReactNode }
   )
 }
 
-/** While on a job the office sees where the team is. */
+/** While on a job, or in danger, the office sees where the team is. */
 function SendPlace({ uid }: { uid: string }) {
-  const job = useJobs().open.find(({ stage }) => isWorking(stage))
-  useResponderTelemetry(uid, job?.id, job?.status)
+  const { open, sos } = useJobs()
+  const job = open.find(({ stage }) => isWorking(stage)) ?? sos[0]
+  useResponderTelemetry(uid, job?.id)
   return null
 }
 

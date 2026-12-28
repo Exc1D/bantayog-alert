@@ -5,6 +5,7 @@ import { useAuth } from '@bantayog/shared-ui'
 import { rtdb, db } from '../app/firebase'
 import { startTracking, stopTracking, getBatteryPercentage } from '../services/telemetry-client'
 import { responderTelemetryPayloadSchema } from '@bantayog/shared-validators'
+import { setPlaceSent, usePlaceTries } from '../data/place-sent'
 import type { TelemetryLocation } from '../services/telemetry-client'
 
 const APP_VERSION = import.meta.env.VITE_APP_VERSION ?? 'unknown'
@@ -40,20 +41,17 @@ function getIntervalMs(
 
 export function useResponderTelemetry(
   uid: string | undefined,
+  /** The job they are on, or were on when they pressed SOS. None: nothing is sent. */
   dispatchId: string | undefined,
-  dispatchStatus: string | undefined,
 ) {
   const { claims } = useAuth()
+  const tries = usePlaceTries()
   const lastWriteRef = useRef<number>(0)
-
-  const isActive =
-    typeof dispatchStatus === 'string' &&
-    ['accepted', 'acknowledged', 'en_route', 'on_scene'].includes(dispatchStatus)
 
   useEffect(() => {
     lastWriteRef.current = 0
 
-    if (!uid || !dispatchId || !isActive) {
+    if (!uid || !dispatchId) {
       return
     }
 
@@ -98,6 +96,7 @@ export function useResponderTelemetry(
           // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
           if (cancelled) return
           await set(ref(rtdb, `responder_locations/${uid}`), validated)
+          setPlaceSent({ at: Date.now(), isRefused: false })
           // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
           if (cancelled) return
           try {
@@ -127,7 +126,10 @@ export function useResponderTelemetry(
       })()
     }
 
-    void startTracking(dispatchId, handleLocation).catch((err: unknown) => {
+    const onRefused = () => {
+      setPlaceSent({ isRefused: true })
+    }
+    void startTracking(handleLocation, onRefused).catch((err: unknown) => {
       console.error('[useResponderTelemetry] startTracking failed:', err)
     })
 
@@ -135,5 +137,5 @@ export function useResponderTelemetry(
       cancelled = true
       void stopTracking()
     }
-  }, [uid, dispatchId, isActive, claims])
+  }, [uid, dispatchId, claims, tries])
 }

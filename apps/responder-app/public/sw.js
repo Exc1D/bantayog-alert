@@ -157,8 +157,31 @@ const RING = {
 }
 
 const UNREADABLE = {
-  title: 'The office is calling you',
-  body: 'Open the app to see what it is.',
+  title: 'Tinatawag ka ng opisina. The office is calling',
+  body: 'Buksan ang app. Open the app to see what it is.',
+}
+const ACTIONS_IN_FILIPINO = {
+  call: [
+    { action: 'yes', title: 'Pupunta ako' },
+    { action: 'open', title: 'Tingnan muna' },
+  ],
+}
+
+/** The app leaves its language here: this script cannot see what the page saved. */
+async function readsFilipino() {
+  const saved = await (await caches.open(ANSWERS)).match('/language')
+  return (await saved?.text()) === 'fil'
+}
+
+/** What to show in place of the English. Whatever goes wrong here, it still rings. */
+async function inFilipino({ fil, kind }) {
+  try {
+    if (!fil || !(await readsFilipino())) return {}
+    return { ...JSON.parse(fil), actions: ACTIONS_IN_FILIPINO[kind] }
+  } catch (err) {
+    console.warn('[SW] this alert stays in English', err)
+    return {}
+  }
 }
 
 function read(event) {
@@ -171,22 +194,27 @@ function read(event) {
   }
 }
 
-self.addEventListener('push', (event) => {
-  const { notification, data = {} } = read(event)
-  const { title, body } = { ...UNREADABLE, ...notification }
+async function ringPhone({ notification, data = {} }) {
   const { kind = 'call', dispatchId = '' } = data
-  event.waitUntil(
-    self.registration.showNotification(title, {
-      ...(RING[kind] ?? RING.news),
-      body,
-      data: { dispatchId },
-      icon: '/icons/icon-192.png',
-      badge: '/icons/badge.png',
-      // "Called off" takes the place of the call itself. News stands beside it.
-      tag: `${kind === 'news' ? 'news' : 'job'}-${dispatchId}`,
-      renotify: true,
-    }),
-  )
+  const { title, ...alert } = {
+    ...(RING[kind] ?? RING.news),
+    ...UNREADABLE,
+    ...notification,
+    ...(await inFilipino({ kind, ...data })),
+  }
+  await self.registration.showNotification(title, {
+    ...alert,
+    data: { dispatchId },
+    icon: '/icons/icon-192.png',
+    badge: '/icons/badge.png',
+    // "Called off" takes the place of the call itself. News stands beside it.
+    tag: `${kind === 'news' ? 'news' : 'job'}-${dispatchId}`,
+    renotify: true,
+  })
+}
+
+self.addEventListener('push', (event) => {
+  event.waitUntil(ringPhone(read(event)))
 })
 
 async function openJob(dispatchId, isYes) {

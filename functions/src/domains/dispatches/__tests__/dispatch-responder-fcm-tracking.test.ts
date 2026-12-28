@@ -200,17 +200,16 @@ describe('dispatchResponder FCM tracking', () => {
       fcmWarnings: ['fcm_network_error'],
     })
 
-    // Verify fcm_retry_queue doc created
+    // It rings again until there is an answer.
     expect(mockDbCollection).toHaveBeenCalledWith('fcm_retry_queue')
-    const retryCall = addCalls.find((call) => call[0]?.status === 'pending')
-    expect(retryCall).toBeDefined()
-    if (!retryCall) throw new Error('fcm_retry_queue doc not found')
-    expect(retryCall[0]).toMatchObject({
-      dispatchId: result.dispatchId,
-      responderUid: 'responder-2',
-      status: 'pending',
-      originalError: 'fcm_network_error',
-    })
+    expect(mockSet).toHaveBeenCalledWith(
+      expect.objectContaining({
+        dispatchId: result.dispatchId,
+        responderUid: 'responder-2',
+        attemptCount: 0,
+        status: 'pending',
+      }),
+    )
   })
 
   it('returns fcmResult and fcmWarnings in callable response', async () => {

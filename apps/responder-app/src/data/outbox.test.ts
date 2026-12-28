@@ -209,4 +209,53 @@ describe('updates that wait on the phone', () => {
     expect(send).toHaveBeenCalledTimes(1)
     full.mockRestore()
   })
+
+  const sentBy = (order: string[]): Send =>
+    vi.fn<Send>(({ update }) => {
+      order.push(update.kind)
+      return Promise.resolve()
+    })
+
+  it('lets an SOS overtake everything, also a yes the office does not have yet', async () => {
+    const sent: string[] = []
+    const stuck = box(({ update }) => {
+      sent.push(update.kind)
+      return update.kind === 'sos' ? Promise.resolve() : Promise.reject(new Error('network'))
+    })
+    stuck.add('u', 'job', [{ kind: 'accept' }])
+    stuck.add('u', 'job', [{ kind: 'sos' }])
+    await stuck.send('u')
+    expect(sent).toContain('sos')
+    expect(stuck.waiting('u').map(({ update }) => update.kind)).toEqual(['accept'])
+  })
+
+  it('asks for more help only after the office knows that they said yes', async () => {
+    const order: string[] = []
+    const outbox = box(sentBy(order))
+    outbox.add('u', 'job', [{ kind: 'backup', reason: 'Ambulance' }])
+    outbox.add('u', 'job', [{ kind: 'accept' }])
+    await outbox.send('u')
+    expect(order).toEqual(['accept', 'backup'])
+  })
+
+  it('never puts a refused SOS away because something else was read', async () => {
+    const outbox = box(() => Promise.reject(refusal('functions/failed-precondition')))
+    outbox.add('u', 'job', [{ kind: 'sos' }])
+    outbox.add('u', 'job', [{ kind: 'say', text: 'Hello' }])
+    await outbox.send('u')
+    outbox.forget('u', 'job')
+    expect(outbox.refused('u').map(({ update }) => update.kind)).toEqual(['sos'])
+  })
+
+  it('sends "off duty" and "ready again" in the order they were tapped', async () => {
+    const order: string[] = []
+    const outbox = box(({ update }) => {
+      if (update.kind === 'duty') order.push(update.duty)
+      return Promise.resolve()
+    })
+    outbox.add('u', 'none', [{ kind: 'duty', duty: 'off_duty', reason: 'My shift is over' }])
+    outbox.add('u', 'none', [{ kind: 'duty', duty: 'available' }])
+    await outbox.send('u')
+    expect(order).toEqual(['off_duty', 'available'])
+  })
 })

@@ -9,11 +9,13 @@ import { bantayogErrorToHttps } from '../shared/https-error.js'
 import { isAccountActive } from '../ops/admin-auth.js'
 import { getAdminCallableCorsOrigins } from '../shared/callable-config.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
-import { sendFcmToCitizen, sendFcmToResponder, type FcmSendResult } from '../ops/fcm-send.js'
+import { sendFcmToCitizen, sendFcmToResponder } from '../ops/fcm-send.js'
+import { mapFcmResult, type FcmResult } from '../ops/fcm-result.js'
 import {
   validateDispatchTransaction,
   type DispatchResponderCoreDeps,
 } from './dispatch-responder-validation.js'
+import { keepRinging } from './retry-fcm-delivery.js'
 import { callAlert, dispatchIncident } from './dispatch-incident.js'
 import { writeDispatchDocs } from './dispatch-responder-writes.js'
 import { readTeamsInTrouble, writeMovedOn } from './moved-on.js'
@@ -30,15 +32,6 @@ const InputSchema = z
   .strict()
 
 export type { DispatchResponderCoreDeps } from './dispatch-responder-validation.js'
-
-type FcmResult = 'sent' | 'no_token' | 'network_error' | 'sent_with_invalid_tokens'
-
-function mapFcmResult(fcm: FcmSendResult): FcmResult {
-  if (fcm.warnings.includes('fcm_no_token')) return 'no_token'
-  if (fcm.warnings.includes('fcm_network_error')) return 'network_error'
-  if (fcm.warnings.length > 0) return 'sent_with_invalid_tokens'
-  return 'sent'
-}
 
 async function writeFcmTracking(
   db: FirebaseFirestore.Firestore,
@@ -97,23 +90,6 @@ async function updateDispatchFcmResult(
   await db.collection('dispatches').doc(dispatchId).update({
     fcmResult,
     fcmWarnings,
-  })
-}
-
-async function queueFcmRetry(
-  db: FirebaseFirestore.Firestore,
-  dispatchId: string,
-  responderUid: string,
-  nowMillis: number,
-): Promise<void> {
-  await db.collection('fcm_retry_queue').add({
-    dispatchId,
-    responderUid,
-    attemptCount: 0,
-    lastAttemptAt: nowMillis,
-    nextAttemptAt: nowMillis + 30_000,
-    originalError: 'fcm_network_error',
-    status: 'pending',
   })
 }
 
@@ -249,8 +225,10 @@ export async function dispatchResponderCore(
 
         await updateDispatchFcmResult(db, dispatchResult.dispatchId, fcmResult, fcm.warnings)
 
-        if (fcmResult === 'network_error') {
-          await queueFcmRetry(db, dispatchResult.dispatchId, deps.responderUid, nowMillis)
+        // Without a phone to ring, the office is told to call them.
+        if (fcmResult !== 'no_token') {
+          const { dispatchId } = dispatchResult
+          await keepRinging(db, { dispatchId, responderUid: deps.responderUid, at: nowMillis })
         }
 
         await writeCitizenFcmTracking(

@@ -1,10 +1,13 @@
 import {
   PEOPLE_POSITION_LABELS,
+  REPORT_TYPES_IN_FILIPINO,
   VULNERABLE_GROUP_LABELS,
   type DispatchLifeSafety,
   type Pin,
   type TeamNews,
 } from '@bantayog/shared-validators'
+import type { Words } from './filipino'
+import { currentLanguage, t, translated } from './language'
 import type { Job, Stage } from '../data/job'
 import type { Update } from '../data/outbox'
 
@@ -17,42 +20,49 @@ const TYPES: Record<string, string> = {
   other: 'Emergency',
 }
 
-export function typeName(type: string): string {
+/** For the office, which reads English. */
+export function englishType(type: string): string {
   const words = TYPES[type] ?? type.replaceAll('_', ' ')
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
+export const typeName = (type: string): string =>
+  (currentLanguage() === 'fil' ? REPORT_TYPES_IN_FILIPINO[type] : undefined) ?? englishType(type)
 
 export const placeName = ({ barangay, town }: Pick<Job, 'barangay' | 'town'>) =>
-  [barangay, town].filter(Boolean).join(', ') || 'Place not known. Ask the office.'
+  [barangay, town].filter(Boolean).join(', ') || t('Place not known. Ask the office.')
 
 const list = (words: string[]) =>
-  words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words.at(-1) ?? ''}` : (words[0] ?? '')
+  words.length > 1
+    ? `${words.slice(0, -1).join(', ')} ${t('and')} ${words.at(-1) ?? ''}`
+    : (words[0] ?? '')
 
 /** "People are trapped and hurt" */
 export function dangerText({ trapped, injured }: Pick<DispatchLifeSafety, 'trapped' | 'injured'>) {
-  const how = [trapped && 'trapped', injured && 'hurt'].filter((word) => word !== false)
-  return how.length > 0 ? `People are ${list(how)}` : 'People may need help'
+  if (trapped && injured) return t('People are trapped and hurt')
+  if (trapped) return t('People are trapped')
+  return injured ? t('People are hurt') : t('People may need help')
 }
 
 /** "4 people. Children and pregnant. On the roof" */
 export function peopleText(people: DispatchLifeSafety): string {
   const { peopleNeedingHelp: count, vulnerableGroups = [], peoplePosition } = people
   return [
-    count !== undefined && (count === 1 ? '1 person' : `${String(count)} people`),
-    vulnerableGroups.length > 0 && list(vulnerableGroups.map((g) => VULNERABLE_GROUP_LABELS[g])),
-    peoplePosition && PEOPLE_POSITION_LABELS[peoplePosition],
+    count !== undefined && (count === 1 ? t('1 person') : t('{count} people', { count })),
+    vulnerableGroups.length > 0 &&
+      list(vulnerableGroups.map((g) => translated(VULNERABLE_GROUP_LABELS[g]))),
+    peoplePosition && translated(PEOPLE_POSITION_LABELS[peoplePosition]),
   ]
     .filter(Boolean)
     .join('. ')
 }
 
-export const PIN_DOUBT: Record<Exclude<Pin, 'exact'>, string> = {
+export const PIN_DOUBT: Record<Exclude<Pin, 'exact'>, Words> = {
   caller: 'The pin shows the caller, not the people.',
   town: 'The pin shows only the middle of the town.',
   disputed: 'Callers named different places.',
 }
 
-const NEWS: Record<TeamNews, string> = {
+const NEWS: Record<TeamNews, Words> = {
   trapped: 'People are trapped now',
   hurt: 'People are hurt now',
   taken_out: 'The report of people in danger was about another place',
@@ -61,13 +71,13 @@ const NEWS: Record<TeamNews, string> = {
   unsure: 'The pin may be wrong',
   landmark: 'We know more about the place',
 }
-export const newsText = (what: TeamNews[]) => what.map((one) => NEWS[one])
+export const newsText = (what: TeamNews[]) => what.map((one) => t(NEWS[one]))
 
-export const STAGE_NAME: Record<Stage, string> = {
+const STAGE_NAMES: Record<Stage, Words> = {
   asked: 'Waiting for your answer',
   said_yes: 'You said yes',
-  on_the_way: 'You are on the way',
-  at_scene: 'You are at the scene',
+  on_the_way: 'On the way',
+  at_scene: 'At the scene',
   finished: 'You finished',
   said_no: 'You said no',
   stopped: 'You could not finish',
@@ -75,56 +85,65 @@ export const STAGE_NAME: Record<Stage, string> = {
   someone_else: 'Someone else is going',
   too_late: 'The time to answer ran out',
 }
+export const stageName = (stage: Stage) => t(STAGE_NAMES[stage])
 
 /** What is being told, as the responder would say it. */
 export function updateText(update: Update): string {
   switch (update.kind) {
     case 'accept':
-      return "I'm going"
+      return t("I'm going")
     case 'step':
-      return update.to === 'on_scene' ? "I'm here" : 'I left'
+      return update.to === 'on_scene' ? t("I'm here") : t('I left')
     case 'finish':
-      return `Finished: ${update.summary}`
+      return t('Finished: {how}', { how: translated(update.summary) })
     case 'decline':
-      return `I can't go: ${update.reason}`
+      return t("I can't go: {why}", { why: translated(update.reason) })
     case 'stop':
-      return `I can't go on: ${update.reason}`
+      return t("I can't go on: {why}", { why: translated(update.reason) })
     case 'backup':
-      return `Send more help: ${update.reason}`
+      return t('Send more help: {what}', { what: translated(update.reason) })
     case 'say':
-      return update.text
+      return translated(update.text)
+    case 'seen':
+      return t('I saw the change')
     case 'sos':
-      return 'SOS'
+      return t('SOS')
     case 'report':
-      return `I saw: ${typeName(update.seen.reportType)}`
+      return t('I saw: {what}', { what: typeName(update.seen.reportType) })
+    case 'duty':
+      return update.duty === 'available'
+        ? t("I'm ready")
+        : t("I can't be sent: {why}", { why: translated(update.reason ?? '') })
   }
 }
 
-// Every choice is a whole answer: one tap, and nothing to write.
+// Every choice is a whole answer: one tap, and nothing to write. They are typed, so
+// that each one is also there in Filipino.
 
 /** The caller is told these words, so they must make sense to both. */
-export const FINISHES = [
+export const FINISHES: Words[] = [
   'Everyone here was helped',
   'Taken to the hospital',
   'The danger is over',
   'Handed over to another team',
   'Nobody and nothing was found here',
 ]
-export const CANNOT_GO = ['On another job', 'Too far away', 'No vehicle', 'Not fit to work']
-export const CANNOT_GO_ON = [
+export const ON_ANOTHER_JOB: Words = 'On another job'
+export const CANNOT_GO: Words[] = ['Too far away', 'No vehicle', 'Not fit to work']
+export const CANNOT_GO_ON: Words[] = [
   'The road is blocked',
   'Too dangerous',
   'Vehicle broke down',
   'Called to another job',
 ]
-export const MORE_HELP = [
+export const MORE_HELP: Words[] = [
   'Ambulance',
   'Firefighters',
   'Police',
   'Rescue boat or tools',
   'More people',
 ]
-export const TO_SAY = [
+export const TO_SAY: Words[] = [
   'The road is blocked. We look for another way',
   'There are more people than we were told',
   'We cannot find the place',
@@ -134,12 +153,12 @@ export const TO_SAY = [
 const HOUR = 60
 export function ago(at: number, now: number): string {
   const minutes = Math.floor((now - at) / 60_000)
-  if (minutes < 1) return 'just now'
-  if (minutes < HOUR) return `${String(minutes)} min ago`
+  if (minutes < 1) return t('just now')
+  if (minutes < HOUR) return t('{n} min ago', { n: minutes })
   const hours = Math.floor(minutes / HOUR)
-  if (hours < 24) return `${String(hours)} h ago`
+  if (hours < 24) return t('{n} h ago', { n: hours })
   const days = Math.floor(hours / 24)
-  return days === 1 ? 'yesterday' : `${String(days)} days ago`
+  return days === 1 ? t('yesterday') : t('{n} days ago', { n: days })
 }
 
 export const clock = (at: number) =>

@@ -144,19 +144,33 @@ describe('triggerSosCore', () => {
     })
   })
 
-  it('rejects when dispatch is not active', async () => {
-    await seedDispatchActive(testEnv!, 'dispatch-3', 'report-3', 'r1', 'pending')
-    await seedActiveAccount(testEnv!, {
-      uid: 'r1',
-      role: 'responder',
-      municipalityId: 'daet',
-    })
+  it.each(['pending', 'cancelled', 'superseded', 'needs_admin', 'resolved', 'unable_to_complete'])(
+    'gets through although the job is %s: the person may still be out there',
+    async (status) => {
+      const lastStatusAt = Date.now() - 11 * 60 * 60 * 1000
+      await seedDispatchActive(testEnv!, 'dispatch-3', 'report-3', 'r1', status, { lastStatusAt })
+      await testEnv!.withSecurityRulesDisabled(async (ctx) => {
+        const db = ctx.firestore() as unknown as Firestore
+        await triggerSosCore(db, {
+          dispatchId: 'dispatch-3',
+          actor: { uid: 'r1', claims: { role: 'responder', municipalityId: 'daet' } },
+          now: Timestamp.now(),
+        })
+        const dispatch = (await db.collection('dispatches').doc('dispatch-3').get()).data()
+        expect(dispatch).toMatchObject({ sosOpen: true, sosByUid: 'r1', status })
+      })
+    },
+  )
 
+  it('rejects a job that was over long ago', async () => {
+    const long = Date.now() - 13 * 60 * 60 * 1000
+    const times = { dispatchedAt: long, statusUpdatedAt: long, lastStatusAt: long }
+    await seedDispatchActive(testEnv!, 'dispatch-5', 'report-5', 'r1', 'resolved', times)
     await testEnv!.withSecurityRulesDisabled(async (ctx) => {
       const db = ctx.firestore() as unknown as Firestore
       await expect(
         triggerSosCore(db, {
-          dispatchId: 'dispatch-3',
+          dispatchId: 'dispatch-5',
           actor: { uid: 'r1', claims: { role: 'responder', municipalityId: 'daet' } },
           now: Timestamp.now(),
         }),

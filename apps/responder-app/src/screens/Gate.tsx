@@ -4,6 +4,7 @@ import { CloudOff, LoaderCircle, LogOut, Phone, RotateCw, ShieldX } from 'lucide
 import { useAuth } from '@bantayog/shared-ui'
 import { Button, ButtonLink } from '../components/ui'
 import type { Account } from '../data/account'
+import { t } from '../lib/language'
 import styles from './Page.module.css'
 
 const SLOW_MS = 5_000
@@ -29,12 +30,12 @@ function Checking() {
   return (
     <main className={styles.page}>
       <LoaderCircle size={48} aria-hidden="true" />
-      <h1 role="status">Opening…</h1>
+      <h1 role="status">{t('Opening…')}</h1>
       {isSlow && (
         <>
-          <p className={styles.text}>The signal is weak. It keeps trying.</p>
+          <p className={styles.text}>{t('The signal is weak. It keeps trying.')}</p>
           <ButtonLink look="call" icon={Phone} href="tel:911">
-            Call 911
+            {t('Call 911')}
           </ButtonLink>
         </>
       )}
@@ -49,20 +50,20 @@ function Closed({ isResponder }: { isResponder: boolean }) {
     <main className={styles.page}>
       <Icon size={56} aria-hidden="true" />
       <h1 role="alert">
-        {isResponder ? 'No signal to check your account' : 'This account is not a responder'}
+        {isResponder ? t('No signal to check your account') : t('This account is not a responder')}
       </h1>
       <p className={styles.text}>
         {isResponder
-          ? 'The first time on this phone needs signal. After that it opens without.'
-          : 'Ask your agency to add you, or sign in with another account.'}
+          ? t('The first time on this phone needs signal. After that it opens without.')
+          : t('Ask your agency to add you, or sign in with another account.')}
       </p>
       {isResponder && (
         <Button look="go" icon={RotateCw} onClick={() => void refreshClaims()}>
-          Try again
+          {t('Try again')}
         </Button>
       )}
       <Button icon={LogOut} onClick={() => void signOut()}>
-        Use another account
+        {t('Use another account')}
       </Button>
     </main>
   )

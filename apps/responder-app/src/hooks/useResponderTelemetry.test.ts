@@ -39,7 +39,7 @@ describe('useResponderTelemetry', () => {
     mockSet.mockResolvedValue(undefined)
     mockSetDoc.mockResolvedValue(undefined)
     mockGetBatteryPercentage.mockResolvedValue(100)
-    mockStartTracking.mockImplementation((_dispatchId, handler) => {
+    mockStartTracking.mockImplementation((handler) => {
       // Simulate two location updates — fast then slow — so interval throttling is exercised
       handler({ lat: 14.0, lng: 122.0, accuracy: 10, speed: 5.0, capturedAt: Date.now() })
       setTimeout(() => {
@@ -49,18 +49,18 @@ describe('useResponderTelemetry', () => {
     })
   })
 
-  it('starts tracking when uid, dispatchId, and active status are present', async () => {
+  it('starts tracking when uid and dispatchId are present', async () => {
     renderHook(() => {
-      useResponderTelemetry('uid-1', 'disp-1', 'en_route')
+      useResponderTelemetry('uid-1', 'disp-1')
     })
     await vi.waitFor(() => {
-      expect(mockStartTracking).toHaveBeenCalledWith('disp-1', expect.any(Function))
+      expect(mockStartTracking).toHaveBeenCalledWith(expect.any(Function), expect.any(Function))
     })
   })
 
   it('writes location and lastTelemetryAt to RTDB and Firestore', async () => {
     renderHook(() => {
-      useResponderTelemetry('uid-1', 'disp-1', 'en_route')
+      useResponderTelemetry('uid-1', 'disp-1')
     })
     await vi.waitFor(() => {
       expect(mockSet).toHaveBeenCalled()
@@ -70,7 +70,7 @@ describe('useResponderTelemetry', () => {
 
   it('does not write again within the interval window (throttling)', async () => {
     renderHook(() => {
-      useResponderTelemetry('uid-1', 'disp-1', 'en_route')
+      useResponderTelemetry('uid-1', 'disp-1')
     })
     await vi.waitFor(() => {
       // First (moving) handler writes to responder_locations AND responder_index
@@ -81,19 +81,17 @@ describe('useResponderTelemetry', () => {
     expect(mockSet).toHaveBeenCalledTimes(2)
   })
 
-  it('stops tracking when status changes to non-active', async () => {
+  it('stops tracking when there is no job any more', async () => {
     const { rerender } = renderHook(
-      ({ status }: { status: string }) => {
-        useResponderTelemetry('uid-1', 'disp-1', status)
+      (job?: string) => {
+        useResponderTelemetry('uid-1', job)
       },
-      {
-        initialProps: { status: 'en_route' },
-      },
+      { initialProps: 'disp-1' },
     )
     await vi.waitFor(() => {
       expect(mockStartTracking).toHaveBeenCalled()
     })
-    rerender({ status: 'resolved' })
+    rerender()
     await vi.waitFor(() => {
       expect(mockStopTracking).toHaveBeenCalled()
     })

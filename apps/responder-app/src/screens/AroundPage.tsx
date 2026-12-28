@@ -10,6 +10,7 @@ import { useJobs } from '../data/Jobs'
 import { useMyPlace, type Place } from '../hooks/useMyPlace'
 import { useNow } from '../hooks/useNow'
 import { usePublicFeed, type PublicFeedItem } from '../hooks/usePublicFeed'
+import { t } from '../lib/language'
 import { ago, distance, placeName, typeName } from '../lib/words'
 import { Frame } from './Frame'
 import styles from './Page.module.css'
@@ -40,12 +41,13 @@ export function AroundPage() {
 
   const pins = useMemo<Pin[]>(
     () => [
-      ...(here ? [{ ...here, name: 'You', kind: 'me' as const }] : []),
-      ...open.flatMap(({ location, type }) =>
-        location
-          ? [{ ...location, name: `Your job: ${typeName(type)}`, kind: 'job' as const }]
-          : [],
-      ),
+      ...(here ? [{ ...here, name: t('You'), kind: 'me' as const }] : []),
+      ...open.flatMap(({ location, type, now: stage }) => {
+        // Not theirs before they said yes.
+        const words = stage === 'asked' ? 'Another call: {what}' : 'Your job: {what}'
+        const name = t(words, { what: typeName(type) })
+        return location ? [{ ...location, name, kind: 'job' as const }] : []
+      }),
       ...seen.flatMap(({ publicLocation, reportType }) =>
         publicLocation
           ? [{ ...publicLocation, name: typeName(reportType), kind: 'other' as const }]
@@ -57,22 +59,24 @@ export function AroundPage() {
 
   return (
     <Frame>
-      <h1>Around me</h1>
+      <h1>{t('Around me')}</h1>
       <PinMap pins={pins} />
       <Link to="/alerts">
-        <Notice icon={Bell}>Official warnings</Notice>
+        <Notice icon={Bell}>{t('Official warnings')}</Notice>
       </Link>
-      <h2>Confirmed emergencies</h2>
+      <h2>{t('Confirmed emergencies')}</h2>
       {error !== null && (
         <Notice tone="warn" icon={CloudOff} role="alert">
-          These could not be loaded.
+          {t('These could not be loaded.')}
         </Notice>
       )}
       {seen.length === 0 && error === null && (
         <p className={styles.text}>
           {loading
-            ? 'Loading…'
-            : 'The office has confirmed none in public. That does not mean that nothing is happening.'}
+            ? t('Loading…')
+            : t(
+                'The office has confirmed none in public. That does not mean that nothing is happening.',
+              )}
         </p>
       )}
       <ul className={styles.list}>
@@ -86,7 +90,7 @@ export function AroundPage() {
               })}
             </span>
             <span className={styles.soft}>
-              {km !== null && `${distance(km)} from you. `}
+              {km !== null && `${t('{distance} from you', { distance: distance(km) })}. `}
               {ago(submittedAtMillis, now)}
             </span>
           </li>
@@ -139,5 +143,5 @@ function PinMap({ pins }: { pins: Pin[] }) {
     wasMoved.current = false
   }, [pins])
 
-  return <div ref={box} className={styles.map} role="application" aria-label="Map" />
+  return <div ref={box} className={styles.map} role="application" aria-label={t('Map')} />
 }

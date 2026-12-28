@@ -8,6 +8,7 @@ import {
 import { useAccount } from './data/account'
 import { Interrupts } from './job/Interrupts'
 import { JobPage, SosPage } from './job/JobPage'
+import { useLanguage } from './lib/language'
 import { LoginPage } from './pages/LoginPage'
 import { TotpEnrollmentPage } from './pages/TotpEnrollmentPage'
 import { AroundPage } from './screens/AroundPage'
@@ -60,5 +61,6 @@ const router = createBrowserRouter([
 ])
 
 export function AppRouter() {
-  return <RouterProvider router={router} />
+  // Drawn again from the start when the language changes: words are read once.
+  return <RouterProvider key={useLanguage()} router={router} />
 }

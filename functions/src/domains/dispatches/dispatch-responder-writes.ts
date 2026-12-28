@@ -86,6 +86,7 @@ export function writeDispatchDocs(args: WriteDispatchDocsArgs): void {
     reportId: deps.reportId,
     responderUid: deps.responderUid,
     reporterPhone: brief.reporterPhone,
+    callerWords: brief.callerWords,
   })
 
   if (request) {

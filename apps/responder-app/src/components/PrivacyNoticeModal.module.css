@@ -21,13 +21,13 @@
   border-radius: 20px;
   background: var(--card);
   color: var(--text);
-  font-size: 17px;
+  font-size: 1.0625rem;
   line-height: 1.45;
 }
 
 .paper h2 {
   margin: 0;
-  font-size: 22px;
+  font-size: 1.375rem;
   line-height: 1.2;
 }
 

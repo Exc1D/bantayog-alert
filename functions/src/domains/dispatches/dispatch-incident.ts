@@ -1,4 +1,8 @@
-import type { DispatchIncident, ReportPlace } from '@bantayog/shared-validators'
+import {
+  REPORT_TYPES_IN_FILIPINO,
+  type DispatchIncident,
+  type ReportPlace,
+} from '@bantayog/shared-validators'
 
 /**
  * What and where, for the responder's agency: it cannot read the report.
@@ -20,6 +24,14 @@ export function dispatchIncident(
   }
 }
 
+interface Alert {
+  title: string
+  body: string
+  fil: { title: string; body: string }
+}
+
+const sentences = (...words: (string | false | undefined)[]) => words.filter(Boolean).join('. ')
+
 /**
  * What a sleeping responder reads first: is anybody in danger, what is it, where.
  * One wording for the call, for a handover and for a second try.
@@ -27,29 +39,51 @@ export function dispatchIncident(
 export function callAlert(
   incident: DispatchIncident | undefined,
   lifeSafety: { trapped?: unknown; injured?: unknown } | undefined,
-): { title: string; body: string } {
-  const danger = [lifeSafety?.trapped === true && 'trapped', lifeSafety?.injured === true && 'hurt']
-    .filter(Boolean)
-    .join(' and ')
+): Alert {
+  const isTrapped = lifeSafety?.trapped === true
+  const isHurt = lifeSafety?.injured === true
+  const danger = [isTrapped && 'trapped', isHurt && 'hurt'].filter(Boolean).join(' and ')
+  const panganib = [isTrapped && 'na-trap', isHurt && 'nasaktan'].filter(Boolean).join(' at ')
+  const landmark = incident?.landmark
   return {
     title: danger ? `Can you go? People are ${danger}` : 'Can you go?',
-    body: [
+    body: sentences(
       incident && describeIncident(incident),
-      incident?.landmark && `Near: ${incident.landmark}`,
-    ]
-      .filter(Boolean)
-      .concat('Open the app to answer.')
-      .join('. '),
+      landmark && `Near: ${landmark}`,
+      'Open the app to answer.',
+    ),
+    fil: {
+      title: panganib ? `Makakapunta ka ba? May ${panganib}` : 'Makakapunta ka ba?',
+      body: sentences(
+        incident && describeInFilipino(incident),
+        landmark && `Malapit sa: ${landmark}`,
+        'Buksan ang app para sumagot.',
+      ),
+    },
   }
 }
 
+const placeOf = ({ barangayId, municipalityLabel }: DispatchIncident) =>
+  [barangayId, municipalityLabel].filter(Boolean).join(', ')
+
+/** Where the stored word alone would say nothing: "Other in Daet". */
+const CLEARER: Record<string, string> = {
+  other: 'Emergency',
+  medical: 'Medical emergency',
+  structural: 'Damaged building',
+  security: 'Crime or disturbance',
+}
+
 /** "Road blocked in Bagasbas, Daet" */
-export function describeIncident({
-  reportType,
-  barangayId,
-  municipalityLabel,
-}: DispatchIncident): string {
-  const type = reportType.replaceAll('_', ' ')
-  const place = [barangayId, municipalityLabel].filter(Boolean).join(', ')
+export function describeIncident(incident: DispatchIncident): string {
+  const type = CLEARER[incident.reportType] ?? incident.reportType.replaceAll('_', ' ')
+  const place = placeOf(incident)
   return type.charAt(0).toUpperCase() + type.slice(1) + (place ? ` in ${place}` : '')
+}
+
+/** "Baha sa Bagasbas, Daet" */
+export function describeInFilipino(incident: DispatchIncident): string {
+  const place = placeOf(incident)
+  const type = REPORT_TYPES_IN_FILIPINO[incident.reportType] ?? 'Emergency'
+  return type + (place ? ` sa ${place}` : '')
 }

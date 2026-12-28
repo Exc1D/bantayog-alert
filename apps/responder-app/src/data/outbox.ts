@@ -1,4 +1,5 @@
 import type { AdvanceDispatchTarget } from '@bantayog/shared-validators'
+import type { Duty } from './useMe'
 
 /**
  * Every tap a responder makes for the office goes through here. It is written on
@@ -16,6 +17,10 @@ export type Update =
   | { kind: 'backup'; reason: string }
   | { kind: 'say'; text: string }
   | { kind: 'sos' }
+  /** They read what the office changed. */
+  | { kind: 'seen'; newsAt: number }
+  /** Whether they can be sent. It belongs to no job. */
+  | { kind: 'duty'; duty: Duty; reason?: string }
   /** Another emergency they saw. It belongs to no job. */
   | { kind: 'report'; seen: Seen }
 
@@ -46,13 +51,20 @@ export type Send = (saved: Saved) => Promise<unknown>
 const STORE = 'bantayog.responder.outbox'
 
 /** These follow from each other: once one is refused, the next makes no sense. */
-const isStep = ({ kind }: Update) => !['backup', 'say', 'sos', 'report'].includes(kind)
+const STEPS: readonly Update['kind'][] = ['accept', 'step', 'finish', 'decline', 'stop']
+const isStep = ({ kind }: Update) => STEPS.includes(kind)
+
+/** What must arrive in order: the steps of one job, and going on and off duty. */
+function lineOf({ update, dispatchId }: Saved): string | null {
+  if (update.kind === 'duty') return 'duty'
+  return isStep(update) ? dispatchId : null
+}
 
 const NO = ['failed-precondition', 'permission-denied', 'not-found', 'invalid-argument']
-const SAID_NO = new Set([...NO, 'already-exists'].map((code) => `functions/${code}`))
+const SAID_NO = new Set([...NO, 'already-exists'])
 
 function isNo(err: unknown): boolean {
-  return SAID_NO.has(String((err as { code?: unknown } | null)?.code))
+  return SAID_NO.has(String((err as { code?: unknown } | null)?.code).replace('functions/', ''))
 }
 
 const officeHasIt = ({ update }: Saved, err: unknown) =>
@@ -130,15 +142,21 @@ export function createOutbox({ send, now = Date.now }: { send: Send; now?: () =>
     }
   }
 
-  /** The oldest of the steps of each job. The rest does not wait for anything. */
+  /** The oldest of each line. An SOS, and what they saw, does not wait for anything. */
   function next(uid: string, tried: Set<string>): Saved[] {
     const lines = new Set<string>()
-    const done = { has: (id: string) => tried.has(id) || onTheWay.has(id) }
-    return of(uid, false).filter((one) => {
-      if (!isStep(one.update)) return !done.has(one.id)
-      if (lines.has(one.dispatchId)) return false
-      lines.add(one.dispatchId)
-      return !done.has(one.id) && one.heldUntil <= now()
+    const waiting = of(uid, false)
+    const saidYes = waiting.filter(({ update }) => update.kind === 'accept')
+    return waiting.filter((one) => {
+      const isFree = !tried.has(one.id) && !onTheWay.has(one.id) && one.heldUntil <= now()
+      const line = lineOf(one)
+      // More help is only for someone who said yes, and the office must know that first.
+      const isEarly =
+        one.update.kind === 'backup' && saidYes.some((yes) => yes.dispatchId === one.dispatchId)
+      if (line === null) return isFree && !isEarly
+      if (lines.has(line)) return false
+      lines.add(line)
+      return isFree
     })
   }
 
@@ -174,10 +192,11 @@ export function createOutbox({ send, now = Date.now }: { send: Send; now?: () =>
     send: (uid: string) => sendAll(uid),
     waiting: (uid: string) => of(uid, false),
     refused: (uid: string) => of(uid, true),
+    /** They read what was refused. An SOS is never put away like that. */
     forget: (uid: string, dispatchId: string) => {
-      change((all) =>
-        all.filter((one) => one.uid !== uid || one.dispatchId !== dispatchId || !one.isRefused),
-      )
+      const isRead = (one: Saved) =>
+        one.uid === uid && one.dispatchId === dispatchId && one.isRefused
+      change((all) => all.filter((one) => one.update.kind === 'sos' || !isRead(one)))
     },
     subscribe: (listener: () => void) => {
       listeners.add(listener)

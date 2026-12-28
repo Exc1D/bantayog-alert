@@ -1,16 +1,9 @@
 import type { Firestore } from 'firebase-admin/firestore'
 import type { DispatchDoc } from '@bantayog/shared-validators'
 import { callAlert } from './dispatch-incident.js'
-import { sendFcmToResponder, type FcmSendResult } from '../ops/fcm-send.js'
-
-type FcmResult = 'sent' | 'no_token' | 'network_error' | 'sent_with_invalid_tokens'
-
-function mapFcmResult(fcm: FcmSendResult): FcmResult {
-  if (fcm.warnings.includes('fcm_no_token')) return 'no_token'
-  if (fcm.warnings.includes('fcm_network_error')) return 'network_error'
-  if (fcm.warnings.length > 0) return 'sent_with_invalid_tokens'
-  return 'sent'
-}
+import { keepRinging } from './retry-fcm-delivery.js'
+import { sendFcmToResponder } from '../ops/fcm-send.js'
+import { mapFcmResult, type FcmResult } from '../ops/fcm-result.js'
 
 export interface NotifyReassignedResponderInput {
   /** Stable per handover, so a retry overwrites its records instead of adding more. */
@@ -40,7 +33,6 @@ export async function notifyReassignedResponder(
   const fcmResult = mapFcmResult(fcm)
   const fcmWarnings = fcm.warnings
   const notificationEventId = `${key}_notification`
-  const retryQueueId = `${key}_retry`
 
   await db.collection('dispatch_events').doc(notificationEventId).set({
     type: 'notification_attempted',
@@ -57,19 +49,8 @@ export async function notifyReassignedResponder(
 
   await db.collection('dispatches').doc(dispatchId).update({ fcmResult, fcmWarnings })
 
-  if (fcmResult === 'network_error') {
-    await db
-      .collection('fcm_retry_queue')
-      .doc(retryQueueId)
-      .set({
-        dispatchId,
-        responderUid: responder.uid,
-        attemptCount: 0,
-        lastAttemptAt: nowMillis,
-        nextAttemptAt: nowMillis + 30_000,
-        originalError: 'fcm_network_error',
-        status: 'pending',
-      })
+  if (fcmResult !== 'no_token') {
+    await keepRinging(db, { dispatchId, responderUid: responder.uid, at: nowMillis })
   }
 
   return { fcmResult, fcmWarnings }

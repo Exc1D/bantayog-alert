@@ -4,6 +4,7 @@ import { Bell, CloudOff, LoaderCircle, Map, Menu, Moon, Sun, User, Wifi } from '
 import { useJobs } from '../data/Jobs'
 import type { Line } from '../data/useOpenJobs'
 import { currentLook, setLook } from '../lib/look'
+import { t } from '../lib/language'
 import { Button, Sheet } from './ui'
 import styles from './StatusBar.module.css'
 
@@ -11,7 +12,7 @@ const LINES = {
   live: { icon: Wifi, words: 'Connected' },
   checking: { icon: LoaderCircle, words: 'Connecting…' },
   lost: { icon: CloudOff, words: 'No signal. Taps are saved' },
-} satisfies Record<Line, unknown>
+} as const satisfies Record<Line, unknown>
 
 /** On top of every screen: can the office and I hear each other? */
 export function StatusBar({ menu = false }: { menu?: boolean }) {
@@ -23,12 +24,12 @@ export function StatusBar({ menu = false }: { menu?: boolean }) {
     <header className={styles.bar}>
       <span className={`${styles.line ?? ''} ${styles[line] ?? ''}`} role="status">
         <Icon size={20} strokeWidth={2.6} aria-hidden="true" />
-        {words}
+        {t(words)}
       </span>
       <button
         type="button"
         className={styles.tool}
-        aria-label={other === 'sun' ? 'Brighter, for sunlight' : 'Darker, for the night'}
+        aria-label={other === 'sun' ? t('Brighter, for sunlight') : t('Darker, for the night')}
         onClick={() => {
           setLook(other)
           setLookNow(other)
@@ -45,7 +46,7 @@ const PAGES = [
   { to: '/around', icon: Map, words: 'What happens around me' },
   { to: '/alerts', icon: Bell, words: 'Official warnings' },
   { to: '/me', icon: User, words: 'Me and my past jobs' },
-]
+] as const
 
 function MoreMenu() {
   const navigate = useNavigate()
@@ -55,7 +56,7 @@ function MoreMenu() {
       <button
         type="button"
         className={styles.tool}
-        aria-label="Other pages"
+        aria-label={t('Other pages')}
         onClick={() => {
           setIsOpen(true)
         }}
@@ -64,14 +65,14 @@ function MoreMenu() {
       </button>
       {isOpen && (
         <Sheet
-          title="Your job stays open"
+          title={t('Your job stays open')}
           onClose={() => {
             setIsOpen(false)
           }}
         >
           {PAGES.map(({ to, icon, words }) => (
             <Button key={to} start icon={icon} onClick={() => void navigate(to)}>
-              {words}
+              {t(words)}
             </Button>
           ))}
         </Sheet>

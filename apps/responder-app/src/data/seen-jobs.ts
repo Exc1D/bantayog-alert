@@ -4,13 +4,23 @@ import type { Job } from './job'
 const isJob = (value: unknown): value is Job =>
   typeof value === 'object' && value !== null && 'id' in value && 'stage' in value
 
-/** The open jobs as the office last told them. Shown at once, long before there is a line. */
-export const rememberedJobs = (uid: string): Job[] => {
-  const saved = recall(`open:${uid}`)
+const jobsIn = (store: string): Job[] => {
+  const saved = recall(store)
   return Array.isArray(saved) ? saved.filter(isJob) : []
 }
+const saveJobs = (store: string, jobs: Job[]) => {
+  remember(store, jobs.length > 0 ? jobs : null)
+}
+
+/** The open jobs as the office last told them. Shown at once, long before there is a line. */
+export const rememberedJobs = (uid: string) => jobsIn(`open:${uid}`)
 export const rememberJobs = (uid: string, jobs: Job[]) => {
-  remember(`open:${uid}`, jobs.length > 0 ? jobs : null)
+  saveJobs(`open:${uid}`, jobs)
+}
+
+export const rememberedSosJobs = (uid: string) => jobsIn(`sos-jobs:${uid}`)
+export const rememberSosJobs = (uid: string, jobs: Job[]) => {
+  saveJobs(`sos-jobs:${uid}`, jobs)
 }
 
 /**

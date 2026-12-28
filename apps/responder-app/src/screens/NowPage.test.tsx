@@ -1,0 +1,66 @@
+import '@testing-library/jest-dom/vitest'
+import { expect, it, vi } from 'vitest'
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
+
+const now = vi.hoisted(() => ({
+  me: null as object | null,
+  line: 'live',
+  reach: 'yes',
+  setDuty: vi.fn(),
+  turnOn: vi.fn(),
+}))
+vi.mock('../data/Jobs', () => ({ useJobs: () => ({ open: [], loose: [], line: now.line }) }))
+vi.mock('../data/Reach', () => ({ useReach: () => ({ state: now.reach, turnOn: now.turnOn }) }))
+vi.mock('../data/useMe', () => ({
+  useMe: () => ({ me: now.me, setDuty: now.setDuty }),
+}))
+vi.mock('../hooks/useOffice', () => ({ useOffice: () => ({ name: 'the office', phone: '1' }) }))
+vi.mock('../hooks/useOfficialAlerts', () => ({ useOfficialAlerts: () => ({ alerts: [] }) }))
+vi.mock('../data/office', () => ({ lastTold: () => 'told' }))
+vi.mock('../job/JobScreen', () => ({ JobScreen: () => null }))
+vi.mock('./Frame', () => ({ Frame: ({ children }: { children: React.ReactNode }) => children }))
+
+const { NowPage } = await import('./NowPage')
+
+const ME = { townId: 'daet', duty: 'available' }
+function show(more: Partial<typeof now> = {}) {
+  Object.assign(now, { me: ME, line: 'live', reach: 'yes' }, more)
+  return render(
+    <MemoryRouter>
+      <NowPage uid="u" />
+    </MemoryRouter>,
+  )
+}
+const title = () => screen.getByRole('heading', { level: 1 }).textContent
+
+it('says "you can be called" only when phone, line and office all say so', () => {
+  const cases: [Partial<typeof now>, string][] = [
+    [{}, 'You can be called'],
+    [{ me: null }, 'Checking…'],
+    [{ reach: 'checking' }, 'Checking…'],
+    [{ line: 'opening' }, 'Checking…'],
+    [{ line: 'lost' }, 'No signal'],
+    [{ reach: 'denied' }, 'This phone will not ring'],
+    [{ reach: 'not_asked' }, 'This phone will not ring yet'],
+    [{ reach: 'broken' }, 'This phone may not ring'],
+    [{ me: { ...ME, duty: 'off_duty' } }, 'You are off duty'],
+  ]
+  for (const [more, words] of cases) {
+    const { unmount } = show(more)
+    expect(title()).toBe(words)
+    unmount()
+  }
+})
+
+it('takes a break with a reason, and comes back with one tap', async () => {
+  const { unmount } = show()
+  await userEvent.click(screen.getByRole('button', { name: /can't be sent now/i }))
+  await userEvent.click(screen.getByRole('button', { name: 'My shift is over' }))
+  expect(now.setDuty).toHaveBeenCalledWith('off_duty', 'My shift is over')
+  unmount()
+  show({ me: { ...ME, duty: 'off_duty' } })
+  await userEvent.click(screen.getByRole('button', { name: "I'm ready again" }))
+  expect(now.setDuty).toHaveBeenLastCalledWith('available')
+})

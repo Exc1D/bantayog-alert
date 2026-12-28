@@ -18,17 +18,9 @@ import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
 import { getResponderCallableCorsOrigins } from '../shared/callable-config.js'
 import { mirrorDispatchStatusToReportInTransaction } from '../reports/dispatch-report-mirror.js'
-import { sendFcmToCitizen, type FcmSendResult } from '../ops/fcm-send.js'
+import { sendFcmToCitizen } from '../ops/fcm-send.js'
+import { mapFcmResult, type FcmResult } from '../ops/fcm-result.js'
 import { writeDispatchStatusEvent } from './dispatch-status-event.js'
-
-type FcmResult = 'sent' | 'no_token' | 'network_error' | 'sent_with_invalid_tokens'
-
-function mapFcmResult(fcm: FcmSendResult): FcmResult {
-  if (fcm.warnings.includes('fcm_no_token')) return 'no_token'
-  if (fcm.warnings.includes('fcm_network_error')) return 'network_error'
-  if (fcm.warnings.length > 0) return 'sent_with_invalid_tokens'
-  return 'sent'
-}
 
 function buildResolvedCitizenBody(resolutionSummary: string | undefined): string {
   const trimmed = resolutionSummary?.trim()

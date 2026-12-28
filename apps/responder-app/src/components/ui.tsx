@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type ComponentProps, type ReactNode } from 'react'
 import { X, type LucideIcon } from 'lucide-react'
+import { t, translated } from '../lib/language'
 import styles from './ui.module.css'
 
 const join = (...names: (string | false | undefined)[]) => names.filter(Boolean).join(' ')
@@ -32,6 +33,28 @@ export function Button({
       {Icon && <Icon size={26} strokeWidth={2.4} aria-hidden="true" />}
       <span>{children}</span>
     </button>
+  )
+}
+
+/** Longer than the second tap of a shaking hand, shorter than reading. */
+const STEADY_MS = 800
+
+/**
+ * For a button that comes up where another one was a moment ago. A tap that was
+ * meant for that one must not answer this question.
+ */
+export function SteadyButton({ onClick, ...rest }: LookProps & ComponentProps<'button'>) {
+  const since = useRef(Infinity)
+  useEffect(() => {
+    since.current = Date.now()
+  }, [])
+  return (
+    <Button
+      onClick={(event) => {
+        if (Date.now() - since.current >= STEADY_MS) onClick?.(event)
+      }}
+      {...rest}
+    />
   )
 }
 
@@ -88,7 +111,7 @@ export function Sheet({
       <div className={styles.choices}>
         {children}
         <Button icon={X} look="quiet" onClick={onClose}>
-          Go back
+          {t('Go back')}
         </Button>
       </div>
     </dialog>
@@ -105,7 +128,7 @@ export function Choices({ words, onPick }: { words: string[]; onPick: (word: str
         onPick(word)
       }}
     >
-      {word}
+      {translated(word)}
     </Button>
   ))
 }

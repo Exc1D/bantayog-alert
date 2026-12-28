@@ -76,6 +76,10 @@ describe('a team that is not needed any more is told', () => {
     expect(sent).toHaveBeenCalledExactlyOnceWith({
       uid: 'r1',
       title: 'Called off. You can stop.',
+      fil: {
+        title: 'Kanselado na. Puwede ka nang huminto.',
+        body: 'Sunog sa Bagasbas, Daet. Hindi ka na kailangan doon.',
+      },
       body: 'Fire in Bagasbas, Daet. You are not needed there any more.',
       data: { kind: 'called_off', dispatchId, reportId },
     })
@@ -124,6 +128,7 @@ describe('a team that is not needed any more is told', () => {
     expect(sent).toHaveBeenCalledWith({
       uid: 'r1',
       title: 'Someone else is going',
+      fil: expect.objectContaining({ title: 'Iba na ang pupunta' }),
       body: 'Fire in Bagasbas, Daet. You are not needed there any more.',
       data: { kind: 'called_off', dispatchId, reportId },
     })

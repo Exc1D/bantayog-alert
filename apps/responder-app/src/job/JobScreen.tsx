@@ -6,22 +6,27 @@ import {
   Flag,
   LoaderCircle,
   MapPin,
+  MapPinOff,
   MessageSquare,
   Navigation,
   Phone,
   type LucideIcon,
 } from 'lucide-react'
 import { StatusBar } from '../components/StatusBar'
-import { Button, ButtonLink, Choices, Notice, Sheet } from '../components/ui'
-import { UNDO_MS, useJobs, type JobNow } from '../data/Jobs'
+import { Button, ButtonLink, Choices, Notice, Sheet, SteadyButton } from '../components/ui'
+import { UNDO_MS, useJobs } from '../data/Jobs'
+import type { JobNow } from '../data/job'
 import type { Stage } from '../data/job'
 import type { Update } from '../data/outbox'
 import { useNow } from '../hooks/useNow'
 import { useOffice } from '../hooks/useOffice'
-import { useCallerPhone } from '../hooks/useCallerPhone'
+import { useCaller } from '../hooks/useCaller'
+import { tryPlaceAgain, usePlaceSent } from '../data/place-sent'
 import { directionsUrl } from '../lib/directions'
-import { clock, FINISHES, STAGE_NAME } from '../lib/words'
-import { Held, held } from './Held'
+import type { Words } from '../lib/filipino'
+import { t, translated } from '../lib/language'
+import { clock, FINISHES, stageName } from '../lib/words'
+import { Held, useHeld } from './Held'
 import { JobFacts } from './JobFacts'
 import { OtherJobs } from './OtherJobs'
 import { SosButton } from './SosButton'
@@ -32,11 +37,11 @@ import styles from './Job.module.css'
 /** One screen from "yes" to "done". The next step is always the green button. */
 export function JobScreen({ job }: { job: JobNow }) {
   const navigate = useNavigate()
-  const { tell, know } = useJobs()
+  const { tell, know, callForHelp } = useJobs()
   const now = useNow(1_000)
   const [sheet, setSheet] = useState<'tell' | 'finish' | null>(null)
 
-  const recent = held(job.waiting, now)
+  const recent = useHeld()
   const say = (update: Update) => {
     const canUndo = update.kind === 'stop' || update.kind === 'finish'
     tell(job.id, [update], canUndo ? { undoFor: UNDO_MS } : {})
@@ -56,6 +61,7 @@ export function JobScreen({ job }: { job: JobNow }) {
             know(job.id)
           }}
         />
+        <NoPlace />
         <JobFacts job={job} />
         <Reach key={job.id} job={job} />
         <Waiting saved={job.waiting} now={now} />
@@ -63,9 +69,10 @@ export function JobScreen({ job }: { job: JobNow }) {
       </main>
       <div className={styles.dock}>
         {recent.length > 0 ? (
-          <Held saved={recent} />
+          <Held saved={recent} jobId={job.id} />
         ) : (
           <NextStep
+            key={job.now}
             job={job}
             onFinish={() => {
               setSheet('finish')
@@ -79,12 +86,11 @@ export function JobScreen({ job }: { job: JobNow }) {
               setSheet('tell')
             }}
           >
-            Tell the office
+            {t('Tell the office')}
           </Button>
           <SosButton
             onSos={() => {
-              // Asked twice, it is still one SOS.
-              tell(job.id, [{ kind: 'sos' }])
+              callForHelp(job)
               void navigate(`/dispatches/${job.id}/sos`)
             }}
           />
@@ -92,7 +98,7 @@ export function JobScreen({ job }: { job: JobNow }) {
       </div>
       {sheet === 'tell' && <TellSheet onTell={say} onClose={close} />}
       {sheet === 'finish' && (
-        <Sheet title="How did it end?" onClose={close}>
+        <Sheet title={t('How did it end?')} onClose={close}>
           <FinishChoices
             onPick={(summary) => {
               say({ kind: 'finish', summary })
@@ -108,14 +114,15 @@ export function JobScreen({ job }: { job: JobNow }) {
 function FinishChoices({ onPick }: { onPick: (summary: string) => void }) {
   return (
     <>
-      <p className={styles.soft}>The caller is told this too.</p>
+      <p className={styles.soft}>{t('The caller is told this too.')}</p>
       <Choices words={FINISHES} onPick={onPick} />
       <OwnWords onDone={onPick} />
     </>
   )
 }
 
-const knownSince = (at: number) => `The office knows${at ? ` since ${clock(at)}` : ''}`
+const knownSince = (at: number) =>
+  at ? t('Office knows, {time}', { time: clock(at) }) : t('Office knows')
 
 /** Where I stand, and whether the office knows it. */
 function StageLine({ job, now: time }: { job: JobNow; now: number }) {
@@ -124,13 +131,13 @@ function StageLine({ job, now: time }: { job: JobNow; now: number }) {
   const [Icon, words] = isKnown
     ? [CheckCheck, knownSince(changedAt)]
     : slow(job.waiting, time).length > 0
-      ? [CloudOff, 'The office does not know yet']
-      : [LoaderCircle, 'Sending…']
+      ? [CloudOff, t('The office does not know yet')]
+      : [LoaderCircle, t('Sending…')]
   return (
     <p className={`${styles.stage ?? ''} ${isKnown ? (styles.known ?? '') : ''}`} role="status">
       <Icon size={20} strokeWidth={2.6} aria-hidden="true" />
       <span>
-        {STAGE_NAME[now]}. {words}
+        {stageName(now)}. {words}
       </span>
     </p>
   )
@@ -141,16 +148,18 @@ function Told({ job: { says, backupAt, backupWhat = 'more help' } }: { job: JobN
   if (!says && backupAt === undefined) return null
   return (
     <Notice tone="good" icon={CheckCheck} role="status">
-      The office has this from you:
+      {t('The office has this from you:')}
       <ul className={styles.said}>
         {backupAt !== undefined && (
           <li>
-            You need: {backupWhat} ({clock(backupAt)})
+            {t('You need: {what} ({time})', {
+              ...{ what: translated(backupWhat), time: clock(backupAt) },
+            })}
           </li>
         )}
         {says && (
           <li>
-            {says.text} ({clock(says.at)})
+            {translated(says.text)} ({clock(says.at)})
           </li>
         )}
       </ul>
@@ -158,9 +167,21 @@ function Told({ job: { says, backupAt, backupWhat = 'more help' } }: { job: JobN
   )
 }
 
+function NoPlace() {
+  const { isRefused } = usePlaceSent()
+  if (!isRefused) return null
+  return (
+    <Notice tone="warn" icon={MapPinOff} role="status">
+      {t('The office cannot see where you are. Allow location for this app.')}
+      <Button onClick={tryPlaceAgain}>{t('I allowed it')}</Button>
+    </Notice>
+  )
+}
+
+/** One word each: with the icon it says enough, and the address keeps its place. */
 function Reach({ job }: { job: JobNow }) {
   const office = useOffice(job.townId)
-  const caller = useCallerPhone(job.id)
+  const { phone: caller } = useCaller(job.id)
   const directions = directionsUrl(job)
   return (
     <div className={styles.tiles}>
@@ -172,23 +193,36 @@ function Reach({ job }: { job: JobNow }) {
           href={directions}
           target="_blank"
           rel="noreferrer"
+          aria-label={t('Route to the place')}
         >
-          Directions
+          {t('Route')}
         </ButtonLink>
       )}
       {caller && (
-        <ButtonLink look="call" icon={Phone} className={styles.tile} href={`tel:${caller}`}>
-          Call the caller
+        <ButtonLink
+          look="call"
+          icon={Phone}
+          className={styles.tile}
+          href={`tel:${caller}`}
+          aria-label={t('Call the caller')}
+        >
+          {t('Caller')}
         </ButtonLink>
       )}
-      <ButtonLink look="call" icon={Phone} className={styles.tile} href={`tel:${office.phone}`}>
-        Call {office.phone === '911' ? '911' : 'the office'}
+      <ButtonLink
+        look="call"
+        icon={Phone}
+        className={styles.tile}
+        href={`tel:${office.phone}`}
+        aria-label={office.phone === '911' ? t('Call 911') : t('Call the office')}
+      >
+        {office.phone === '911' ? '911' : t('Office')}
       </ButtonLink>
     </div>
   )
 }
 
-const STEPS: Partial<Record<Stage, { icon: LucideIcon; words: string }>> = {
+const STEPS: Partial<Record<Stage, { icon: LucideIcon; words: Words }>> = {
   said_yes: { icon: Navigation, words: "I'm on my way" },
   on_the_way: { icon: MapPin, words: "I'm here" },
   at_scene: { icon: Flag, words: "I'm done here" },
@@ -212,8 +246,8 @@ function NextStep({ job, onFinish }: { job: JobNow; onFinish: () => void }) {
     tell(job.id, updates, { undoFor: UNDO_MS })
   }
   return (
-    <Button look="go" icon={step.icon} onClick={go}>
-      {step.words}
-    </Button>
+    <SteadyButton look="go" icon={step.icon} onClick={go}>
+      {t(step.words)}
+    </SteadyButton>
   )
 }

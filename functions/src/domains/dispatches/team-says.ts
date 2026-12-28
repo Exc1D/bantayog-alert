@@ -1,5 +1,5 @@
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
-import { Timestamp, type Firestore } from 'firebase-admin/firestore'
+import { FieldValue, Timestamp, type DocumentData, type Firestore } from 'firebase-admin/firestore'
 import { z } from 'zod'
 import { BantayogError } from '@bantayog/shared-validators'
 import { adminDb } from '../../admin-init.js'
@@ -8,20 +8,36 @@ import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
 import { getResponderCallableCorsOrigins } from '../shared/callable-config.js'
 import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
 import { bantayogErrorToHttps, requireAuth } from '../shared/https-error.js'
-import { readActiveAssignedDispatch } from './assigned-dispatch.js'
+import { readRecentOwnDispatch } from './assigned-dispatch.js'
 import { writeTeamEvent } from './team-event.js'
 
-const schema = z
-  .object({
-    dispatchId: z.string().min(1).max(128),
-    text: z.string().trim().min(1).max(500),
-    /** When it was tapped. Without signal that can be long before it gets here. */
-    saidAt: z.number().int().positive(),
-    idempotencyKey: z.uuid(),
-  })
-  .strict()
+const common = {
+  dispatchId: z.string().min(1).max(128),
+  /** When it was tapped. Without signal that can be long before it gets here. */
+  saidAt: z.number().int().positive(),
+  idempotencyKey: z.uuid(),
+}
+const schema = z.union([
+  z.object({ ...common, text: z.string().trim().min(1).max(500) }).strict(),
+  // "I saw this", about the news with this time.
+  z.object({ ...common, sawNewsAt: z.number() }).strict(),
+])
 
 type TeamSaysDeps = z.infer<typeof schema> & { actor: { uid: string }; now: Timestamp }
+
+function said(text: string, at: number, dispatch: DocumentData) {
+  const { at: newest = 0 } = (dispatch.says ?? {}) as { at?: number }
+  // Two that waited for signal can arrive in any order. The newest one counts.
+  const changes = at >= newest ? { says: { text, at } } : null
+  return { type: 'team_says', reason: text, changes } as const
+}
+
+/** The office does not have to call them about it any more, unless more has changed since. */
+function saw(newsAt: number, at: number, dispatch: DocumentData) {
+  const isThisNews = (dispatch.tell as { at?: number } | undefined)?.at === newsAt
+  const changes = { sawNewsAt: at, ...(isThisNews && { tell: FieldValue.delete() }) }
+  return { type: 'team_saw', changes } as const
+}
 
 /**
  * A team tells the office what it sees: "The road is blocked". It goes on the
@@ -31,7 +47,7 @@ export async function teamSaysCore(
   db: Firestore,
   { now, ...payload }: TeamSaysDeps,
 ): Promise<{ status: 'said' }> {
-  const { dispatchId, text, saidAt, idempotencyKey, actor } = payload
+  const { dispatchId, saidAt, idempotencyKey, actor } = payload
   const at = Math.min(saidAt, now.toMillis())
   const { result } = await withIdempotency(
     db,
@@ -44,16 +60,14 @@ export async function teamSaysCore(
         now,
       })
       return db.runTransaction(async (tx) => {
-        const dispatch = await readActiveAssignedDispatch(db, tx, dispatchId, actor.uid)
-        const { at: newest = 0 } = (dispatch as { says?: { at?: number } }).says ?? {}
-        // Two that waited for signal can arrive in any order. The newest one counts.
-        if (at >= newest) {
-          tx.update(db.collection('dispatches').doc(dispatchId), { says: { text, at } })
-        }
-        writeTeamEvent(tx, db, {
-          ...{ type: 'team_says', dispatchId, dispatch },
-          ...{ actorUid: actor.uid, at, reason: text },
-        })
+        const own = { dispatchId, uid: actor.uid, now: now.toMillis() }
+        const dispatch = await readRecentOwnDispatch(tx, db, own)
+        const { changes, ...event } =
+          'text' in payload
+            ? said(payload.text, at, dispatch)
+            : saw(payload.sawNewsAt, at, dispatch)
+        if (changes) tx.update(db.collection('dispatches').doc(dispatchId), changes)
+        writeTeamEvent(tx, db, { ...event, dispatchId, dispatch, actorUid: actor.uid, at })
         return { status: 'said' as const }
       })
     },

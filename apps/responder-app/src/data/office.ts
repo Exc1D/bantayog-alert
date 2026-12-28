@@ -1,15 +1,24 @@
+import { deleteField, doc, updateDoc } from 'firebase/firestore'
 import { httpsCallable } from 'firebase/functions'
-import { functions } from '../app/firebase'
+import { db, functions } from '../app/firebase'
+import { remember } from '../lib/remember'
+import { suspectLine } from './dead-line'
 import { createOutbox, type Saved, type Update } from './outbox'
 
 /** A line that brings nothing for this long is dead. The update stays saved and is sent again. */
 const PATIENCE_MS = 15_000
+/** Somebody in danger cannot wait that long for the next try. */
+const SOS_PATIENCE_MS = 8_000
+const SOS_AGAIN_MS = 3_000
 
 const nextStep = (update: Extract<Update, { kind: 'step' | 'finish' }>) =>
   update.kind === 'step' ? { to: update.to } : { to: 'resolved', resolutionSummary: update.summary }
 
 /** Which server action an update is, and what it takes. */
-export function request({ update, dispatchId, id, at }: Saved): [name: string, data: object] {
+type DutyUpdate = Extract<Update, { kind: 'duty' }>
+type ForServer = Saved & { update: Exclude<Update, DutyUpdate> }
+
+export function request({ update, dispatchId, id, at }: ForServer): [name: string, data: object] {
   // These two are not an answer to a job, so they do not carry the same things.
   if (update.kind === 'sos') return ['triggerSOS', { dispatchId }]
   if (update.kind === 'report') {
@@ -30,15 +39,45 @@ export function request({ update, dispatchId, id, at }: Saved): [name: string, d
       return ['requestBackup', { ...base, reason: update.reason }]
     case 'say':
       return ['teamSays', { ...base, text: update.text, saidAt: at }]
+    case 'seen':
+      return ['teamSays', { ...base, sawNewsAt: update.newsAt, saidAt: at }]
   }
 }
 
-export const outbox = createOutbox({
-  send: (saved) => {
-    const [name, data] = request(saved)
-    return httpsCallable(functions, name, { timeout: PATIENCE_MS })(data)
-  },
-})
+/** Without a line this would wait forever, and nothing would try again. */
+function saveDuty(uid: string, { duty, reason }: DutyUpdate): Promise<void> {
+  const late = new Promise<never>((_, reject) => {
+    setTimeout(() => {
+      reject(new Error('no answer in time'))
+    }, PATIENCE_MS)
+  })
+  const saving = updateDoc(doc(db, 'responders', uid), {
+    availabilityStatus: duty,
+    availabilityReason: reason ?? deleteField(),
+    updatedAt: Date.now(),
+  })
+  return Promise.race([saving, late])
+}
+
+export const lastTold = (uid: string) => `told:${uid}`
+/** After these the job is gone from the screen, so nothing else says that it arrived. */
+const LAST_WORDS: readonly Update['kind'][] = ['finish', 'stop', 'decline']
+
+const isDuty = (saved: Saved): saved is Saved & { update: DutyUpdate } =>
+  saved.update.kind === 'duty'
+
+async function send(saved: Saved): Promise<void> {
+  if (isDuty(saved)) return saveDuty(saved.uid, saved.update)
+  const [name, data] = request(saved as ForServer)
+  const isUrgent = outbox.waiting(saved.uid).some(({ update }) => update.kind === 'sos')
+  const timeout = isUrgent ? SOS_PATIENCE_MS : PATIENCE_MS
+  await httpsCallable(functions, name, { timeout })(data)
+  if (LAST_WORDS.includes(saved.update.kind)) {
+    remember(lastTold(saved.uid), { update: saved.update, at: Date.now() })
+  }
+}
+
+export const outbox = createOutbox({ send })
 
 /** Quickly at first, then twice a minute for as long as it takes. */
 const AGAIN_MS = [1_000, 3_000, 8_000, 15_000, 30_000]
@@ -54,13 +93,18 @@ export function keepSending(uid: string): () => void {
     const waiting = outbox.waiting(uid)
     if (isStopped || waiting.length === 0) return
     const held = Math.max(...waiting.map(({ heldUntil }) => heldUntil)) - Date.now()
-    const again = AGAIN_MS[Math.min(tries, AGAIN_MS.length - 1)] ?? 0
+    const isSos = waiting.some(({ update }) => update.kind === 'sos')
+    const pause = AGAIN_MS[Math.min(tries, AGAIN_MS.length - 1)] ?? 0
+    const again = isSos ? Math.min(pause, SOS_AGAIN_MS) : pause
     timer = setTimeout(go, held > 0 ? held + 50 : again)
   }
   function go() {
     clearTimeout(timer)
     tries += 1
-    void outbox.send(uid).then(plan)
+    void outbox.send(uid).then(() => {
+      if (outbox.waiting(uid).some(({ heldUntil }) => heldUntil <= Date.now())) suspectLine()
+      plan()
+    })
   }
   function goNow() {
     tries = 0

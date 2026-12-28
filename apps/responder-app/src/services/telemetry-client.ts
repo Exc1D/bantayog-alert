@@ -16,13 +16,16 @@ export interface TelemetryLocation {
   capturedAt: number
 }
 
+/** From the browser: the person, or the phone, said no. */
+const DENIED = 1
+
 const subscribers = new Set<(loc: TelemetryLocation) => void>()
 let watcherId: string | null = null
 let webWatchId: number | null = null
 
 export async function startTracking(
-  _dispatchId: string,
   onLocation: (loc: TelemetryLocation) => void,
+  onRefused: () => void,
 ): Promise<() => Promise<void>> {
   subscribers.add(onLocation)
 
@@ -45,7 +48,8 @@ export async function startTracking(
           if (error) {
             if (error.code === 'NOT_AUTHORIZED') {
               console.warn('[telemetry-client] location permission denied:', error.message)
-              void BackgroundGeolocation.openSettings()
+              // Never open the settings over an emergency: the screen asks for it.
+              onRefused()
             } else {
               console.error('[telemetry-client] location error:', error.message)
             }
@@ -96,6 +100,7 @@ export async function startTracking(
     },
     (err) => {
       console.warn('[telemetry-client] web geolocation unavailable:', err.code, err.message)
+      if (err.code === DENIED) onRefused()
     },
     { enableHighAccuracy: true, maximumAge: 10000 },
   )

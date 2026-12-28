@@ -28,6 +28,7 @@ export {
   MAX_PEOPLE_NEEDING_HELP,
   VULNERABLE_GROUP_LABELS,
   PEOPLE_POSITION_LABELS,
+  REPORT_TYPES_IN_FILIPINO,
   pickRescueDetails,
 } from './reports.js'
 export type {

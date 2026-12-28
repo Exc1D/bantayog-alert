@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { BellRing, CircleCheck, CloudOff, LogOut } from 'lucide-react'
+import { BellOff, BellRing, CloudOff, LogOut } from 'lucide-react'
+import { LanguageButton } from '../components/LanguageButton'
 import { Button, Notice, Sheet } from '../components/ui'
 import { useJobs } from '../data/Jobs'
 import { useReach } from '../data/Reach'
@@ -8,7 +9,8 @@ import { leave } from '../data/sign-out'
 import { useMe } from '../data/useMe'
 import { usePastJobs } from '../hooks/usePastJobs'
 import { ring } from '../lib/alarm'
-import { placeName, STAGE_NAME, typeName } from '../lib/words'
+import { t } from '../lib/language'
+import { placeName, stageName, typeName } from '../lib/words'
 import { Frame } from './Frame'
 import styles from './Page.module.css'
 
@@ -16,13 +18,14 @@ export function MePage({ uid }: { uid: string }) {
   const { me } = useMe(uid)
   return (
     <Frame>
-      <h1>{me?.name ?? 'Me'}</h1>
+      <h1>{me?.name ?? t('Me')}</h1>
       {me && (
         <p className={styles.text}>
           {[me.agency.toUpperCase(), me.station, ...me.skills].filter(Boolean).join(' · ')}
         </p>
       )}
       <TestSound />
+      <LanguageButton />
       <PastJobs uid={uid} />
       <SignOut uid={uid} />
     </Frame>
@@ -39,8 +42,8 @@ function TestSound() {
     if (state !== 'yes') return
     navigator.serviceWorker.ready
       .then((worker) =>
-        worker.showNotification('This is a test', {
-          ...{ body: 'A call from the office looks like this.', tag: 'test' },
+        worker.showNotification(t('This is a test'), {
+          ...{ body: t('A call from the office looks like this.'), tag: 'test' },
           icon: '/icons/icon-192.png',
         }),
       )
@@ -51,12 +54,17 @@ function TestSound() {
   return (
     <>
       <Button icon={BellRing} onClick={test}>
-        Test the sound
+        {t('Test the sound')}
       </Button>
       {wasTested && (
-        <Notice icon={BellRing} role="status">
-          Did you hear it? If not, turn up the volume and switch off silent mode. This app cannot
-          ring through silent mode.
+        <Notice {...(state === 'yes' ? {} : { tone: 'warn' })} icon={BellRing} role="status">
+          {state === 'yes'
+            ? t(
+                'Did you hear it? If not, turn up the volume and switch off silent mode. This app cannot ring through silent mode.',
+              )
+            : t(
+                'That was only the sound of the open app. When it is closed, this phone will not ring. Turn on alerts on the first page.',
+              )}
         </Notice>
       )}
     </>
@@ -67,14 +75,14 @@ function PastJobs({ uid }: { uid: string }) {
   const { jobs, state } = usePastJobs(uid)
   return (
     <>
-      <h2>My past jobs</h2>
+      <h2>{t('My past jobs')}</h2>
       {state === 'failed' && (
         <Notice tone="warn" icon={CloudOff}>
-          They could not be loaded.
+          {t('They could not be loaded.')}
         </Notice>
       )}
       {jobs.length === 0 && state !== 'failed' && (
-        <p className={styles.text}>{state === 'loading' ? 'Loading…' : 'None yet.'}</p>
+        <p className={styles.text}>{state === 'loading' ? t('Loading…') : t('None yet.')}</p>
       )}
       <ul className={styles.list}>
         {jobs.map((job) => (
@@ -82,7 +90,7 @@ function PastJobs({ uid }: { uid: string }) {
             <strong>{typeName(job.type)}</strong>
             <span className={styles.text}>{placeName(job)}</span>
             <span className={styles.soft}>
-              {STAGE_NAME[job.stage]},{' '}
+              {stageName(job.stage)},{' '}
               {new Date(job.sentAt).toLocaleDateString('en-PH', { day: 'numeric', month: 'long' })}
             </span>
           </li>
@@ -107,19 +115,21 @@ function SignOut({ uid }: { uid: string }) {
           setIsAsking(true)
         }}
       >
-        Sign out
+        {t('Sign out')}
       </Button>
       {isAsking && (
         <Sheet
-          title="Sign out of this phone?"
+          title={t('Sign out of this phone?')}
           onClose={() => {
             setIsAsking(false)
           }}
         >
-          <Notice tone="warn" icon={unsent > 0 ? CloudOff : CircleCheck}>
+          <Notice tone="warn" icon={unsent > 0 ? CloudOff : BellOff}>
             {unsent > 0
-              ? 'Some of your updates have not reached the office. They stay here until you sign in again.'
-              : 'The office cannot call you on this phone after that.'}
+              ? t(
+                  'Some of your updates have not reached the office. They stay here until you sign in again.',
+                )
+              : t('The office cannot call you on this phone after that.')}
           </Notice>
           <Button
             look="danger"
@@ -135,7 +145,7 @@ function SignOut({ uid }: { uid: string }) {
                 })
             }}
           >
-            {isLeaving ? 'Signing out…' : 'Sign out'}
+            {isLeaving ? t('Signing out…') : t('Sign out')}
           </Button>
         </Sheet>
       )}

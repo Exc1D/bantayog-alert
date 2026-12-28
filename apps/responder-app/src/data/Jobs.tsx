@@ -7,12 +7,15 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react'
-import { forgetCaller } from '../hooks/useCallerPhone'
+import { forgetCaller } from '../hooks/useCaller'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
-import { stageNow, type Job, type Stage } from './job'
+import { useDeadLine } from './dead-line'
+import { withSaved, type Job, type JobNow } from './job'
+import { closeAlert } from './lock-screen-answer'
 import { keepSending, outbox } from './office'
 import type { Saved, Update } from './outbox'
 import { useEndedJobs, useOpenJobs, type Line } from './useOpenJobs'
+import { useSos } from './useSos'
 
 /** For what they saw, which belongs to no job. */
 export const NO_JOB = 'none'
@@ -20,20 +23,13 @@ export const NO_JOB = 'none'
 /** A slip can be taken back for this long. */
 export const UNDO_MS = 5_000
 
-export interface JobNow extends Job {
-  /** Where the responder stands by their own word. */
-  now: Stage
-  /** What the office does not have yet, oldest first. */
-  waiting: Saved[]
-  /** What the office did not take. */
-  refused: Saved[]
-}
-
 interface Jobs {
   /** The most urgent first: a call that waits for an answer, then the newest. */
   open: JobNow[]
   /** Taken back by the office, and the responder has not said "I know" yet. */
   ended: Job[]
+  /** Where they pressed SOS and it is not settled, whatever became of the job. */
+  sos: JobNow[]
   /** Updates of a job that is not open any more. */
   loose: Saved[]
   /** False until there is something true to show. */
@@ -43,9 +39,18 @@ interface Jobs {
   undo: (ids: string[]) => void
   /** They read that the job is over, or what the office did not take. */
   know: (jobId: string) => void
+  callForHelp: (job: JobNow) => void
+  /** They read the answer to their SOS, or it never got there and they are safe. */
+  closeSos: (job: JobNow) => void
 }
 
 const JobsContext = createContext<Jobs | null>(null)
+
+const stopAlert = (jobId: string) => {
+  closeAlert(jobId).catch((err: unknown) => {
+    console.warn('[alert] could not be closed', err)
+  })
+}
 
 const byUrgency = (a: JobNow, b: JobNow) =>
   Number(b.now === 'asked') - Number(a.now === 'asked') || b.sentAt - a.sentAt
@@ -56,28 +61,28 @@ export function JobsProvider({ uid, children }: { uid: string; children: ReactNo
   const live = useOpenJobs(uid)
   const { ended, forget } = useEndedJobs(uid, live)
   const online = useOnlineStatus()
+  const isDead = useDeadLine()
 
-  useEffect(() => keepSending(uid), [uid])
+  // Again at once when the line is back.
+  useEffect(() => keepSending(uid), [uid, isDead])
 
-  const open = useMemo(() => {
-    const mine = saved.filter((one) => one.uid === uid)
-    return live.jobs
-      .map((job): JobNow => {
-        const its = mine.filter(({ dispatchId }) => dispatchId === job.id)
-        const waiting = its.filter(({ isRefused }) => !isRefused)
-        const refused = its.filter(({ isRefused }) => isRefused)
-        return { ...job, now: stageNow(job, waiting), waiting, refused }
-      })
-      .sort(byUrgency)
-  }, [live.jobs, saved, uid])
+  const mine = useMemo(() => saved.filter((one) => one.uid === uid), [saved, uid])
 
+  const open = useMemo(
+    () => live.jobs.map((job) => withSaved(job, mine)).sort(byUrgency),
+    [live.jobs, mine],
+  )
+  const { sos, callForHelp, closeSos } = useSos(uid, open, mine)
   const loose = useMemo(() => {
     const openIds = live.jobs.map(({ id }) => id)
-    return saved.filter((one) => one.uid === uid && !openIds.includes(one.dispatchId))
-  }, [live.jobs, saved, uid])
+    return mine.filter((one) => !openIds.includes(one.dispatchId))
+  }, [live.jobs, mine])
 
   const tell = useCallback<Jobs['tell']>(
-    (jobId, updates, options) => outbox.add(uid, jobId, updates, options),
+    (jobId, updates, options) => {
+      if (updates.some(({ kind }) => kind === 'accept' || kind === 'decline')) stopAlert(jobId)
+      return outbox.add(uid, jobId, updates, options)
+    },
     [uid],
   )
   const know = useCallback(
@@ -85,16 +90,17 @@ export function JobsProvider({ uid, children }: { uid: string; children: ReactNo
       outbox.forget(uid, jobId)
       forgetCaller(jobId)
       forget(jobId)
+      stopAlert(jobId)
     },
     [uid, forget],
   )
-
   const jobs = useMemo<Jobs>(
     () => ({
-      ...{ open, ended, loose, tell, know, undo: outbox.undo, ready: live.ready },
-      line: online ? live.line : 'lost',
+      ...{ open, ended, sos, loose, tell, know, callForHelp, closeSos },
+      ...{ undo: outbox.undo, ready: live.ready },
+      line: online && !isDead ? live.line : 'lost',
     }),
-    [open, loose, tell, know, live.ready, live.line, ended, online],
+    [open, ended, sos, loose, tell, know, callForHelp, closeSos, live, online, isDead],
   )
   return <JobsContext.Provider value={jobs}>{children}</JobsContext.Provider>
 }

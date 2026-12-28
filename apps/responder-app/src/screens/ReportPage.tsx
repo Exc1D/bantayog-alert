@@ -5,14 +5,22 @@ import { StatusBar } from '../components/StatusBar'
 import { Button, Notice } from '../components/ui'
 import { NO_JOB, useJobs } from '../data/Jobs'
 import { usePhoto } from '../hooks/usePhoto'
-import { typeName } from '../lib/words'
+import type { Words } from '../lib/filipino'
+import { t } from '../lib/language'
+import { forgetDraft, readDraft, saveDraft } from '../lib/draft'
+import { englishType, typeName } from '../lib/words'
 import styles from './Page.module.css'
 
 const KINDS = [
   ...['flood', 'fire', 'accident', 'medical', 'landslide'],
   ...['structural', 'storm_surge', 'security', 'other'],
 ]
-const HOW_BAD = { high: 'People are in danger', medium: 'It can get worse', low: 'Not urgent' }
+const HOW_BAD = {
+  high: 'People are in danger',
+  medium: 'It can get worse',
+  low: 'Not urgent',
+} satisfies Record<string, Words>
+type HowBad = keyof typeof HOW_BAD
 
 type Here = { lat: number; lng: number } | 'looking' | 'failed'
 
@@ -20,15 +28,20 @@ function useHere(): [here: Here, again: () => void] {
   const [here, setHere] = useState<Here>('looking')
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
+    const found = ({ coords }: GeolocationPosition) => {
+      setHere({ lat: coords.latitude, lng: coords.longitude })
+    }
+    // What the phone knows already is good enough to start with.
+    navigator.geolocation.getCurrentPosition(found, () => undefined, {
+      ...{ enableHighAccuracy: false, maximumAge: 300_000, timeout: 5_000 },
+    })
     const watch = navigator.geolocation.watchPosition(
-      ({ coords }) => {
-        setHere({ lat: coords.latitude, lng: coords.longitude })
-      },
+      found,
       (err) => {
         console.warn('[report] no place', err.message)
         setHere((before) => (typeof before === 'object' ? before : 'failed'))
       },
-      { enableHighAccuracy: true, timeout: 20_000 },
+      { enableHighAccuracy: true, maximumAge: 30_000, timeout: 20_000 },
     )
     return () => {
       navigator.geolocation.clearWatch(watch)
@@ -48,20 +61,27 @@ export function ReportPage() {
   const navigate = useNavigate()
   const { tell } = useJobs()
   const [here, findAgain] = useHere()
-  const [kind, setKind] = useState('')
-  const [severity, setSeverity] = useState<keyof typeof HOW_BAD | ''>('')
-  const [text, setText] = useState('')
+  // A call can take the screen in the middle of this. What was tapped stays.
+  const [{ kind, severity, text }, setDraft] = useState(readDraft)
+  const change = (more: Partial<ReturnType<typeof readDraft>>) => {
+    const next = { kind, severity, text, ...more }
+    saveDraft(next)
+    setDraft(next)
+  }
+  const bad = Object.keys(HOW_BAD).find((key): key is HowBad => key === severity)
   const [isDone, setIsDone] = useState(false)
   const { photo, choose, send: sendPhoto, state: photoState } = usePhoto()
 
   function send() {
-    if (!kind || !severity || typeof here !== 'object') return
+    if (!kind || !bad || typeof here !== 'object') return
     const seen = {
       ...{ reportType: kind, severity, publicLocation: here },
-      description: text.trim() || `${typeName(kind)}. ${HOW_BAD[severity]}.`,
+      // The office reads English.
+      description: text.trim() || `${englishType(kind)}. ${HOW_BAD[bad]}.`,
       ...(photo && { photoUploadId: photo.uploadId }),
     }
     tell(NO_JOB, [{ kind: 'report', seen }])
+    forgetDraft()
     setIsDone(true)
     void sendPhoto()
   }
@@ -75,47 +95,47 @@ export function ReportPage() {
       />
     )
   }
-  const missing = !kind ? 'Tap what it is' : !severity ? 'Tap how bad it is' : null
+  const missing = !kind ? t('Tap what it is') : !bad ? t('Tap how bad it is') : null
   return (
     <div className={styles.app}>
       <StatusBar />
       <main className={styles.page}>
-        <h1>What do you see?</h1>
-        <fieldset className={styles.grid} aria-label="What it is">
+        <h1>{t('What do you see?')}</h1>
+        <fieldset className={styles.grid} aria-label={t('What it is')}>
           {KINDS.map((one) => (
             <Button
               key={one}
               aria-pressed={kind === one}
               onClick={() => {
-                setKind(one)
+                change({ kind: one })
               }}
             >
-              {one === 'other' ? 'Something else' : typeName(one)}
+              {one === 'other' ? t('Something else') : typeName(one)}
             </Button>
           ))}
         </fieldset>
         <fieldset className={styles.grid}>
-          <legend>How bad is it?</legend>
+          <legend>{t('How bad is it?')}</legend>
           {Object.entries(HOW_BAD).map(([key, words]) => (
             <Button
               key={key}
               aria-pressed={severity === key}
               onClick={() => {
-                setSeverity(key as keyof typeof HOW_BAD)
+                change({ severity: key })
               }}
             >
-              {words}
+              {t(words)}
             </Button>
           ))}
         </fieldset>
         <label className={styles.field}>
-          More, if you have time
+          {t('More, if you have time')}
           <textarea
             rows={3}
             maxLength={2000}
             value={text}
             onChange={(event) => {
-              setText(event.target.value)
+              change({ text: event.target.value })
             }}
           />
         </label>
@@ -129,10 +149,17 @@ export function ReportPage() {
           disabled={missing !== null || typeof here !== 'object'}
           onClick={send}
         >
-          {missing ?? 'Send to the office'}
+          {missing ?? t('Send to the office')}
         </Button>
-        <Button look="quiet" icon={ArrowLeft} onClick={() => void navigate(-1)}>
-          Go back
+        <Button
+          look="quiet"
+          icon={ArrowLeft}
+          onClick={() => {
+            forgetDraft()
+            void navigate(-1)
+          }}
+        >
+          {t('Go back')}
         </Button>
       </div>
     </div>
@@ -143,14 +170,16 @@ function PlaceLine({ here, onAgain }: { here: Here; onAgain: () => void }) {
   if (here === 'failed') {
     return (
       <Notice tone="warn" icon={MapPin} role="alert">
-        This phone does not know where you are. Turn on location, or call the office.
-        <Button onClick={onAgain}>Try again</Button>
+        {t('This phone does not know where you are. Turn on location, or call the office.')}
+        <Button onClick={onAgain}>{t('Try again')}</Button>
       </Notice>
     )
   }
   return (
     <p className={styles.soft} role="status">
-      {here === 'looking' ? 'Finding where you are…' : 'It is sent with the place where you are.'}
+      {here === 'looking'
+        ? t('Finding where you are…')
+        : t('It is sent with the place where you are.')}
     </p>
   )
 }
@@ -165,7 +194,7 @@ function PhotoButton({
   return (
     <label className={styles.photo}>
       <Camera size={26} aria-hidden="true" />
-      {hasPhoto ? 'Photo added. Tap to change' : 'Add a photo'}
+      {hasPhoto ? t('Photo added. Tap to change') : t('Add a photo')}
       <input
         type="file"
         accept="image/*"
@@ -191,32 +220,32 @@ function Done({ photo, onRetry, onBack }: DoneProps) {
     <div className={styles.app}>
       <StatusBar />
       <main className={styles.page}>
-        <h1 role="status">{isWaiting ? 'Saved. Sending…' : 'The office has it'}</h1>
+        <h1 role="status">{isWaiting ? t('Saved. Sending…') : t('The office has it')}</h1>
         <p className={styles.text}>
           {isWaiting
-            ? 'It sends by itself, also when the signal comes back later.'
-            : 'They see it as a report from a responder.'}
+            ? t('It sends by itself, also when the signal comes back later.')
+            : t('They see it as a report from a responder.')}
         </p>
         {photo === 'sending' && (
           <Notice icon={LoaderCircle} role="status">
-            Sending the photo. Keep the app open.
+            {t('Sending the photo. Keep the app open.')}
           </Notice>
         )}
         {photo === 'sent' && (
           <Notice tone="good" icon={Check} role="status">
-            The photo is there too.
+            {t('The photo is there too.')}
           </Notice>
         )}
         {photo === 'failed' && (
           <Notice tone="warn" icon={CloudOff} role="alert">
-            The photo was not sent.
-            <Button onClick={onRetry}>Try the photo again</Button>
+            {t('The photo was not sent.')}
+            <Button onClick={onRetry}>{t('Try the photo again')}</Button>
           </Notice>
         )}
       </main>
       <div className={styles.foot}>
         <Button look="go" icon={ArrowLeft} onClick={onBack}>
-          Back
+          {t('Back')}
         </Button>
       </div>
     </div>

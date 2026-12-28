@@ -110,6 +110,7 @@ export async function acceptDispatchCore(
         tx.update(dispatchRef, {
           status: 'accepted',
           acceptedAt: nowMillis,
+          statusUpdatedAt: nowMillis,
           lastStatusAt: nowMillis,
         })
 

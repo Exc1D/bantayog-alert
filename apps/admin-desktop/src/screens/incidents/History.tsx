@@ -22,7 +22,13 @@ function useLastChange(incidentId: string): string {
     [incident?.status, incident?.changedAt, incident?.isPublic],
     [incident?.place, incident?.landmark, incident?.doubt, incident?.lifeSafety],
     teams.map((team) => [team.dispatchId, team.sentAt, teamNow(team, now)]),
-    teams.map((team) => [team.backupAt, team.handledAt, team.movedOnAt, team.tell?.at]),
+    teams.map((team) => [
+      team.backupAt,
+      team.handledAt,
+      team.movedOnAt,
+      team.tell?.at,
+      team.says?.at,
+    ]),
     requests.map((request) => [request.id, requestState(request, now), request.handledAt]),
     sos.map((team) => [team.dispatchId, team.sosAt]),
   ])

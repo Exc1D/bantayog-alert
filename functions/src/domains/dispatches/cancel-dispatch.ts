@@ -112,6 +112,7 @@ export async function cancelDispatchCore(db: Firestore, deps: CancelDispatchCore
 
         tx.update(dispatchRef, {
           status: to,
+          statusUpdatedAt: deps.now.toMillis(),
           lastStatusAt: deps.now.toMillis(),
           cancelledBy: deps.actor.uid,
           cancelReason: deps.reason,

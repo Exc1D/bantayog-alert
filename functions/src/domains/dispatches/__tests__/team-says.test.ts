@@ -14,7 +14,7 @@ const guarded = await guardInitTestEnvironment(
 )
 const run = it.runIf(guarded.available)
 const db = adminTestDb(PROJECT)
-const NOW = 1_800_000_000_000
+const NOW = Date.now()
 
 beforeEach(async () => {
   await guarded.env?.clearFirestore()
@@ -23,7 +23,7 @@ afterAll(async () => {
   await guarded.env?.cleanup()
 })
 
-async function team(status: 'en_route' | 'resolved' = 'en_route') {
+async function team(status: 'en_route' | 'resolved' | 'cancelled' = 'en_route') {
   const { reportId } = await seedReportAtStatus(db, 'assigned', { municipalityId: 'daet' })
   const { dispatchId } = await seedDispatch(db, {
     ...{ reportId, responderUid: 'r1', municipalityId: 'daet', status },
@@ -74,13 +74,55 @@ describe('a team tells the office something', () => {
     expect((await read(id))?.says).toMatchObject({ at: NOW })
   })
 
-  run('but only on their own job, and only while it runs', async () => {
+  run('also what they saw before the job was called off under their feet', async () => {
+    const id = await team('cancelled')
+    await say(id, 'Two people here')
+    expect(await events(id)).toMatchObject([{ reason: 'Two people here' }])
+  })
+
+  run('but only on their own job, and not days later', async () => {
     const id = await team()
     await expect(say(id, 'Hello', NOW, { actor: { uid: 'r2' } })).rejects.toMatchObject({
       code: 'FORBIDDEN',
     })
-    await expect(say(await team('resolved'), 'Hello')).rejects.toMatchObject({
+    const later = Timestamp.fromMillis(Date.now() + 13 * 60 * 60 * 1000)
+    await expect(say(id, 'Hello', NOW, { now: later })).rejects.toMatchObject({
       code: 'FAILED_PRECONDITION',
     })
+  })
+})
+
+describe('a team says that it saw the news', () => {
+  const saw = (dispatchId: string, sawNewsAt: number) =>
+    teamSaysCore(db, {
+      ...{ dispatchId, sawNewsAt, saidAt: NOW, idempotencyKey: crypto.randomUUID() },
+      ...{ actor: { uid: 'r1' }, now: Timestamp.fromMillis(NOW) },
+    })
+
+  run('so nobody has to call them about it, and what they told us stays', async () => {
+    const id = await team()
+    await say(id, 'Two people here')
+    await db
+      .collection('dispatches')
+      .doc(id)
+      .update({ tell: { at: 5, what: ['place'] } })
+    await saw(id, 5)
+    const dispatch = await read(id)
+    expect(dispatch).toMatchObject({ says: { text: 'Two people here' }, sawNewsAt: NOW })
+    expect(dispatch).not.toHaveProperty('tell')
+    expect((await events(id)).map(({ type }) => type as string).sort()).toEqual([
+      'team_saw',
+      'team_says',
+    ])
+  })
+
+  run('but not when more changed in the meantime', async () => {
+    const id = await team()
+    await db
+      .collection('dispatches')
+      .doc(id)
+      .update({ tell: { at: 9, what: ['trapped'] } })
+    await saw(id, 5)
+    expect((await read(id))?.tell).toMatchObject({ at: 9 })
   })
 })

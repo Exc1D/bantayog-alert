@@ -6,7 +6,7 @@
   padding: var(--safe-top) 6px 0 16px;
   background: var(--card);
   color: var(--text);
-  font-size: 17px;
+  font-size: 1.0625rem;
   font-weight: 600;
 }
 

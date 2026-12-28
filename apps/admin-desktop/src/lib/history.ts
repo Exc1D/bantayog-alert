@@ -74,6 +74,7 @@ const LINES: Record<string, Words> = {
   cancelled_team: ({ who, team }) => `${who} stopped ${team}`,
   superseded: ({ team }) => `${team} was replaced`,
   team_says: ({ team }) => `${team} told us`,
+  team_saw: ({ team }) => `${team} saw what changed`,
   backup_requested: ({ team }) => `${team} asked for backup`,
   sos: ({ team }) => `${team} pressed SOS`,
   sos_answered: ({ who, team, reason }) =>

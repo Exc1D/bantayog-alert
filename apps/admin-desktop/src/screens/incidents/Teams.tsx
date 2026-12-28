@@ -186,6 +186,11 @@ function TeamRow({ team, next, ...buttons }: RowProps & { next: string | undefin
           <span className="text-[13px] text-quiet">{ago(team.says.at, now)}</span>
         </p>
       )}
+      {team.sawNewsAt !== undefined && (
+        <p className="mt-1 text-[14px] text-soft">
+          Saw the change in their app {ago(team.sawNewsAt, now)}
+        </p>
+      )}
       {team.note && <p className="mt-1 text-[14px] text-soft">“{team.note}”</p>}
       {isWorking(team) && <TeamButtons team={team} {...buttons} late={late} />}
     </li>
