@@ -11,7 +11,7 @@ import { forgetCallers } from '../hooks/useCaller'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
 import type { AskNow } from './ask'
 import { renewLine, useDeadLine } from './dead-line'
-import { asTold, isOpen, isWorking, withSaved, type Job, type JobNow } from './job'
+import { inHand, asTold, isOpen, isWorking, withSaved, type Job, type JobNow } from './job'
 import { closeAlert } from './lock-screen-answer'
 import { keepSending, outbox } from './office'
 import type { Saved, Update } from './outbox'
@@ -124,7 +124,7 @@ function undo(ids: string[]) {
 
 /** What this phone keeps about jobs, and what it must not keep. */
 function useUpkeep(uid: string, open: JobNow[], line: Line) {
-  const working = open.find(({ now }) => isWorking(now))
+  const working = inHand(open)
   useEffect(() => {
     if (working) rememberLastJob(uid, working)
   }, [uid, working])

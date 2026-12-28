@@ -57,7 +57,7 @@ function OnTop({ children }: { children: ReactNode }) {
   const old = ended.filter((off) => isOldNews(off, open))
   const urgent = whole(
     open,
-    ended.find((off) => !old.includes(off)),
+    ended.filter((off) => !old.includes(off)),
   )
   // Only their own SOS. The one in practice must not keep a real call away.
   const isSosPage = isOnSos(pathname, [...open, ...sos])
@@ -122,13 +122,12 @@ const lastYes = ({ sentAt, changedAt, waiting }: JobNow) =>
 const isOldNews = (off: Job, open: JobNow[]) =>
   open.some((job) => isWorking(job.now) && lastYes(job) > off.changedAt)
 
-/** One bar for all of them, and one after the other when they tap it. */
+/** One bar for all of them, and one page when they tap it. */
 function useOldNews(old: Job[]): { waiting: ReactNode; reading?: ReactNode } {
-  const [opened, setOpened] = useState<string[]>([])
+  const [isReading, setIsReading] = useState(false)
   // They were reading, and the job in hand was off. The next job must not open under it.
-  if (old.length === 0 && opened.length > 0) setOpened([])
-  const reading = old.find(({ id }) => opened.includes(id))
-  if (reading) return { waiting: null, reading: <EndedScreen key={reading.id} job={reading} /> }
+  if (old.length === 0 && isReading) setIsReading(false)
+  if (isReading) return { waiting: null, reading: offPage(old) }
   const [first] = old
   if (!first) return { waiting: null }
   const words = `${typeName(first.type)}, ${placeName(first)}`
@@ -138,7 +137,7 @@ function useOldNews(old: Job[]): { waiting: ReactNode; reading?: ReactNode } {
         type="button"
         className={`${styles.other ?? ''} ${styles.strip ?? ''}`}
         onClick={() => {
-          setOpened(old.map(({ id }) => id))
+          setIsReading(true)
         }}
       >
         <CircleSlash2 size={24} aria-hidden="true" />
@@ -157,12 +156,19 @@ function useOldNews(old: Job[]): { waiting: ReactNode; reading?: ReactNode } {
 /** News that comes in while they read is new news: a tap for the first must not count for it. */
 const newsKey = ({ id, news }: JobNow) => `${id}:${String(news?.at)}`
 
-function whole(open: JobNow[], off: Job | undefined): ReactNode {
+/** One more that is off is news again: it sounds, and a tap for the page before does not count. */
+function offPage([first, ...more]: Job[]): ReactNode {
+  if (!first) return null
+  const key = [first, ...more].map(({ id }) => id).join(' ')
+  return <EndedScreen key={key} jobs={[first, ...more]} />
+}
+
+function whole(open: JobNow[], off: Job[]): ReactNode {
   const working = open.filter(({ now }) => isWorking(now))
   const call = open.find(({ now }) => now === 'asked')
   const changed = working.find(hasUnseenNews)
   if (call && working.length === 0) return <CallScreen key={call.id} job={call} />
-  if (off) return <EndedScreen key={off.id} job={off} />
+  if (off.length > 0) return offPage(off)
   return changed ? <NewsScreen key={newsKey(changed)} job={changed} /> : null
 }
 

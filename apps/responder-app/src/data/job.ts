@@ -198,8 +198,15 @@ export const isOpen = (stage: Stage) =>
 
 export const isWorking = (stage: Stage) => isOpen(stage) && stage !== 'asked'
 /** Two are off at once: the one they are driving to comes first, then the newest. */
-export const byConcern = (inHand: string | undefined) => (a: Job, b: Job) =>
-  Number(b.id === inHand) - Number(a.id === inHand) || b.changedAt - a.changedAt
+export const byConcern = (lastId: string | undefined) => (a: Job, b: Job) =>
+  Number(b.id === lastId) - Number(a.id === lastId) || b.changedAt - a.changedAt
+
+const FURTHER: readonly Stage[] = ['said_yes', 'on_the_way', 'at_scene']
+/** With two jobs at once: the one they are furthest with. */
+export const inHand = (open: JobNow[]): JobNow | undefined =>
+  open
+    .filter(({ now }) => isWorking(now))
+    .sort((a, b) => FURTHER.indexOf(b.now) - FURTHER.indexOf(a.now))[0]
 
 export const endedByOffice = (stage: Stage) => ENDED_BY_OFFICE.includes(stage)
 

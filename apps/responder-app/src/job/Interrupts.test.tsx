@@ -490,24 +490,38 @@ describe('what the office changes', () => {
     expect(jobs.know).toHaveBeenCalledWith('j0')
   })
 
-  it('puts old ones in one bar, and opens them one after another', async () => {
+  it('names every job that is off, so that none can hide the one they are driving to', async () => {
+    const flood = at('called_off', { id: 'j0', barangay: 'Barangay IV' })
+    const change = show([], { ended: [flood] })
+    alarm.keepBeeping.mockClear()
+    change({ ended: [at('someone_else', { type: 'fire' }), flood] })
+    expect(screen.getByRole('alert')).toHaveTextContent('2 jobs are off')
+    expect(screen.getByText(/Fire, Bagasbas/)).toBeInTheDocument()
+    expect(screen.getByText(/The office sent another team/)).toBeInTheDocument()
+    expect(screen.getByText(/Flood, Barangay IV/)).toBeInTheDocument()
+    expect(alarm.keepBeeping).toHaveBeenCalledTimes(1)
+
+    await tap('OK, I know')
+    expect(jobs.know.mock.calls).toEqual([['j1'], ['j0']])
+  })
+
+  it('puts old ones in one bar, and opens them on one page', async () => {
     const off = (id: string, barangay: string) => at('called_off', { id, barangay, changedAt: 50 })
     const old = [off('j0', 'Barangay IV'), off('j9', 'Lag-on')]
     const change = show([at('said_yes', { sentAt: 60 })], { ended: old, ...JOB })
     await tap('2 old jobs are off')
     expect(screen.getByText(/Barangay IV/)).toBeInTheDocument()
-    alarm.keepBeeping.mockClear()
-    change({ ended: old.slice(1) })
     expect(screen.getByText(/Lag-on/)).toBeInTheDocument()
 
-    // They read an old one, and now the job in hand is off: that is what they must know.
-    change({ open: [], ended: [at('called_off', { changedAt: 90 }), ...old.slice(1)] })
+    // They read the old ones, and now the job in hand is off: that must be heard and named.
+    alarm.keepBeeping.mockClear()
+    change({ open: [], ended: [at('called_off', { changedAt: 90 }), ...old] })
+    expect(screen.getByRole('alert')).toHaveTextContent('3 jobs are off')
     expect(screen.getByText(/Bagasbas/)).toBeInTheDocument()
-    expect(screen.queryByText(/Lag-on/)).toBeNull()
-    expect(alarm.keepBeeping).toHaveBeenCalledTimes(2)
+    expect(alarm.keepBeeping).toHaveBeenCalledTimes(1)
 
     // The next job is on screen again, though they were reading the old one before it.
-    change({ open: [at('said_yes', { id: 'j1', sentAt: 95 })], ended: old.slice(1) })
+    change({ open: [at('said_yes', { sentAt: 95 })], ended: old })
     expect(screen.getByRole('button', { name: "I'm on my way" })).toBeInTheDocument()
   })
 

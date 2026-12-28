@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { asTold, byConcern, stageNow, toJob, withSaved } from './job'
+import { asTold, byConcern, inHand, stageNow, toJob, withSaved } from './job'
 import type { Saved, Update } from './outbox'
 
 const doc = {
@@ -148,7 +148,15 @@ describe('what the server has, before this phone hears about it', () => {
 it('names first the job they are driving to, then the newest that is off', () => {
   const off = (id: string, changedAt: number) => ({ ...toJob(id, {}), changedAt })
   const all = [off('old', 1), off('in hand', 5), off('never answered', 9)]
-  const order = (inHand?: string) => [...all].sort(byConcern(inHand)).map(({ id }) => id)
+  const order = (lastId?: string) => [...all].sort(byConcern(lastId)).map(({ id }) => id)
   expect(order('in hand')).toEqual(['in hand', 'never answered', 'old'])
   expect(order()).toEqual(['never answered', 'in hand', 'old'])
+})
+
+it('takes the job they are furthest with for the one in hand, not the one sent last', () => {
+  const open = (id: string, status: string) => withSaved(toJob(id, { status }), [])
+  const newest = open('newest', 'accepted')
+  expect(inHand([newest, open('older', 'en_route')])?.id).toBe('older')
+  expect(inHand([open('call', 'pending'), newest])?.id).toBe('newest')
+  expect(inHand([open('call', 'pending')])).toBeUndefined()
 })
