@@ -114,6 +114,9 @@ function useStandsStill(video: RefObject<HTMLVideoElement | null>, isLive: boole
   return since
 }
 
+/** A window on top of the picture is closed first. */
+const hasWindow = () => document.querySelector('[aria-modal=true]') !== null
+
 /**
  * The app itself goes full screen, not the bare picture: an SOS, a lost line and
  * every other bar stay in sight above it, and so does what is wrong with the picture.
@@ -136,10 +139,10 @@ function useBig() {
   useEffect(() => {
     if (!isBig) return
     const onChange = () => {
-      if (!document.fullscreenElement) setIsBig(false)
+      if (!document.fullscreenElement && !hasWindow()) setIsBig(false)
     }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') leave()
+      if (e.key === 'Escape' && !hasWindow()) leave()
     }
     document.addEventListener('fullscreenchange', onChange)
     document.addEventListener('keydown', onKey)
@@ -237,7 +240,9 @@ function Picture({ team, name, onStop }: { team: Team; name: string; onStop: () 
   return (
     <div
       data-big={isBig || undefined}
-      className={isBig ? 'fixed inset-0 z-[1100] flex flex-col gap-2 bg-base p-2' : 'space-y-2'}
+      className={
+        isBig ? 'visible fixed inset-0 z-[1100] flex flex-col gap-2 bg-base p-2' : 'space-y-2'
+      }
     >
       <div className={isBig ? 'relative min-h-0 flex-1' : 'relative'}>
         {/* eslint-disable-next-line jsx-a11y/media-has-caption -- live from the scene */}

@@ -16,7 +16,6 @@ import { useNow } from '../../data/useNow'
 import { kmBetween } from '@bantayog/shared-validators'
 import {
   agencyCode,
-  bestAgencies,
   DONE_STATUSES,
   isLifeAtRisk,
   isWorking,
@@ -24,11 +23,13 @@ import {
   likelySame,
   placesToChoose,
   requestState,
+  rightAgencies,
   safeToJoin,
   worstOf,
   type Incident,
 } from '../../lib/incidents'
 import { alreadyOver, alreadyReal, CLOSED_ALREADY, NOT_REAL_ALREADY } from '../../lib/over'
+import { needOf, needsIn, troublesWith } from '../../lib/troubles'
 import { ago, distance, peopleAtRisk, placeLine, typeName } from '../../lib/words'
 import { Button, Dialog, DialogButtons, Select, TextArea, Tick } from '../../ui/ui'
 import { usePaused } from '../../ui/usePaused'
@@ -449,13 +450,12 @@ function useAsked(incident: Incident) {
   )
 }
 
-/** The agencies that can be asked, the best for this kind of incident first. */
+/** The agencies that can be asked, the best first. */
 function agencyOptions(
-  { type }: Incident,
+  best: string[],
   agencies: ReturnType<typeof useLive>['agencies'],
   canAsk: (id: string) => boolean,
 ) {
-  const best = bestAgencies(type)
   const rank = (id: string) => {
     const at = best.indexOf(agencyCode(agencies.get(id), id))
     return at === -1 ? best.length : at
@@ -466,7 +466,20 @@ function agencyOptions(
     .map((agency) => ({ value: agency.id, label: agency.name }))
 }
 
+/** Empty when nobody is known to bring what a team asked for. Then a person chooses. */
+function firstToAsk(
+  options: ReturnType<typeof agencyOptions>,
+  best: string[],
+  agencies: ReturnType<typeof useLive>['agencies'],
+  need: string | undefined,
+): string | undefined {
+  const [first] = options
+  if (!first || need === undefined) return first?.value
+  return best.includes(agencyCode(agencies.get(first.value), first.value)) ? first.value : ''
+}
+
 function whyNotAsk(short: string, answer: string | undefined) {
+  if (!short) return 'Choose an agency.'
   if (!answer) return undefined
   const said =
     answer === 'pending' ? 'was already asked. Wait for their answer' : 'already said yes'
@@ -474,21 +487,27 @@ function whyNotAsk(short: string, answer: string | undefined) {
 }
 
 export function AskAgencyDialog(props: Props) {
-  const { agencies } = useLive()
+  const { agencies, around } = useLive()
   const asked = useAsked(props.incident)
+  const troubles = troublesWith(around(props.incident.id), useNow())
+  const need = needOf(troubles)
+  const best = rightAgencies(props.incident.type, need)
   const [chosen, setChosen] = useState<string>()
-  const options = agencyOptions(props.incident, agencies, (id) => id === chosen || !asked.has(id))
-  const first = options[0]?.value
+  const options = agencyOptions(best, agencies, (id) => id === chosen || !asked.has(id))
+  const first = firstToAsk(options, best, agencies, need)
   // From here on only a person changes it, whoever else is asked meanwhile.
-  if (!chosen && first) setChosen(first)
+  if (chosen === undefined && first !== undefined) setChosen(first)
   const agencyId = chosen ?? first
-  if (agencyId) {
+  if (agencyId !== undefined) {
+    const all =
+      agencyId === '' ? [{ value: '', label: 'Choose who can bring it…' }, ...options] : options
     return (
       <AskForm
         {...props}
         agencyId={agencyId}
         asked={asked}
-        choice={<Select label="Agency" value={agencyId} onChange={setChosen} options={options} />}
+        needs={needsIn(troubles).filter(Boolean).join(', ')}
+        choice={<Select label="Agency" value={agencyId} onChange={setChosen} options={all} />}
       />
     )
   }
@@ -524,18 +543,34 @@ function NobodyToAsk({ incident, onClose, children }: Props & { children: ReactN
   )
 }
 
+function askLabel(incident: Incident, short: string) {
+  const ask = `Ask ${short || 'an agency'}`
+  return isUnchecked(incident) ? `It is real. ${ask}` : ask
+}
+
+/** The long name and the short one. Both are empty while nobody is chosen. */
+function useAgencyNames(id: string) {
+  const agency = useLive().agencies.get(id)
+  if (!agency) return { name: id, short: id }
+  return { name: agency.name, short: agencyCode(agency, id) }
+}
+
 function AskForm({
   incident,
   onClose,
   agencyId,
   asked,
+  needs,
   choice,
-}: Props & { agencyId: string; asked: ReturnType<typeof useAsked>; choice: ReactNode }) {
-  const { agencies } = useLive()
-  const agency = agencies.get(agencyId)
-  const name = agency?.name ?? agencyId
-  const short = agencyCode(agency, agencyId)
-  const [message, setMessage] = useState('')
+}: Props & {
+  agencyId: string
+  asked: ReturnType<typeof useAsked>
+  /** What a team there asked for. The agency has to read it. */
+  needs: string
+  choice: ReactNode
+}) {
+  const { name, short } = useAgencyNames(agencyId)
+  const [message, setMessage] = useState(needs && `Needed: ${needs}`)
   // Tried from here: when it turns out that it was asked, there is nothing left to do.
   const [tried, setTried] = useState<string>()
   const already = `${name} was already asked.`
@@ -577,8 +612,8 @@ function AskForm({
       </div>
       <DialogButtons missing={whyNotAsk(short, answer)}>
         <Button onClick={onClose}>Go back</Button>
-        <Button look="act" busy={busy} disabled={answer !== undefined} onClick={ask}>
-          {isUnchecked(incident) ? `It is real. Ask ${short}` : `Ask ${short}`}
+        <Button look="act" busy={busy} disabled={!short || answer !== undefined} onClick={ask}>
+          {askLabel(incident, short)}
         </Button>
       </DialogButtons>
     </Dialog>

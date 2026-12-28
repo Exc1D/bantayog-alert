@@ -201,15 +201,20 @@ export function lookAt(incident: Incident, around: Around, now: number): Look {
   }
 }
 
+/** Everything the teams ask for, each thing once. */
+export const needsIn = (troubles: Trouble[]): string[] => [
+  ...new Set(
+    troubles.filter(({ kind }) => kind === 'backup').map(({ team }) => team?.backupReason ?? ''),
+  ),
+]
+
 /**
- * What the teams ask for, while nothing worse is going on. Empty when they ask
- * for different things: then no one choice is right.
+ * What the teams ask for, if anything. Empty when they ask for different things:
+ * then no one choice is right.
  */
 export function needOf(troubles: Trouble[]): string | undefined {
-  if (troubles[0]?.kind !== 'backup') return undefined
-  const asked = troubles.filter(({ kind }) => kind === 'backup')
-  const needs = new Set(asked.map(({ team }) => team?.backupReason ?? ''))
-  return needs.size === 1 ? [...needs][0] : ''
+  const needs = needsIn(troubles)
+  return needs.length > 1 ? '' : needs[0]
 }
 
 /** Solved by one call to the team, not by sending someone. */

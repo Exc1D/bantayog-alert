@@ -613,23 +613,34 @@ export function agencyCode(agency: Agency | undefined, agencyId: string): string
   return agency?.name ?? agencyId.toUpperCase()
 }
 
-export function bestAgencies(type: string): string[] {
+function bestAgencies(type: string): string[] {
   return BEST_AGENCIES[type] ?? RESCUE
 }
 
 const MORE_PEOPLE = 'More people'
-/** Who brings what a team asks for, by the words of the buttons in their app. */
-const BRINGS: Record<string, string[]> = {
-  Ambulance: RESCUE,
+const AMBULANCE = 'Ambulance'
+/** Who may bring what a team asks for, by the words of the buttons in their app. */
+const BRINGS: Partial<Record<string, string[]>> = {
+  [AMBULANCE]: RESCUE,
   Firefighters: FIRE,
   Police: POLICE,
   'Rescue boat or tools': RESCUE,
 }
+const isAnyone = (need: string | undefined) => need === undefined || need === MORE_PEOPLE
 
 /** Nobody, when a team wrote in its own words what it needs. A person has to read that. */
-function rightAgencies(type: string, need: string | undefined): string[] {
-  if (need === undefined || need === MORE_PEOPLE) return bestAgencies(type)
-  return BRINGS[need] ?? []
+export function rightAgencies(type: string, need: string | undefined): string[] {
+  return isAnyone(need) ? bestAgencies(type) : (BRINGS[need] ?? [])
+}
+
+/**
+ * Every fire officer is a firefighter. Not everyone at a rescue office has the
+ * ambulance or the boat, so that has to be known of the person.
+ */
+function surelyBrings(need: string | undefined, code: string, skills: string[]): boolean {
+  if (isAnyone(need)) return true
+  if (need === AMBULANCE) return skills.includes('medical')
+  return !RESCUE.includes(code) && rightAgencies('', need).includes(code)
 }
 
 export interface Choice {
@@ -669,6 +680,9 @@ function choiceScore(choice: Choice, order: string[], now: number, isSure: boole
   )
 }
 
+/** Whoever surely brings it, then whoever may, then the rest. */
+const byNeed = ({ offNeed, fits }: Choice) => (offNeed ? (fits ? 1 : 2) : 0)
+
 /**
  * Who can go, best first: the right agency, then distance, then whether the
  * alert will reach their phone. Anyone already on a call is left out.
@@ -702,7 +716,7 @@ export function rankChoices(input: {
         responder,
         code,
         fits: order.includes(code),
-        ...(need !== undefined && !order.includes(code) && { offNeed: true as const }),
+        ...(!surelyBrings(need, code, responder.skills) && { offNeed: true as const }),
         local: responder.townId === incident.townId,
         nearest: false,
         // Distance to a pin that may be wrong would be a made-up number.
@@ -717,7 +731,7 @@ export function rankChoices(input: {
       (a, b) =>
         // Whoever has not been tried yet comes first, however far they are.
         Number(a.before !== undefined) - Number(b.before !== undefined) ||
-        Number(a.offNeed ?? false) - Number(b.offNeed ?? false) ||
+        (isAnyone(need) ? 0 : byNeed(a) - byNeed(b)) ||
         choiceScore(a, order, now, isSure) - choiceScore(b, order, now, isSure),
     )
 }

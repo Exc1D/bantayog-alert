@@ -778,6 +778,34 @@ describe('a team that needs more help', () => {
     expect(screen.queryByRole('button', { name: /^Send Responder/ })).toBeNull()
   })
 
+  it('asks the agency that brings it, and tells them what is needed', async () => {
+    data.live = live(TOWN, {
+      incidents: [incident({ status: 'on_scene', type: 'accident' })],
+      teams: [team({ status: 'on_scene', backupAt: Date.now(), backupReason: 'Firefighters' })],
+    })
+    const { user } = open('/incidents/i1')
+    await user.click(await button('Ask an agency'))
+    await user.click(await button('Ask BFP'))
+    await waitFor(() => {
+      expect(data.actions.askAgency).toHaveBeenCalledWith('i1', 'bfp', 'Needed: Firefighters')
+    })
+  })
+
+  it('lets a person choose the agency when it is not known who brings it', async () => {
+    data.live = live(TOWN, {
+      incidents: [incident({ status: 'on_scene' })],
+      teams: [team({ status: 'on_scene', backupAt: Date.now(), backupReason: 'Ambulance' })],
+    })
+    const { user } = open('/incidents/i1')
+    await user.click(await button('Ask an agency'))
+    const dialog = within(screen.getByRole('dialog'))
+    expect(dialog.getByText('Choose an agency.')).toBeVisible()
+    expect(dialog.getByRole('button', { name: 'Ask an agency' })).toBeDisabled()
+    expect(dialog.getByDisplayValue('Needed: Ambulance')).toBeVisible()
+    await user.selectOptions(dialog.getByLabelText('Agency'), 'bfp')
+    expect(dialog.getByRole('button', { name: 'Ask BFP' })).toBeEnabled()
+  })
+
   it('picks somebody who brings it', async () => {
     need('Firefighters')
     expect(await button(/^Send Responder ben/)).toBeVisible()

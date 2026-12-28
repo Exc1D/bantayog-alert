@@ -21,6 +21,9 @@ import { NotLoaded } from './NotLoaded'
 import SearchBox from './SearchBox'
 import { WarnDialog } from './WarnDialog'
 
+/** On a phone held sideways a big picture needs the room. The alarm bars stay. */
+const LOW_AND_BIG = '[@media(max-height:500px)]:group-has-[[data-big]]/shell:hidden'
+
 function useOfficeName(): { name: string; level: string } {
   const { scope, agencies } = useLive()
   if (scope.level === 'province') return { name: 'PDRRMO', level: 'Camarines Norte' }
@@ -80,7 +83,7 @@ function Tabs({ waiting, place }: { waiting: number; place: 'top' | 'bottom' }) 
       className={
         place === 'top'
           ? 'hidden h-full items-stretch gap-1 lg:flex'
-          : 'flex shrink-0 border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] lg:hidden'
+          : `${LOW_AND_BIG} flex shrink-0 border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] lg:hidden`
       }
     >
       {NAV[scope.level].map(({ to, label, Icon }) => (
@@ -169,7 +172,9 @@ function TopBar({
   const { scope } = useLive()
   const { name, level } = useOfficeName()
   return (
-    <header className="flex h-16 shrink-0 items-center gap-3 border-b border-line bg-panel px-4 lg:gap-5">
+    <header
+      className={`${LOW_AND_BIG} flex h-16 shrink-0 items-center gap-3 border-b border-line bg-panel px-4 lg:gap-5`}
+    >
       <div className="min-w-0 leading-tight lg:min-w-fit">
         <p className="truncate text-[16px] font-bold">{name}</p>
         <p className="truncate text-[13px] text-quiet">{level}</p>
@@ -315,7 +320,7 @@ export function Shell() {
 
   return (
     <OfficeContext.Provider value={office}>
-      <div className="flex h-dvh flex-col overflow-clip">
+      <div className="group/shell flex h-dvh flex-col overflow-clip">
         <SosBar />
         <NoLineBar />
         <TopBar
@@ -329,8 +334,9 @@ export function Shell() {
           onLeave={leave}
         />
         <TroubleBar />
-        {/* A big picture fills this, and never covers the bars above it. */}
-        <div className="flex min-h-0 flex-1 flex-col has-[[data-big]]:[contain:layout]">
+        {/* A big picture fills this, and never covers the bars above it. What is behind it
+            is really gone, so the keyboard cannot end up on a button that nobody sees. */}
+        <div className="flex min-h-0 flex-1 flex-col has-[[data-big]]:invisible has-[[data-big]]:[contain:layout]">
           {ready ? <Outlet /> : <NotLoaded />}
         </div>
         <NoticeBar />
