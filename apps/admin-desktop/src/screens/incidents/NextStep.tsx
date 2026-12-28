@@ -22,7 +22,15 @@ import {
   type Stage,
   type Team,
 } from '../../lib/incidents'
-import { isAfterEnd, isNews, lookAt, lostTeams, type Look, type Trouble } from '../../lib/troubles'
+import {
+  isAfterEnd,
+  isNews,
+  lookAt,
+  lostTeams,
+  needOf,
+  type Look,
+  type Trouble,
+} from '../../lib/troubles'
 import {
   ANSWER_UNKNOWN,
   countdown,
@@ -241,7 +249,7 @@ function SendingCard({ going, stale }: { going: Going; stale: boolean }) {
 
 function SendCard(props: SendCardProps) {
   const { incident, teams, check, title, hint, troubles, ways, onSent, sending } = props
-  const { choices, located, names } = useChoices(incident)
+  const { choices, located, names } = useChoices(incident, needOf(troubles))
   const { unsent } = sending
   const { picked, pick, paused } = usePicked(
     choices,
@@ -588,7 +596,7 @@ function HelpAfterEnd({
       title={helpTitle(look.troubles, names)}
       hint={
         isHelp
-          ? `They need: “${what}”. They also said that they are finished, so call them if you are not sure.`
+          ? 'They also said that they are finished, so call them if you are not sure.'
           : 'This got here after their job had ended. Call them if you are not sure.'
       }
     >

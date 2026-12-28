@@ -1,9 +1,16 @@
-import { useId, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AlertTriangle, Eye } from 'lucide-react'
 import { READY_ASKS, type ReadyAsk } from '@bantayog/shared-validators'
 import { askNearby } from '../../data/actions'
 import { useNow } from '../../data/useNow'
-import { isPhotoComing, isUnanswered, type Ask, type TeamPhoto } from '../../lib/asks'
+import {
+  asksAbout,
+  isPhotoComing,
+  isPhotoLate,
+  isUnanswered,
+  type Ask,
+  type TeamPhoto,
+} from '../../lib/asks'
 import type { Choice, Incident, Responder } from '../../lib/incidents'
 import { ago } from '../../lib/words'
 import { useNotices } from '../../ui/Notices'
@@ -52,6 +59,29 @@ function missingIn({ picked, words }: Question): string | false {
 const toServer = ({ picked, words }: Question) =>
   picked === 'own' || !picked ? { words: words.trim() } : { ready: picked }
 
+/** It opens at the bottom of the window, so the page and the keyboard go there. */
+function OwnQuestion({ words, onChange }: { words: string; onChange: (words: string) => void }) {
+  const field = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    field.current?.focus()
+    field.current?.scrollIntoView({ block: 'center' })
+  }, [])
+  return (
+    <Field
+      ref={field}
+      label="What do you want to know?"
+      hint="Ask so that they can say yes or no. They get your words as you write them."
+      placeholder="Is the school gate open?"
+      autoComplete="off"
+      maxLength={200}
+      value={words}
+      onChange={(e) => {
+        onChange(e.target.value)
+      }}
+    />
+  )
+}
+
 function ChooseQuestion({
   question: { picked, words },
   onChange,
@@ -76,15 +106,10 @@ function ChooseQuestion({
         My own question
       </Option>
       {picked === 'own' && (
-        <Field
-          label="What do you want to know?"
-          hint="Ask so that they can say yes or no. They get your words as you write them."
-          placeholder="Is the school gate open?"
-          autoComplete="off"
-          maxLength={200}
-          value={words}
-          onChange={(e) => {
-            onChange({ picked, words: e.target.value })
+        <OwnQuestion
+          words={words}
+          onChange={(next) => {
+            onChange({ picked, words: next })
           }}
         />
       )}
@@ -121,30 +146,47 @@ export const AskLine = (props: AskLineProps) => (
   </Spot>
 )
 
+function CallThem({ children }: { children: ReactNode }) {
+  return (
+    <p className="mt-2 flex items-center gap-2 rounded-lg bg-warn/15 px-3 py-2 font-semibold text-warn">
+      <AlertTriangle size={16} className="shrink-0" aria-hidden="true" />
+      <span>{children}</span>
+    </p>
+  )
+}
+
+/** Why waiting is of no use any more. */
+function callWhy(ask: Ask, photos: TeamPhoto[], now: number): string | null {
+  const silent = ask.noRing && !ask.answer ? 'Their phone did not ring.' : null
+  if (isUnanswered(ask, now)) {
+    return [`No answer to “${ask.words}”, asked ${ago(ask.at, now)}.`, silent]
+      .filter(Boolean)
+      .join(' ')
+  }
+  if (silent) return silent
+  return isPhotoLate(ask, photos, now) ? 'The photo has not arrived.' : null
+}
+
 function AskWords({ ask, photos }: AskLineProps) {
   const now = useNow(10_000)
   const { answer } = ask
-  if (isUnanswered(ask, now)) {
-    return (
-      <p className="mt-2 flex items-center gap-2 rounded-lg bg-warn/15 px-3 py-2 font-semibold text-warn">
-        <AlertTriangle size={16} className="shrink-0" aria-hidden="true" />
-        <span>
-          No answer to “{ask.words}”, asked {ago(ask.at, now)}. Call them.
-        </span>
-      </p>
-    )
-  }
+  const why = callWhy(ask, photos, now)
   return (
-    <p className="mt-2 rounded-lg bg-info/10 px-3 py-2 text-[15px]" role="status">
-      You asked: “{ask.words}”{' '}
-      {answer ? <strong>{answer.text}</strong> : <span className="text-soft">Waiting…</span>}{' '}
-      <span className="text-[13px] text-quiet">{ago(answer?.at ?? ask.at, now)}</span>
-      {isPhotoComing(ask, photos) && (
-        <span className="block text-[14px] text-soft">
-          The photo is on its way. That can take a while without good signal.
-        </span>
+    <>
+      {!isUnanswered(ask, now) && (
+        <p className="mt-2 rounded-lg bg-info/10 px-3 py-2 text-[15px]" role="status">
+          You asked: “{ask.words}”{' '}
+          {answer ? <strong>{answer.text}</strong> : <span className="text-soft">Waiting…</span>}{' '}
+          <span className="text-[13px] text-quiet">{ago(answer?.at ?? ask.at, now)}</span>
+          {!why && isPhotoComing(ask, photos) && (
+            <span className="block text-[14px] text-soft">
+              The photo is on its way. That can take a while without good signal.
+            </span>
+          )}
+        </p>
       )}
-    </p>
+      {why && <CallThem>{why} Call them.</CallThem>}
+    </>
   )
 }
 
@@ -230,6 +272,8 @@ function Eyes({
   isSent: boolean
 }) {
   const { ask, name } = responder
+  const now = useNow()
+  const earlier = asksAbout(responder, incidentId).filter((one) => one !== ask)
   const photos = responder.photos.filter((photo) => photo.incidentId === incidentId)
   return (
     <li className="rounded-xl border border-line bg-base p-3">
@@ -242,6 +286,12 @@ function Eyes({
         </p>
         <CallResponder responder={responder} />
       </div>
+      {earlier.map((one) => (
+        <p key={one.id} className="mt-2 px-3 text-[14px] text-soft">
+          Earlier: “{one.words}” <strong className="text-ink">{one.answer?.text}</strong>{' '}
+          <span className="text-[13px] text-quiet">{ago(one.answer?.at ?? one.at, now)}</span>
+        </p>
+      ))}
       {ask?.incidentId === incidentId && <AskLine ask={ask} photos={photos} />}
       <TeamPhotos photos={photos} name={name} />
     </li>
@@ -253,10 +303,10 @@ export function EyesNearby({ incidentId }: { incidentId: string }) {
   const { responders, teamsOn } = useLive()
   const sent = new Set(teamsOn(incidentId).map(({ responderUid }) => responderUid))
   const eyes = responders.filter(
-    ({ uid, ask, photos }) =>
+    (one) =>
       // Whoever is on the way now is asked, and called, as a team.
-      (ask?.incidentId === incidentId && (ask.answer !== undefined || !sent.has(uid))) ||
-      photos.some((photo) => photo.incidentId === incidentId),
+      asksAbout(one, incidentId).some(({ answer }) => answer !== undefined || !sent.has(one.uid)) ||
+      one.photos.some((photo) => photo.incidentId === incidentId),
   )
   if (eyes.length === 0) return null
   return (

@@ -1,12 +1,21 @@
 import { useId, useMemo, useState, type KeyboardEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Building2, LogOut, Megaphone, Search, User, type LucideIcon } from 'lucide-react'
+import {
+  Building2,
+  Camera,
+  LogOut,
+  Megaphone,
+  Search,
+  User,
+  Video,
+  type LucideIcon,
+} from 'lucide-react'
 import { useLive } from '../data/LiveData'
-import { useLook } from '../data/useLook'
+import { useLook, useNames } from '../data/useLook'
 import { useNow } from '../data/useNow'
 import { useFocusTrap } from '../hooks/useFocusTrap'
 import { matches } from '../lib/find'
-import { agencyCode, byDanger } from '../lib/incidents'
+import { agencyCode, byDanger, hasCamera } from '../lib/incidents'
 import { TOWNS, townName } from '../lib/scope'
 import { GROUPS } from '../lib/troubles'
 import { DANGER, ago, placeLine, typeName } from '../lib/words'
@@ -15,7 +24,7 @@ import { NAV, useOffice } from './office'
 
 interface Found {
   key: string
-  kind: 'Go to' | 'Incidents' | 'Responders' | 'Towns'
+  kind: 'Go to' | 'Incidents' | 'Responders' | 'Towns' | 'Cameras' | 'Photos'
   title: string
   detail: string
   /** Everything it can be found by. */
@@ -25,6 +34,61 @@ interface Found {
 }
 
 const SHOWN = 9
+
+const NO_CAMERA: Omit<Found, 'open'> = {
+  ...{ key: 'cameras', kind: 'Cameras', icon: Video, title: 'No camera is on now' },
+  detail: 'Only a responder on a job can turn it on',
+  words: 'camera video live watch',
+}
+
+/** What people outside show the office: cameras that are on, and the photos they sent. */
+function useEyes(): Found[] {
+  const { teams, responders } = useLive()
+  const names = useNames()
+  const navigate = useNavigate()
+  const now = useNow(60_000)
+  return useMemo(() => {
+    const cameras = teams.filter(hasCamera).map((team): Found => {
+      const about = team.incident
+        ? `${typeName(team.incident.type)}, ${placeLine(team.incident)}`
+        : 'On now'
+      return {
+        ...{ key: team.dispatchId, kind: 'Cameras', icon: Video, detail: about },
+        title: `Camera of ${names.team(team)}`,
+        words: `camera video live watch ${names.team(team)} ${about}`,
+        open: () => void navigate(`/incidents/${team.incidentId}#camera-${team.dispatchId}`),
+      }
+    })
+    const photos = [
+      ...teams.map((team) => ({ name: names.team(team), photos: team.photos })),
+      ...responders,
+    ].flatMap((from) => from.photos.map((photo) => ({ ...photo, name: from.name })))
+    return [
+      ...cameras,
+      ...photos
+        .sort((a, b) => b.at - a.at)
+        .map(
+          ({ id, incidentId, name, at }): Found => ({
+            ...{ key: id, kind: 'Photos', icon: Camera, detail: ago(at, now) },
+            title: `Photo from ${name}`,
+            words: `photo picture image ${name}`,
+            open: () => void navigate(`/incidents/${incidentId}#${id}`),
+          }),
+        ),
+      // So that Find never answers "camera" with nothing.
+      ...(cameras.length > 0 ? [] : [NO_CAMERA]).map((none) => ({
+        ...none,
+        open: () => void navigate('/responders'),
+      })),
+      {
+        ...{ key: 'photos', kind: 'Photos', icon: Camera, title: 'Photos from callers' },
+        detail: 'Open an incident. They stand below what the caller wrote',
+        words: 'photo picture image caller',
+        open: () => void navigate('/incidents'),
+      },
+    ]
+  }, [teams, responders, names, navigate, now])
+}
 
 function useEverything(onSignOut: () => void): Found[] {
   const { scope, incidents, responders, agencies, requests } = useLive()
@@ -153,7 +217,7 @@ export default function SearchBox({
 }) {
   const [typed, setTyped] = useState('')
   const [at, setAt] = useState(0)
-  const everything = useEverything(onSignOut)
+  const everything = [...useEverything(onSignOut), ...useEyes()]
   const box = useFocusTrap(onClose)
   const id = useId()
   // Before anything is typed, the pages are the most useful thing to offer.

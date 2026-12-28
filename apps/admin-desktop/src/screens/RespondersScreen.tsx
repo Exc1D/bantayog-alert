@@ -1,11 +1,11 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { UserPlus } from 'lucide-react'
+import { UserPlus, Video } from 'lucide-react'
 import { MsisdnInvalidError, normalizeMsisdn } from '@bantayog/shared-validators'
 import { addResponder, pauseAccount, removeAccount, resumeAccount, setDuty } from '../data/actions'
 import { useLive } from '../data/LiveData'
 import { useNow } from '../data/useNow'
-import { agencyCode, isWorking, type Responder, type Team } from '../lib/incidents'
+import { agencyCode, hasCamera, isWorking, type Responder, type Team } from '../lib/incidents'
 import { isFresh } from '../lib/asks'
 import { TOWNS, townName, type Scope } from '../lib/scope'
 import { matches } from '../lib/find'
@@ -176,6 +176,14 @@ function Row({
       {team && (
         <Link to={`/incidents/${team.incidentId}`} className="font-semibold text-info underline">
           {teamNow(team, now)}
+        </Link>
+      )}
+      {team && hasCamera(team) && (
+        <Link
+          to={`/incidents/${team.incidentId}#camera-${team.dispatchId}`}
+          className="inline-flex min-h-11 items-center gap-1.5 font-semibold text-info underline"
+        >
+          <Video size={18} aria-hidden="true" /> Camera on. Watch
         </Link>
       )}
       <div className="flex flex-wrap gap-2">

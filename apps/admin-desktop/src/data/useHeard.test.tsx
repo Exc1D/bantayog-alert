@@ -21,7 +21,7 @@ const page = () => (
   </MemoryRouter>
 )
 const ask = { id: 'a1', words: 'Can you see it?', at: 1, incidentId: 'i1' }
-const answer = { text: 'Yes', at: 2, hasPhoto: false }
+const answer = { text: 'Yes', at: 2, gotAt: 2, hasPhoto: false }
 
 it('tells about an answer once, with the way to it, and not about old ones', () => {
   now = live(TOWN, { responders: [person('ana', { ask: { ...ask, id: 'old', answer } })] })

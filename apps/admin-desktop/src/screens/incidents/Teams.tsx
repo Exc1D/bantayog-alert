@@ -157,7 +157,7 @@ function TeamWarnings({ team }: { team: Team }) {
   if (!isWorking(team)) return null
   return (
     <>
-      {team.backupAt !== undefined && <Warning>Asked for backup: “{team.backupReason}”</Warning>}
+      {team.backupAt !== undefined && <Warning>They need: “{team.backupReason}”</Warning>}
       {isWaitingForAnswer(team) && !team.alertReached && (
         <Warning>The alert did not reach their phone. Call them.</Warning>
       )}

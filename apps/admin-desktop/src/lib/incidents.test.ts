@@ -229,6 +229,17 @@ describe('who should go', () => {
     expect(safeToSuggest(rank([person('home')], { teams: [no] }))).toBeUndefined()
   })
 
+  it('puts whoever brings what a team asked for first, and ticks nobody else', () => {
+    const rescue = person('rescue', { agencyId: 'mdrrmo-daet', canReceiveAlerts: false })
+    const places = new Map([['fire', here]])
+    const ambulance = rank([person('fire'), rescue], { places, need: 'Ambulance' })
+    expect(ambulance.map(({ responder }) => responder.uid)).toEqual(['rescue', 'fire'])
+    expect(safeToSuggest(ambulance)).toBe('rescue')
+    expect(safeToSuggest(rank([person('fire')], { places, need: 'Ambulance' }))).toBeUndefined()
+    expect(safeToSuggest(rank([person('fire')], { places, need: 'A crane' }))).toBeUndefined()
+    expect(safeToSuggest(rank([person('fire')], { places, need: 'More people' }))).toBe('fire')
+  })
+
   it('names agencies the way people say them', () => {
     expect(agencyCode(agencies.get('bfp'), 'bfp')).toBe('BFP')
     expect(agencyCode(agencies.get('mdrrmo-daet'), 'mdrrmo-daet')).toBe('MDRRMO')

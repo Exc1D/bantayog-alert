@@ -523,7 +523,7 @@ describe('town admin', () => {
     })
     const { user } = open('/incidents/i1')
     const card = await screen.findByRole('region', { name: 'Next step' })
-    expect(card).toHaveTextContent('Responder ana asks for backup. Send help')
+    expect(card).toHaveTextContent('Responder ana needs: Ambulance. Send help')
     await user.click(await button(/Open it again to send help/))
     expect(data.actions.openForHelp).toHaveBeenCalledWith(expect.anything(), 'Ambulance')
   })
@@ -736,6 +736,54 @@ describe('town admin', () => {
   })
 })
 
+describe('an SOS', () => {
+  const inDanger = { status: 'on_scene', sosAt: 5 }
+
+  it.each([
+    ['town', TOWN],
+    ['agency', AGENCY],
+  ])('is seen as soon as the %s opens the incident', async (_, scope) => {
+    const own = team(inDanger)
+    const incidents = [incident({ status: 'on_scene' })]
+    data.live = live(scope, { incidents, teams: [own], sos: [own] })
+    const { user } = open('/responders')
+    await user.click(await screen.findByRole('link', { name: 'Open' }))
+    await waitFor(() => {
+      expect(data.actions.answerSos).toHaveBeenCalledWith(own, 'seen')
+    })
+    await user.click(await screen.findByText('Teams'))
+    expect(data.actions.answerSos).toHaveBeenCalledTimes(1)
+  })
+
+  it('is not sent again when another desk has seen it', async () => {
+    const own = team({ ...inDanger, sosSeen: true })
+    data.live = live(TOWN, { incidents: [incident()], teams: [own], sos: [own] })
+    open('/incidents/i1')
+    expect(await screen.findByText('Teams')).toBeVisible()
+    expect(data.actions.answerSos).not.toHaveBeenCalled()
+  })
+})
+
+describe('a team that needs more help', () => {
+  const need = (backupReason: string) => {
+    const own = team({ status: 'on_scene', backupAt: Date.now(), backupReason })
+    data.live = live(TOWN, { incidents: [incident({ status: 'on_scene' })], teams: [own] })
+    open('/incidents/i1')
+  }
+
+  it('says what they need, and picks nobody who does not bring it', async () => {
+    need('Police')
+    expect(await screen.findByText('Responder ana needs: Police. Send help')).toBeVisible()
+    expect(screen.getByText('They need: “Police”')).toBeVisible()
+    expect(screen.queryByRole('button', { name: /^Send Responder/ })).toBeNull()
+  })
+
+  it('picks somebody who brings it', async () => {
+    need('Firefighters')
+    expect(await button(/^Send Responder ben/)).toBeVisible()
+  })
+})
+
 describe('the camera of a team', () => {
   const on = { status: 'on_scene', camera: { on: true, at: Date.now() } }
   const show = (change: Partial<Team>) => {
@@ -750,8 +798,26 @@ describe('the camera of a team', () => {
     expect(screen.getByLabelText('What Responder ana sees now')).toBeInTheDocument()
     expect(screen.getByText('Getting the picture from Responder ana…')).toBeVisible()
     expect(data.actions.watchCamera).toHaveBeenCalledWith('d1', expect.any(String), undefined)
+    await user.click(await button('Turn sound off'))
+    expect(await button('Turn sound on')).toBeVisible()
+    await user.click(await button('Full screen'))
+    await user.click(await button('Leave full screen'))
     await user.click(await button('Stop watching'))
     expect(await button('Watch')).toBeVisible()
+  })
+
+  it('is found from the list, the people and Find', async () => {
+    show(on)
+    const { user } = open('/incidents')
+    expect(await screen.findByText('Camera on')).toBeVisible()
+    await user.click(await button(/^Find/))
+    await user.type(await screen.findByRole('combobox'), 'camera')
+    await user.click(await screen.findByRole('option', { name: /Camera of Responder ana/ }))
+    expect(await button('Watch')).toBeVisible()
+    cleanup()
+    open('/responders')
+    const watch = await screen.findByRole('link', { name: 'Camera on. Watch' })
+    expect(watch).toHaveAttribute('href', '/incidents/i1#camera-d1')
   })
 
   it('is not there when it is off, or when the job is over', async () => {
@@ -805,7 +871,8 @@ describe('eyes nearby', () => {
     await user.click(dialog.getByRole('radio', { name: /Responder ben/ }))
     await user.click(dialog.getByRole('radio', { name: 'My own question' }))
     expect(dialog.getByText('Write it first.')).toBeVisible()
-    await user.type(dialog.getByLabelText('What do you want to know?'), 'Is the gate open?')
+    expect(dialog.getByLabelText('What do you want to know?')).toHaveFocus()
+    await user.keyboard('Is the gate open?')
     await user.click(await button('Ask Responder ben'))
     const own = { words: 'Is the gate open?' }
     expect(data.actions.askNearby).toHaveBeenCalledWith('ben', 'i1', own)
@@ -820,6 +887,30 @@ describe('eyes nearby', () => {
     const eyes = within(await screen.findByRole('region', { name: 'Eyes nearby' }))
     expect(eyes.getByText('was asked to look, not sent')).toBeVisible()
     expect(eyes.getByText(/^The photo is on its way/)).toBeVisible()
+  })
+
+  it('says to call when the photo does not arrive, or their phone never rang', async () => {
+    const at = Date.now() - 5 * MIN
+    const answer = { text: 'A photo', at, gotAt: at, hasPhoto: true }
+    const late = asked('Can you show it?', { at: at - MIN, answer })
+    const silent = asked('Is the road open?', { id: 'a2', noRing: true })
+    data.live = live(TOWN, {
+      incidents: [incident()],
+      responders: [person('ben', { ask: late }), person('eva', { ask: silent })],
+    })
+    open('/incidents/i1')
+    expect(await screen.findByText('The photo has not arrived. Call them.')).toBeVisible()
+    expect(screen.getByText('Their phone did not ring. Call them.')).toBeVisible()
+  })
+
+  it('keeps an earlier answer when they are asked again', async () => {
+    const answer = { text: 'No', at: Date.now(), gotAt: Date.now(), hasPhoto: false }
+    const before = asked('Is the road open?', { id: 'a0', answer })
+    const ben = person('ben', { ask: asked('Can you see it?'), askedBefore: [before] })
+    data.live = live(TOWN, { incidents: [incident()], responders: [ben] })
+    open('/incidents/i1')
+    expect(await screen.findByText(/Earlier: “Is the road open\?”/)).toHaveTextContent('No')
+    expect(screen.getByText(/You asked: “Can you see it\?”/)).toBeVisible()
   })
 })
 

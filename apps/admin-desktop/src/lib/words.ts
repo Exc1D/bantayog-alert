@@ -121,6 +121,10 @@ const isUnheard = ({ kind, team, request }: Trouble) =>
 export const wordsOf = (team?: Pick<Team, 'told'>) =>
   (team?.told?.words ?? []).map((words) => `“${words}”`).join(', ')
 
+/** "Carlo Nieva needs: Ambulance" */
+const needs = (who: string, what = '') =>
+  what ? `${who} needs: ${what.replace(/[.!\s]+$/, '')}` : `${who} needs more help`
+
 /** One thing that went wrong, in a sentence that names who. */
 export function troubleText(trouble: Trouble, names: Names): string {
   const { kind, team, request } = trouble
@@ -128,7 +132,7 @@ export function troubleText(trouble: Trouble, names: Names): string {
   if (isUnheard(trouble)) return notHeard(who)
   return {
     sos: `${team?.sosByUid ? names.team({ ...team, responderUid: team.sosByUid }) : who} pressed SOS`,
-    backup: `${who} asks for backup`,
+    backup: needs(who, team?.backupReason),
     late_word: `${who} told us: ${wordsOf(team)}`,
     told: `${who} told us: ${wordsOf(team)}`,
     tell: `Tell ${who}: ${worstNews(team?.tell?.what ?? [])}`,

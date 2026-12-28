@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { AlertTriangle, Siren } from 'lucide-react'
 import { answerSos } from '../data/actions'
@@ -9,6 +9,7 @@ import type { Team } from '../lib/incidents'
 import { ago, count, headline, placeLine, typeName } from '../lib/words'
 import { Button, Dialog } from '../ui/ui'
 import { useWindow } from '../ui/useWindow'
+import { useOffice } from './office'
 import { CallResponder } from './incidents/CallResponder'
 
 /** The two bars above every page: an SOS, and an incident that is stuck. */
@@ -29,12 +30,6 @@ function AnswerDialog({ team, name, onClose }: { team: Team; name: string; onClo
   const already = `The SOS of ${name} was already answered.`
   const over = overWhy(sos, team, name, already)
   const { act, busy, isOver } = useWindow(onClose, over)
-  // The person in danger sees that somebody has it.
-  useEffect(() => {
-    answerSos(team, 'seen').catch((err: unknown) => {
-      console.warn('[sos] could not tell them that it was seen', err)
-    })
-  }, [team])
   if (isOver) return null
   const since = saidSince(team)
   const person = responder(team.sosByUid ?? team.responderUid)
@@ -84,6 +79,7 @@ export function SosBar() {
   const { sos, incidents } = useLive()
   const names = useNames()
   const now = useNow()
+  const { seeSos } = useOffice()
   const [answering, setAnswering] = useState<Team>()
   const close = useCallback(() => {
     setAnswering(undefined)
@@ -112,6 +108,10 @@ export function SosBar() {
             <div className="flex w-full gap-2 sm:w-auto">
               <Link
                 to={`/incidents/${team.incidentId}`}
+                // Also when that incident is on the screen already.
+                onClick={() => {
+                  seeSos([team])
+                }}
                 className="grid min-h-11 flex-1 place-items-center rounded-lg border-2 border-white px-4 font-bold"
               >
                 Open
@@ -119,6 +119,7 @@ export function SosBar() {
               <button
                 type="button"
                 onClick={() => {
+                  seeSos([team])
                   setAnswering(team)
                 }}
                 className="min-h-11 flex-[2] whitespace-nowrap rounded-lg bg-white px-5 font-bold text-stop"

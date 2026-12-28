@@ -51,6 +51,8 @@ export interface Ask {
   reportId: string
   /** What and where: they were not sent there. */
   about: DispatchIncident
+  /** The alert did not get through, so somebody has to call them. */
+  noRing?: true
   answer?: { text: string; at: number; gotAt: number; hasPhoto?: true }
 }
 
@@ -66,6 +68,14 @@ function toAsk({ question, actor, now, reportId }: Deps, about: DispatchIncident
     ...{ id: crypto.randomUUID(), at: now.toMillis(), byUid: actor.uid },
     ...{ ...asked, reportId, about },
   }
+}
+
+/** Enough to look back at. The history has them all. */
+const KEPT = 5
+
+/** What came back stays in sight when the same person is asked again. */
+function answersBefore({ ask, askedBefore = [] }: { ask?: Ask; askedBefore?: Ask[] }): Ask[] {
+  return ask?.answer ? [...askedBefore, ask].slice(-KEPT) : askedBefore
 }
 
 const no = (code: BantayogErrorCode, why: string) => new BantayogError(code, why)
@@ -107,12 +117,21 @@ async function putQuestion(db: Firestore, deps: Deps): Promise<Ask> {
     if (!managesResponder(actor.claims, responder)) throw no(FORBIDDEN, 'Not one of yours')
     await assertFree(tx, db, uid, responder)
     const ask = toAsk(deps, await readAbout(tx, db, deps, reportId))
-    tx.update(ref, { ask })
+    tx.update(ref, { ask, askedBefore: answersBefore(responder) })
     writeReportEvent(tx, db, {
       ...{ eventType: 'near_asked', reportId, responderUid: uid, reason: ask.words },
       ...{ actor: actor.uid, agencyId: responder.agencyId as string, at: ask.at },
     })
     return ask
+  })
+}
+
+/** A newer question may stand there by now, and that one did ring. */
+function noteSilence(db: Firestore, uid: string, askId: string): Promise<void> {
+  const ref = db.collection('responders').doc(uid)
+  return db.runTransaction(async (tx) => {
+    const { ask } = ((await tx.get(ref)).data() ?? {}) as { ask?: Ask }
+    if (ask?.id === askId) tx.update(ref, { 'ask.noRing': true })
   })
 }
 
@@ -143,7 +162,9 @@ export function askNearbyCore(
 ): Promise<{ askId: string; hasRung: boolean }> {
   return onceForAdmin(db, 'askNearby', deps, async () => {
     const ask = await putQuestion(db, deps)
-    return { askId: ask.id, hasRung: await ring(deps.responderUid, ask) }
+    const hasRung = await ring(deps.responderUid, ask)
+    if (!hasRung) await noteSilence(db, deps.responderUid, ask.id)
+    return { askId: ask.id, hasRung }
   })
 }
 

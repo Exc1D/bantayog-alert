@@ -1,5 +1,7 @@
-import { createContext, useContext } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef } from 'react'
 import { Building2, Megaphone, Siren, Users, type LucideIcon } from 'lucide-react'
+import { useLive } from '../data/LiveData'
+import type { Team } from '../lib/incidents'
 import type { Scope } from '../lib/scope'
 
 export interface Office {
@@ -7,6 +9,8 @@ export interface Office {
   warnPublic: (about?: { townId: string; incidentId: string }) => void
   markSeen: (id: string) => void
   isSeen: (id: string) => boolean
+  /** Tells whoever pressed SOS that somebody here has it. */
+  seeSos: (teams: Team[]) => void
 }
 
 export const OfficeContext = createContext<Office | null>(null)
@@ -15,6 +19,19 @@ export function useOffice(): Office {
   const office = useContext(OfficeContext)
   if (!office) throw new Error('useOffice must be used inside Shell')
   return office
+}
+
+/** For whoever has this incident open or touches it. Just leaving it open does not count. */
+export function useSeeSos(incidentId: string | undefined): () => void {
+  const { around } = useLive()
+  const { seeSos } = useOffice()
+  const open = useRef<Team[]>([])
+  useEffect(() => {
+    open.current = incidentId ? around(incidentId).sos : []
+  })
+  return useCallback(() => {
+    if (incidentId) seeSos(open.current)
+  }, [incidentId, seeSos])
 }
 
 interface NavItem {

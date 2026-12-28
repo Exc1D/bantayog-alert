@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, Copy } from 'lucide-react'
+import { AlertTriangle, Copy, Video } from 'lucide-react'
 import { peopleAtRisk, placeLine, typeName } from '../../lib/words'
 import type { LifeSafety, What } from '../../lib/incidents'
 import { DangerWord, TypeIcon } from '../../ui/ui'
@@ -15,6 +15,8 @@ interface QueueRow extends What {
   note?: string | undefined
   problem?: string | null
   unread?: boolean
+  /** A team there can be watched now. */
+  hasCamera?: boolean
 }
 
 export function QueueGroup({
@@ -104,6 +106,11 @@ export function QueueItem({ row, selected }: { row: QueueRow; selected: boolean 
             </span>
           ) : (
             row.note && <span className="mt-0.5 block text-[14px] text-info">{row.note}</span>
+          )}
+          {row.hasCamera && (
+            <span className="mt-0.5 flex items-center gap-1.5 text-[14px] font-semibold text-info">
+              <Video size={15} className="shrink-0" aria-hidden="true" /> Camera on
+            </span>
           )}
         </span>
       </Link>

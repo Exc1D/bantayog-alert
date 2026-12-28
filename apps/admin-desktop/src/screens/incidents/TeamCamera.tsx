@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
-import { Eye, Maximize, Volume2, VolumeX, X } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { useLocation } from 'react-router-dom'
+import { Eye, Maximize, Minimize, Volume2, VolumeX, X } from 'lucide-react'
 import { watchCamera } from '../../data/actions'
 import type { Team } from '../../lib/incidents'
 import { startLooking, type Looking, type LookState } from '../../lib/looking'
@@ -113,10 +114,49 @@ function useStandsStill(video: RefObject<HTMLVideoElement | null>, isLive: boole
   return since
 }
 
-function Label({ stillSince }: { stillSince: number | undefined }) {
+/**
+ * The app itself goes full screen, not the bare picture: an SOS, a lost line and
+ * every other bar stay in sight above it, and so does what is wrong with the picture.
+ */
+function useBig() {
+  const [isBig, setIsBig] = useState(false)
+  const { key } = useLocation()
+  const leave = useCallback(() => {
+    setIsBig(false)
+    if (document.fullscreenElement) void document.exitFullscreen()
+  }, [])
+  const enter = () => {
+    setIsBig(true)
+    // Phones may have no full screen for a page. Then it fills the window.
+    if (!document.fullscreenEnabled) return
+    document.documentElement.requestFullscreen().catch((err: unknown) => {
+      console.warn('[camera] no full screen, so it fills the window', err)
+    })
+  }
+  useEffect(() => {
+    if (!isBig) return
+    const onChange = () => {
+      if (!document.fullscreenElement) setIsBig(false)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') leave()
+    }
+    document.addEventListener('fullscreenchange', onChange)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('fullscreenchange', onChange)
+      document.removeEventListener('keydown', onKey)
+      // Also when somebody opens an incident from the bar above the picture.
+      leave()
+    }
+  }, [isBig, leave, key])
+  return { isBig, toggle: isBig ? leave : enter }
+}
+
+function Label({ stillSince, name }: { stillSince: number | undefined; name: string }) {
   return stillSince === undefined ? (
     <p className="absolute top-2 left-2 rounded bg-stop px-2 py-0.5 text-[13px] font-bold text-white">
-      Live
+      Live · {name}
     </p>
   ) : (
     <p
@@ -128,10 +168,43 @@ function Label({ stillSince }: { stillSince: number | undefined }) {
   )
 }
 
+interface ButtonsProps {
+  isMuted: boolean
+  isBig: boolean
+  onSound: () => void
+  onSize: () => void
+  onStop: () => void
+  onTryAgain: (() => void) | undefined
+}
+
+function PictureButtons({ isMuted, isBig, onSound, onSize, onStop, onTryAgain }: ButtonsProps) {
+  const Sound = isMuted ? VolumeX : Volume2
+  const Size = isBig ? Minimize : Maximize
+  return (
+    <div className="flex flex-wrap gap-2">
+      {onTryAgain && (
+        <Button look="act" className="px-3" onClick={onTryAgain}>
+          Try again
+        </Button>
+      )}
+      <Button className="px-3" onClick={onSound}>
+        <Sound size={18} aria-hidden="true" /> {isMuted ? 'Turn sound on' : 'Turn sound off'}
+      </Button>
+      <Button className="px-3" onClick={onSize}>
+        <Size size={18} aria-hidden="true" /> {isBig ? 'Leave full screen' : 'Full screen'}
+      </Button>
+      <Button className="ml-auto px-3" onClick={onStop}>
+        <X size={18} aria-hidden="true" /> Stop watching
+      </Button>
+    </div>
+  )
+}
+
 function Picture({ team, name, onStop }: { team: Team; name: string; onStop: () => void }) {
   const { state, stream, tryAgain } = useLooking(team)
   const video = useRef<HTMLVideoElement>(null)
   const [isMuted, setIsMuted] = useState(false)
+  const { isBig, toggle } = useBig()
   const stillSince = useStandsStill(video, state === 'live')
   useEffect(() => {
     const screen = video.current
@@ -142,10 +215,12 @@ function Picture({ team, name, onStop }: { team: Team; name: string; onStop: () 
       setIsMuted(true)
     })
   }, [stream])
-  const Sound = isMuted ? VolumeX : Volume2
   return (
-    <div className="space-y-2">
-      <div className="relative">
+    <div
+      data-big={isBig || undefined}
+      className={isBig ? 'fixed inset-0 z-[1100] flex flex-col gap-2 bg-base p-2' : 'space-y-2'}
+    >
+      <div className={isBig ? 'relative min-h-0 flex-1' : 'relative'}>
         {/* eslint-disable-next-line jsx-a11y/media-has-caption -- live from the scene */}
         <video
           ref={video}
@@ -153,10 +228,10 @@ function Picture({ team, name, onStop }: { team: Team; name: string; onStop: () 
           playsInline
           muted={isMuted}
           aria-label={`What ${name} sees now`}
-          className={`max-h-[60vh] min-h-48 w-full rounded-md bg-black object-contain ${state === 'live' ? '' : 'opacity-40'}`}
+          className={`w-full rounded-md bg-black object-contain ${isBig ? 'h-full' : 'max-h-[60vh] min-h-48'} ${state === 'live' ? '' : 'opacity-40'}`}
         />
         {state === 'live' ? (
-          <Label stillSince={stillSince} />
+          <Label stillSince={stillSince} name={name} />
         ) : (
           <p
             role="status"
@@ -166,30 +241,19 @@ function Picture({ team, name, onStop }: { team: Team; name: string; onStop: () 
           </p>
         )}
       </div>
-      <div className="flex flex-wrap gap-2">
-        {state !== 'live' && !IS_TRYING.includes(state) && (
-          <Button look="act" className="px-3" onClick={tryAgain}>
-            Try again
-          </Button>
-        )}
-        <Button
-          className="px-3"
-          onClick={() => {
-            setIsMuted(!isMuted)
-          }}
-        >
-          <Sound size={18} aria-hidden="true" /> {isMuted ? 'Sound on' : 'Sound off'}
-        </Button>
-        <Button className="px-3" onClick={() => void video.current?.requestFullscreen()}>
-          <Maximize size={18} aria-hidden="true" /> Full screen
-        </Button>
-        <Button className="ml-auto px-3" onClick={onStop}>
-          <X size={18} aria-hidden="true" /> Stop watching
-        </Button>
-      </div>
-      <p className="text-[13px] text-soft">
-        {name} hears a sound when somebody starts to watch. The video is saved on their phone only.
-      </p>
+      <PictureButtons
+        {...{ isMuted, isBig, onSize: toggle, onStop }}
+        onSound={() => {
+          setIsMuted(!isMuted)
+        }}
+        onTryAgain={state === 'live' || IS_TRYING.includes(state) ? undefined : tryAgain}
+      />
+      {!isBig && (
+        <p className="text-[13px] text-soft">
+          {name} hears a sound when somebody starts to watch. The video is saved on their phone
+          only.
+        </p>
+      )}
     </div>
   )
 }

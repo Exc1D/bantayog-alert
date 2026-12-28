@@ -3,17 +3,11 @@ import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  answerSos,
-  askAgency,
-  pauseAccount,
-  sendTeams,
-  takeBackRequest,
-  wasSent,
-} from '../data/actions'
+import { askAgency, pauseAccount, sendTeams, takeBackRequest, wasSent } from '../data/actions'
 import type { Incident, Team } from '../lib/incidents'
 import { IncidentWindow, type Question } from '../screens/incidents/IncidentWindow'
 import { SosBar } from '../screens/Bars'
+import { OfficeContext } from '../screens/office'
 import { NextStep } from '../screens/incidents/NextStep'
 import { Teams } from '../screens/incidents/Teams'
 import PublicScreen from '../screens/PublicScreen'
@@ -33,7 +27,7 @@ vi.mock('../data/useIncident', () => ({
   useWhereabouts: () => new Map(),
 }))
 vi.mock('../data/actions', () => ({
-  answerSos: vi.fn(() => Promise.resolve()),
+  answerSos: vi.fn(),
   askAgency: vi.fn(() => Promise.resolve()),
   confirmReal: vi.fn(() => Promise.resolve()),
   pauseAccount: vi.fn(),
@@ -55,11 +49,14 @@ beforeEach(() => {
 const noAnswer = () =>
   Promise.reject(Object.assign(new Error('internal'), { code: 'functions/internal' }))
 
+const office = { warnPublic: vi.fn(), markSeen: vi.fn(), isSeen: () => false, seeSos: vi.fn() }
 const page = (what: ReactNode, at = '/') => (
   <MemoryRouter initialEntries={[at]}>
     <NoticesProvider>
-      {what}
-      <NoticeBar />
+      <OfficeContext.Provider value={office}>
+        {what}
+        <NoticeBar />
+      </OfficeContext.Provider>
     </NoticesProvider>
   </MemoryRouter>
 )
@@ -213,7 +210,7 @@ it('never lets an answer to one SOS close the next one', async () => {
   known = { sos: [team({ sosAt: 5 })] }
   const { rerender } = render(page(<SosBar />))
   await user.click(screen.getByRole('button', { name: 'Call and answer' }))
-  expect(answerSos).toHaveBeenCalledWith(expect.objectContaining({ sosAt: 5 }), 'seen')
+  expect(office.seeSos).toHaveBeenCalledWith([expect.objectContaining({ sosAt: 5 })])
   known = { sos: [team({ sosAt: 9 })] }
   rerender(page(<SosBar />))
   expect(screen.queryByRole('dialog')).toBeNull()

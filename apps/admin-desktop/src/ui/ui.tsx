@@ -2,7 +2,7 @@ import {
   createElement,
   useId,
   type ButtonHTMLAttributes,
-  type InputHTMLAttributes,
+  type ComponentProps,
   type ReactNode,
   type TextareaHTMLAttributes,
 } from 'react'
@@ -122,7 +122,7 @@ export function Field({
   label,
   hint,
   ...rest
-}: { label: string; hint?: string } & InputHTMLAttributes<HTMLInputElement>) {
+}: { label: string; hint?: string } & ComponentProps<'input'>) {
   const id = useId()
   return (
     <div>

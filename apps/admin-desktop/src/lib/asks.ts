@@ -5,7 +5,10 @@ export interface Ask {
   at: number
   /** Which incident it is about. They were not sent there. */
   incidentId: string
-  answer?: { text: string; at: number; hasPhoto: boolean }
+  /** The alert did not reach their phone. */
+  noRing?: true
+  /** `gotAt` is later than `at` when it waited for signal. */
+  answer?: { text: string; at: number; gotAt: number; hasPhoto: boolean }
 }
 
 /** A photo they took for the office. It stays away from the photos of callers. */
@@ -20,13 +23,17 @@ const text = (value: unknown) => (typeof value === 'string' ? value : '')
 const time = (value: unknown) => (typeof value === 'number' ? value : 0)
 
 export function toAsk(value: unknown): Ask | undefined {
-  const { id, words, at, reportId, answer } = record(value)
+  const { id, words, at, reportId, noRing, answer } = record(value)
   if (!text(id) || !text(words)) return undefined
-  const { text: said, at: saidAt, hasPhoto } = record(answer)
+  const { text: said, at: saidAt, gotAt, hasPhoto } = record(answer)
   return {
     ...{ id: text(id), words: text(words), at: time(at), incidentId: text(reportId) },
+    ...(noRing === true && { noRing }),
     ...(text(said) && {
-      answer: { text: text(said), at: time(saidAt), hasPhoto: hasPhoto === true },
+      answer: {
+        ...{ text: text(said), at: time(saidAt), gotAt: time(gotAt) || time(saidAt) },
+        hasPhoto: hasPhoto === true,
+      },
     }),
   }
 }
@@ -49,6 +56,16 @@ export const isFresh = ({ at }: Ask, now: number) => now - at < FRESH_MS
 /** The words are here, and the photo takes longer. */
 export const isPhotoComing = ({ at, answer }: Ask, photos: TeamPhoto[]) =>
   answer?.hasPhoto === true && !photos.some((photo) => photo.at > at)
+
+/** It may never come. Then somebody has to ask what it shows. */
+export const isPhotoLate = (ask: Ask, photos: TeamPhoto[], now: number) =>
+  isPhotoComing(ask, photos) && now - (ask.answer?.gotAt ?? now) > PATIENCE_MS
+
+/** Everything one person was asked about one incident, the newest last. */
+export const asksAbout = (
+  { ask, askedBefore = [] }: { ask?: Ask; askedBefore?: Ask[] },
+  incidentId: string,
+) => [...askedBefore, ...(ask ? [ask] : [])].filter((one) => one.incidentId === incidentId)
 
 interface Person {
   name: string

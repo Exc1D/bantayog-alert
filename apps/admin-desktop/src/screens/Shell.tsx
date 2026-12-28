@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { BellOff, BellRing, LogOut, Megaphone, Search, WifiOff } from 'lucide-react'
 import { useAuth } from '@bantayog/shared-ui'
+import { answerSos } from '../data/actions'
 import { useAlarm } from '../data/useAlarm'
 import { useHeard } from '../data/useHeard'
 import { useLive } from '../data/LiveData'
 import { useNow } from '../data/useNow'
 import { useSeen } from '../data/useSeen'
 import { useWaiting } from '../data/useWaiting'
+import type { Team } from '../lib/incidents'
 import { townName } from '../lib/scope'
 import { clockTime, countdown } from '../lib/words'
 import { WindowGuard } from '../providers/ErrorBoundary'
@@ -275,6 +277,23 @@ function useRinging() {
   return { waiting, alarm, isRinging: ring.length > 0, isSeen, markSeen }
 }
 
+/** Once for each press. The server ignores it when another desk was first. */
+function useSosSeen() {
+  const told = useRef(new Set<string>())
+  return useCallback((teams: Team[]) => {
+    for (const team of teams) {
+      const press = `${team.dispatchId}:${String(team.sosAt)}`
+      if (team.sosSeen || told.current.has(press)) continue
+      told.current.add(press)
+      answerSos(team, 'seen').catch((err: unknown) => {
+        // The next touch tries again.
+        told.current.delete(press)
+        console.warn('[sos] could not tell them that it was seen', err)
+      })
+    }
+  }, [])
+}
+
 export function Shell() {
   const { signOut } = useAuth()
   const { ready } = useLive()
@@ -284,8 +303,12 @@ export function Shell() {
   useWaitingTitle(waiting)
   useHeard()
   useFindKey(search)
+  const seeSos = useSosSeen()
 
-  const office = useMemo(() => ({ warnPublic, markSeen, isSeen }), [warnPublic, markSeen, isSeen])
+  const office = useMemo(
+    () => ({ warnPublic, markSeen, isSeen, seeSos }),
+    [warnPublic, markSeen, isSeen, seeSos],
+  )
   const leave = useCallback(() => {
     signOut().catch(notices.failed)
   }, [signOut, notices])
@@ -306,7 +329,10 @@ export function Shell() {
           onLeave={leave}
         />
         <TroubleBar />
-        {ready ? <Outlet /> : <NotLoaded />}
+        {/* A big picture fills this, and never covers the bars above it. */}
+        <div className="flex min-h-0 flex-1 flex-col has-[[data-big]]:[contain:layout]">
+          {ready ? <Outlet /> : <NotLoaded />}
+        </div>
         <NoticeBar />
         <Tabs waiting={waiting} place="bottom" />
       </div>

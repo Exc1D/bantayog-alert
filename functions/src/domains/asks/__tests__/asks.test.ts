@@ -108,6 +108,17 @@ describe('asking somebody who is free and near', () => {
   it('says so when the phone did not ring', async () => {
     sendFcmToResponder.mockResolvedValue({ warnings: ['fcm_no_token'] })
     await expect(ask(daet)).resolves.toMatchObject({ hasRung: false })
+    expect(await askOf('cora')).toMatchObject({ noRing: true })
+  })
+
+  it('does not say it of a newer question', async () => {
+    sendFcmToResponder.mockImplementationOnce(async () => {
+      await ask(daet, { ready: 'water' })
+      return { warnings: ['fcm_no_token'] }
+    })
+    await ask(daet)
+    expect(await askOf('cora')).toMatchObject({ ready: 'water' })
+    expect((await askOf('cora')).noRing).toBeUndefined()
   })
 })
 
@@ -120,6 +131,17 @@ describe('the answer', () => {
     expect(lines.map(({ what, team, reason }) => [what, team, reason])).toContainEqual([
       ...['near_answered', 'Cora Diaz', 'Is the gate open? Yes'],
     ])
+  })
+
+  it('stays when the same person is asked again', async () => {
+    const { askId } = await ask(daet)
+    await answer('cora', askId, 'Yes')
+    await ask(daet, { ready: 'road' })
+    await ask(daet, { ready: 'water' })
+    const { askedBefore } = (await read('responders/cora')) as { askedBefore: Ask[] }
+    // Nothing came back on the second one, so there is nothing to keep.
+    expect(askedBefore).toEqual([expect.objectContaining({ id: askId, reportId: 'r1' })])
+    expect(askedBefore[0]?.answer).toMatchObject({ text: 'Yes' })
   })
 
   it('never answers a newer question, and is not lost either', async () => {

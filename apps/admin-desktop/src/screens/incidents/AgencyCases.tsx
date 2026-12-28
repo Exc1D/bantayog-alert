@@ -7,9 +7,9 @@ import { useNow } from '../../data/useNow'
 import { useTeamsSentTo } from '../../data/useIncident'
 import { useNames, useTroubled } from '../../data/useLook'
 import { needsSomeone, pastWord, toCases, type Case } from '../../lib/cases'
-import { isWorking, requestState, type HelpRequest } from '../../lib/incidents'
+import { hasCamera, isWorking, requestState, type HelpRequest } from '../../lib/incidents'
 import { townName } from '../../lib/scope'
-import { troubleKey } from '../../lib/troubles'
+import { needOf, troubleKey } from '../../lib/troubles'
 import {
   ago,
   clock,
@@ -27,7 +27,7 @@ import { useWindow } from '../../ui/useWindow'
 import { useWide } from '../../ui/useWide'
 import { CallTown } from '../CallTown'
 import { Nothing } from '../Nothing'
-import { useOffice } from '../office'
+import { useOffice, useSeeSos } from '../office'
 import IncidentMap from './IncidentMap'
 import { CallSilent } from './CallResponder'
 import { ChooseTeam, useChoices } from './ChooseTeam'
@@ -195,7 +195,7 @@ const sendLabel = (who: string, open: HelpRequest | undefined) =>
 
 function Answer({ found, onRefuse }: StepProps) {
   const now = useNow()
-  const { choices, located, names } = useChoices(found)
+  const { choices, located, names } = useChoices(found, needOf(needsSomeone(found)))
   const { picked, pick, paused } = usePicked(choices, located)
   const [busy, run] = useAction()
   const [going, setGoing] = useState<Going | null>(null)
@@ -285,6 +285,8 @@ const isOnlySos = (found: Case, now: number) =>
 
 function CaseDetail({ found }: { found: Case }) {
   useHeard(found)
+  const seeSos = useSeeSos(found.id)
+  useEffect(seeSos, [seeSos])
   const now = useNow()
   const teams = useTeamsSentTo(found.id)
   const { request } = found
@@ -295,7 +297,7 @@ function CaseDetail({ found }: { found: Case }) {
   }, [])
   const words = request?.incident?.description
   return (
-    <DetailPane>
+    <DetailPane onPointerDown={seeSos} onKeyDown={seeSos}>
       <DetailHead
         incident={found}
         back="All incidents"
@@ -365,6 +367,7 @@ function CaseList({ cases, selectedId }: { cases: Case[]; selectedId: string | u
                   when: ago(entry.at, now),
                   note: caseLine(entry, names, now),
                   problem: headline(entry.troubles, names),
+                  hasCamera: entry.teams.some(hasCamera),
                   unread: entry.request !== undefined && !isSeen(entry.request.id),
                 }}
               />
