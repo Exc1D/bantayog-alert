@@ -142,6 +142,25 @@ export const markTold = (dispatchId: string, newsAt: number) =>
 export const markHeard = (dispatchId: string, toldAt: number) =>
   once((key) => callables.markHandled({ kind: 'heard', id: dispatchId, toldAt, ...key }))
 
+type AskInput = Parameters<typeof callables.askTeam>[0]
+
+/** One question to one person. The answer comes back on the team or the person. */
+export const askTeam = (to: AskInput['to'], question: AskInput['question']) =>
+  once((key) => callables.askTeam({ to, question, ...key }))
+
+/** A photo never changes, so each is read once while the page stays open. */
+const teamPhotos = new Map<string, string>()
+
+/** The photo itself, for an <img>. No link to it exists that could be passed on. */
+export async function loadTeamPhoto(photoId: string): Promise<string> {
+  const known = teamPhotos.get(photoId)
+  if (known) return known
+  const { mimeType, data } = await callables.teamPhoto({ photoId })
+  const photo = `data:${mimeType};base64,${data}`
+  teamPhotos.set(photoId, photo)
+  return photo
+}
+
 export const separateReport = (reportId: string) =>
   once((key) => callables.separateReport({ reportId, ...key }))
 

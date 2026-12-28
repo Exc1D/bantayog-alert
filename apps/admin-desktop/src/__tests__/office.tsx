@@ -40,6 +40,7 @@ export const team = (change: Partial<Team> = {}): Team => ({
   changedAt: Date.now(),
   answerBy: Date.now() + 5 * MIN,
   alertReached: true,
+  photos: [],
   ...change,
 })
 
@@ -55,6 +56,7 @@ export const person = (uid: string, change: Partial<Responder> = {}): Responder 
   lastSeenAt: Date.now(),
   phone: '+639175550111',
   skills: [],
+  photos: [],
   ...change,
 })
 

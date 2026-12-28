@@ -1,0 +1,82 @@
+/** The last thing somebody was asked, and what they said. */
+export interface Ask {
+  id: string
+  words: string
+  at: number
+  /** Which incident it is about, for somebody who was not sent there. */
+  incidentId?: string
+  answer?: { text: string; at: number; hasPhoto: boolean }
+}
+
+/** A photo they took for the office. It stays away from the photos of callers. */
+export interface TeamPhoto {
+  id: string
+  incidentId: string
+  at: number
+}
+
+const record = (value: unknown) => (value ?? {}) as Record<string, unknown>
+const text = (value: unknown) => (typeof value === 'string' ? value : '')
+const time = (value: unknown) => (typeof value === 'number' ? value : 0)
+
+export function toAsk(value: unknown): Ask | undefined {
+  const { id, words, at, reportId, answer } = record(value)
+  if (!text(id) || !text(words)) return undefined
+  const { text: said, at: saidAt, hasPhoto } = record(answer)
+  return {
+    ...{ id: text(id), words: text(words), at: time(at) },
+    ...(text(reportId) && { incidentId: text(reportId) }),
+    ...(text(said) && {
+      answer: { text: text(said), at: time(saidAt), hasPhoto: hasPhoto === true },
+    }),
+  }
+}
+
+export const toPhotos = (value: unknown): TeamPhoto[] =>
+  (Array.isArray(value) ? value : [])
+    .map(record)
+    .map(({ id, reportId, at }) => ({ id: text(id), incidentId: text(reportId), at: time(at) }))
+    .filter(({ id }) => id !== '')
+
+/** One tap should not take longer. Then their phone is in a pocket, or they are in trouble. */
+const PATIENCE_MS = 3 * 60_000
+
+export const isUnanswered = ({ at, answer }: Ask, now: number) => !answer && now - at > PATIENCE_MS
+
+/** The app stops showing a question to someone on no job after this time. */
+const FRESH_MS = 2 * 60 * 60_000
+export const isFresh = ({ at }: Ask, now: number) => now - at < FRESH_MS
+
+/** The words are here, and the photo takes longer. */
+export const isPhotoComing = ({ at, answer }: Ask, photos: TeamPhoto[]) =>
+  answer?.hasPhoto === true && !photos.some((photo) => photo.at > at)
+
+interface Person {
+  name: string
+  ask?: Ask | undefined
+  photos: TeamPhoto[]
+  incidentId?: string | undefined
+}
+export interface Heard {
+  key: string
+  words: string
+  incidentId?: string | undefined
+}
+
+/** What came in from the people outside: answers, and photos that nobody asked for. */
+export function heardFrom({ name, ask, photos, incidentId }: Person): Heard[] {
+  const about = ask?.incidentId ?? incidentId
+  const answers = ask?.answer
+    ? [
+        {
+          key: `${ask.id}:${ask.answer.text}`,
+          words: `${name}: “${ask.words}” ${ask.answer.text}`,
+          incidentId: about,
+        },
+      ]
+    : []
+  const shown = photos.map((photo) => ({
+    ...{ key: photo.id, words: `${name} sent a photo.`, incidentId: photo.incidentId },
+  }))
+  return [...answers, ...shown]
+}

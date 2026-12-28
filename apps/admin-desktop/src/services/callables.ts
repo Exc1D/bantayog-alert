@@ -1,6 +1,7 @@
 import { httpsCallable } from 'firebase/functions'
 import { functions } from '../app/firebase'
 import type { HistoryLine } from '../lib/history'
+import type { ReadyAsk } from '@bantayog/shared-validators'
 import type { ReportStatus, DispatchStatus } from '@bantayog/shared-types'
 import type {
   UpdateMunicipalityContactInput,
@@ -149,6 +150,15 @@ export const callables = {
     { reportId: string; idempotencyKey: IdempotencyKey },
     { reportId: string; status: 'new' }
   >('separateReport'),
+  askTeam: callable<
+    {
+      to: { dispatchId: string } | { responderUid: string; reportId?: string }
+      question: { ready: ReadyAsk } | { words: string; kind: 'yes_no' | 'task' }
+      idempotencyKey: IdempotencyKey
+    },
+    { askId: string; hasRung: boolean }
+  >('askTeam'),
+  teamPhoto: callable<{ photoId: string }, { mimeType: string; data: string }>('teamPhoto'),
   setIncidentPlace: callable<
     {
       reportId: string

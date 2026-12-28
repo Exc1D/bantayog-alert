@@ -36,6 +36,7 @@ import { Button, DangerWord, Dialog, Empty, Getting, TypeIcon } from '../../ui/u
 import { useWide } from '../../ui/useWide'
 import { CallTown } from '../CallTown'
 import { useOffice } from '../office'
+import { AskNearby, EyesNearby } from './AskTeam'
 import IncidentMap from './IncidentMap'
 import { IncidentWindow, type Ask, type Question } from './IncidentWindow'
 import { History } from './History'
@@ -348,11 +349,13 @@ export function Detail({ id }: { id: string }) {
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <Reporter incidentId={id} />
+          {!DONE_STATUSES.includes(incident.status) && <AskNearby incident={incident} />}
           {scope.level === 'province' && (
             <CallTown townId={incident.townId} label={incident.town} />
           )}
         </div>
         <Photos incidentId={id} />
+        <EyesNearby incidentId={id} />
       </div>
       <NextStep incident={incident} teams={teams} ask={ask} />
       <Teams teams={teams} incident={incident} />

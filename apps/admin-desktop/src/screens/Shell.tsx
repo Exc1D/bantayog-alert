@@ -3,6 +3,7 @@ import { NavLink, Outlet } from 'react-router-dom'
 import { BellOff, BellRing, LogOut, Megaphone, Search, WifiOff } from 'lucide-react'
 import { useAuth } from '@bantayog/shared-ui'
 import { useAlarm } from '../data/useAlarm'
+import { useHeard } from '../data/useHeard'
 import { useLive } from '../data/LiveData'
 import { useNow } from '../data/useNow'
 import { useSeen } from '../data/useSeen'
@@ -262,18 +263,26 @@ function useWindows() {
   return { searching, search, stopSearch, warning, warnPublic, stopWarning }
 }
 
-export function Shell() {
-  const { signOut } = useAuth()
-  const { ready, line } = useLive()
-  const notices = useNotices()
+/** What waits here, and rings until someone has looked at it. */
+function useRinging() {
+  const { line } = useLive()
   const { isSeen, markSeen } = useSeen()
   const { waiting, keys, arrivals } = useWaiting()
   const ring = keys.filter((key) => !isSeen(key))
   // A line that dies rings once. After that the bar says it.
   const lost = line.down ? [`no-line:${String(line.heardAt)}`] : []
   const alarm = useAlarm(ring, [...arrivals, ...lost])
+  return { waiting, alarm, isRinging: ring.length > 0, isSeen, markSeen }
+}
+
+export function Shell() {
+  const { signOut } = useAuth()
+  const { ready } = useLive()
+  const notices = useNotices()
+  const { waiting, alarm, isRinging, isSeen, markSeen } = useRinging()
   const { searching, search, stopSearch, warning, warnPublic, stopWarning } = useWindows()
   useWaitingTitle(waiting)
+  useHeard()
   useFindKey(search)
 
   const office = useMemo(() => ({ warnPublic, markSeen, isSeen }), [warnPublic, markSeen, isSeen])
@@ -288,7 +297,7 @@ export function Shell() {
         <NoLineBar />
         <TopBar
           alarm={alarm}
-          ringing={ring.length > 0}
+          ringing={isRinging}
           waiting={waiting}
           onFind={search}
           onWarn={() => {

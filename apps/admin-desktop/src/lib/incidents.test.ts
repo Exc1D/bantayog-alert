@@ -50,6 +50,7 @@ const team = (change: Partial<Team> = {}): Team => ({
   changedAt: NOW,
   answerBy: NOW + 5 * MIN,
   alertReached: true,
+  photos: [],
   ...change,
 })
 
@@ -64,6 +65,7 @@ const person = (uid: string, change: Partial<Responder> = {}): Responder => ({
   canReceiveAlerts: true,
   lastSeenAt: NOW,
   skills: [],
+  photos: [],
   ...change,
 })
 

@@ -1,5 +1,6 @@
 import { useCallback, useState, type ReactNode } from 'react'
-import { AlertTriangle } from 'lucide-react'
+import { AlertTriangle, Eye } from 'lucide-react'
+import type { ReadyAsk } from '@bantayog/shared-validators'
 import { replaceTeam, stopTeam } from '../../data/actions'
 import { useLive } from '../../data/LiveData'
 import { useNames } from '../../data/useLook'
@@ -15,9 +16,11 @@ import {
 import { ago, countdown, isGoingAgain, teamNow } from '../../lib/words'
 import { Button, Dialog, DialogButtons, Tag, type Tone } from '../../ui/ui'
 import { useWindow } from '../../ui/useWindow'
+import { AskDialog, AskLine } from './AskTeam'
 import { CallResponder } from './CallResponder'
 import { ChooseTeam, useChoices } from './ChooseTeam'
 import { SentUnsure, type Going } from './SentUnsure'
+import { TeamPhotos } from './TeamPhotos'
 import { usePicked } from './usePicked'
 
 type About = Pick<Incident, 'id' | 'type' | 'place' | 'doubt' | 'townId'>
@@ -109,6 +112,15 @@ function StopDialog({ team, name, over, onClose }: AboutTeam) {
   )
 }
 
+const READY: ReadyAsk[] = ['photo', 'road', 'water', 'people']
+
+const AskWindow = ({ team, name, over, onClose }: AboutTeam) => (
+  <AskDialog
+    {...{ name, over, onClose, ready: READY, last: team.ask }}
+    to={{ dispatchId: team.dispatchId }}
+  />
+)
+
 function Warning({ children }: { children: ReactNode }) {
   return (
     <p className="mt-2 flex items-center gap-2 rounded-lg bg-warn/15 px-3 py-2 font-semibold text-warn">
@@ -119,16 +131,23 @@ function Warning({ children }: { children: ReactNode }) {
 
 interface RowProps {
   team: Team
+  onAsk: () => void
   onReplace: () => void
   onStop: () => void
 }
 
-function TeamButtons({ team, onReplace, onStop, late }: RowProps & { late: boolean }) {
+function TeamButtons({ team, onAsk, onReplace, onStop, late }: RowProps & { late: boolean }) {
   const { responder } = useLive()
   const person = responder(team.responderUid) ?? team.person
   return (
     <div className="mt-2 flex flex-wrap gap-2">
       {person && <CallResponder responder={person} />}
+      {/* Whoever has not said yes has one question to answer already. */}
+      {!isWaitingForAnswer(team) && (
+        <Button className="px-3" onClick={onAsk}>
+          <Eye size={18} aria-hidden="true" /> Ask
+        </Button>
+      )}
       <Button look={late ? 'act' : 'plain'} className="px-3" onClick={onReplace}>
         Replace
       </Button>
@@ -187,6 +206,8 @@ function TeamRow({ team, next, ...buttons }: RowProps & { next: string | undefin
           <span className="text-[13px] text-quiet">{ago(team.says.at, now)}</span>
         </p>
       )}
+      {team.ask && <AskLine ask={team.ask} photos={team.photos} />}
+      <TeamPhotos photos={team.photos} name={names.team(team)} />
       {team.sawNewsAt !== undefined && (
         <p className="mt-1 text-[14px] text-soft">
           Saw the change in their app {ago(team.sawNewsAt, now)}
@@ -199,7 +220,7 @@ function TeamRow({ team, next, ...buttons }: RowProps & { next: string | undefin
 }
 
 interface Asking {
-  Window: typeof ReplaceDialog | typeof StopDialog
+  Window: typeof ReplaceDialog | typeof StopDialog | typeof AskWindow
   team: Team
   name: string
 }
@@ -237,6 +258,7 @@ export function Teams({ teams, incident }: { teams: Team[]; incident: About }) {
             key={team.dispatchId}
             team={team}
             next={nextOf(team)}
+            onAsk={ask(AskWindow, team)}
             onReplace={ask(ReplaceDialog, team)}
             onStop={ask(StopDialog, team)}
           />

@@ -302,7 +302,12 @@ const FAILURES: [RegExp, string][] = [
   [/already notified/i, 'This person was already asked. Choose someone else.'],
   [/more news for this team/i, 'There is more news for them. Read it first.'],
   [/place was changed again/i, 'The place was changed again after that. Look at it first.'],
-  [/not available|off.?shift|not active/i, 'This person just went off duty. Choose someone else.'],
+  [/no longer on this job/i, 'They are no longer on this job.'],
+  [/on a job now/i, 'They are on a job now. Ask them on that incident.'],
+  [
+    /not available|off.?shift|not active|not on duty/i,
+    'This person just went off duty. Choose someone else.',
+  ],
   [/already withdrawn|request is withdrawn/i, 'The town took this request back.'],
   [/ran out of time|expired/i, 'This request ran out of time. The town has to ask again.'],
   [/not one of yours|not your|not in your|not for your/i, 'This is outside your area.'],

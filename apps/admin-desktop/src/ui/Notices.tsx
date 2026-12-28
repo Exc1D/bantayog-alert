@@ -7,15 +7,17 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { useLocation } from 'react-router-dom'
-import { AlertTriangle, Check, HelpCircle, X } from 'lucide-react'
+import { Link, useLocation } from 'react-router-dom'
+import { AlertTriangle, Check, Eye, HelpCircle, X } from 'lucide-react'
 import { failure } from '../lib/words'
 
 interface Notice {
   id: number
-  kind: 'done' | 'failed' | 'waiting'
+  kind: 'done' | 'failed' | 'waiting' | 'heard'
   text: string
   undo?: { label: string; run: () => Promise<unknown> }
+  /** Where to see it. */
+  incidentId?: string
 }
 
 interface Notices {
@@ -23,6 +25,8 @@ interface Notices {
   failed: (err: unknown) => void
   /** Not known yet. Stays until the answer replaces it. */
   waiting: (text: string) => void
+  /** Somebody outside answered. Stays until it is read, and never hides a failure. */
+  heard: (text: string, incidentId?: string) => void
 }
 
 interface View {
@@ -45,6 +49,7 @@ const NOTICE = {
   done: { Icon: Check, tone: 'text-good', edge: 'border-good/60' },
   failed: { Icon: AlertTriangle, tone: 'text-alarm', edge: 'border-alarm' },
   waiting: { Icon: HelpCircle, tone: 'text-warn', edge: 'border-warn' },
+  heard: { Icon: Eye, tone: 'text-info', edge: 'border-info' },
 }
 
 const DONE_MS = 6_000
@@ -82,6 +87,13 @@ export function NoticesProvider({ children }: { children: ReactNode }) {
       failed,
       waiting: (text) => {
         show({ kind: 'waiting', text })
+      },
+      heard: (text, incidentId) => {
+        const next: Notice = {
+          ...{ id: Date.now(), kind: 'heard', text },
+          ...(incidentId && { incidentId }),
+        }
+        setNotice((now) => (now?.kind === 'failed' ? now : next))
       },
     }),
     [show, failed],
@@ -151,6 +163,15 @@ export function NoticeBar() {
         >
           <Icon size={20} className={`shrink-0 ${tone}`} aria-hidden="true" />
           <p className="min-w-0 flex-1 font-medium">{notice.text}</p>
+          {notice.incidentId && (
+            <Link
+              to={`/incidents/${notice.incidentId}`}
+              onClick={dismiss}
+              className="inline-flex min-h-11 shrink-0 items-center rounded-md px-3 font-bold text-info hover:bg-panel"
+            >
+              Look
+            </Link>
+          )}
           {undoIt && (
             <button
               type="button"

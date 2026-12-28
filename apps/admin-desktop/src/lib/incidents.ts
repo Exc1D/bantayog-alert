@@ -1,4 +1,5 @@
 import type { DispatchLifeSafety, Pin, TeamNews } from '@bantayog/shared-validators'
+import { toAsk, toPhotos, type Ask, type TeamPhoto } from './asks'
 import type { Unheard } from './line'
 import {
   isOnePlace,
@@ -74,6 +75,9 @@ export interface Team {
   backupReason?: string
   /** The last thing the team told the office from the field. */
   says?: { text: string; at: number }
+  /** What the office asked them last. */
+  ask?: Ask
+  photos: TeamPhoto[]
   /** What they told, and nobody here has reacted to it yet. */
   told?: { at: number; words: string[] }
   /** The place moved, and they are on the way again from the old one. */
@@ -114,6 +118,9 @@ export interface Responder {
   lastSeenAt: number
   phone?: string
   skills: string[]
+  /** What an office asked them while they were on no job. */
+  ask?: Ask
+  photos: TeamPhoto[]
 }
 
 export interface Agency {
@@ -323,6 +330,7 @@ export function toTeam(dispatchId: string, doc: Record<string, unknown>): Team {
   const tell = toTell(doc.tell)
   const says = toSays(doc.says)
   const told = toTold(doc.told)
+  const ask = toAsk(doc.ask)
   return {
     dispatchId,
     incidentId: text(doc.reportId),
@@ -333,6 +341,8 @@ export function toTeam(dispatchId: string, doc: Record<string, unknown>): Team {
     sentAt,
     changedAt: toMillis(doc.statusUpdatedAt) || sentAt,
     answerBy: toMillis(doc.acknowledgementDeadlineAt),
+    photos: toPhotos(doc.photos),
+    ...(ask && { ask }),
     alertReached: doc.fcmResult !== 'no_token' && doc.fcmResult !== 'network_error',
     ...(note && { note }),
     ...toOutcome(doc, text(assignedTo.uid)),
@@ -352,6 +362,7 @@ export function toResponder(uid: string, doc: Record<string, unknown>): Responde
   const status = text(doc.availabilityStatus)
   const tokens = doc.fcmTokens
   const phone = text(doc.phone)
+  const ask = toAsk(doc.ask)
   const skills = Array.isArray(doc.specializations) ? doc.specializations.map(text) : []
   return {
     uid,
@@ -369,6 +380,8 @@ export function toResponder(uid: string, doc: Record<string, unknown>): Responde
       toMillis(doc.updatedAt),
     ),
     skills: skills.filter(Boolean),
+    photos: toPhotos(doc.photos),
+    ...(ask && { ask }),
     ...(phone && { phone }),
   }
 }

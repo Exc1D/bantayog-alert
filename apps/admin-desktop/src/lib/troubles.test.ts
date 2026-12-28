@@ -32,6 +32,7 @@ const team = (change: Partial<Team> = {}): Team => ({
   changedAt: NOW,
   answerBy: NOW + 5 * MIN,
   alertReached: true,
+  photos: [],
   ...change,
 })
 
