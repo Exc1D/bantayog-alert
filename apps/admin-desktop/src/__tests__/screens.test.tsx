@@ -726,6 +726,21 @@ describe('town admin', () => {
     expect(await screen.findByText('Responder cel')).toBeVisible()
   })
 
+  it('says that a returned account is off duty, and puts them on duty at once', async () => {
+    data.live = live(TOWN, {
+      responders: [person('cel', { agencyId: 'mdrrmo-daet', paused: true, active: false })],
+    })
+    const { user } = open('/responders')
+    await user.click(await button(/Responder cel/))
+    await user.click(await button('Turn the account back on'))
+    expect(
+      await screen.findByText('Responder cel can sign in again. They are off duty.'),
+    ).toBeVisible()
+    await user.click(await button('Put on duty'))
+    expect(data.actions.setDuty).toHaveBeenCalledWith('cel', true)
+    expect(await screen.findByText('Responder cel is ready to go.')).toBeVisible()
+  })
+
   it('finds an incident by what the citizen wrote', async () => {
     data.live = live(TOWN, { incidents: [incident()] })
     const { user } = open('/responders')

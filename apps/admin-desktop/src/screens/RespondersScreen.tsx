@@ -12,7 +12,7 @@ import { matches } from '../lib/find'
 import { teamNow } from '../lib/words'
 import { Button, Dialog, DialogButtons, Field, Page, Select, Tag } from '../ui/ui'
 import { Nothing } from './Nothing'
-import { useAction } from '../ui/Notices'
+import { useAction, useNotices } from '../ui/Notices'
 import { useWindow } from '../ui/useWindow'
 import { AskLine } from './incidents/AskNearby'
 import { CallResponder } from './incidents/CallResponder'
@@ -48,6 +48,13 @@ function changedMeanwhile({ name, paused }: Responder, now: Responder | undefine
   return now.paused ? isPaused : isBack
 }
 
+/** Only their own office knows whether they are at work. */
+function useOwnDuty({ agencyId }: Responder) {
+  const { scope, agencies } = useLive()
+  const code = agencyCode(agencies.get(agencyId), agencyId)
+  return { code, isOurs: scope.level !== 'town' || code === 'MDRRMO' }
+}
+
 /** `responder` stays as it was when this opened, so no button changes its meaning. */
 function AccountDialog({ responder, onClose }: { responder: Responder; onClose: () => void }) {
   const { responders } = useLive()
@@ -55,8 +62,21 @@ function AccountDialog({ responder, onClose }: { responder: Responder; onClose: 
   const { name, uid, paused } = responder
   const { gone, isPaused, isBack } = alreadyDone(name)
   const now = responders.find((one) => one.uid === uid)
+  const notices = useNotices()
+  const { isOurs } = useOwnDuty(responder)
   const { act, busy, isOver } = useWindow(onClose, changedMeanwhile(responder, now))
   if (isOver) return null
+  const resume = async () => {
+    const isOn = await act(() => resumeAccount(uid), `${name} can sign in again.`, isBack)
+    // Easily forgotten: somebody who was on duty before the pause is not now.
+    if (!isOn) return
+    notices.done(
+      `${name} can sign in again. They are off duty.`,
+      isOurs
+        ? { label: 'Put on duty', run: () => setDuty(uid, true), done: `${name} is ready to go.` }
+        : undefined,
+    )
+  }
   if (removing) {
     return (
       <Dialog title={`Remove ${name} for good?`} onClose={onClose}>
@@ -86,7 +106,7 @@ function AccountDialog({ responder, onClose }: { responder: Responder; onClose: 
           className="w-full"
           busy={busy}
           onClick={() => {
-            if (paused) void act(() => resumeAccount(uid), `${name} can sign in again.`, isBack)
+            if (paused) void resume()
             else void act(() => pauseAccount(uid), `${name} is paused.`, isPaused)
           }}
         >
@@ -112,12 +132,10 @@ function AccountDialog({ responder, onClose }: { responder: Responder; onClose: 
 }
 
 function DutyButton({ responder, place }: { responder: Responder; place: Place }) {
-  const { scope, agencies } = useLive()
+  const { code, isOurs } = useOwnDuty(responder)
   const [busy, run] = useAction()
   if (place === 'out' || place === 'paused') return null
-  const code = agencyCode(agencies.get(responder.agencyId), responder.agencyId)
-  // Only their own office knows whether they are at work.
-  if (scope.level === 'town' && code !== 'MDRRMO') {
+  if (!isOurs) {
     return (
       <span className="self-center px-2 text-[14px] text-quiet">
         {place === 'ready' ? `On duty, set by ${code}` : `${code} sets their duty`}

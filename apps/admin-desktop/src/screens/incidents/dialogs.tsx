@@ -598,7 +598,7 @@ function AskForm({
       <div className="space-y-4">
         {choice}
         <TextArea
-          label="What do you need? (optional)"
+          label={needs ? 'What do you need?' : 'What do you need? (optional)'}
           placeholder="One fire truck. The road from the plaza is open."
           maxLength={500}
           value={message}

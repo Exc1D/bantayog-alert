@@ -15,7 +15,8 @@ interface Notice {
   id: number
   kind: 'done' | 'failed' | 'waiting' | 'heard'
   text: string
-  undo?: { label: string; run: () => Promise<unknown> }
+  /** The way back, or the step that is easily forgotten. `done` is what it says after. */
+  undo?: { label: string; run: () => Promise<unknown>; done?: string }
   /** Where to see it. */
   at?: string
 }
@@ -32,7 +33,7 @@ interface Notices {
 interface View {
   notice: Notice | null
   undoing: boolean
-  undo: (run: () => Promise<unknown>) => void
+  undo: (step: NonNullable<Notice['undo']>) => void
   dismiss: () => void
 }
 
@@ -113,11 +114,11 @@ export function NoticesProvider({ children }: { children: ReactNode }) {
     }
   }, [notice])
 
-  async function undo(run: () => Promise<unknown>) {
+  async function undo({ run, done = 'Undone.' }: NonNullable<Notice['undo']>) {
     setUndoing(true)
     try {
       await run()
-      show({ kind: 'done', text: 'Undone.' })
+      show({ kind: 'done', text: done })
     } catch (err) {
       failed(err)
     } finally {
@@ -128,7 +129,7 @@ export function NoticesProvider({ children }: { children: ReactNode }) {
   const view: View = {
     notice,
     undoing,
-    undo: (run) => void undo(run),
+    undo: (step) => void undo(step),
     dismiss: () => {
       setNotice(null)
     },
@@ -177,7 +178,7 @@ export function NoticeBar() {
               type="button"
               disabled={undoing}
               onClick={() => {
-                undo(undoIt.run)
+                undo(undoIt)
               }}
               className="min-h-11 shrink-0 rounded-md px-3 font-bold text-info hover:bg-panel disabled:opacity-50"
             >
