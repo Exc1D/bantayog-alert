@@ -46,11 +46,12 @@ function OnTop({ children }: { children: ReactNode }) {
   const { pathname } = useLocation()
   const { open, ended, sos } = useJobs()
   const urgent = whole(open, ended[0])
-  const camera = useCameraScreen()
-  const { waiting, answering } = useQuestion()
   // Only their own SOS. The one in practice must not keep a real call away.
-  if (isOnSos(pathname, [...open, ...sos])) return children
-  if (camera && !urgent) return camera
+  const isSosPage = isOnSos(pathname, [...open, ...sos])
+  const camera = useCameraScreen(isSosPage || urgent !== null)
+  const { waiting, answering } = useQuestion()
+  if (isSosPage) return children
+  if (camera) return camera
   return (
     <div className={styles.whole}>
       <SosBar />

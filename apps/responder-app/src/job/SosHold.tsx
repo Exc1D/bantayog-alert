@@ -20,13 +20,23 @@ const HOLD_MS = 1_500
 const TAP_MS = 400
 
 type Try =
-  /** isSecondTap: let go at once, it was meant for the question that was here. */
-  | { job: Job; step: 'held'; pointerId: number; at: number; isSecondTap: boolean }
+  /**
+   * isSecondTap: let go at once, it was meant for the question that was here.
+   * isOnChest: a shirt cannot answer a question, so there is none.
+   */
+  | {
+      job: Job
+      step: 'held'
+      pointerId: number
+      at: number
+      isSecondTap: boolean
+      isOnChest: boolean
+    }
   | { job: Job; step: 'asking' }
 
 interface SosHold {
   isHeld: boolean
-  hold: (job: Job, pointerId: number) => void
+  hold: (job: Job, pointerId: number, isOnChest: boolean) => void
   /** For a keyboard or a screen reader, which cannot hold. */
   ask: (job: Job) => void
 }
@@ -57,17 +67,22 @@ export function SosHoldProvider({ children }: { children: ReactNode }) {
     const stop = ({ pointerId }: PointerEvent) => {
       if (pointerId !== held.pointerId) return
       const isSlip = held.isSecondTap && passed() - held.at < TAP_MS
-      setNow(isSlip ? null : { job: held.job, step: 'asking' })
+      setNow(isSlip || held.isOnChest ? null : { job: held.job, step: 'asking' })
+    }
+    const more = () => {
+      if (held.isOnChest) setNow(null)
     }
     // The button may be gone by now, so a long press could open a menu on what is there.
     const noMenu = (event: Event) => {
       event.preventDefault()
     }
+    window.addEventListener('pointerdown', more)
     window.addEventListener('pointerup', stop)
     window.addEventListener('pointercancel', stop)
     window.addEventListener('contextmenu', noMenu)
     return () => {
       clearTimeout(timer)
+      window.removeEventListener('pointerdown', more)
       window.removeEventListener('pointerup', stop)
       window.removeEventListener('pointercancel', stop)
       window.removeEventListener('contextmenu', noMenu)
@@ -78,8 +93,9 @@ export function SosHoldProvider({ children }: { children: ReactNode }) {
   const value = useMemo<SosHold>(
     () => ({
       isHeld,
-      hold: (job, pointerId) => {
-        setNow({ job, step: 'held', pointerId, at: passed(), isSecondTap: isSecondTap() })
+      hold: (job, pointerId, isOnChest) => {
+        const how = { isOnChest, isSecondTap: isSecondTap() }
+        setNow({ job, step: 'held', pointerId, at: passed(), ...how })
       },
       ask: (job) => {
         setNow({ job, step: 'asking' })

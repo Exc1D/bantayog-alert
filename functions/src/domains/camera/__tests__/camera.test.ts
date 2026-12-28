@@ -109,6 +109,13 @@ describe('the camera of a responder', () => {
     expect(Object.keys((await read())?.watch as object)).toEqual(['w1'])
   })
 
+  it('does not let a phone that was closed answer an old question', async () => {
+    await set(true)
+    await offer('w1', { now: Timestamp.fromMillis(NOW - 60_000) })
+    await expect(show('w1')).resolves.toEqual({ status: 'gone' })
+    expect((await read())?.watch).toMatchObject({ w1: { offer: 'offer' } })
+  })
+
   it('is off when the job is over, also if the phone says "on" after that', async () => {
     await set(true)
     await offer('w1')

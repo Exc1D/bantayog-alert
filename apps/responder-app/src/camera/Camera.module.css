@@ -66,6 +66,12 @@
   font-size: 1.125rem;
 }
 
+.two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
 .under h1 {
   margin: 0;
   font-size: 1.75rem;

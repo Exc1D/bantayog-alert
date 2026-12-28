@@ -49,7 +49,8 @@ export function PracticeLayout() {
     void navigate(JOB)
   }
   const context: PracticeContext = { practice, start }
-  if (real.open.length > 0) return <Navigate to="/" replace />
+  // Nobody plays while they, or a call, need this phone.
+  if (real.open.length + real.sos.length > 0) return <Navigate to="/" replace />
   if (!pathname.startsWith(JOB)) return <Outlet context={context} />
   if (!practice) return <Navigate to="/practice" replace />
   return (

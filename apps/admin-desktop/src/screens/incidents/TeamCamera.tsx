@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import { Eye, Maximize, Volume2, VolumeX, X } from 'lucide-react'
 import { watchCamera } from '../../data/actions'
 import type { Team } from '../../lib/incidents'
@@ -15,6 +15,7 @@ const WORDS: Record<Exclude<LookState, 'live'>, (name: string) => string> = {
     `The phone of ${name} does not answer. It may have no signal. ${RADIO} This page keeps trying.`,
   blocked: (name) =>
     `The phone of ${name} answered, but no picture gets through. ${RADIO} This page keeps trying.`,
+  stopped: (name) => `Stopped trying to reach the phone of ${name}. ${RADIO}`,
   busy: () => 'Two others are looking through this camera already.',
   cannot: (name) => `The camera of ${name} does not work right now. ${RADIO}`,
 }
@@ -86,10 +87,52 @@ function useLooking({ dispatchId, watch }: Team) {
   return { state, stream, tryAgain }
 }
 
+const FROZEN_MS = 3_000
+
+/** The line can be there without a new picture. Whoever decides from it has to know. */
+function useStandsStill(video: RefObject<HTMLVideoElement | null>, isLive: boolean) {
+  const [since, setSince] = useState<number>()
+  useEffect(() => {
+    if (!isLive) return
+    let frames = -1
+    let at = Date.now()
+    const timer = setInterval(() => {
+      const now = video.current?.getVideoPlaybackQuality().totalVideoFrames ?? 0
+      // Behind another window the browser draws nothing.
+      if (now !== frames || document.hidden) {
+        frames = now
+        at = Date.now()
+      }
+      setSince(Date.now() - at >= FROZEN_MS ? at : undefined)
+    }, 1_000)
+    return () => {
+      clearInterval(timer)
+      setSince(undefined)
+    }
+  }, [video, isLive])
+  return since
+}
+
+function Label({ stillSince }: { stillSince: number | undefined }) {
+  return stillSince === undefined ? (
+    <p className="absolute top-2 left-2 rounded bg-stop px-2 py-0.5 text-[13px] font-bold text-white">
+      Live
+    </p>
+  ) : (
+    <p
+      role="status"
+      className="absolute inset-x-2 top-2 rounded bg-black/80 px-2 py-1 font-semibold text-warn"
+    >
+      The picture stands still since {clockTime(stillSince)}. {RADIO}
+    </p>
+  )
+}
+
 function Picture({ team, name, onStop }: { team: Team; name: string; onStop: () => void }) {
   const { state, stream, tryAgain } = useLooking(team)
   const video = useRef<HTMLVideoElement>(null)
   const [isMuted, setIsMuted] = useState(false)
+  const stillSince = useStandsStill(video, state === 'live')
   useEffect(() => {
     const screen = video.current
     if (!screen || !stream) return
@@ -113,9 +156,7 @@ function Picture({ team, name, onStop }: { team: Team; name: string; onStop: () 
           className={`max-h-[60vh] min-h-48 w-full rounded-md bg-black object-contain ${state === 'live' ? '' : 'opacity-40'}`}
         />
         {state === 'live' ? (
-          <p className="absolute top-2 left-2 rounded bg-stop px-2 py-0.5 text-[13px] font-bold text-white">
-            Live
-          </p>
+          <Label stillSince={stillSince} />
         ) : (
           <p
             role="status"

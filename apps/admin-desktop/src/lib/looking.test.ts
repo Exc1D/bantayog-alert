@@ -66,12 +66,19 @@ it('asks for the way, then for the picture, and shows it', async () => {
   expect(Peer.all).toHaveLength(1)
 })
 
-it('says soon that the phone does not answer, and still tries again by itself for a while', async () => {
+it('says soon that the phone does not answer, keeps trying, and says when it stops', async () => {
   start()
   await wait(13_000)
   expect(state()).toBe('silent')
-  await wait(10 * 60_000)
-  expect(Peer.all).toHaveLength(10)
+  await wait(4 * 60_000)
+  const before = Peer.all.length
+  // A phone that is back finds a question that is not old.
+  await wait(25_000)
+  expect(Peer.all.length).toBeGreaterThan(before)
+  expect(state()).toBe('silent')
+  await wait(60 * 60_000)
+  expect(state()).toBe('stopped')
+  expect(Peer.all).toHaveLength(80)
 })
 
 it('gets a lost picture back, but not for a bump in the road', async () => {

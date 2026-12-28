@@ -13,7 +13,7 @@ import {
   Phone,
   type LucideIcon,
 } from 'lucide-react'
-import { canShow, useCamera } from '../camera/Camera'
+import { canShow, needsScreen, useCamera } from '../camera/Camera'
 import { CameraWasLow } from '../camera/CameraScreens'
 import { StatusBar } from '../components/StatusBar'
 import { Button, ButtonLink, Choices, Notice, Sheet, SteadyButton } from '../components/ui'
@@ -279,7 +279,9 @@ function Reach({ job }: { job: JobNow }) {
 
 /** One tap, and after that the phone needs no hands any more. */
 function CameraTile({ job }: { job: JobNow }) {
-  const { aim, setIsDark } = useCamera()
+  const { aim, setIsDark, turn } = useCamera()
+  const isNeeded = needsScreen(useJobs())
+  if (isNeeded && job.isCameraOn) return null
   return job.isCameraOn ? (
     <SteadyButton
       icon={Moon}
@@ -297,7 +299,9 @@ function CameraTile({ job }: { job: JobNow }) {
       className={styles.tile}
       aria-label={t('Turn on the camera: the office sees and hears what you do')}
       onClick={() => {
-        aim(job.id)
+        // An SOS keeps the screen: then it goes on at once, without a look at it first.
+        if (isNeeded) turn(job.id)
+        else aim(job.id)
       }}
     >
       {t('Camera')}

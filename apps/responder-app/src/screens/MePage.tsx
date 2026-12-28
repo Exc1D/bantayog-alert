@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { BellOff, BellRing, CloudOff, LogOut, Wind } from 'lucide-react'
+import { canShow } from '../camera/Camera'
+import { TestCamera } from '../camera/TestCamera'
 import { MyVideos } from '../camera/MyVideos'
 import { LanguageButton } from '../components/LanguageButton'
 import { Button, Notice, Sheet } from '../components/ui'
@@ -72,6 +74,7 @@ function TestSound() {
       <Button icon={BellRing} onClick={test}>
         {t('Test the sound')}
       </Button>
+      {canShow() && <TestCamera />}
       {wasTested && (
         <Notice {...(state === 'yes' ? {} : { tone: 'warn' })} icon={BellRing} role="status">
           {state === 'yes'

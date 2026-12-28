@@ -9,8 +9,11 @@ const PICTURE_MS = 15_000
 /** A dead spot on the road. Longer than that, and it needs a new connection. */
 const LOST_MS = 4_000
 const AGAIN_MS = 2_000
-/** Two minutes or so. After that somebody has to say that they still want to see it. */
-const TRIES = 10
+/** A phone that was gone for two minutes. It is asked less often, and still found soon. */
+const MANY_TRIES = 10
+const LATER_MS = 10_000
+/** Half an hour or so. A page that somebody forgot must not ask all night. */
+const TRIES = 80
 
 export type LookState =
   | 'finding'
@@ -21,6 +24,8 @@ export type LookState =
   | 'silent'
   /** The phone answered, and no picture came. */
   | 'blocked'
+  /** It has tried for long enough. */
+  | 'stopped'
   /** Two others are looking already. */
   | 'busy'
   /** The phone does not give its camera. */
@@ -64,9 +69,9 @@ export function startLooking({ ask, onState, onPicture }: Options) {
   function again(state: LookState) {
     if (isOver) return
     // They have to know it now, to use the radio. It may still come back by itself.
-    give(state)
+    give(tries < TRIES ? state : 'stopped')
     if (tries >= TRIES) return
-    after(AGAIN_MS, () => void start())
+    after(tries < MANY_TRIES ? AGAIN_MS : LATER_MS, () => void start())
   }
 
   function lose() {

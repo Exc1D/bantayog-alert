@@ -1,5 +1,6 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useEffectEvent,
@@ -41,7 +42,8 @@ interface CameraNow {
   aim: (jobId: string | null) => void
   isDark: boolean
   setIsDark: (isDark: boolean) => void
-  turn: (jobId: string, on: boolean) => void
+  /** On for this job and no other. `null`: off. */
+  turn: (jobId: string | null) => void
 }
 const nothing = () => undefined
 const OFF: CameraNow = {
@@ -51,13 +53,19 @@ const OFF: CameraNow = {
 const CameraContext = createContext<CameraNow>(OFF)
 export const useCamera = () => useContext(CameraContext)
 
+/** Another call, or an SOS: they have to see what is on the screen. */
+export const needsScreen = ({ open, sos }: { open: JobNow[]; sos: JobNow[] }) =>
+  sos.length > 0 || open.some(({ now }) => now === 'asked')
+
 export const canShow = () => 'mediaDevices' in navigator && 'RTCPeerConnection' in window
 
 const PATIENCE_MS = 10_000
-const showCamera = (dispatchId: string, watchId: string, reply: Reply) =>
-  httpsCallable(functions, 'showCamera', { timeout: PATIENCE_MS })({
-    ...{ dispatchId, watchId, ...reply },
-  })
+const showCamera = async (dispatchId: string, watchId: string, reply: Reply) => {
+  const { data } = await httpsCallable<object, { status: 'told' | 'gone' }>(
+    ...([functions, 'showCamera', { timeout: PATIENCE_MS }] as const),
+  )({ dispatchId, watchId, ...reply })
+  return data.status
+}
 
 function useEye(uid: string, job: JobNow | undefined): LookedAt {
   const [seen, setSeen] = useState(NOBODY)
@@ -86,9 +94,9 @@ function useEye(uid: string, job: JobNow | undefined): LookedAt {
   return seen
 }
 
-/** They hear and feel it when somebody at the office starts to look. */
-function useLookedAt({ viewers }: LookedAt) {
-  const isSeen = viewers > 0
+/** They hear and feel it when somebody at the office has their picture. */
+function useLookedAt({ look }: LookedAt) {
+  const isSeen = look === 'live'
   const endedAt = useRef(-Infinity)
   useEffect(() => {
     if (!isSeen) return
@@ -176,13 +184,23 @@ export function CameraProvider({ children }: { children: ReactNode }) {
   const isOn = job !== undefined
   const [aiming, aim] = useState<string | null>(null)
   const [wasLow, setWasLow] = useState(false)
+  /** One phone, one camera: whoever turns it off for one job does not want it on for another. */
+  const turn = useCallback(
+    (jobId: string | null) => {
+      setWasLow(false)
+      for (const { id } of open.filter(({ id, isCameraOn }) => isCameraOn && id !== jobId)) {
+        tell(id, [{ kind: 'camera', on: false }])
+      }
+      if (jobId) tell(jobId, [{ kind: 'camera', on: true }])
+    },
+    [open, tell],
+  )
   const { isDark, setIsDark } = useDark(isOn)
   const seen = useEye(uid, job)
   useLookedAt(seen)
   useAwake(isOn)
   const lowBattery = useBattery(isOn, () => {
-    if (!job) return
-    tell(job.id, [{ kind: 'camera', on: false }])
+    turn(null)
     setWasLow(true)
     // They do not look at the phone now.
     keepBeeping(1)
@@ -194,14 +212,8 @@ export function CameraProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const camera = useMemo<CameraNow>(
-    () => ({
-      ...{ job, seen, lowBattery, wasLow, aiming, aim, isDark, setIsDark },
-      turn: (jobId, on) => {
-        setWasLow(false)
-        tell(jobId, [{ kind: 'camera', on }])
-      },
-    }),
-    [job, seen, lowBattery, wasLow, aiming, isDark, setIsDark, tell],
+    () => ({ job, seen, lowBattery, wasLow, aiming, aim, isDark, setIsDark, turn }),
+    [job, seen, lowBattery, wasLow, aiming, isDark, setIsDark, turn],
   )
   return <CameraContext value={camera}>{children}</CameraContext>
 }

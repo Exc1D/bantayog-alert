@@ -24,7 +24,8 @@ const eye = vi.hoisted(() => ({
   show: undefined as unknown as (seen: object) => void,
 }))
 vi.mock('./eye', () => ({
-  ...{ NOBODY: { viewers: 0, isKept: false, isBlocked: false } },
+  ...{ NOBODY: { look: 'none', isKept: false, isBlocked: false } },
+  NOT_ALLOWED: 'Allow both',
   ...{ openCamera: eye.openCamera, closeCamera: eye.closeCamera },
   createEye: ({ onChange }: { onChange: (seen: object) => void }) => {
     eye.show = onChange
@@ -33,7 +34,10 @@ vi.mock('./eye', () => ({
 }))
 const jobs = vi.hoisted(() => ({ open: [] as unknown[], sos: [] as unknown[], tell: vi.fn() }))
 vi.mock('../data/Jobs', () => ({ useJobs: () => ({ uid: 'u', ...jobs }) }))
-vi.mock('../job/SosButton', () => ({ SosButton: () => <button type="button">SOS</button> }))
+vi.mock('../job/SosButton', async (original) => ({
+  ...(await original<object>()),
+  SosButton: () => <button type="button">SOS</button>,
+}))
 
 const { CameraProvider, useCamera } = await import('./Camera')
 const { CameraBar, CameraWasLow, useCameraScreen } = await import('./CameraScreens')
@@ -58,8 +62,9 @@ const Start = () => {
     </button>
   )
 }
+let isCovered = false
 const Page = () =>
-  useCameraScreen() ?? (
+  useCameraScreen(isCovered) ?? (
     <>
       <CameraBar />
       <CameraWasLow />
@@ -81,13 +86,15 @@ function show(more: Partial<JobNow> = {}) {
   }
 }
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
-const HOLD = /Hold here to open the screen/
+const HOLD = /hold, then slide up|Now slide up/i
+const FINGER = { isPrimary: true, width: 40, height: 40 }
 const told = (on: boolean) => ['j1', [{ kind: 'camera', on }]]
 
 beforeEach(() => {
   vi.useFakeTimers()
   vi.clearAllMocks()
   jobs.sos = []
+  isCovered = false
   battery.getBatteryPercentage.mockResolvedValue(80)
   eye.openCamera.mockResolvedValue(new MediaStream())
 })
@@ -123,13 +130,21 @@ it('is not opened by a wet shirt: a tap does nothing, a hold does', async () => 
   show({ isCameraOn: true })
   await wait(60_000)
   const dark = screen.getByRole('button', { name: HOLD })
-  fireEvent.pointerDown(dark)
-  await wait(300)
+  const slide = async (touch: object, ms: number) => {
+    fireEvent.pointerDown(dark, { ...FINGER, clientY: 400, ...touch })
+    await wait(ms)
+    fireEvent.pointerMove(dark, { ...FINGER, clientY: 300 })
+  }
+  await slide({}, 100)
   fireEvent.pointerUp(dark)
-  await wait(2_000)
+  // A body against the screen is wide, or touches it twice.
+  await slide({ width: 200 }, 900)
+  fireEvent.pointerUp(dark)
+  fireEvent.pointerDown(dark, { ...FINGER, clientY: 400 })
+  await slide({ isPrimary: false }, 900)
+  fireEvent.pointerUp(dark)
   expect(dark).toBeInTheDocument()
-  fireEvent.pointerDown(dark)
-  await wait(900)
+  await slide({}, 600)
   expect(screen.queryByRole('button', { name: HOLD })).toBeNull()
   expect(screen.getByText('Camera on. Nobody is looking')).toBeInTheDocument()
 })
@@ -139,26 +154,60 @@ it('lights up for another call and for an SOS', async () => {
   await wait(60_000)
   change({ isCameraOn: true }, { calls: [job({ id: 'j2', now: 'asked', stage: 'asked' })] })
   expect(screen.queryByRole('button', { name: HOLD })).toBeNull()
+  // They have said yes, and read now where it is. It goes dark again by itself.
+  change({ isCameraOn: true }, { calls: [job({ id: 'j2', now: 'said_yes' })] })
+  await wait(50_000)
+  expect(screen.queryByRole('button', { name: HOLD })).toBeNull()
+  await wait(11_000)
+  expect(screen.getByRole('button', { name: HOLD })).toBeInTheDocument()
   change({ isCameraOn: true }, { sos: [job()] })
   expect(screen.queryByRole('button', { name: HOLD })).toBeNull()
 })
 
+it('never keeps a call away, not even while they point the camera', async () => {
+  const change = show()
+  fireEvent.click(screen.getByRole('button', { name: 'Camera' }))
+  await wait(1)
+  expect(screen.getByRole('button', { name: 'SOS' })).toBeInTheDocument()
+  change({}, { calls: [job({ id: 'j2', now: 'asked', stage: 'asked' })] })
+  expect(screen.queryByText('Put the phone on your chest')).toBeNull()
+  change({})
+  expect(screen.queryByText('Put the phone on your chest')).toBeNull()
+})
+
+it('is one camera: off for one job is off for all, and on moves it', async () => {
+  jobs.open = [job({ isCameraOn: true }), job({ id: 'j2', isCameraOn: true })]
+  render(app())
+  await wait(1_000)
+  fireEvent.click(screen.getByRole('button', { name: 'Turn off' }), { detail: 0 })
+  expect(jobs.tell.mock.calls).toEqual([told(false), ['j2', [{ kind: 'camera', on: false }]]])
+  cleanup()
+  jobs.tell.mockClear()
+  jobs.open = [job(), job({ id: 'j2', isCameraOn: true })]
+  render(app())
+  fireEvent.click(screen.getByRole('button', { name: 'Camera' }))
+  await wait(1)
+  expect(jobs.tell.mock.calls).toEqual([['j2', [{ kind: 'camera', on: false }]], told(true)])
+})
+
 it('says it once when somebody looks, not again when the picture was gone for a moment', async () => {
   show({ isCameraOn: true })
-  const look = (viewers: number) => {
+  const look = (now: string) => {
     act(() => {
-      eye.show({ viewers, isKept: true, isBlocked: false })
+      eye.show({ look: now, isKept: true, isBlocked: false })
     })
   }
-  look(1)
+  look('coming')
+  expect(alarm.lookedAt).not.toHaveBeenCalled()
+  look('live')
   expect(screen.getByText('The office sees and hears you')).toBeInTheDocument()
-  look(0)
+  look('none')
   await wait(5_000)
-  look(1)
+  look('live')
   expect(alarm.lookedAt).toHaveBeenCalledOnce()
-  look(0)
+  look('none')
   await wait(120_000)
-  look(1)
+  look('live')
   expect(alarm.lookedAt).toHaveBeenCalledTimes(2)
 })
 

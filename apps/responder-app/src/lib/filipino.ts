@@ -554,11 +554,20 @@ export const FILIPINO = {
   'Camera off': 'Sarado ang camera',
   'Camera on. Nobody is looking': 'Bukas ang camera. Walang nanonood',
   'Camera on. The office does not know yet': 'Bukas ang camera. Hindi pa alam ng opisina',
+  'The office wants to look. Connecting…': 'Gustong manood ng opisina. Kumokonekta…',
+  'The office does not get your picture. Use the radio.':
+    'Hindi nakikita ng opisina ang camera mo. Gamitin ang radyo.',
+  'To open: hold, then slide up': 'Para buksan: i-hold, tapos i-slide pataas',
+  'Now slide up': 'I-slide na pataas',
+  'Hold with one finger': 'I-hold gamit ang isang daliri',
+  'Test the camera': 'Subukan ang camera',
+  'The camera and the microphone work. It is off again now.':
+    'Gumagana ang camera at mikropono. Sarado na ulit.',
   'The office sees and hears you': 'Nakikita at naririnig ka ng opisina',
   'The camera does not work. Turn it off and on again.':
     'Ayaw gumana ng camera. Isara at buksan ulit.',
   'Not saved: this phone is full': 'Hindi nase-save: puno na ang phone',
-  'Battery {n}%. At 20% the camera turns off.': 'Battery {n}%. Kapag 20% na, magsasara ang camera.',
+  'Battery {n}%': 'Battery {n}%',
   'The camera is off. What is left of the battery is for calls and SOS.':
     'Sarado na ang camera. Ang natitirang battery ay para sa tawag at SOS.',
   'Turn off': 'Isara',
@@ -569,7 +578,6 @@ export const FILIPINO = {
   'It is in place': 'Nakalagay na',
   'This phone does not let the app use the camera and the microphone. Allow both in the settings of the phone, and try again.':
     'Hindi pinapayagan ng phone na gamitin ng app ang camera at mikropono. Payagan ang dalawa sa settings ng phone, at subukan ulit.',
-  'Hold here to open the screen': 'Pindutin nang matagal para buksan ang screen',
 
   // The videos on this phone
   'My videos': 'Mga video ko',

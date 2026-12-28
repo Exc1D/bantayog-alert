@@ -36,34 +36,48 @@ export interface Viewer {
   hangUp: () => void
 }
 
-/** Shows the picture to one page at the office. `onGone`: nobody looks there any more. */
+export interface Hears {
+  /** Whether the picture gets there right now. An answer to the office is not a picture. */
+  onLive: (isLive: boolean) => void
+  /** That is over. `isLost`: not because they closed the page. */
+  onGone: (isLost: boolean) => void
+}
+
+/** Shows the picture to one page at the office. */
 export async function showTo(
   { offer, iceServers }: Watch,
   stream: MediaStream,
-  onGone: () => void,
+  { onLive, onGone }: Hears,
 ): Promise<Viewer> {
   const peer = new RTCPeerConnection({ iceServers })
-  let timer = setTimeout(gone, CONNECT_MS)
+  let timer = setTimeout(gone, CONNECT_MS, true)
   let isGone = false
-  function gone() {
+  function gone(isLost: boolean) {
     clearTimeout(timer)
     if (isGone) return
     isGone = true
     peer.close()
-    onGone()
+    onGone(isLost)
+  }
+  const hangUp = () => {
+    gone(false)
   }
   peer.addEventListener('connectionstatechange', () => {
     const { connectionState: state } = peer
-    if (state === 'failed' || state === 'closed') gone()
-    if (state === 'connected') clearTimeout(timer)
+    if (state === 'failed' || state === 'closed') gone(true)
+    if (state === 'connected') {
+      clearTimeout(timer)
+      onLive(true)
+    }
     if (state === 'disconnected') {
       clearTimeout(timer)
-      timer = setTimeout(gone, LOST_MS)
+      onLive(false)
+      timer = setTimeout(gone, LOST_MS, true)
     }
   })
   // It carries nothing. When the page at the office closes, it is the first to say so.
   peer.addEventListener('datachannel', ({ channel }) => {
-    channel.addEventListener('close', gone)
+    channel.addEventListener('close', hangUp)
   })
   try {
     stream.getTracks().forEach((track) => peer.addTrack(track, stream))
@@ -71,9 +85,9 @@ export async function showTo(
     await peer.setLocalDescription(await peer.createAnswer())
     await saveData(peer)
     await gathered(peer)
-    return { answer: peer.localDescription?.sdp ?? '', hangUp: gone }
+    return { answer: peer.localDescription?.sdp ?? '', hangUp }
   } catch (err) {
-    gone()
+    hangUp()
     throw err
   }
 }
