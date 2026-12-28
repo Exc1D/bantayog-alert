@@ -12,8 +12,9 @@ import { Notice, SteadyButton } from '../components/ui'
 import { useJobs } from '../data/Jobs'
 import { isWaiting } from '../data/outbox'
 import { isWorking, type JobNow } from '../data/job'
-import { isFinger, SosButton } from '../job/SosButton'
+import { SosButton } from '../job/SosButton'
 import { t } from '../lib/language'
+import { ANSWERS_BODY, isBody } from '../lib/touch'
 import { needsScreen, useCamera } from './Camera'
 import { closeCamera, NOT_ALLOWED, openCamera } from './eye'
 import styles from './Camera.module.css'
@@ -24,13 +25,16 @@ const AIM_MS = 8_000
 const HOLD_MS = 500
 
 /** Whether the office has been told, in the words of the person who carries it. */
-function stateOf(job: JobNow, seen: ReturnType<typeof useCamera>['seen']): [LucideIcon, string] {
+function useWords(job: JobNow): [LucideIcon, string] {
+  const { line } = useJobs()
+  const { seen } = useCamera()
   if (seen.isBlocked) return [CameraOff, t('The camera does not work. Turn it off and on again.')]
   if (seen.look === 'live') return [Eye, t('The office sees and hears you')]
   if (seen.look === 'coming') return [Camera, t('The office wants to look. Connecting…')]
   if (seen.look === 'lost') {
     return [CloudOff, t('The office does not get your picture. Use the radio.')]
   }
+  if (line === 'lost') return [CloudOff, t('No signal. The office cannot look')]
   const isTold = !job.waiting.some((one) => one.update.kind === 'camera' && isWaiting(one))
   return [
     Camera,
@@ -47,7 +51,7 @@ export function CameraBar() {
 function Bar({ job }: { job: JobNow }) {
   const { seen, lowBattery, turn } = useCamera()
   const isLive = seen.look === 'live'
-  const [Icon, words] = stateOf(job, seen)
+  const [Icon, words] = useWords(job)
   return (
     <div className={`${styles.bar ?? ''} ${isLive ? (styles.seen ?? '') : ''}`}>
       <Icon size={24} aria-hidden="true" />
@@ -165,21 +169,23 @@ const SLIDE_PX = 90
 
 /**
  * On their chest. Nearly black, so that it shows nobody where they are and saves the
- * battery. Only two things can be done here, and both need one finger that stays: the
- * screen lies against a wet shirt.
+ * battery. When something urgent comes it is a window: they see and hear it, and the
+ * wet shirt against the screen still cannot answer for them.
  */
-function ChestScreen({ job }: { job: JobNow }) {
-  const { seen, setIsDark } = useCamera()
+function ChestScreen({ job, isWindow }: { job: JobNow; isWindow: boolean }) {
+  const { sos } = useJobs()
+  const { setIsDark } = useCamera()
   const held = useRef<{ y: number; at: number }>(undefined)
   const [isHeld, setIsHeld] = useState(false)
-  const [Icon, words] = stateOf(job, seen)
+  const [Icon, words] = useWords(job)
   const letGo = () => {
     held.current = undefined
     setIsHeld(false)
   }
   return (
     <div
-      className={styles.chest}
+      {...{ [ANSWERS_BODY]: '' }}
+      className={`${styles.chest ?? ''} ${isWindow ? (styles.window ?? '') : ''}`}
       // Two at once is a body, not a finger.
       onPointerDownCapture={(event) => {
         if (!event.isPrimary) letGo()
@@ -189,7 +195,7 @@ function ChestScreen({ job }: { job: JobNow }) {
         type="button"
         className={styles.wake}
         onPointerDown={(event) => {
-          if (!isFinger(event)) return
+          if (!event.isPrimary || isBody(event)) return
           held.current = { y: event.clientY, at: performance.now() }
           setIsHeld(true)
         }}
@@ -209,32 +215,46 @@ function ChestScreen({ job }: { job: JobNow }) {
           if (detail === 0) setIsDark(false)
         }}
       >
-        <Icon size={44} aria-hidden="true" />
-        <strong role="status">{words}</strong>
-        <ChevronsUp size={32} aria-hidden="true" />
-        <span>{isHeld ? t('Now slide up') : t('To open: hold, then slide up')}</span>
+        {!isWindow && (
+          <>
+            <Icon size={44} aria-hidden="true" />
+            <strong role="status">{words}</strong>
+          </>
+        )}
+        <span className={styles.slide}>
+          <ChevronsUp size={32} aria-hidden="true" />
+          {isHeld ? t('Now slide up') : t('To open: hold, then slide up')}
+        </span>
       </button>
-      <SosButton job={job} isOnChest />
+      {/* One that is out already is on the screen behind this. */}
+      {sos.length === 0 && (
+        <div className={styles.sos}>
+          <SosButton job={job} isOnChest />
+        </div>
+      )}
     </div>
   )
 }
 
 /**
- * In place of the page, as long as nothing more urgent is there. After something urgent
- * the screen stays on: they have just said yes, and now they read where to go.
+ * `whole` is in place of the page. `lock` lies over it: something urgent is there while
+ * the phone is on their chest, and it stays locked until they open it.
  */
-export function useCameraScreen(isCovered: boolean): ReactNode {
+export function useCameraScreen(isCovered: boolean): { whole?: ReactNode; lock?: ReactNode } {
   const jobs = useJobs()
   const { job, aiming, aim, isDark, setIsDark } = useCamera()
   const isNeeded = isCovered || needsScreen(jobs)
-  const mustOpen = isNeeded && (isDark || aiming !== null)
+  const mustStop = isNeeded && aiming !== null
+  const isOn = job !== undefined
   useEffect(() => {
-    if (!mustOpen) return
+    if (!mustStop) return
     aim(null)
-    setIsDark(false)
-  }, [mustOpen, aim, setIsDark])
-  if (isNeeded) return null
+    // It is on, so it may hang on their chest by now.
+    if (isOn) setIsDark(true)
+  }, [mustStop, isOn, aim, setIsDark])
   const aimed = jobs.open.find(({ id, now }) => id === aiming && isWorking(now))
-  if (aimed) return <AimScreen key={aimed.id} job={aimed} />
-  return job && isDark ? <ChestScreen job={job} /> : null
+  if (aimed && !isNeeded) return { whole: <AimScreen key={aimed.id} job={aimed} /> }
+  if (!job || !isDark) return {}
+  const chest = <ChestScreen job={job} isWindow={isNeeded} />
+  return isNeeded ? { lock: chest } : { whole: chest }
 }

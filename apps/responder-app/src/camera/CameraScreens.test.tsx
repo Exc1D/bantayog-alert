@@ -63,14 +63,22 @@ const Start = () => {
   )
 }
 let isCovered = false
-const Page = () =>
-  useCameraScreen(isCovered) ?? (
+const answer = vi.fn()
+function Page() {
+  const { whole, lock } = useCameraScreen(isCovered)
+  if (whole) return whole
+  return (
     <>
       <CameraBar />
       <CameraWasLow />
       <Start />
+      <button type="button" onClick={answer}>
+        I am going
+      </button>
+      {lock}
     </>
   )
+}
 const app = () => (
   <CameraProvider>
     <Page />
@@ -86,6 +94,7 @@ function show(more: Partial<JobNow> = {}) {
   }
 }
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+const LOCK = '[data-answers-body]'
 const HOLD = /hold, then slide up|Now slide up/i
 const FINGER = { isPrimary: true, width: 40, height: 40 }
 const told = (on: boolean) => ['j1', [{ kind: 'camera', on }]]
@@ -149,19 +158,44 @@ it('is not opened by a wet shirt: a tap does nothing, a hold does', async () => 
   expect(screen.getByText('Camera on. Nobody is looking')).toBeInTheDocument()
 })
 
-it('lights up for another call and for an SOS', async () => {
+it('shows a call and an SOS, and keeps them locked until they slide', async () => {
   const change = show({ isCameraOn: true })
   await wait(60_000)
+  expect(screen.queryByRole('button', { name: 'I am going' })).toBeNull()
   change({ isCameraOn: true }, { calls: [job({ id: 'j2', now: 'asked', stage: 'asked' })] })
-  expect(screen.queryByRole('button', { name: HOLD })).toBeNull()
+  // It lies over the buttons, so the shirt presses nothing.
+  expect(screen.getByRole('button', { name: 'I am going' })).toBeInTheDocument()
+  expect(document.querySelector(LOCK)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'SOS' })).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: HOLD }), { detail: 0 })
+  expect(document.querySelector(LOCK)).toBeNull()
   // They have said yes, and read now where it is. It goes dark again by itself.
   change({ isCameraOn: true }, { calls: [job({ id: 'j2', now: 'said_yes' })] })
   await wait(50_000)
-  expect(screen.queryByRole('button', { name: HOLD })).toBeNull()
+  expect(document.querySelector(LOCK)).toBeNull()
   await wait(11_000)
-  expect(screen.getByRole('button', { name: HOLD })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'I am going' })).toBeNull()
+  // Two loose touches must not say "I am safe now".
   change({ isCameraOn: true }, { sos: [job()] })
-  expect(screen.queryByRole('button', { name: HOLD })).toBeNull()
+  expect(document.querySelector(LOCK)).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'SOS' })).toBeNull()
+})
+
+it('lets no body press a button while the camera is on', async () => {
+  const change = show({ isCameraOn: true })
+  await wait(1)
+  const press = (touch: object) => {
+    const button = screen.getByRole('button', { name: 'I am going' })
+    fireEvent.pointerDown(button, touch)
+    fireEvent.click(button, { detail: 1 })
+  }
+  press({ width: 200, height: 60 })
+  expect(answer).not.toHaveBeenCalled()
+  press({ width: 40, height: 40 })
+  expect(answer).toHaveBeenCalledOnce()
+  change({})
+  press({ width: 200, height: 60 })
+  expect(answer).toHaveBeenCalledTimes(2)
 })
 
 it('never keeps a call away, not even while they point the camera', async () => {

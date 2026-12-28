@@ -559,6 +559,8 @@ export const FILIPINO = {
     'Hindi nakikita ng opisina ang camera mo. Gamitin ang radyo.',
   'To open: hold, then slide up': 'Para buksan: i-hold, tapos i-slide pataas',
   'Now slide up': 'I-slide na pataas',
+  'SOS NOT SENT': 'HINDI naipadala ang SOS',
+  'No signal. The office cannot look': 'Walang signal. Hindi makakapanood ang opisina',
   'Hold with one finger': 'I-hold gamit ang isang daliri',
   'Test the camera': 'Subukan ang camera',
   'The camera and the microphone work. It is off again now.':

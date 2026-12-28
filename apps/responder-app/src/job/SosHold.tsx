@@ -12,12 +12,15 @@ import { Siren } from 'lucide-react'
 import { isSecondTap, passed, Sheet, SteadyButton } from '../components/ui'
 import { useJobs } from '../data/Jobs'
 import type { Job } from '../data/job'
+import { buzzMissed } from '../lib/alarm'
 import { t } from '../lib/language'
+import { isBody } from '../lib/touch'
 import styles from './Job.module.css'
 
 const HOLD_MS = 1_500
 /** Longer than any tap. Whoever holds on for this long means it. */
 const TAP_MS = 400
+const MISSED_MS = 6_000
 
 type Try =
   /**
@@ -33,10 +36,15 @@ type Try =
       isOnChest: boolean
     }
   | { job: Job; step: 'asking' }
+  /** On the chest it says that nothing was sent. No try ends in silence. */
+  | { job: Job; step: 'missed' }
+
+type Touch = Pick<PointerEvent, 'pointerId' | 'width' | 'height'>
 
 interface SosHold {
   isHeld: boolean
-  hold: (job: Job, pointerId: number, isOnChest: boolean) => void
+  isMissed: boolean
+  hold: (job: Job, touch: Touch, isOnChest: boolean) => void
   /** For a keyboard or a screen reader, which cannot hold. */
   ask: (job: Job) => void
 }
@@ -66,34 +74,56 @@ export function SosHoldProvider({ children }: { children: ReactNode }) {
     }, HOLD_MS)
     const stop = ({ pointerId }: PointerEvent) => {
       if (pointerId !== held.pointerId) return
-      const isSlip = held.isSecondTap && passed() - held.at < TAP_MS
-      setNow(isSlip || held.isOnChest ? null : { job: held.job, step: 'asking' })
+      const isTap = passed() - held.at < TAP_MS
+      if (held.isOnChest) {
+        setNow({ job: held.job, step: 'missed' })
+        // They meant it, and do not look at the screen.
+        if (!isTap) buzzMissed()
+        return
+      }
+      setNow(held.isSecondTap && isTap ? null : { job: held.job, step: 'asking' })
     }
-    const more = () => {
-      if (held.isOnChest) setNow(null)
+    // Rain falls on it too. Only a body takes the finger away.
+    const more = (touch: PointerEvent) => {
+      if (!held.isOnChest || touch.pointerId === held.pointerId || !isBody(touch)) return
+      setNow({ job: held.job, step: 'missed' })
     }
     // The button may be gone by now, so a long press could open a menu on what is there.
     const noMenu = (event: Event) => {
       event.preventDefault()
     }
-    window.addEventListener('pointerdown', more)
+    window.addEventListener('pointerdown', more, true)
     window.addEventListener('pointerup', stop)
     window.addEventListener('pointercancel', stop)
     window.addEventListener('contextmenu', noMenu)
     return () => {
       clearTimeout(timer)
-      window.removeEventListener('pointerdown', more)
+      window.removeEventListener('pointerdown', more, true)
       window.removeEventListener('pointerup', stop)
       window.removeEventListener('pointercancel', stop)
       window.removeEventListener('contextmenu', noMenu)
     }
   }, [held])
 
+  const isMissed = now?.step === 'missed'
+  useEffect(() => {
+    if (!isMissed) return
+    const timer = setTimeout(setNow, MISSED_MS, null)
+    return () => {
+      clearTimeout(timer)
+    }
+  }, [isMissed])
+
   const isHeld = held !== null
   const value = useMemo<SosHold>(
     () => ({
-      isHeld,
-      hold: (job, pointerId, isOnChest) => {
+      ...{ isHeld, isMissed },
+      hold: (job, touch, isOnChest) => {
+        if (isOnChest && isBody(touch)) {
+          setNow({ job, step: 'missed' })
+          return
+        }
+        const { pointerId } = touch
         const how = { isOnChest, isSecondTap: isSecondTap() }
         setNow({ job, step: 'held', pointerId, at: passed(), ...how })
       },
@@ -101,7 +131,7 @@ export function SosHoldProvider({ children }: { children: ReactNode }) {
         setNow({ job, step: 'asking' })
       },
     }),
-    [isHeld],
+    [isHeld, isMissed],
   )
   return (
     <SosHoldContext.Provider value={value}>

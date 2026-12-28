@@ -2,11 +2,15 @@ import { useState } from 'react'
 import { Camera, CameraOff, Check } from 'lucide-react'
 import { Button, Notice } from '../components/ui'
 import { t } from '../lib/language'
+import { useCamera } from './Camera'
 import { closeCamera, NOT_ALLOWED, openCamera } from './eye'
 
 /** The phone asks once whether the app may use it. Better here than in the middle of a job. */
 export function TestCamera() {
+  const { job } = useCamera()
   const [works, setWorks] = useState<boolean>()
+  // Then it is no test: the office may be looking.
+  if (job) return null
   const test = () => {
     openCamera().then(
       (stream) => {

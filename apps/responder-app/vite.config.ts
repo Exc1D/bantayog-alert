@@ -19,6 +19,10 @@ export default defineConfig(({ command, mode }) => {
             if (id.includes('node_modules/leaflet')) {
               return 'leaflet'
             }
+            // Some of it is only asked for later. Without signal it has to be here already.
+            if (id.includes('node_modules/@capacitor')) {
+              return 'capacitor'
+            }
             if (id.includes('node_modules/firebase')) {
               return 'firebase'
             }

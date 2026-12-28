@@ -48,9 +48,16 @@ function OnTop({ children }: { children: ReactNode }) {
   const urgent = whole(open, ended[0])
   // Only their own SOS. The one in practice must not keep a real call away.
   const isSosPage = isOnSos(pathname, [...open, ...sos])
-  const camera = useCameraScreen(isSosPage || urgent !== null)
+  const { whole: camera, lock } = useCameraScreen(isSosPage || urgent !== null)
   const { waiting, answering } = useQuestion()
-  if (isSosPage) return children
+  if (isSosPage) {
+    return (
+      <>
+        {children}
+        {lock}
+      </>
+    )
+  }
   if (camera) return camera
   return (
     <div className={styles.whole}>
@@ -60,6 +67,7 @@ function OnTop({ children }: { children: ReactNode }) {
       {!urgent && <CameraBar />}
       <JustTold />
       {urgent ?? answering ?? children}
+      {lock}
     </div>
   )
 }

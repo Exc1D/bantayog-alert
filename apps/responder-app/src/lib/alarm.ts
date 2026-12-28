@@ -68,6 +68,11 @@ export const tick = (): void => {
   buzz([18])
 }
 
+/** A hold on SOS that was too short. They feel that it did not go out. */
+export const buzzMissed = (): void => {
+  buzz([250, 120, 250])
+}
+
 /** Three soft notes up, nothing like a call. Only in practice. */
 export function cheer(): void {
   for (const [i, hertz] of [523, 659, 784].entries()) {

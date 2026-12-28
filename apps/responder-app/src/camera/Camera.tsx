@@ -15,6 +15,7 @@ import { functions } from '../app/firebase'
 import { useJobs } from '../data/Jobs'
 import { isWorking, type JobNow } from '../data/job'
 import { keepBeeping, lookedAt } from '../lib/alarm'
+import { ignoreBody } from '../lib/touch'
 import { placeName, typeName } from '../lib/words'
 import { getBatteryPercentage } from '../services/telemetry-client'
 import { createEye, NOBODY, type Eye, type Reply, type LookedAt } from './eye'
@@ -40,6 +41,7 @@ interface CameraNow {
   /** The job they are pointing it for right now. */
   aiming: string | null
   aim: (jobId: string | null) => void
+  /** On their chest: nothing on the screen can be pressed until they open it. */
   isDark: boolean
   setIsDark: (isDark: boolean) => void
   /** On for this job and no other. `null`: off. */
@@ -199,6 +201,7 @@ export function CameraProvider({ children }: { children: ReactNode }) {
   const seen = useEye(uid, job)
   useLookedAt(seen)
   useAwake(isOn)
+  useEffect(() => (isOn ? ignoreBody() : undefined), [isOn])
   const lowBattery = useBattery(isOn, () => {
     turn(null)
     setWasLow(true)
