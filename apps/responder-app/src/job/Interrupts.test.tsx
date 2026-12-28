@@ -5,8 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import type { JobNow } from '../data/job'
 import type { Job } from '../data/job'
-import { needsAnswer, toAsk, type AskNow } from '../data/ask'
-import type { Asked } from '../data/Jobs'
+import { toAsk, type AskNow } from '../data/ask'
 import type { Saved, Update } from '../data/outbox'
 
 const jobs = vi.hoisted(() => ({
@@ -71,16 +70,14 @@ interface Show {
   loose?: Saved[]
   line?: string
   /** To somebody who is free. */
-  asks?: Asked[]
+  ask?: AskNow
   /** Jobs that are over, with an SOS that is not. */
   sos?: JobNow[]
 }
 function show(open: JobNow[], options: Show = {}) {
   const { path = '/', ended = [], loose = [], line = 'live' } = options
   const sos = [...open, ...(options.sos ?? [])].filter((one) => sosState(one) !== 'none')
-  const onJobs = open.flatMap((one) => (one.ask ? [{ ask: one.ask, job: one }] : []))
-  const asks = [...onJobs, ...(options.asks ?? [])].filter(({ ask }) => needsAnswer(ask))
-  jobs.now = { open, ended, sos, asks, loose, ready: true, line }
+  jobs.now = { open, ended, sos, ask: options.ask, loose, ready: true, line }
   const app = () => (
     <MemoryRouter initialEntries={[path]}>
       <Interrupts>
@@ -647,73 +644,50 @@ describe('a call for more help', () => {
   })
 })
 
-describe('a question of the office', () => {
-  const ask = (more: Partial<AskNow> = {}): AskNow => ({
-    ...{ id: 'a1', kind: 'yes_no', words: 'Is the road open?', at: 1 },
-    ...more,
-  })
-  const working = (more: Partial<AskNow> = {}) => at('on_the_way', { ask: ask(more) })
-  const answered = (text: string, more = {}) => [
-    { kind: 'answer', askId: 'a1', words: 'Is the road open?', text, ...more },
-  ]
-
-  it('takes the screen, and one tap is the answer', async () => {
-    show([working()], JOB)
-    expect(screen.getByRole('heading', { name: 'Is the road open?' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /^SOS/ })).toBeInTheDocument()
-    await tap('No')
-    expect(jobs.tell).toHaveBeenCalledWith('j1', answered('No'), { undoFor: 5_000 })
-  })
-
-  it('waits on top of the page when they have no time now', async () => {
-    const change = show([working()], JOB)
-    await tap('Later')
-    expect(screen.getByRole('button', { name: "I'm here" })).toBeInTheDocument()
-    await tap(/The office waits for your answer/)
-    await tap('Yes')
-    expect(jobs.tell).toHaveBeenCalled()
-    change({ open: [working({ said: 'Yes' })], asks: [] })
-    expect(screen.queryByText(/waits for your answer/)).toBeNull()
-  })
-
-  it('never covers a call, a place that changed or an SOS', () => {
-    show([at('on_the_way', { ask: ask(), news: { at: 9, what: ['place'] } })], JOB)
-    expect(screen.getByRole('alert')).toHaveTextContent('The place has changed')
-    cleanup()
-    show([job()], { asks: [{ ask: ask() }] })
-    expect(screen.getByRole('alert')).toHaveTextContent('Can you go?')
-    cleanup()
-    show([at('on_the_way', { ask: ask(), sosAt: 5 })], JOB)
-    expect(screen.queryByRole('heading', { name: 'Is the road open?' })).toBeNull()
-    expect(screen.getByRole('button', { name: /waits for your answer/ })).toBeInTheDocument()
-  })
-
-  it('of a task asks again for the end of it', async () => {
-    const task = { kind: 'task', words: 'Close the road' } as const
-    const change = show([working(task)], JOB)
-    await tap('OK, doing it')
-    const doing = working({ ...task, said: 'OK, doing it' })
-    change({ open: [doing], asks: [{ ask: doing.ask, job: doing }] })
-    await tap(/Done with this\?/)
-    await tap('Done')
-    expect(jobs.tell).toHaveBeenLastCalledWith(
-      'j1',
-      answered('Done', { words: 'Close the road' }),
-      { undoFor: 5_000 },
-    )
-  })
-
-  it('reaches somebody who is free, says where, and takes a photo for an answer', () => {
-    const about = toAsk({
-      ...{ id: 'a', words: 'w' },
+describe('a question of the office to somebody who is free', () => {
+  const ask = (more: object = {}): AskNow =>
+    toAsk({
+      ...{ id: 'a1', kind: 'yes_no', words: 'Is the road open?', at: 1 },
       about: {
         ...{ reportType: 'flood', barangayId: 'Bagasbas', municipalityLabel: 'Daet' },
         location: { lat: 14.1, lng: 122.9 },
       },
-    })?.about
-    show([], { asks: [{ ask: ask({ kind: 'photo', ...(about && { about }) }) }] })
+      ...more,
+    })!
+  const answered = (text: string, more = {}) => [
+    { kind: 'answer', askId: 'a1', words: 'Is the road open?', text, ...more },
+  ]
+
+  it('is a bar on top, and never takes the page away from them', async () => {
+    show([], { ask: ask() })
+    expect(screen.getByRole('heading', { name: 'The start' })).toBeInTheDocument()
+    await tap(/The office asks you/)
+    expect(screen.getByRole('heading', { name: 'Is the road open?' })).toBeInTheDocument()
     expect(screen.getByText('Bagasbas, Daet')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Route to the place' })).toBeInTheDocument()
+    await tap('No')
+    expect(jobs.tell).toHaveBeenCalledWith('none', answered('No'), { undoFor: 5_000 })
+    expect(screen.getByRole('heading', { name: 'The start' })).toBeInTheDocument()
+  })
+
+  it('can wait', async () => {
+    show([], { ask: ask() })
+    await tap(/The office asks you/)
+    await tap('Later')
+    expect(screen.getByRole('button', { name: /The office asks you/ })).toBeInTheDocument()
+  })
+
+  it('makes way for a call', async () => {
+    const change = show([], { ask: ask() })
+    await tap(/The office asks you/)
+    change({ open: [job()] })
+    expect(screen.getByRole('alert')).toHaveTextContent('Can you go?')
+    expect(screen.queryByText('Is the road open?')).toBeNull()
+  })
+
+  it('takes a photo for an answer', async () => {
+    show([], { ask: ask({ kind: 'photo' }) })
+    await tap(/The office asks you/)
     const photo = new File(['x'], 'x.jpg', { type: 'image/jpeg' })
     fireEvent.change(screen.getByTestId('photo'), { target: { files: [photo] } })
     expect(jobs.tell).toHaveBeenCalledWith('none', answered('A photo', { photoUploadId: 'p1' }), {

@@ -25,7 +25,7 @@ export type Update =
   | { kind: 'sos'; isAgain?: true }
   /** They read what the office changed. */
   | { kind: 'seen'; newsAt: number }
-  /** `words`: what was asked. Somebody who is on no job can be asked too. */
+  /** `words`: what was asked. It belongs to no job. */
   | { kind: 'answer'; askId: string; words: string; text: string; photoUploadId?: string }
   /** "Look at this", without being asked. The photo itself is in photos.ts. */
   | { kind: 'photo'; photoUploadId: string }

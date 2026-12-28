@@ -511,9 +511,6 @@ export const FILIPINO = {
 
   // Eyes on: what the office asks
   'The office asks you': 'May tanong ang opisina',
-  'The office asks you to do this': 'May ipinapagawa ang opisina',
-  'The office waits for your answer': 'Hinihintay ng opisina ang sagot mo',
-  'Done with this?': 'Tapos na ba ito?',
   'Asked {ago}': 'Itinanong {ago}',
   Yes: 'Oo',
   No: 'Hindi',
@@ -525,9 +522,7 @@ export const FILIPINO = {
   'Take the photo': 'Kunan ng litrato',
   'A photo': 'Litrato',
   "I can't now": 'Hindi ko magawa ngayon',
-  'OK, doing it': 'OK, gagawin ko na',
   Done: 'Tapos na',
-  "I can't do it": 'Hindi ko magagawa',
   Later: 'Mamaya',
   'Show them a photo': 'Magpakita ng litrato',
   'A photo is not sent yet. It goes by itself.':

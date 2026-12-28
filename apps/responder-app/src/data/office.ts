@@ -4,7 +4,7 @@ import { db, functions } from '../app/firebase'
 import { remember } from '../lib/remember'
 import { suspectLine } from './dead-line'
 import { rememberAnswer } from './ask'
-import { createOutbox, NO_JOB, type Saved, type Update } from './outbox'
+import { createOutbox, type Saved, type Update } from './outbox'
 import { backAt, lastTold } from './seen-jobs'
 
 /** A line that brings nothing for this long is dead. The update stays saved and is sent again. */
@@ -29,8 +29,7 @@ export function request({ update, dispatchId, id, at }: ForServer): [name: strin
   if (update.kind === 'answer') {
     const { askId, text, photoUploadId } = update
     const answer = { askId, text, saidAt: at, idempotencyKey: id }
-    const job = dispatchId === NO_JOB ? {} : { dispatchId }
-    return ['answerAsk', { ...answer, ...job, ...(photoUploadId && { photoUploadId }) }]
+    return ['answerAsk', { ...answer, ...(photoUploadId && { photoUploadId }) }]
   }
   const base = { dispatchId, idempotencyKey: id }
   switch (update.kind) {
@@ -71,17 +70,15 @@ function saveDuty(uid: string, { duty, reason }: DutyUpdate): Promise<void> {
 }
 
 /** After these the job is gone from the screen, so nothing else says that it arrived. */
-const LAST_WORDS: readonly Update['kind'][] = ['finish', 'stop', 'decline']
-const isLastWord = ({ update, dispatchId }: Saved) =>
-  LAST_WORDS.includes(update.kind) || (update.kind === 'answer' && dispatchId === NO_JOB)
+const LAST_WORDS: readonly Update['kind'][] = ['finish', 'stop', 'decline', 'answer']
 
 /** What this phone keeps of an update, once the server has it. */
 function rememberTold(saved: Saved): void {
-  const { update, uid, dispatchId, at } = saved
+  const { update, uid, at } = saved
   const now = Date.now()
-  if (isLastWord(saved)) remember(lastTold(uid), { update, at: now })
+  if (LAST_WORDS.includes(update.kind)) remember(lastTold(uid), { update, at: now })
   if (update.kind === 'finish' || update.kind === 'stop') remember(backAt(uid), now)
-  if (update.kind === 'answer') rememberAnswer(dispatchId, update, at)
+  if (update.kind === 'answer') rememberAnswer(update, at)
 }
 
 const isDuty = (saved: Saved): saved is Saved & { update: DutyUpdate } =>

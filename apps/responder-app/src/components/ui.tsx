@@ -206,7 +206,13 @@ export function Sheet({
 }
 
 /** One tap is the whole answer. Anything else can be written. */
-export function Choices({ words, onPick }: { words: string[]; onPick: (word: string) => void }) {
+export function Choices({
+  words,
+  onPick,
+}: {
+  words: readonly string[]
+  onPick: (word: string) => void
+}) {
   return words.map((word) => (
     <SteadyButton
       key={word}

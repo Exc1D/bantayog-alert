@@ -25,7 +25,6 @@ import type { Words } from '../lib/filipino'
 import { t, translated } from '../lib/language'
 import {
   A_PHOTO,
-  askText,
   AT_NEW_PLACE,
   clock,
   FINISHES,
@@ -141,7 +140,7 @@ function FinishChoices({ jobId, onPick }: FinishChoicesProps) {
   )
 }
 
-const MESSAGES: readonly Update['kind'][] = ['say', 'backup', 'answer', 'photo']
+const MESSAGES: readonly Update['kind'][] = ['say', 'backup', 'photo']
 const isMessage = ({ update }: Saved) => MESSAGES.includes(update.kind)
 
 /** With an answer to it, the call for help has its own line on top. */
@@ -149,13 +148,12 @@ const openAsk = (job: JobNow) => (helpState(job) ? undefined : job.backupAt)
 
 /** The newest thing they asked or told, once the office has it. */
 function newestTold(job: JobNow) {
-  const { says, backupWhat = 'more help', ask, photoAt = 0 } = job
+  const { says, backupWhat = 'more help', photoAt = 0 } = job
   const asked: Update = { kind: 'backup', reason: backupWhat }
   const told = [
     { what: updateText(asked), at: openAsk(job) ?? 0 },
     { what: t(A_PHOTO), at: photoAt },
     ...(says && says.text !== SAFE ? [{ what: translated(says.text), at: says.at }] : []),
-    ...(ask?.answer ? [{ what: translated(ask.answer.text), at: ask.answer.at }] : []),
   ]
   return told.reduce((newest, one) => (one.at > newest.at ? one : newest))
 }
@@ -201,7 +199,7 @@ const isWorthRepeating = ({ says, sosAt }: JobNow) =>
   (says?.text !== SAFE || sosAt !== undefined)
 
 function toldLines(job: JobNow): { words: string; at: number }[] {
-  const { backupWhat = 'more help', photoAt, says, ask } = job
+  const { backupWhat = 'more help', photoAt, says } = job
   const backupAt = openAsk(job)
   return [
     backupAt !== undefined && {
@@ -209,12 +207,7 @@ function toldLines(job: JobNow): { words: string; at: number }[] {
       at: backupAt,
     },
     says && isWorthRepeating(job) && { words: translated(says.text), at: says.at },
-    ask?.answer && {
-      words: `${askText(ask.words)} ${translated(ask.answer.text)}`,
-      at: ask.answer.at,
-    },
-    // The line above has it already.
-    photoAt !== undefined && ask?.answer?.text !== A_PHOTO && { words: t(A_PHOTO), at: photoAt },
+    photoAt !== undefined && { words: t(A_PHOTO), at: photoAt },
   ].filter((line) => typeof line === 'object')
 }
 

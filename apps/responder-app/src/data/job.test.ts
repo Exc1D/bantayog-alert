@@ -68,6 +68,12 @@ describe('stageNow', () => {
     expect(stageNow(job, [saved({ kind: 'say', text: 'x' }), saved({ kind: 'sos' })])).toBe('asked')
   })
 
+  it('does not go back when the office wrote down more by radio than what still waits', () => {
+    const there = toJob('job', { ...doc, status: 'on_scene' })
+    const waiting = [saved({ kind: 'accept' }), saved({ kind: 'step', to: 'en_route' })]
+    expect(stageNow(there, waiting)).toBe('at_scene')
+  })
+
   it('believes the office when it called the job off, whatever still waits', () => {
     const off = toJob('job', { ...doc, status: 'cancelled' })
     expect(stageNow(off, [saved({ kind: 'step', to: 'on_scene' })])).toBe('called_off')

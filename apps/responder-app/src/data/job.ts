@@ -5,7 +5,6 @@ import {
   type TeamNews,
 } from '@bantayog/shared-validators'
 import { toMillis } from '../lib/to-millis'
-import { toAsk, withAnswer, type Ask, type AskNow } from './ask'
 import { record, text, toIncident, type Incident } from './incident'
 import { isWaiting, type Saved } from './outbox'
 
@@ -77,8 +76,6 @@ export interface Job extends Incident {
   replacedAt?: number
   /** The last thing this team told the office. Proof that it arrived. */
   says?: { text: string; at: number; gotAt?: number }
-  /** The last thing the office asked. */
-  ask?: Ask
   /** The last photo of theirs that the office can see. */
   photoAt?: number
 }
@@ -141,7 +138,6 @@ export function toJob(id: string, doc: Record<string, unknown>): Job {
   const news = toNews(doc.tell)
   const says = toSays(doc.says)
   const help = toHelp(doc.help)
-  const ask = toAsk(doc.ask)
   const photoAt = newestPhoto(doc.photos)
   const sosOutcome = toOutcome(doc.sosOutcome)
   const status = text(doc.status)
@@ -158,20 +154,12 @@ export function toJob(id: string, doc: Record<string, unknown>): Job {
     ...(news && { news }),
     ...(says && { says }),
     ...(help && { help }),
-    ...(ask && { ask }),
     ...(photoAt && { photoAt }),
     ...(sosOutcome && { sosOutcome }),
     ...(text(doc.backupReason) && { backupWhat: text(doc.backupReason) }),
     ...(doc.sosOpen === true && toSos(doc)),
     ...toTimes(doc),
   }
-}
-
-const AFTER: Partial<Record<Saved['update']['kind'], Stage>> = {
-  accept: 'said_yes',
-  finish: 'finished',
-  decline: 'said_no',
-  stop: 'stopped',
 }
 
 const ENDED_BY_OFFICE: readonly Stage[] = ['called_off', 'someone_else', 'too_late']
@@ -181,21 +169,17 @@ export const isOpen = (stage: Stage) =>
 export const isWorking = (stage: Stage) => isOpen(stage) && stage !== 'asked'
 export const endedByOffice = (stage: Stage) => ENDED_BY_OFFICE.includes(stage)
 
-/** Where the responder stands by their own word, which the office may not have yet. */
+/**
+ * Where the responder stands by their own word, which the office may not have yet. Only
+ * forward: the office may have written down by radio what comes after a tap that waits.
+ */
 export function stageNow(job: Job, waiting: Saved[]): Stage {
-  if (!isOpen(job.stage)) return job.stage
-  let stage = job.stage
-  for (const { update, dispatchId } of waiting) {
-    if (dispatchId !== job.id) continue
-    if (update.kind === 'step') {
-      if (update.to !== 'acknowledged') stage = STAGES[update.to] ?? stage
-    } else stage = AFTER[update.kind] ?? stage
-  }
-  return stage
+  return waiting
+    .filter(({ dispatchId }) => dispatchId === job.id)
+    .reduce((now, { update }) => movedOn(now, newStatus(now, update), now.changedAt), job).stage
 }
 
 export interface JobNow extends Job {
-  ask?: AskNow
   /** Where the responder stands by their own word. */
   now: Stage
   /** What the office does not have yet, oldest first. */
@@ -262,6 +246,5 @@ export function withSaved(job: Job, mine: Saved[]): JobNow {
   const known = its.filter(({ arrivedAt }) => arrivedAt !== undefined).reduce(asTold, job)
   const waiting = its.filter(isWaiting)
   const refused = its.filter(({ isRefused }) => isRefused)
-  const ask = known.ask && withAnswer(known.ask, job.id, its)
-  return { ...known, ...(ask && { ask }), now: stageNow(known, waiting), waiting, refused }
+  return { ...known, now: stageNow(known, waiting), waiting, refused }
 }

@@ -21,7 +21,7 @@ const TOPICS: Record<
     icon: LucideIcon
     name: Words
     title: Words
-    words: string[]
+    words: readonly string[]
     toUpdate: (w: string) => Update
   }
 > = {

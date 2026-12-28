@@ -3,12 +3,15 @@ import { doc, onSnapshot } from 'firebase/firestore'
 import { db } from '../app/firebase'
 import { useNow } from '../hooks/useNow'
 import { toAsk, withAnswer, type Ask, type AskNow } from './ask'
-import { NO_JOB, type Saved } from './outbox'
+import type { Saved } from './outbox'
 
 /** What was true then says nothing now. */
 const OLD_MS = 2 * 60 * 60_000
 
-/** A question to somebody who is on duty and on no job: they may stand right next to it. */
+/**
+ * An open question to somebody who is on duty and on no job: they may stand right next
+ * to it. A team on a job is never asked here. That is what the radio is for.
+ */
 export function useFreeAsk(uid: string, isFree: boolean, mine: Saved[]): AskNow | undefined {
   const [ask, setAsk] = useState<Ask>()
   const now = useNow()
@@ -31,7 +34,7 @@ export function useFreeAsk(uid: string, isFree: boolean, mine: Saved[]): AskNow 
   }, [uid, isFree])
   return useMemo(() => {
     if (!ask || now - ask.at > OLD_MS) return undefined
-    const its = mine.filter(({ dispatchId }) => dispatchId === NO_JOB)
-    return withAnswer(ask, NO_JOB, its)
+    const known = withAnswer(ask, mine)
+    return known.said === undefined ? known : undefined
   }, [ask, mine, now])
 }
