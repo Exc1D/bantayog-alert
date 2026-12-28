@@ -8,6 +8,7 @@ const mockNavigate = vi.hoisted(() => vi.fn())
 const mockSignIn = vi.hoisted(() => vi.fn())
 const mockSignOut = vi.hoisted(() => vi.fn())
 const mockGetIdTokenResult = vi.hoisted(() => vi.fn())
+const mockResolver = vi.hoisted(() => vi.fn())
 
 vi.mock('../app/firebase', () => ({
   auth: {},
@@ -18,6 +19,10 @@ vi.mock('firebase/auth', async (importOriginal) => {
     ...actual,
     signInWithEmailAndPassword: mockSignIn,
     signOut: mockSignOut,
+    getMultiFactorResolver: mockResolver,
+    TotpMultiFactorGenerator: {
+      assertionForSignIn: (uid: string, code: string) => ({ uid, code }),
+    },
   }
 })
 vi.mock('react-router-dom', async (importOriginal) => {
@@ -93,13 +98,13 @@ describe('LoginPage', () => {
     await user.click(screen.getByRole('button', { name: /sign in/i }))
 
     await screen.findByRole('alert')
-    expect(screen.getByRole('alert')).toHaveTextContent(/not registered as a responder/i)
+    expect(screen.getByRole('alert')).toHaveTextContent(/not a responder\. ask your agency/i)
     expect(mockSignOut).toHaveBeenCalled()
     expect(mockNavigate).not.toHaveBeenCalled()
   })
 
   it('displays error when signInWithEmailAndPassword fails', async () => {
-    mockSignIn.mockRejectedValue(new Error('auth/invalid-credential'))
+    mockSignIn.mockRejectedValue({ code: 'auth/invalid-credential' })
 
     render(
       <MemoryRouter>
@@ -113,8 +118,36 @@ describe('LoginPage', () => {
     await user.click(screen.getByRole('button', { name: /sign in/i }))
 
     await screen.findByRole('alert')
-    expect(screen.getByRole('alert')).toHaveTextContent(/auth\/invalid-credential/i)
+    expect(screen.getByRole('alert')).toHaveTextContent('The email or the password is wrong.')
     expect(mockNavigate).not.toHaveBeenCalled()
+  })
+
+  it('asks for the code when the account has a second step, and lets them in with it', async () => {
+    mockSignIn.mockRejectedValue({ code: 'auth/multi-factor-auth-required' })
+    mockGetIdTokenResult.mockResolvedValue({ claims: { role: 'responder' } })
+    const resolveSignIn = vi
+      .fn()
+      .mockRejectedValueOnce({ code: 'auth/invalid-verification-code' })
+      .mockResolvedValueOnce({ user: { getIdTokenResult: mockGetIdTokenResult } })
+    mockResolver.mockReturnValue({ hints: [{ factorId: 'totp', uid: 'f1' }], resolveSignIn })
+    render(
+      <MemoryRouter>
+        <LoginPage />
+      </MemoryRouter>,
+    )
+    const user = userEvent.setup()
+    await user.type(screen.getByLabelText(/email/i), 'test@bantayog.test')
+    await user.type(screen.getByLabelText(/password/i), 'Test1234!')
+    await user.click(screen.getByRole('button', { name: /sign in/i }))
+
+    await user.type(await screen.findByLabelText(/6 numbers/i), '111111')
+    await user.click(screen.getByRole('button', { name: /sign in/i }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(/wrong or too old/i)
+
+    await user.type(screen.getByLabelText(/6 numbers/i), '123 456')
+    await user.click(screen.getByRole('button', { name: /sign in/i }))
+    expect(resolveSignIn).toHaveBeenLastCalledWith({ uid: 'f1', code: '123456' })
+    expect(mockNavigate).toHaveBeenCalledWith('/', { replace: true })
   })
 
   it('shows loading state while signing in', async () => {
@@ -131,7 +164,7 @@ describe('LoginPage', () => {
     await user.type(screen.getByLabelText(/password/i), 'Test1234!')
     await user.click(screen.getByRole('button', { name: /sign in/i }))
 
-    expect(screen.getByRole('button', { name: /signing in/i })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /one moment/i })).toBeDisabled()
   })
 
   it('skips role check and navigates when emulator mode is active', async () => {

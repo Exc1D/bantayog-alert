@@ -1,0 +1,143 @@
+import { useEffect, useMemo, useRef } from 'react'
+import { Link } from 'react-router-dom'
+import { Bell, CloudOff } from 'lucide-react'
+import L from 'leaflet'
+import 'leaflet/dist/leaflet.css'
+import { kmBetween } from '@bantayog/shared-validators'
+import { MAP_TILES } from '@bantayog/shared-ui/map-tiles'
+import { Notice } from '../components/ui'
+import { useJobs } from '../data/Jobs'
+import { useMyPlace, type Place } from '../hooks/useMyPlace'
+import { useNow } from '../hooks/useNow'
+import { usePublicFeed, type PublicFeedItem } from '../hooks/usePublicFeed'
+import { ago, distance, placeName, typeName } from '../lib/words'
+import { Frame } from './Frame'
+import styles from './Page.module.css'
+
+const PROVINCE: L.LatLngTuple = [14.1131, 122.9553]
+const OVER = ['resolved', 'closed', 'rejected', 'cancelled']
+
+interface Pin extends Place {
+  name: string
+  kind: 'me' | 'job' | 'other'
+}
+
+/** What the province already made public, nearest first, and my own job. */
+export function AroundPage() {
+  const { items, error, loading } = usePublicFeed()
+  const { open } = useJobs()
+  const here = useMyPlace()
+  const now = useNow()
+
+  const seen = useMemo(() => {
+    const far = (item: PublicFeedItem) =>
+      here && item.publicLocation ? kmBetween(here, item.publicLocation) : null
+    return items
+      .filter(({ status }) => !OVER.includes(status))
+      .map((item) => ({ ...item, km: far(item) }))
+      .sort((a, b) => (a.km ?? Infinity) - (b.km ?? Infinity))
+  }, [items, here])
+
+  const pins = useMemo<Pin[]>(
+    () => [
+      ...(here ? [{ ...here, name: 'You', kind: 'me' as const }] : []),
+      ...open.flatMap(({ location, type }) =>
+        location
+          ? [{ ...location, name: `Your job: ${typeName(type)}`, kind: 'job' as const }]
+          : [],
+      ),
+      ...seen.flatMap(({ publicLocation, reportType }) =>
+        publicLocation
+          ? [{ ...publicLocation, name: typeName(reportType), kind: 'other' as const }]
+          : [],
+      ),
+    ],
+    [here, open, seen],
+  )
+
+  return (
+    <Frame>
+      <h1>Around me</h1>
+      <PinMap pins={pins} />
+      <Link to="/alerts">
+        <Notice icon={Bell}>Official warnings</Notice>
+      </Link>
+      <h2>Confirmed emergencies</h2>
+      {error !== null && (
+        <Notice tone="warn" icon={CloudOff} role="alert">
+          These could not be loaded.
+        </Notice>
+      )}
+      {seen.length === 0 && error === null && (
+        <p className={styles.text}>
+          {loading
+            ? 'Loading…'
+            : 'The office has confirmed none in public. That does not mean that nothing is happening.'}
+        </p>
+      )}
+      <ul className={styles.list}>
+        {seen.map(({ id, reportType, barangayId, municipalityLabel, km, submittedAtMillis }) => (
+          <li key={id} className={styles.item}>
+            <strong>{typeName(reportType)}</strong>
+            <span className={styles.text}>
+              {placeName({
+                barangay: /^unknown$/i.test(barangayId) ? '' : barangayId,
+                town: municipalityLabel,
+              })}
+            </span>
+            <span className={styles.soft}>
+              {km !== null && `${distance(km)} from you. `}
+              {ago(submittedAtMillis, now)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Frame>
+  )
+}
+
+const COLORS = { me: '#2563eb', job: '#dc2626', other: '#f59e0b' }
+
+function PinMap({ pins }: { pins: Pin[] }) {
+  const box = useRef<HTMLDivElement>(null)
+  const map = useRef<L.Map>(undefined)
+  const layer = useRef<L.LayerGroup>(undefined)
+  const wasMoved = useRef(false)
+
+  useEffect(() => {
+    if (!box.current) return
+    const made = L.map(box.current, { center: PROVINCE, zoom: 11 })
+    L.tileLayer(MAP_TILES.url, {
+      ...MAP_TILES,
+      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+    }).addTo(made)
+    made.on('dragstart zoomstart', () => {
+      wasMoved.current = true
+    })
+    layer.current = L.layerGroup().addTo(made)
+    map.current = made
+    return () => {
+      made.remove()
+      map.current = undefined
+      wasMoved.current = false
+    }
+  }, [])
+
+  useEffect(() => {
+    layer.current?.clearLayers()
+    for (const { lat, lng, name, kind } of pins) {
+      const style = { radius: 11, weight: 3, color: '#ffffff', fillOpacity: 1 }
+      L.circleMarker([lat, lng], { ...style, fillColor: COLORS[kind] })
+        .bindTooltip(name, { permanent: kind !== 'other', direction: 'top' })
+        .addTo(layer.current ?? L.layerGroup())
+    }
+    // Their own view stays, once they moved it.
+    if (pins.length === 0 || wasMoved.current) return
+    map.current?.fitBounds(L.latLngBounds(pins.map(({ lat, lng }) => [lat, lng])), {
+      ...{ padding: [40, 40], maxZoom: 14, animate: false },
+    })
+    wasMoved.current = false
+  }, [pins])
+
+  return <div ref={box} className={styles.map} role="application" aria-label="Map" />
+}

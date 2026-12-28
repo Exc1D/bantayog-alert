@@ -1,6 +1,7 @@
 import { adminDb } from '../../admin-init.js'
 import { sendFcmToResponder } from '../ops/fcm-send.js'
-import { logDimension } from '@bantayog/shared-validators'
+import { logDimension, type DispatchIncident } from '@bantayog/shared-validators'
+import { callAlert } from './dispatch-incident.js'
 
 const log = logDimension('retryFcmDelivery')
 
@@ -55,11 +56,20 @@ export async function retryFcmDelivery(): Promise<void> {
     await doc.ref.update({ status: 'in_progress', lastAttemptAt: now })
 
     try {
+      const dispatch = (await adminDb.collection('dispatches').doc(data.dispatchId).get()).data()
+      const assignedTo = dispatch?.assignedTo as { uid?: string } | undefined
+      // Answered, called off or given to someone else since: ringing now would be wrong.
+      if (dispatch?.status !== 'pending' || assignedTo?.uid !== data.responderUid) {
+        await doc.ref.update({ status: 'not_needed' })
+        continue
+      }
       const result = await sendFcmToResponder({
         uid: data.responderUid,
-        title: 'New dispatch (retry)',
-        body: `Report ${data.dispatchId.slice(0, 8)}`,
-        data: { dispatchId: data.dispatchId },
+        ...callAlert(
+          dispatch.incident as DispatchIncident | undefined,
+          dispatch.lifeSafety as Parameters<typeof callAlert>[1],
+        ),
+        data: { kind: 'call', dispatchId: data.dispatchId },
       })
 
       if (result.warnings.includes('fcm_network_error')) {

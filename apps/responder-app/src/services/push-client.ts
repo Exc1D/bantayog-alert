@@ -1,133 +1,82 @@
-/**
- * push-client.ts
- *
- * Unified push notification abstraction for the responder app.
- *
- * On Capacitor native platforms: uses @capacitor/push-notifications for token
- * registration, foreground message handling, and notification tap-through.
- * On web: falls back to the existing Firebase web FCM flow.
- */
-
 import { Capacitor } from '@capacitor/core'
 import { PushNotifications } from '@capacitor/push-notifications'
-import { acquireFcmToken, subscribeForeground, type FcmTokenResult } from './fcm-client.js'
+import { deleteToken, getMessaging, getToken } from 'firebase/messaging'
+import { app } from '../app/firebase'
 
-export type { FcmTokenResult }
+/** The server sends to this one. Android asks for the loudness here, once. */
+const CALLS_CHANNEL = 'calls'
+/** The browser can wait forever for a line. A warning must not. */
+const PATIENCE_MS = 20_000
 
-/**
- * Request notification permission and acquire a push registration token.
- * On native: uses the Capacitor push-notifications plugin.
- * On web: delegates to acquireFcmToken with the existing service worker.
- */
-export async function acquirePushToken(): Promise<FcmTokenResult> {
+export type Permission = 'granted' | 'denied' | 'not_asked' | 'not_possible'
+
+export async function pushPermission(): Promise<Permission> {
   if (Capacitor.isNativePlatform()) {
-    const perm = await PushNotifications.requestPermissions()
-    if (perm.receive !== 'granted') {
-      return { token: null, error: 'permission_denied' }
-    }
+    const { receive } = await PushNotifications.checkPermissions()
+    if (receive === 'granted' || receive === 'denied') return receive
+    return 'not_asked'
+  }
+  // An iPhone has this only once the app is on the home screen.
+  if (!('Notification' in window) || !('serviceWorker' in navigator)) return 'not_possible'
+  return Notification.permission === 'default' ? 'not_asked' : Notification.permission
+}
 
-    return new Promise((resolve, reject) => {
-      let isSettled = false
+/** Only after a tap: a browser may refuse a question that nobody asked for. */
+export async function askPermission(): Promise<void> {
+  if (Capacitor.isNativePlatform()) await PushNotifications.requestPermissions()
+  else await Notification.requestPermission()
+}
 
-      const resolveOnce = (result: FcmTokenResult) => {
-        if (!isSettled) {
-          isSettled = true
-          resolve(result)
-        }
-      }
-      const rejectOnce = (err: unknown) => {
-        if (!isSettled) {
-          isSettled = true
-          reject(err instanceof Error ? err : new Error(String(err)))
-        }
-      }
-
-      void (async () => {
-        try {
-          const [registrationHandle, registrationErrorHandle] = await Promise.all([
-            PushNotifications.addListener('registration', (token) => {
-              void registrationHandle.remove()
-              void registrationErrorHandle.remove()
-              resolveOnce({ token: token.value })
-            }),
-            PushNotifications.addListener('registrationError', (err) => {
-              void registrationHandle.remove()
-              void registrationErrorHandle.remove()
-              resolveOnce({ token: null, error: err.error })
-            }),
-          ])
-
-          try {
-            await PushNotifications.register()
-          } catch (err: unknown) {
-            void registrationHandle.remove()
-            void registrationErrorHandle.remove()
-            rejectOnce(err)
-          }
-        } catch (err: unknown) {
-          rejectOnce(err)
-        }
-      })()
+async function nativeToken(): Promise<string> {
+  await PushNotifications.createChannel({
+    ...{ id: CALLS_CHANNEL, name: 'Calls from the office' },
+    ...{ importance: 5, visibility: 1, vibration: true, lights: true },
+  })
+  return new Promise((resolve, reject) => {
+    void PushNotifications.addListener('registration', ({ value }) => {
+      resolve(value)
     })
-  }
-
-  // Web fallback
-  const swContainer = 'serviceWorker' in navigator ? navigator.serviceWorker : null
-  if (!swContainer) {
-    return { token: null, error: 'service_worker_unavailable' }
-  }
-
-  const sw = await swContainer.ready
-  return acquireFcmToken(sw)
+    void PushNotifications.addListener('registrationError', ({ error }) => {
+      reject(new Error(error))
+    })
+    PushNotifications.register().catch(reject)
+  })
 }
 
-/**
- * Subscribe to foreground push notifications.
- * Returns an unsubscribe function.
- */
-export function subscribeForegroundPush(onPayload: (payload: unknown) => void): () => void {
-  if (Capacitor.isNativePlatform()) {
-    const handlePromise = PushNotifications.addListener(
-      'pushNotificationReceived',
-      (notification) => {
-        onPayload(notification)
-      },
-    )
-    return () => {
-      void handlePromise.then((h) => h.remove())
-    }
-  }
-
-  return subscribeForeground(onPayload)
+async function webToken(): Promise<string> {
+  const vapidKey = import.meta.env.VITE_FCM_VAPID_PUBLIC_KEY
+  if (!vapidKey) throw new Error('VITE_FCM_VAPID_PUBLIC_KEY is missing in this build')
+  const serviceWorkerRegistration = await navigator.serviceWorker.ready
+  // Its replacement needs a server change first: https://github.com/Exc1D/bantayog-alert/issues/185
+  // eslint-disable-next-line @typescript-eslint/no-deprecated
+  return getToken(getMessaging(app), { vapidKey, serviceWorkerRegistration })
 }
 
-/**
- * Subscribe to notification tap-through events.
- * On native: extracts dispatchId from notification data and calls onTap.
- * On web: no-op (the service worker handles notificationclick).
- * Returns an unsubscribe function.
- */
-export function subscribeNotificationTap(onTap: (dispatchId: string) => void): () => void {
-  if (!Capacitor.isNativePlatform()) {
-    // Web tap-through is handled by the service worker notificationclick event.
-    return () => undefined
-  }
+/** The address of this phone, for the server to ring. Fails when it cannot be rung. */
+export function pushToken(): Promise<string> {
+  const late = new Promise<never>((_, reject) => {
+    setTimeout(() => {
+      reject(new Error('no address for this phone in time'))
+    }, PATIENCE_MS)
+  })
+  return Promise.race([Capacitor.isNativePlatform() ? nativeToken() : webToken(), late])
+}
 
-  const handlePromise = PushNotifications.addListener(
-    'pushNotificationActionPerformed',
-    (action) => {
-      const data = action.notification.data as Record<string, unknown> | undefined
-      const dispatchId = data?.dispatchId
-      if (
-        typeof dispatchId === 'string' &&
-        dispatchId.trim().length > 0 &&
-        !dispatchId.includes('/')
-      ) {
-        onTap(dispatchId.trim())
-      }
-    },
-  )
+/** After signing out this phone must not ring for that person any more. */
+export async function dropPushToken(): Promise<void> {
+  if (Capacitor.isNativePlatform()) await PushNotifications.unregister()
+  // eslint-disable-next-line @typescript-eslint/no-deprecated
+  else await deleteToken(getMessaging(app))
+}
+
+/** Somebody tapped the alert. On the web the service worker does this. */
+export function onAlertTap(open: (dispatchId: string) => void): () => void {
+  if (!Capacitor.isNativePlatform()) return () => undefined
+  const listener = PushNotifications.addListener('pushNotificationActionPerformed', (action) => {
+    const { dispatchId } = (action.notification.data ?? {}) as { dispatchId?: unknown }
+    if (typeof dispatchId === 'string' && dispatchId && !dispatchId.includes('/')) open(dispatchId)
+  })
   return () => {
-    void handlePromise.then((h) => h.remove())
+    void listener.then((one) => one.remove())
   }
 }

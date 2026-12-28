@@ -20,6 +20,29 @@ export function dispatchIncident(
   }
 }
 
+/**
+ * What a sleeping responder reads first: is anybody in danger, what is it, where.
+ * One wording for the call, for a handover and for a second try.
+ */
+export function callAlert(
+  incident: DispatchIncident | undefined,
+  lifeSafety: { trapped?: unknown; injured?: unknown } | undefined,
+): { title: string; body: string } {
+  const danger = [lifeSafety?.trapped === true && 'trapped', lifeSafety?.injured === true && 'hurt']
+    .filter(Boolean)
+    .join(' and ')
+  return {
+    title: danger ? `Can you go? People are ${danger}` : 'Can you go?',
+    body: [
+      incident && describeIncident(incident),
+      incident?.landmark && `Near: ${incident.landmark}`,
+    ]
+      .filter(Boolean)
+      .concat('Open the app to answer.')
+      .join('. '),
+  }
+}
+
 /** "Road blocked in Bagasbas, Daet" */
 export function describeIncident({
   reportType,

@@ -7,7 +7,7 @@ import { withIdempotency } from '../../idempotency/guard.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
 import { notifyReassignedResponder } from './notify-reassigned-responder.js'
 import { bantayogErrorToHttps } from '../shared/https-error.js'
-import { readHandOver, writeHandOver } from './hand-over.js'
+import { readHandOver, tellReplaced, writeHandOver } from './hand-over.js'
 import {
   ADMIN_ROLES,
   managesDispatch,
@@ -62,7 +62,7 @@ export async function escalateDispatchCore(db: Firestore, deps: EscalateDispatch
     // idempotent operation so a cached-result retry cannot double-send.
     async () => {
       // fallow-ignore-next-line complexity
-      const txResult = await db.runTransaction(async (tx) => {
+      const { handOver, ...txResult } = await db.runTransaction(async (tx) => {
         const dispatchRef = db.collection('dispatches').doc(parsed.dispatchId)
         const dispatchSnap = await tx.get(dispatchRef)
         if (!dispatchSnap.exists) {
@@ -131,7 +131,7 @@ export async function escalateDispatchCore(db: Firestore, deps: EscalateDispatch
           municipalityId: responder.municipalityId ?? '',
         }
         const actorRole = deps.actor.claims.role ?? 'municipal_admin'
-        const incident = writeHandOver(tx, db, handOver, {
+        writeHandOver(tx, db, handOver, {
           to,
           at: deps.now.toMillis(),
           reason: 'admin_override',
@@ -152,10 +152,11 @@ export async function escalateDispatchCore(db: Firestore, deps: EscalateDispatch
           status: 'pending' as const,
           reportId: dispatch.reportId ?? '',
           responder: to,
-          incident,
           correlationId,
+          handOver,
         }
       })
+      await tellReplaced(handOver)
 
       // Key off idempotencyKey (stable across retries), not correlationId
       // (regenerated per invocation), so a retry after partial failure
@@ -165,7 +166,6 @@ export async function escalateDispatchCore(db: Firestore, deps: EscalateDispatch
         dispatchId: txResult.dispatchId,
         reportId: txResult.reportId,
         responder: txResult.responder,
-        incident: txResult.incident,
         correlationId: txResult.correlationId,
         nowMillis: deps.now.toMillis(),
       })

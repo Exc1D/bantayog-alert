@@ -84,7 +84,7 @@ describe('useVersionGate', () => {
     expect(result.current.updateUrl).toBeNull()
   })
 
-  it('defaults to blocked=true on non-permission listener error', async () => {
+  it('never locks a responder out because a read failed', async () => {
     mockOnSnapshot.mockImplementation((_ref, handlers) => {
       handlers.error(new Error('network_error'))
       return vi.fn()
@@ -93,7 +93,7 @@ describe('useVersionGate', () => {
     const { result } = renderHook(() => useVersionGate())
 
     await waitFor(() => {
-      expect(result.current.blocked).toBe(true)
+      expect(result.current.blocked).toBe(false)
     })
   })
 

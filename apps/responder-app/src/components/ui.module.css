@@ -1,0 +1,147 @@
+/* Every tap target is at least 56px high: gloves, rain, a moving boat. */
+.button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  min-height: var(--tap);
+  padding: 10px 18px;
+  border: 2px solid var(--line);
+  border-radius: 16px;
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.button svg {
+  flex: none;
+}
+
+.button:active {
+  transform: scale(0.98);
+  filter: brightness(1.15);
+}
+
+.button:disabled {
+  opacity: 0.55;
+}
+
+.go {
+  min-height: 76px;
+  border-color: var(--go);
+  background: var(--go);
+  color: var(--on-go);
+  font-size: 24px;
+}
+
+.danger {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--on-danger);
+}
+
+.call {
+  border-color: var(--info);
+  background: var(--info-tint);
+  color: var(--text);
+}
+
+.call svg {
+  color: var(--info);
+}
+
+.quiet {
+  border-color: transparent;
+  background: none;
+  color: var(--soft);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.start {
+  justify-content: flex-start;
+  text-align: left;
+}
+
+.notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--text);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.notice svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.notice > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.warn {
+  border-color: var(--warn);
+  background: var(--warn-tint);
+}
+
+.warn > svg {
+  color: var(--warn);
+}
+
+.risk {
+  border-color: var(--danger-text);
+  background: var(--danger-tint);
+}
+
+.risk > svg {
+  color: var(--danger-text);
+}
+
+.good > svg {
+  color: var(--go);
+}
+
+.sheet {
+  width: 100%;
+  max-width: 560px;
+  max-height: 92dvh;
+  margin: auto auto 0;
+  padding: 18px 16px calc(16px + var(--safe-bottom));
+  overflow-y: auto;
+  border: 2px solid var(--line);
+  border-bottom: 0;
+  border-radius: 22px 22px 0 0;
+  background: var(--base);
+  color: var(--text);
+}
+
+.sheet::backdrop {
+  background: rgb(0 0 0 / 70%);
+}
+
+.sheet h2 {
+  margin: 0 0 12px;
+  font-size: 24px;
+  line-height: 1.2;
+}
+
+.choices {
+  display: grid;
+  gap: 10px;
+}

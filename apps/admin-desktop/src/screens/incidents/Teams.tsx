@@ -180,6 +180,12 @@ function TeamRow({ team, next, ...buttons }: RowProps & { next: string | undefin
         {next && `. Replaced by ${next}`}
       </p>
       <TeamWarnings team={team} />
+      {team.says && (
+        <p className="mt-1 text-[15px]">
+          They told you: “{team.says.text}”{' '}
+          <span className="text-[13px] text-quiet">{ago(team.says.at, now)}</span>
+        </p>
+      )}
       {team.note && <p className="mt-1 text-[14px] text-soft">“{team.note}”</p>}
       {isWorking(team) && <TeamButtons team={team} {...buttons} late={late} />}
     </li>

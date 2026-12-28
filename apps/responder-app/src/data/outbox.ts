@@ -1,0 +1,191 @@
+import type { AdvanceDispatchTarget } from '@bantayog/shared-validators'
+
+/**
+ * Every tap a responder makes for the office goes through here. It is written on
+ * the phone first and sent after, in order, as often as it takes: at the scene
+ * there is often no signal, and a tap that is lost is a team nobody knows about.
+ * Nothing leaves this list before the server itself has answered.
+ */
+
+export type Update =
+  | { kind: 'accept' }
+  | { kind: 'step'; to: Exclude<AdvanceDispatchTarget, 'resolved'> }
+  | { kind: 'finish'; summary: string }
+  | { kind: 'decline'; reason: string }
+  | { kind: 'stop'; reason: string }
+  | { kind: 'backup'; reason: string }
+  | { kind: 'say'; text: string }
+  | { kind: 'sos' }
+  /** Another emergency they saw. It belongs to no job. */
+  | { kind: 'report'; seen: Seen }
+
+export interface Seen {
+  reportType: string
+  severity: string
+  description: string
+  publicLocation: { lat: number; lng: number }
+  photoUploadId?: string
+}
+
+export interface Saved {
+  /** Also the server's idempotency key: sent twice, it is done once. */
+  id: string
+  uid: string
+  dispatchId: string
+  update: Update
+  /** When it was tapped. */
+  at: number
+  /** Until then it can be taken back. */
+  heldUntil: number
+  /** The server said no. */
+  isRefused?: true
+}
+
+export type Send = (saved: Saved) => Promise<unknown>
+
+const STORE = 'bantayog.responder.outbox'
+
+/** These follow from each other: once one is refused, the next makes no sense. */
+const isStep = ({ kind }: Update) => !['backup', 'say', 'sos', 'report'].includes(kind)
+
+const NO = ['failed-precondition', 'permission-denied', 'not-found', 'invalid-argument']
+const SAID_NO = new Set([...NO, 'already-exists'].map((code) => `functions/${code}`))
+
+function isNo(err: unknown): boolean {
+  return SAID_NO.has(String((err as { code?: unknown } | null)?.code))
+}
+
+const officeHasIt = ({ update }: Saved, err: unknown) =>
+  update.kind === 'sos' && err instanceof Error && err.message.includes('already triggered')
+
+function read(): Saved[] {
+  try {
+    return JSON.parse(localStorage.getItem(STORE) ?? '[]') as Saved[]
+  } catch (err) {
+    console.error('[outbox] could not read what was saved', err)
+    return []
+  }
+}
+
+export function createOutbox({ send, now = Date.now }: { send: Send; now?: () => number }) {
+  let list = read()
+  const listeners = new Set<() => void>()
+  const onTheWay = new Set<string>()
+  let isStored = true
+
+  function show(next: Saved[]) {
+    list = next
+    listeners.forEach((listener) => {
+      listener()
+    })
+  }
+
+  function change(edit: (list: Saved[]) => Saved[]) {
+    // The app can be open twice: what the other one saved stays.
+    const next = edit(isStored ? read() : list)
+    try {
+      localStorage.setItem(STORE, JSON.stringify(next))
+      isStored = true
+    } catch (err) {
+      // It still goes out while the app stays open.
+      isStored = false
+      console.error('[outbox] could not save on this phone', err)
+    }
+    show(next)
+  }
+
+  window.addEventListener('storage', ({ key }) => {
+    if (key === STORE && isStored) show(read())
+  })
+
+  const of = (uid: string, isRefused: boolean) =>
+    list.filter((one) => one.uid === uid && (one.isRefused ?? false) === isRefused)
+
+  function drop(saved: Saved) {
+    change((all) => all.filter(({ id }) => id !== saved.id))
+  }
+
+  function refuse(saved: Saved) {
+    change((all) =>
+      all.flatMap((one) => {
+        if (one.id === saved.id) return [{ ...one, isRefused: true as const }]
+        const follows = one.dispatchId === saved.dispatchId && isStep(one.update)
+        return isStep(saved.update) && follows && !one.isRefused ? [] : [one]
+      }),
+    )
+  }
+
+  /** Only an answer from the server takes it off the list. */
+  async function sendOne(saved: Saved): Promise<void> {
+    onTheWay.add(saved.id)
+    try {
+      await send(saved)
+      drop(saved)
+    } catch (err) {
+      if (officeHasIt(saved, err)) drop(saved)
+      else if (isNo(err)) refuse(saved)
+      else console.warn('[outbox] not sent yet', saved.update.kind, err)
+    } finally {
+      onTheWay.delete(saved.id)
+    }
+  }
+
+  /** The oldest of the steps of each job. The rest does not wait for anything. */
+  function next(uid: string, tried: Set<string>): Saved[] {
+    const lines = new Set<string>()
+    const done = { has: (id: string) => tried.has(id) || onTheWay.has(id) }
+    return of(uid, false).filter((one) => {
+      if (!isStep(one.update)) return !done.has(one.id)
+      if (lines.has(one.dispatchId)) return false
+      lines.add(one.dispatchId)
+      return !done.has(one.id) && one.heldUntil <= now()
+    })
+  }
+
+  async function sendAll(uid: string): Promise<void> {
+    const tried = new Set<string>()
+    for (let ready = next(uid, tried); ready.length > 0; ready = next(uid, tried)) {
+      ready.forEach(({ id }) => tried.add(id))
+      const isSos = ({ update }: Saved) => update.kind === 'sos'
+      ready.sort((a, b) => Number(isSos(b)) - Number(isSos(a)))
+      await Promise.all(ready.map(sendOne))
+    }
+  }
+
+  return {
+    add: (uid: string, dispatchId: string, updates: Update[], { undoFor = 0 } = {}): string[] => {
+      const added = updates.map((update) => ({
+        ...{ id: crypto.randomUUID(), uid, dispatchId, update },
+        ...{ at: now(), heldUntil: now() + undoFor },
+      }))
+      change((all) => [...all, ...added])
+      return added.map(({ id }) => id)
+    },
+    undo: (ids: string[]) => {
+      change((all) => all.filter(({ id }) => !ids.includes(id)))
+    },
+    /** The phone goes back into the pocket: nobody will take it back any more. */
+    release: () => {
+      if (list.some(({ heldUntil }) => heldUntil > now())) {
+        change((all) => all.map((one) => ({ ...one, heldUntil: 0 })))
+      }
+    },
+    /** Can be asked at any time: what is already on its way is not sent twice. */
+    send: (uid: string) => sendAll(uid),
+    waiting: (uid: string) => of(uid, false),
+    refused: (uid: string) => of(uid, true),
+    forget: (uid: string, dispatchId: string) => {
+      change((all) =>
+        all.filter((one) => one.uid !== uid || one.dispatchId !== dispatchId || !one.isRefused),
+      )
+    },
+    subscribe: (listener: () => void) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    /** The whole list, for useSyncExternalStore: a new array only when it changed. */
+    all: () => list,
+  }
+}

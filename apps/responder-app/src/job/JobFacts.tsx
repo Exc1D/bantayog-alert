@@ -1,0 +1,49 @@
+import { AlertTriangle, MapPinOff, UsersRound } from 'lucide-react'
+import { kmBetween } from '@bantayog/shared-validators'
+import { useMyPlace } from '../hooks/useMyPlace'
+import { Notice } from '../components/ui'
+import type { Job } from '../data/job'
+import { dangerText, distance, peopleText, PIN_DOUBT, placeName, typeName } from '../lib/words'
+import styles from './Job.module.css'
+
+/** What it is and where. The first thing anyone needs, the same on every screen. */
+export function JobFacts({ job }: { job: Job }) {
+  const here = useMyPlace()
+  // The middle of the town says nothing about how far it is.
+  const km = here && job.location && job.pin !== 'town' ? kmBetween(here, job.location) : null
+  // The office calls it high danger as soon as people are trapped or hurt.
+  const { trapped = false, injured = false } = job.people ?? {}
+  const isBad = job.severity === 'high' || trapped || injured
+  return (
+    <>
+      <div>
+        <h1 className={styles.what}>{typeName(job.type)}</h1>
+        {isBad && <p className={styles.bad}>Very serious</p>}
+      </div>
+      <PeopleAtRisk job={job} />
+      <div>
+        <p className={styles.where}>{placeName(job)}</p>
+        {job.landmark && <p className={styles.near}>Near: {job.landmark}</p>}
+        {km !== null && <p className={styles.soft}>{distance(km)} from you in a straight line</p>}
+      </div>
+      {job.pin !== 'exact' && (
+        <Notice tone="warn" icon={MapPinOff}>
+          {PIN_DOUBT[job.pin]} Ask before you go far.
+        </Notice>
+      )}
+    </>
+  )
+}
+
+function PeopleAtRisk({ job: { people } }: { job: Job }) {
+  if (!people) return null
+  const isDanger = people.trapped || people.injured
+  const details = peopleText(people)
+  return (
+    <Notice tone={isDanger ? 'risk' : 'warn'} icon={isDanger ? AlertTriangle : UsersRound}>
+      <span className={styles.strong}>{dangerText(people)}</span>
+      {details && <p className={styles.near}>{details}</p>}
+      {people.urgencyReason && <p className={styles.near}>Caller: “{people.urgencyReason}”</p>}
+    </Notice>
+  )
+}

@@ -24,6 +24,28 @@ export interface FcmSendResult {
   warnings: string[]
 }
 
+/** After this the news is old, and the app shows what is true when it opens. */
+const KEEP_TRYING_S = 4 * 60 * 60
+
+/**
+ * A responder is called out of sleep. Without this a phone that lies still may
+ * hold a message back until someone picks it up, and then shows it silently.
+ */
+const WAKE_THE_PHONE = {
+  // The app makes the loud channel "calls" on the phone.
+  android: {
+    priority: 'high',
+    ttl: KEEP_TRYING_S * 1000,
+    notification: { channelId: 'calls' },
+  },
+  webpush: { headers: { Urgency: 'high', TTL: String(KEEP_TRYING_S) } },
+  apns: {
+    headers: { 'apns-priority': '10' },
+    payload: { aps: { sound: 'default', 'interruption-level': 'time-sensitive' } },
+  },
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- we store FCM registration tokens, not FIDs
+} satisfies Partial<MulticastMessage>
+
 /**
  * Send a push notification to all FCM tokens registered for a responder.
  *
@@ -53,37 +75,24 @@ export async function sendFcmToResponder(payload: FcmSendPayload): Promise<FcmSe
   }
 
   // Step 2: Send with one retry on transport failure.
+  // eslint-disable-next-line @typescript-eslint/no-deprecated
+  const msg: MulticastMessage = {
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- we store FCM registration tokens, not FIDs
+    tokens,
+    notification: { title, body },
+    ...WAKE_THE_PHONE,
+    ...(data && { data }),
+  }
+  // eslint-disable-next-line @typescript-eslint/no-deprecated
+  const send = () => getMessaging().sendEachForMulticast(msg)
   let result: BatchResponse
   try {
-    const messaging = getMessaging()
-    // eslint-disable-next-line @typescript-eslint/no-deprecated
-    const msg: MulticastMessage = {
-      // eslint-disable-next-line @typescript-eslint/no-deprecated -- we store FCM registration tokens, not FIDs
-      tokens,
-      notification: { title, body },
-    }
-    if (data) msg.data = data
-    // eslint-disable-next-line @typescript-eslint/no-deprecated
-    result = await messaging.sendEachForMulticast(msg)
-  } catch {
-    // Retry once on transport failure.
-    try {
-      const messaging = getMessaging()
-      // eslint-disable-next-line @typescript-eslint/no-deprecated
-      const msg: MulticastMessage = {
-        // eslint-disable-next-line @typescript-eslint/no-deprecated -- we store FCM registration tokens, not FIDs
-        tokens,
-        notification: { title, body },
-      }
-      if (data) msg.data = data
-      // eslint-disable-next-line @typescript-eslint/no-deprecated
-      result = await messaging.sendEachForMulticast(msg)
-    } catch (err: unknown) {
-      // Log full error server-side for debugging; keep warnings as stable codes
-      console.error('FCM send failed after retry:', err)
-      warnings.push('fcm_network_error')
-      return { warnings }
-    }
+    result = await send().catch(send)
+  } catch (err: unknown) {
+    // Log full error server-side for debugging; keep warnings as stable codes
+    console.error('FCM send failed after retry:', err)
+    warnings.push('fcm_network_error')
+    return { warnings }
   }
 
   // Step 3: Collect invalid tokens for cleanup.

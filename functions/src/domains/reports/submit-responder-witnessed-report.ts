@@ -1,7 +1,7 @@
 import { onCall, type CallableRequest, HttpsError } from 'firebase-functions/v2/https'
-import { Firestore, Timestamp } from 'firebase-admin/firestore'
+import { type Firestore, Timestamp, type Transaction } from 'firebase-admin/firestore'
 import { z } from 'zod'
-import { BantayogError } from '@bantayog/shared-validators'
+import { BantayogError, BantayogErrorCode } from '@bantayog/shared-validators'
 import { adminDb } from '../../admin-init.js'
 import { withIdempotency } from '../../idempotency/guard.js'
 import { bantayogErrorToHttps, requireAuth } from '../shared/https-error.js'
@@ -13,7 +13,8 @@ import { canClaimPendingMedia } from '../media/attach.js'
 
 const submitResponderWitnessedReportSchema = z
   .object({
-    dispatchId: z.string().min(1).max(128),
+    /** Older app builds only. What someone saw does not depend on having a job. */
+    dispatchId: z.string().min(1).max(128).optional(),
     reportType: z.enum([
       'flood',
       'fire',
@@ -44,7 +45,7 @@ const submitResponderWitnessedReportSchema = z
   .strict()
 
 export interface SubmitResponderWitnessedReportCoreDeps {
-  dispatchId: string
+  dispatchId?: string
   reportType: string
   description: string
   severity: 'low' | 'medium' | 'high'
@@ -52,7 +53,7 @@ export interface SubmitResponderWitnessedReportCoreDeps {
   photoUrl?: string
   photoUploadId?: string
   idempotencyKey: string
-  actor: { uid: string; claims: { role: string; municipalityId?: string } }
+  actor: { uid: string; claims: { role: string; municipalityId?: string; agencyId?: string } }
   now: Timestamp
 }
 
@@ -61,12 +62,29 @@ function generatePublicRef(): string {
   return Array.from({ length: 8 }, () => chars[randomInt(chars.length)]).join('')
 }
 
+/** The town and agency of the job they are on, or of the account when they have none. */
+async function sentFor(
+  db: Firestore,
+  tx: Transaction,
+  { dispatchId, actor }: Pick<SubmitResponderWitnessedReportCoreDeps, 'dispatchId' | 'actor'>,
+): Promise<{ municipalityId: string; agencyId: string }> {
+  const { municipalityId, agencyId } = dispatchId
+    ? (await readActiveAssignedDispatch(db, tx, dispatchId, actor.uid)).assignedTo
+    : actor.claims
+  if (!municipalityId || !agencyId) {
+    throw new BantayogError(
+      BantayogErrorCode.FAILED_PRECONDITION,
+      'This account has no town or agency',
+    )
+  }
+  return { municipalityId, agencyId }
+}
+
 export async function submitResponderWitnessedReportCore(
   db: Firestore,
   deps: SubmitResponderWitnessedReportCoreDeps,
 ): Promise<{ reportId: string; publicTrackingRef: string }> {
   const {
-    dispatchId,
     reportType,
     description,
     severity,
@@ -95,7 +113,7 @@ export async function submitResponderWitnessedReportCore(
       })
 
       return db.runTransaction(async (tx) => {
-        const dispatch = await readActiveAssignedDispatch(db, tx, dispatchId, actor.uid)
+        const { municipalityId, agencyId } = await sentFor(db, tx, deps)
         const { photoUploadId } = deps
         const photoRef = photoUploadId ? db.collection('pending_media').doc(photoUploadId) : null
         const photoSnap = photoRef ? await tx.get(photoRef) : null
@@ -104,7 +122,6 @@ export async function submitResponderWitnessedReportCore(
         const reportId = db.collection('reports').doc().id
         const publicRef = generatePublicRef()
         const nowMs = now.toMillis()
-        const municipalityId = dispatch.assignedTo.municipalityId
         const correlationId = crypto.randomUUID()
         const mediaRef = photoUploadId ?? photoUrl
 
@@ -145,7 +162,7 @@ export async function submitResponderWitnessedReportCore(
           status: 'new',
           severity,
           createdAt: nowMs,
-          agencyIds: [dispatch.assignedTo.agencyId],
+          agencyIds: [agencyId],
           activeResponderCount: 0,
           requiresLocationFollowUp: false,
           witnessPriorityFlag: true,
@@ -178,7 +195,7 @@ export async function submitResponderWitnessedReportCore(
           type: 'responder_witness_report',
           reportId,
           responderUid: actor.uid,
-          agencyId: dispatch.assignedTo.agencyId,
+          agencyId,
           municipalityId,
           createdAt: nowMs,
           read: false,
@@ -220,7 +237,7 @@ export const submitResponderWitnessedReport = onCall(
 
     try {
       return await submitResponderWitnessedReportCore(adminDb, {
-        dispatchId: parsed.data.dispatchId,
+        ...(parsed.data.dispatchId !== undefined ? { dispatchId: parsed.data.dispatchId } : {}),
         reportType: parsed.data.reportType,
         description: parsed.data.description,
         severity: parsed.data.severity,
@@ -232,7 +249,7 @@ export const submitResponderWitnessedReport = onCall(
         idempotencyKey: parsed.data.idempotencyKey,
         actor: {
           uid: actor.uid,
-          claims: actor.claims as { role: string; municipalityId?: string },
+          claims: actor.claims as { role: string; municipalityId?: string; agencyId?: string },
         },
         now: Timestamp.now(),
       })

@@ -14,7 +14,7 @@ import {
   validateDispatchTransaction,
   type DispatchResponderCoreDeps,
 } from './dispatch-responder-validation.js'
-import { describeIncident, dispatchIncident } from './dispatch-incident.js'
+import { callAlert, dispatchIncident } from './dispatch-incident.js'
 import { writeDispatchDocs } from './dispatch-responder-writes.js'
 import { readTeamsInTrouble, writeMovedOn } from './moved-on.js'
 import { readResponderBrief, readSentPerson } from './responder-brief.js'
@@ -206,14 +206,15 @@ export async function dispatchResponderCore(
           correlationId,
           responder,
           incident: dispatchIncident(report, brief.place),
+          lifeSafety: brief.lifeSafety,
         }
       })
 
       const fcm = await sendFcmToResponder({
         uid: deps.responderUid,
-        title: 'New dispatch',
-        body: `${describeIncident(dispatchResult.incident)}. Open the app to answer.`,
+        ...callAlert(dispatchResult.incident, dispatchResult.lifeSafety),
         data: {
+          kind: 'call',
           dispatchId: dispatchResult.dispatchId,
           reportId: deps.reportId,
           correlationId: dispatchResult.correlationId,

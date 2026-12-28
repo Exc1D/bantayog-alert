@@ -16,6 +16,7 @@ import { isAccountActive } from '../ops/admin-auth.js'
 import { getAdminCallableCorsOrigins } from '../shared/callable-config.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
 import { readActiveTeams } from '../dispatches/dispatch-scope.js'
+import { tellStoodDown } from '../dispatches/tell-stood-down.js'
 import { writeDispatchStatusEvent } from '../dispatches/dispatch-status-event.js'
 import { readTeamsInTrouble, writeMovedOn } from '../dispatches/moved-on.js'
 
@@ -63,7 +64,7 @@ export async function closeReportCore(
       now: () => deps.now.toMillis(),
     },
     async () => {
-      return db.runTransaction(async (tx) => {
+      const { teams, ...done } = await db.runTransaction(async (tx) => {
         const reportRef = db.collection('reports').doc(deps.reportId)
         const reportSnap = await tx.get(reportRef)
         if (!reportSnap.exists) {
@@ -195,8 +196,12 @@ export async function closeReportCore(
           },
         })
 
-        return { status: to, reportId: deps.reportId }
+        return { status: to, reportId: deps.reportId, teams: activeTeams }
       })
+      await Promise.all(
+        teams.map(({ dispatchId, data }) => tellStoodDown({ dispatchId, dispatch: data })),
+      )
+      return done
     },
   )
   return result

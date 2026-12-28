@@ -75,25 +75,6 @@ async function assertNoHorizontalOverflow(page: Page): Promise<{
   return metrics
 }
 
-async function assertTimelineHintReadable(page: Page): Promise<{
-  hintWidth: number
-  timelineWidth: number
-}> {
-  const metrics = await page
-    .getByText(/next step: tap the action button below to advance/i)
-    .evaluate((node) => {
-      const hintBox = node.getBoundingClientRect()
-      const timelineBox = node.parentElement?.getBoundingClientRect()
-      if (timelineBox === undefined) throw new Error('Missing timeline container')
-      return {
-        hintWidth: Math.round(hintBox.width),
-        timelineWidth: Math.round(timelineBox.width),
-      }
-    })
-  expect(metrics.hintWidth).toBeGreaterThanOrEqual(Math.floor(metrics.timelineWidth * 0.7))
-  return metrics
-}
-
 async function signInAdmin(page: Page, baseUrl: string): Promise<void> {
   await page.goto(appUrl(baseUrl, '/login'), { waitUntil: 'domcontentloaded' })
   await page.getByLabel(/email/i).fill(ADMIN_EMAIL)
@@ -105,18 +86,9 @@ async function signInAdmin(page: Page, baseUrl: string): Promise<void> {
 async function signInResponder(page: Page, baseUrl: string): Promise<void> {
   await page.goto(appUrl(baseUrl, '/login'), { waitUntil: 'domcontentloaded' })
   await page.getByLabel(/email/i).fill(RESPONDER_EMAIL)
-  await page.locator('#password').fill(RESPONDER_PASSWORD)
+  await page.getByLabel(/password/i).fill(RESPONDER_PASSWORD)
   await page.getByRole('button', { name: /sign in/i }).click()
   await page.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 15_000 })
-  await dismissResponderPrivacyNoticeIfPresent(page)
-}
-
-async function dismissResponderPrivacyNoticeIfPresent(page: Page): Promise<void> {
-  const agreeButton = page.getByRole('button', { name: /i agree/i })
-  if (!(await agreeButton.isVisible({ timeout: 2_000 }).catch(() => false))) return
-
-  await agreeButton.click()
-  await expect(agreeButton).toBeHidden({ timeout: 10_000 })
 }
 
 async function createCitizenReport(page: Page): Promise<{
@@ -414,40 +386,25 @@ test.describe('reliability spine', () => {
         timeout: 15_000,
       })
       await signInResponder(responderPage, env.responderBaseUrl)
-      await expect(responderPage.getByRole('alert')).toContainText(
-        /dispatch push notifications are not enabled/i,
-      )
-      await expect(
-        responderPage.getByRole('button', { name: /enable notifications/i }),
-      ).toBeVisible({ timeout: 15_000 })
+      // The call takes the whole screen, on whatever page they open.
+      const yes = responderPage.getByRole('button', { name: "I'm going" })
+      await expect(responderPage.getByText('Can you go?')).toBeVisible({ timeout: 15_000 })
       await responderPage.goto(`${env.responderBaseUrl}/alerts`, { waitUntil: 'domcontentloaded' })
-      await expect(
-        responderPage.getByText(`[TEST:${ledger.testRunId}] Flood proof alert`),
-      ).toBeVisible({ timeout: 15_000 })
-      await responderPage.goto(`${env.responderBaseUrl}/dispatches/${ledger.dispatchId}`, {
-        waitUntil: 'domcontentloaded',
-      })
-      await expect(responderPage).toHaveURL(new RegExp(`/dispatches/${ledger.dispatchId}$`))
-      await expect(responderPage.getByRole('button', { name: /^✓ accept$/i })).toBeVisible({
-        timeout: 15_000,
-      })
+      await expect(yes).toBeVisible({ timeout: 15_000 })
       await responderContext.setOffline(true)
       try {
-        await expect(
-          responderPage.getByRole('progressbar', { name: /dispatch progress/i }),
-        ).toBeVisible()
-        await expect(responderPage.getByRole('button', { name: /^✓ accept$/i })).toBeVisible()
+        await expect(responderPage.getByText('No signal. Taps are saved')).toBeVisible()
+        await expect(yes).toBeVisible()
         const offlineLayoutMetrics = await assertNoHorizontalOverflow(responderPage)
-        const pendingTimelineHintMetrics = await assertTimelineHintReadable(responderPage)
         responderGuard.assertHealthy('C07')
         logCheckpoint({
           testRunId: ledger.testRunId,
           checkpoint: 'C07',
           status: 'passed',
           target: ledger.target,
-          expected: 'Responder sees an acknowledged dispatch offline without layout breakage',
+          expected: 'Responder sees the call offline without layout breakage',
           observed: {
-            status: 'acknowledged',
+            status: 'pending',
             dispatchId: ledger.dispatchId,
             reportId: ledger.reportId,
             responderUid: ledger.responderUid,
@@ -455,7 +412,6 @@ test.describe('reliability spine', () => {
             responderReducedMotion: 'reduce',
             offlineDetailStable: true,
             offlineLayoutMetrics,
-            pendingTimelineHintMetrics,
           },
         })
       } finally {
@@ -465,22 +421,13 @@ test.describe('reliability spine', () => {
       currentCheckpoint = 'C08'
       const dispatchId = ledger.dispatchId
       if (!dispatchId) throw new Error('Missing dispatchId before responder progression')
-      await dismissResponderPrivacyNoticeIfPresent(responderPage)
-      await responderPage.getByRole('button', { name: /^✓ accept$/i }).click()
+      await yes.click()
       await expect
         .poll(async () => (await db.collection('dispatches').doc(dispatchId).get()).data()?.status)
         .toBe('acknowledged')
-      const enRouteButton = responderPage.getByRole('button', { name: /en route/i })
+      const enRouteButton = responderPage.getByRole('button', { name: "I'm on my way" })
       await expect(enRouteButton).toBeVisible({ timeout: 15_000 })
-      const preArrivalToggle = responderPage.getByRole('button', { name: /pre-arrival info/i })
-      await expect(preArrivalToggle).toBeVisible({ timeout: 15_000 })
-      if ((await preArrivalToggle.getAttribute('aria-expanded')) !== 'true') {
-        await preArrivalToggle.click()
-      }
-      await expect(responderPage.getByText(/navigate to scene still works/i)).toBeVisible()
-      await expect(
-        responderPage.getByText(/location not available - use navigate to scene/i),
-      ).toBeVisible()
+      await expect(responderPage.getByRole('link', { name: 'Call the caller' })).toBeVisible()
       const acknowledgedLayoutMetrics = await assertNoHorizontalOverflow(responderPage)
       await responderPage.screenshot({
         fullPage: true,
@@ -488,13 +435,24 @@ test.describe('reliability spine', () => {
       })
       await enRouteButton.click()
       await expect
-        .poll(async () => (await db.collection('dispatches').doc(dispatchId).get()).data()?.status)
+        .poll(
+          async () => (await db.collection('dispatches').doc(dispatchId).get()).data()?.status,
+          {
+            // A slip can be taken back for five seconds before it is sent.
+            timeout: 15_000,
+          },
+        )
         .toBe('en_route')
-      const onSceneButton = responderPage.getByRole('button', { name: /on scene/i })
+      const onSceneButton = responderPage.getByRole('button', { name: "I'm here" })
       await expect(onSceneButton).toBeVisible({ timeout: 15_000 })
       await onSceneButton.click()
       await expect
-        .poll(async () => (await db.collection('dispatches').doc(dispatchId).get()).data()?.status)
+        .poll(
+          async () => (await db.collection('dispatches').doc(dispatchId).get()).data()?.status,
+          {
+            timeout: 15_000,
+          },
+        )
         .toBe('on_scene')
       await expect
         .poll(
@@ -524,7 +482,7 @@ test.describe('reliability spine', () => {
               .doc(ledger.reportId ?? '')
               .get()
           ).data()?.status,
-          preArrivalFallbackVisible: true,
+          callerCanBeCalled: true,
           acknowledgedLayoutMetrics,
         },
       })

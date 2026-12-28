@@ -1,0 +1,224 @@
+import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { ArrowLeft, Camera, Check, CloudOff, LoaderCircle, MapPin, Send } from 'lucide-react'
+import { StatusBar } from '../components/StatusBar'
+import { Button, Notice } from '../components/ui'
+import { NO_JOB, useJobs } from '../data/Jobs'
+import { usePhoto } from '../hooks/usePhoto'
+import { typeName } from '../lib/words'
+import styles from './Page.module.css'
+
+const KINDS = [
+  ...['flood', 'fire', 'accident', 'medical', 'landslide'],
+  ...['structural', 'storm_surge', 'security', 'other'],
+]
+const HOW_BAD = { high: 'People are in danger', medium: 'It can get worse', low: 'Not urgent' }
+
+type Here = { lat: number; lng: number } | 'looking' | 'failed'
+
+function useHere(): [here: Here, again: () => void] {
+  const [here, setHere] = useState<Here>('looking')
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    const watch = navigator.geolocation.watchPosition(
+      ({ coords }) => {
+        setHere({ lat: coords.latitude, lng: coords.longitude })
+      },
+      (err) => {
+        console.warn('[report] no place', err.message)
+        setHere((before) => (typeof before === 'object' ? before : 'failed'))
+      },
+      { enableHighAccuracy: true, timeout: 20_000 },
+    )
+    return () => {
+      navigator.geolocation.clearWatch(watch)
+    }
+  }, [attempt])
+  return [
+    here,
+    () => {
+      setHere('looking')
+      setAttempt((n) => n + 1)
+    },
+  ]
+}
+
+/** Two taps and "Send". Words and a photo only if there is time. */
+export function ReportPage() {
+  const navigate = useNavigate()
+  const { tell } = useJobs()
+  const [here, findAgain] = useHere()
+  const [kind, setKind] = useState('')
+  const [severity, setSeverity] = useState<keyof typeof HOW_BAD | ''>('')
+  const [text, setText] = useState('')
+  const [isDone, setIsDone] = useState(false)
+  const { photo, choose, send: sendPhoto, state: photoState } = usePhoto()
+
+  function send() {
+    if (!kind || !severity || typeof here !== 'object') return
+    const seen = {
+      ...{ reportType: kind, severity, publicLocation: here },
+      description: text.trim() || `${typeName(kind)}. ${HOW_BAD[severity]}.`,
+      ...(photo && { photoUploadId: photo.uploadId }),
+    }
+    tell(NO_JOB, [{ kind: 'report', seen }])
+    setIsDone(true)
+    void sendPhoto()
+  }
+
+  if (isDone) {
+    return (
+      <Done
+        photo={photoState}
+        onRetry={() => void sendPhoto()}
+        onBack={() => void navigate('/', { replace: true })}
+      />
+    )
+  }
+  const missing = !kind ? 'Tap what it is' : !severity ? 'Tap how bad it is' : null
+  return (
+    <div className={styles.app}>
+      <StatusBar />
+      <main className={styles.page}>
+        <h1>What do you see?</h1>
+        <fieldset className={styles.grid} aria-label="What it is">
+          {KINDS.map((one) => (
+            <Button
+              key={one}
+              aria-pressed={kind === one}
+              onClick={() => {
+                setKind(one)
+              }}
+            >
+              {one === 'other' ? 'Something else' : typeName(one)}
+            </Button>
+          ))}
+        </fieldset>
+        <fieldset className={styles.grid}>
+          <legend>How bad is it?</legend>
+          {Object.entries(HOW_BAD).map(([key, words]) => (
+            <Button
+              key={key}
+              aria-pressed={severity === key}
+              onClick={() => {
+                setSeverity(key as keyof typeof HOW_BAD)
+              }}
+            >
+              {words}
+            </Button>
+          ))}
+        </fieldset>
+        <label className={styles.field}>
+          More, if you have time
+          <textarea
+            rows={3}
+            maxLength={2000}
+            value={text}
+            onChange={(event) => {
+              setText(event.target.value)
+            }}
+          />
+        </label>
+        <PhotoButton hasPhoto={photo !== null} onChoose={choose} />
+      </main>
+      <div className={styles.foot}>
+        <PlaceLine here={here} onAgain={findAgain} />
+        <Button
+          look="go"
+          icon={Send}
+          disabled={missing !== null || typeof here !== 'object'}
+          onClick={send}
+        >
+          {missing ?? 'Send to the office'}
+        </Button>
+        <Button look="quiet" icon={ArrowLeft} onClick={() => void navigate(-1)}>
+          Go back
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+function PlaceLine({ here, onAgain }: { here: Here; onAgain: () => void }) {
+  if (here === 'failed') {
+    return (
+      <Notice tone="warn" icon={MapPin} role="alert">
+        This phone does not know where you are. Turn on location, or call the office.
+        <Button onClick={onAgain}>Try again</Button>
+      </Notice>
+    )
+  }
+  return (
+    <p className={styles.soft} role="status">
+      {here === 'looking' ? 'Finding where you are…' : 'It is sent with the place where you are.'}
+    </p>
+  )
+}
+
+function PhotoButton({
+  hasPhoto,
+  onChoose,
+}: {
+  hasPhoto: boolean
+  onChoose: (file: File | undefined) => void
+}) {
+  return (
+    <label className={styles.photo}>
+      <Camera size={26} aria-hidden="true" />
+      {hasPhoto ? 'Photo added. Tap to change' : 'Add a photo'}
+      <input
+        type="file"
+        accept="image/*"
+        className={styles.hiddenInput}
+        onChange={(event) => {
+          onChoose(event.target.files?.[0])
+        }}
+      />
+    </label>
+  )
+}
+
+interface DoneProps {
+  photo: ReturnType<typeof usePhoto>['state']
+  onRetry: () => void
+  onBack: () => void
+}
+
+function Done({ photo, onRetry, onBack }: DoneProps) {
+  const { loose } = useJobs()
+  const isWaiting = loose.some(({ update }) => update.kind === 'report')
+  return (
+    <div className={styles.app}>
+      <StatusBar />
+      <main className={styles.page}>
+        <h1 role="status">{isWaiting ? 'Saved. Sending…' : 'The office has it'}</h1>
+        <p className={styles.text}>
+          {isWaiting
+            ? 'It sends by itself, also when the signal comes back later.'
+            : 'They see it as a report from a responder.'}
+        </p>
+        {photo === 'sending' && (
+          <Notice icon={LoaderCircle} role="status">
+            Sending the photo. Keep the app open.
+          </Notice>
+        )}
+        {photo === 'sent' && (
+          <Notice tone="good" icon={Check} role="status">
+            The photo is there too.
+          </Notice>
+        )}
+        {photo === 'failed' && (
+          <Notice tone="warn" icon={CloudOff} role="alert">
+            The photo was not sent.
+            <Button onClick={onRetry}>Try the photo again</Button>
+          </Notice>
+        )}
+      </main>
+      <div className={styles.foot}>
+        <Button look="go" icon={ArrowLeft} onClick={onBack}>
+          Back
+        </Button>
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,16 @@
+import type { Job } from '../data/job'
+
+/** On Android the phone's own map app, which can work without signal. */
+const hasGeoLinks = () => /android/i.test(navigator.userAgent)
+
+export function directionsUrl({ location, pin, landmark, barangay, town }: Job): string | null {
+  // The pin of a town is its middle: look for the words instead.
+  const words = [landmark, barangay, town, 'Camarines Norte'].filter(Boolean).join(', ')
+  const isExact = location && pin !== 'town'
+  if (!isExact && !barangay && !landmark) return null
+  const place = encodeURIComponent(
+    isExact ? `${String(location.lat)},${String(location.lng)}` : words,
+  )
+  if (hasGeoLinks()) return `geo:0,0?q=${place}`
+  return `https://www.google.com/maps/dir/?api=1&destination=${place}`
+}

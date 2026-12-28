@@ -70,6 +70,8 @@ export interface Team {
   sosByUid?: string
   backupAt?: number
   backupReason?: string
+  /** The last thing the team told the office from the field. */
+  says?: { text: string; at: number }
   /** Everything that went wrong before this moment was dealt with. */
   handledAt?: number
   /** Someone else was sent, or the incident closed. An agency cannot see that itself. */
@@ -276,6 +278,11 @@ function toOutcome(doc: Record<string, unknown>, uid: string): Partial<Team> {
   }
 }
 
+function toSays(value: unknown): Team['says'] {
+  const said = (value ?? {}) as { text?: unknown; at?: unknown }
+  return text(said.text) ? { text: text(said.text), at: toMillis(said.at) } : undefined
+}
+
 function toTell(value: unknown): Team['tell'] {
   const { at, what } = (value ?? {}) as { at?: unknown; what?: unknown }
   const news = teamNewsSchema.options.filter((one) => Array.isArray(what) && what.includes(one))
@@ -294,6 +301,7 @@ export function toTeam(dispatchId: string, doc: Record<string, unknown>): Team {
   const lifeSafety = doc.lifeSafety as LifeSafety | undefined
   const person = toPerson(doc.person)
   const tell = toTell(doc.tell)
+  const says = toSays(doc.says)
   return {
     dispatchId,
     incidentId: text(doc.reportId),
@@ -310,6 +318,7 @@ export function toTeam(dispatchId: string, doc: Record<string, unknown>): Team {
     ...(doc.sentByProvince === true && { sentByProvince: true }),
     ...(person && { person }),
     ...(tell && { tell }),
+    ...(says && { says }),
     ...(incident && { incident: toWhat(incident, lifeSafety) }),
     ...(lifeSafety && { lifeSafety }),
   }

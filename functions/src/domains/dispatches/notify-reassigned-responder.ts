@@ -1,6 +1,6 @@
 import type { Firestore } from 'firebase-admin/firestore'
-import type { DispatchIncident } from '@bantayog/shared-validators'
-import { describeIncident } from './dispatch-incident.js'
+import type { DispatchDoc } from '@bantayog/shared-validators'
+import { callAlert } from './dispatch-incident.js'
 import { sendFcmToResponder, type FcmSendResult } from '../ops/fcm-send.js'
 
 type FcmResult = 'sent' | 'no_token' | 'network_error' | 'sent_with_invalid_tokens'
@@ -18,7 +18,6 @@ export interface NotifyReassignedResponderInput {
   dispatchId: string
   reportId: string
   responder: { uid: string; agencyId: string | undefined; municipalityId: string | undefined }
-  incident: DispatchIncident
   correlationId: string
   nowMillis: number
 }
@@ -28,13 +27,15 @@ export async function notifyReassignedResponder(
   db: Firestore,
   input: NotifyReassignedResponderInput,
 ): Promise<{ fcmResult: FcmResult; fcmWarnings: string[] }> {
-  const { key, dispatchId, reportId, responder, incident, correlationId, nowMillis } = input
+  const { key, dispatchId, reportId, responder, correlationId, nowMillis } = input
 
+  // As it was just saved for them, so the alert and the app say the same.
+  const saved = await db.collection('dispatches').doc(dispatchId).get()
+  const { incident, lifeSafety } = (saved.data() ?? {}) as Partial<DispatchDoc>
   const fcm = await sendFcmToResponder({
     uid: responder.uid,
-    title: 'New dispatch',
-    body: `${describeIncident(incident)}. Open the app to answer.`,
-    data: { dispatchId, reportId, correlationId },
+    ...callAlert(incident, lifeSafety),
+    data: { kind: 'call', dispatchId, reportId, correlationId },
   })
   const fcmResult = mapFcmResult(fcm)
   const fcmWarnings = fcm.warnings

@@ -1,0 +1,144 @@
+import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { BellRing, CircleCheck, CloudOff, LogOut } from 'lucide-react'
+import { Button, Notice, Sheet } from '../components/ui'
+import { useJobs } from '../data/Jobs'
+import { useReach } from '../data/Reach'
+import { leave } from '../data/sign-out'
+import { useMe } from '../data/useMe'
+import { usePastJobs } from '../hooks/usePastJobs'
+import { ring } from '../lib/alarm'
+import { placeName, STAGE_NAME, typeName } from '../lib/words'
+import { Frame } from './Frame'
+import styles from './Page.module.css'
+
+export function MePage({ uid }: { uid: string }) {
+  const { me } = useMe(uid)
+  return (
+    <Frame>
+      <h1>{me?.name ?? 'Me'}</h1>
+      {me && (
+        <p className={styles.text}>
+          {[me.agency.toUpperCase(), me.station, ...me.skills].filter(Boolean).join(' · ')}
+        </p>
+      )}
+      <TestSound />
+      <PastJobs uid={uid} />
+      <SignOut uid={uid} />
+    </Frame>
+  )
+}
+
+/** Better to find out now than during a call. */
+function TestSound() {
+  const { state } = useReach()
+  const [wasTested, setWasTested] = useState(false)
+  function test() {
+    ring(1)
+    setWasTested(true)
+    if (state !== 'yes') return
+    navigator.serviceWorker.ready
+      .then((worker) =>
+        worker.showNotification('This is a test', {
+          ...{ body: 'A call from the office looks like this.', tag: 'test' },
+          icon: '/icons/icon-192.png',
+        }),
+      )
+      .catch((err: unknown) => {
+        console.error('[test] no alert', err)
+      })
+  }
+  return (
+    <>
+      <Button icon={BellRing} onClick={test}>
+        Test the sound
+      </Button>
+      {wasTested && (
+        <Notice icon={BellRing} role="status">
+          Did you hear it? If not, turn up the volume and switch off silent mode. This app cannot
+          ring through silent mode.
+        </Notice>
+      )}
+    </>
+  )
+}
+
+function PastJobs({ uid }: { uid: string }) {
+  const { jobs, state } = usePastJobs(uid)
+  return (
+    <>
+      <h2>My past jobs</h2>
+      {state === 'failed' && (
+        <Notice tone="warn" icon={CloudOff}>
+          They could not be loaded.
+        </Notice>
+      )}
+      {jobs.length === 0 && state !== 'failed' && (
+        <p className={styles.text}>{state === 'loading' ? 'Loading…' : 'None yet.'}</p>
+      )}
+      <ul className={styles.list}>
+        {jobs.map((job) => (
+          <li key={job.id} className={styles.item}>
+            <strong>{typeName(job.type)}</strong>
+            <span className={styles.text}>{placeName(job)}</span>
+            <span className={styles.soft}>
+              {STAGE_NAME[job.stage]},{' '}
+              {new Date(job.sentAt).toLocaleDateString('en-PH', { day: 'numeric', month: 'long' })}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}
+
+function SignOut({ uid }: { uid: string }) {
+  const navigate = useNavigate()
+  const { open, loose } = useJobs()
+  const [isAsking, setIsAsking] = useState(false)
+  const [isLeaving, setIsLeaving] = useState(false)
+  const unsent = [...open.flatMap(({ waiting }) => waiting), ...loose].length
+  return (
+    <>
+      <Button
+        look="quiet"
+        icon={LogOut}
+        onClick={() => {
+          setIsAsking(true)
+        }}
+      >
+        Sign out
+      </Button>
+      {isAsking && (
+        <Sheet
+          title="Sign out of this phone?"
+          onClose={() => {
+            setIsAsking(false)
+          }}
+        >
+          <Notice tone="warn" icon={unsent > 0 ? CloudOff : CircleCheck}>
+            {unsent > 0
+              ? 'Some of your updates have not reached the office. They stay here until you sign in again.'
+              : 'The office cannot call you on this phone after that.'}
+          </Notice>
+          <Button
+            look="danger"
+            icon={LogOut}
+            disabled={isLeaving}
+            onClick={() => {
+              setIsLeaving(true)
+              leave(uid)
+                .then(() => navigate('/login', { replace: true }))
+                .catch((err: unknown) => {
+                  console.error('[me] could not sign out', err)
+                  setIsLeaving(false)
+                })
+            }}
+          >
+            {isLeaving ? 'Signing out…' : 'Sign out'}
+          </Button>
+        </Sheet>
+      )}
+    </>
+  )
+}

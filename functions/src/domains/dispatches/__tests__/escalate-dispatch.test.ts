@@ -163,7 +163,7 @@ describe('escalateDispatchCore', () => {
       expect(sendFcmToResponder).toHaveBeenCalledWith(
         expect.objectContaining({
           uid: 'responder-2',
-          title: 'New dispatch',
+          title: 'Can you go?',
         }),
       )
 

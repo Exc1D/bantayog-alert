@@ -15,17 +15,14 @@ export function useVersionGate() {
         const data = snap.data() as MinAppVersionDoc
         if (typeof data.responder !== 'string') {
           console.error('[VersionGate] Invalid min_app_version document shape')
-          setBlocked(true)
           return
         }
         setBlocked(semverLt(__APP_VERSION__, data.responder))
       },
       error: (err) => {
         console.error('[VersionGate] Failed to listen to min_app_version:', err)
-        // Don't block on permission errors — the app may still be valid
-        // (e.g. emulator not running, rules not yet deployed in dev)
-        const isPermissionError = (err as { code?: string }).code === 'permission-denied'
-        if (!isPermissionError) setBlocked(true)
+        // Not knowing is no proof that the app is too old, and a responder
+        // must never be locked out because a read failed.
       },
     })
 

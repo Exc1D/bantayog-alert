@@ -9,7 +9,6 @@ import {
   BantayogError,
   BantayogErrorCode,
   isTerminalReportStatus,
-  type DispatchIncident,
   type ReportStatus,
 } from '@bantayog/shared-validators'
 import { dispatchIncident } from './dispatch-incident.js'
@@ -27,6 +26,7 @@ import {
   type ResponderBrief,
   type SentPerson,
 } from './responder-brief.js'
+import { tellStoodDown } from './tell-stood-down.js'
 import { readTeamsInTrouble, writeMovedOn } from './moved-on.js'
 import { openSosOf } from './team-event.js'
 
@@ -139,6 +139,12 @@ function moveReport(
   })
 }
 
+/** After the transaction. Whoever said no already knows. */
+export async function tellReplaced({ fromRef, from }: HandOver): Promise<void> {
+  if (!isActiveTeamStatus(from.status) && from.status !== 'needs_admin') return
+  await tellStoodDown({ dispatchId: fromRef.id, dispatch: from }, 'someone_else')
+}
+
 export function writeHandOver(
   tx: Transaction,
   db: Firestore,
@@ -156,7 +162,7 @@ export function writeHandOver(
       unknown
     > & { sentByProvince?: true }
   },
-): DispatchIncident {
+): void {
   const { fromRef, from, toRef, earlier, report, brief, person, requests } = handOver
   const { to, at, reason, correlationId, actorUid, actorRole } = change
   const reportId = from.reportId as string
@@ -232,5 +238,4 @@ export function writeHandOver(
     ...{ reason, at, correlationId },
     schemaVersion: 1,
   })
-  return incident
 }

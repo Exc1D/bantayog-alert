@@ -15,6 +15,7 @@ export function writeTeamEvent(
       | 'problem_handled'
       | 'agency_has_nobody'
       | 'team_told'
+      | 'team_says'
     dispatchId: string
     dispatch: DocumentData
     actorUid: string

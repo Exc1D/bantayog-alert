@@ -1,53 +1,83 @@
+/* Inter, from our own server (SIL OFL 1.1, see fonts/LICENSE-Inter.txt). With a
+   stylesheet from Google the whole app stayed blank while the line was silent. */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('./fonts/inter-latin.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* Night: the default. Each color has one meaning on every screen:
+   green goes, red is danger, amber warns, blue calls or shows the way. */
 :root {
-  /* Surface colors — aligned with admin-desktop */
-  --bg-black: #0d0d0f;
-  --surface-elevated: #161618;
-  --surface-raised: #1e1e21;
-  --border-default: #29292c;
+  color-scheme: dark;
+  --base: #090c11;
+  --card: #141a22;
+  --raised: #1f2833;
+  --line: #3a4657;
+  --text: #ffffff;
+  --soft: #c9d3e0;
+  --go: #4ade80;
+  --on-go: #04210f;
+  --danger: #c81e1e;
+  --on-danger: #ffffff;
+  --danger-text: #ff8f87;
+  --danger-tint: #3a1214;
+  --warn: #ffc14d;
+  --warn-tint: #33260a;
+  --info: #8ab8ff;
+  --info-tint: #13233d;
+  --tap: 64px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --font: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
 
-  /* Semantic colors — aligned with admin-desktop */
-  --amber-accent: #a73400;
-  --red-urgent: #991b1b;
-  --amber-text: #f59e0b;
-  --red-text: #f87171;
-  --red-bg-subtle: rgba(239, 68, 68, 0.14);
-  --green-success: #22c55e;
+/* Sun: dark letters on white can still be read in hard sunlight. */
+:root[data-look='sun'] {
+  color-scheme: light;
+  --base: #ffffff;
+  --card: #f1f4f8;
+  --raised: #e2e8f0;
+  --line: #64748b;
+  --text: #05080c;
+  --soft: #2b3645;
+  --go: #0a6b30;
+  --on-go: #ffffff;
+  --danger: #b91c1c;
+  --danger-text: #a31515;
+  --danger-tint: #fde4e4;
+  --warn: #7a4a00;
+  --warn-tint: #fff0cc;
+  --info: #0b4aa8;
+  --info-tint: #e0ecff;
+}
+
+/* The pages that are not on the job screens yet read these names. */
+:root {
+  --bg-black: var(--base);
+  --surface-elevated: var(--card);
+  --surface-raised: var(--raised);
+  --border-default: var(--line);
+  --text-primary: var(--text);
+  --text-secondary: var(--soft);
+  --text-tertiary: var(--soft);
+  --amber-accent: var(--warn);
+  --amber-text: var(--warn);
+  --red-urgent: var(--danger);
+  --red-text: var(--danger-text);
+  --red-bg-subtle: var(--danger-tint);
+  --green-success: var(--go);
   --blue-responder: #3b82f6;
-
-  /* Text colors — aligned with admin-desktop */
-  --text-primary: #f1f5f9;
-  --text-secondary: #94a3b8;
-  --text-tertiary: #64748b;
-
-  /* Typography */
-  --font-sans:
-    Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-
-  /* Motion */
+  --font-sans: var(--font);
   --motion-standard: cubic-bezier(0.22, 1, 0.36, 1);
-  --touch-target-min: 44px;
-
-  /* Compatibility aliases */
-  --r-navy: var(--bg-black);
-  --r-navy-light: var(--surface-raised);
-  --r-surface: var(--bg-black);
-  --r-card: var(--surface-elevated);
-  --r-border: var(--border-default);
-  --r-text: var(--text-primary);
-  --r-text-muted: var(--text-secondary);
-  --r-tab-bar-height: 64px;
-  --r-header-height: 56px;
-  --r-safe-bottom: env(safe-area-inset-bottom, 0px);
-  --color-text: var(--text-primary);
-  --color-text-muted: var(--text-secondary);
-  --color-danger: var(--red-urgent);
-  --color-warning: var(--amber-accent);
-
-  /* Severity colors */
-  --sev-high-bg: rgba(153, 27, 27, 0.15);
-  --sev-high-fg: var(--red-text);
-  --sev-medium-bg: rgba(167, 52, 0, 0.15);
-  --sev-medium-fg: var(--amber-text);
-  --sev-low-bg: rgba(34, 197, 94, 0.15);
-  --sev-low-fg: var(--green-success);
+  --touch-target-min: 48px;
+  --color-text: var(--text);
+  --color-text-muted: var(--soft);
+  --color-danger: var(--danger);
+  --color-warning: var(--warn);
 }

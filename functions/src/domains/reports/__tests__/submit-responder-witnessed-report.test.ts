@@ -152,6 +152,30 @@ describe('submitResponderWitnessedReportCore', () => {
     })
   })
 
+  itif(available)('takes what a responder saw without having a job', async () => {
+    await testEnv!.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore() as unknown as Firestore
+      const claims = { role: 'responder', municipalityId: 'daet', agencyId: 'bfp-daet' }
+      const seen = (own: Partial<typeof claims>) =>
+        submitResponderWitnessedReportCore(db, {
+          reportType: 'fire',
+          description: 'Smoke behind the market',
+          severity: 'high',
+          publicLocation: { lat: 14.1134, lng: 122.9554 },
+          idempotencyKey: crypto.randomUUID(),
+          actor: { uid: 'r1', claims: { ...own, role: 'responder' } },
+          now: Timestamp.now(),
+        })
+
+      const { reportId } = await seen(claims)
+      const ops = (await db.collection('report_ops').doc(reportId).get()).data()
+      expect(ops).toMatchObject({ municipalityId: 'daet', agencyIds: ['bfp-daet'] })
+      await expect(seen({ municipalityId: 'daet' })).rejects.toMatchObject({
+        code: 'FAILED_PRECONDITION',
+      })
+    })
+  })
+
   itif(available)('claims the responder’s photo so it attaches to the report', async () => {
     await seedDispatchActive({
       env: testEnv!,

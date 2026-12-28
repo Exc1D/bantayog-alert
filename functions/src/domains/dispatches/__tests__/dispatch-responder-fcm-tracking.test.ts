@@ -120,7 +120,7 @@ describe('dispatchResponder FCM tracking', () => {
     expect(mockSendFcmToResponder).toHaveBeenCalledWith(
       expect.objectContaining({
         uid: 'responder-1',
-        title: 'New dispatch',
+        title: 'Can you go?',
       }),
     )
     expect(mockSendFcmToCitizen).toHaveBeenCalledWith({

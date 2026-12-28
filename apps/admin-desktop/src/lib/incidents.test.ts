@@ -290,6 +290,11 @@ describe('reading what the server stored', () => {
     expect(toTeam('d', { ...doc, sosOpen: true })).toMatchObject({ sosAt: NOW, sosByUid: 'r1' })
     expect(toTeam('d', { ...doc, sosOpen: false }).sosAt).toBeUndefined()
     expect(toTeam('d', doc).note).toBeUndefined()
+    expect(toTeam('d', { ...doc, says: { text: 'Road blocked', at: 7 } }).says).toEqual({
+      text: 'Road blocked',
+      at: 7,
+    })
+    expect(toTeam('d', doc)).not.toHaveProperty('says')
   })
 
   it('knows who went silent before they were replaced', () => {

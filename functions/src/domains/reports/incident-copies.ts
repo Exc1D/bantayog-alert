@@ -189,7 +189,12 @@ export async function pushNews({ news, landmark, teams }: TeamsToTell): Promise<
     .join('. ')
   await Promise.all(
     teams.map(({ dispatchId, reportId, uid }) =>
-      sendFcmToResponder({ uid, title: TITLES[worst], body, data: { dispatchId, reportId } }),
+      sendFcmToResponder({
+        uid,
+        title: TITLES[worst],
+        body,
+        data: { kind: 'news', dispatchId, reportId },
+      }),
     ),
   )
 }
