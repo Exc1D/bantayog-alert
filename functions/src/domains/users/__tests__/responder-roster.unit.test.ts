@@ -164,7 +164,7 @@ describe('suspendResponder Auth propagation', () => {
         ref: 'responders/responder-1',
         accountStatus: 'suspended',
         availabilityStatus: 'off_duty',
-        updatedAt: 1765000000000,
+        changedAt: 1765000000000,
       },
     ])
     expect(setCustomUserClaimsMock).toHaveBeenCalledWith('responder-1', {
