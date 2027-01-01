@@ -98,6 +98,13 @@ beforeAll(async () => {
       createdAt: ts,
       schemaVersion: 1,
     })
+    // Most report_events writers do not store a town.
+    await setDoc(doc(db, 'report_events/re-no-town'), {
+      reportId: 'r-1',
+      to: 'verified',
+      at: ts,
+      schemaVersion: 1,
+    })
     // Seed dispatch_events docs
     await setDoc(doc(db, 'dispatch_events/de-1'), {
       agencyId: 'bfp',
@@ -130,6 +137,26 @@ describe('report_events — privileged read with agency scoping', () => {
       staffClaims({ role: 'municipal_admin', municipalityId: 'daet' }),
     )
     await assertSucceeds(getDoc(doc(db, 'report_events/re-1')))
+  })
+
+  itif(!!env)('muni admin reads report_events of another town fails (negative)', async () => {
+    const db = authed(
+      env,
+      'mercedes-admin',
+      staffClaims({ role: 'municipal_admin', municipalityId: 'mercedes' }),
+    )
+    await assertFails(getDoc(doc(db, 'report_events/re-1')))
+  })
+
+  itif(!!env)('only a superadmin reads a report event with no town', async () => {
+    const muni = authed(
+      env,
+      'daet-admin',
+      staffClaims({ role: 'municipal_admin', municipalityId: 'daet' }),
+    )
+    const superadmin = authed(env, 'super-1', staffClaims({ role: 'provincial_superadmin' }))
+    await assertFails(getDoc(doc(muni, 'report_events/re-no-town')))
+    await assertSucceeds(getDoc(doc(superadmin, 'report_events/re-no-town')))
   })
 
   itif(!!env)('superadmin reads report_events (positive)', async () => {
@@ -215,6 +242,15 @@ describe('dispatch_events — privileged read with agency scoping', () => {
       staffClaims({ role: 'municipal_admin', municipalityId: 'daet' }),
     )
     await assertSucceeds(getDoc(doc(db, 'dispatch_events/de-1')))
+  })
+
+  itif(!!env)('muni admin reads dispatch_events of another town fails (negative)', async () => {
+    const db = authed(
+      env,
+      'mercedes-admin',
+      staffClaims({ role: 'municipal_admin', municipalityId: 'mercedes' }),
+    )
+    await assertFails(getDoc(doc(db, 'dispatch_events/de-1')))
   })
 
   itif(!!env)('superadmin reads dispatch_events (positive)', async () => {
