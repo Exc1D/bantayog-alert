@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { historyWords } from '../lib/history'
 import { AGENCY, incident, live, open, PROVINCE, team, TOWN } from './office'
@@ -448,23 +448,74 @@ describe('the citizen who reported', () => {
   })
 
   it('stands at the top until somebody has read what they wrote', async () => {
-    const citizen = { since: Date.now() - MINUTE }
+    const citizen = { since: Date.now() - MINUTE, from: ['i1'] }
     data.live = live(TOWN, { incidents: [incident({ status: 'assigned', citizen })] })
-    knows({ talk: [wrote('The water is rising')] })
+    const words = wrote('The water is rising')
+    knows({ talk: [words] })
     const { user } = open('/incidents/i1')
     const box = within(await screen.findByRole('region', { name: 'Messages with the citizen' }))
     expect(box.getByText('The water is rising')).toBeVisible()
     const list = within(screen.getByRole('region', { name: /Act now/ }))
     expect(list.getByText(/The citizen wrote to you/)).toBeVisible()
+    expect(list.getByText('“The water is rising”')).toBeVisible()
     await user.click(box.getByRole('button', { name: 'We read it' }))
     await waitFor(() => {
-      const readUpTo = expect.any(Number) as number
-      expect(sent('writeToCitizen')).toEqual([expect.objectContaining({ say: null, readUpTo })])
+      expect(sent('writeToCitizen')).toEqual([
+        expect.objectContaining({ say: null, readUpTo: words.at }),
+      ])
     })
   })
 
+  it('is not said to have heard it when their phone did not ring', async () => {
+    data.live = live(TOWN, { incidents: [incident()] })
+    const told = { id: 't', from: 'office', words: 'Leave the house now.', kind: 'tell' }
+    knows({ talk: [{ ...told, at: Date.now(), noRing: true, office: 'Daet MDRRMO' }] })
+    call.mockResolvedValue({ hasRung: false })
+    const { user } = open('/incidents/i1')
+    const box = within(await screen.findByRole('region', { name: 'Messages with the citizen' }))
+    expect(box.getByText(/Daet MDRRMO wrote/)).toBeVisible()
+    expect(box.getByText(/Their phone did not ring/)).toBeVisible()
+    await user.click(box.getByRole('button', { name: 'Write to the citizen' }))
+    await user.click(box.getByRole('button', { name: 'Is anybody hurt?' }))
+    expect(await screen.findByText(/Written down, but their phone did not ring/)).toBeVisible()
+  })
+
+  it('gets one message when it is sent again after an error, and a draft waits', async () => {
+    data.live = live(TOWN, { incidents: [incident()] })
+    knows({})
+    const first = open('/incidents/i1')
+    await first.user.click(await button('Write to the citizen'))
+    await first.user.type(await screen.findByLabelText(/Or write it yourself/), 'Stay there')
+    cleanup()
+
+    const { user } = open('/incidents/i1')
+    expect(await screen.findByLabelText(/Or write it yourself/)).toHaveValue('Stay there')
+    call.mockRejectedValueOnce({ code: 'functions/failed-precondition' })
+    await user.click(await button('Send to the citizen'))
+    await waitFor(() => {
+      expect(sent('writeToCitizen')).toHaveLength(1)
+    })
+    await user.click(await button('Send to the citizen'))
+    await button('Write to the citizen')
+    const keys = sent('writeToCitizen').map(
+      (one) => (one as { idempotencyKey: string }).idempotencyKey,
+    )
+    expect(keys).toHaveLength(2)
+    expect(new Set(keys).size).toBe(1)
+  })
+
+  it('is heard before the incident is closed over their words', async () => {
+    const citizen = { since: Date.now() - MINUTE, from: ['i1'] }
+    data.live = live(TOWN, { incidents: [incident({ status: 'resolved', citizen })] })
+    knows({ talk: [wrote('There is a live wire in the water')] })
+    const { user } = open('/incidents/i1')
+    await user.click(await button(/^Close/))
+    const dialog = within(await screen.findByRole('dialog'))
+    expect(dialog.getByText('“There is a live wire in the water”')).toBeVisible()
+  })
+
   it('can say that it is not solved after it was closed, and it is opened again', async () => {
-    const citizen = { since: Date.now() - MINUTE, isNotSolved: true }
+    const citizen = { since: Date.now() - MINUTE, from: ['i1'], isNotSolved: true }
     const closed = incident({ status: 'closed', citizen })
     data.live = live(TOWN, { incidents: [closed] })
     knows({ talk: [wrote('No, not yet', { isSolved: false })] })

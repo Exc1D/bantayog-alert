@@ -8,6 +8,8 @@ const {
   mockReports,
   mockTalk,
   mockWrite,
+  mockFailed,
+  mockRetry,
   mockHistory,
   mockError,
   mockCancelReport,
@@ -19,6 +21,8 @@ const {
   mockHistory: { current: [] as { status: string; at: number }[] },
   mockTalk: { current: { talk: [] as TalkMessage[], officeSeenAt: 0 } },
   mockWrite: vi.fn(),
+  mockFailed: { current: false },
+  mockRetry: vi.fn(),
   mockError: { current: null as string | null },
 }))
 
@@ -31,9 +35,22 @@ vi.mock('../../hooks/useMyActiveReports.js', () => ({
     retry: vi.fn(),
   }),
 }))
-vi.mock('../../hooks/useReportHistory.js', () => ({
-  useReportHistory: () => ({ history: mockHistory.current, ...mockTalk.current }),
-}))
+vi.mock('../../hooks/useReportHistory.js', async () => {
+  const { useState } = await import('react')
+  return {
+    useReportHistory: () => {
+      const [mine, setMine] = useState<TalkMessage[]>([])
+      const { talk, officeSeenAt } = mockTalk.current
+      return {
+        ...{ history: mockHistory.current, officeSeenAt, talk: [...talk, ...mine] },
+        ...{ hasFailed: mockFailed.current, retry: mockRetry },
+        add: (message: TalkMessage) => {
+          setMine((before) => [...before, message])
+        },
+      }
+    },
+  }
+})
 
 vi.mock('../../services/callables.js', () => ({
   cancelReport: (id: string) => mockCancelReport(id) as unknown,
@@ -73,6 +90,8 @@ function renderThread() {
 }
 
 beforeEach(() => {
+  localStorage.clear()
+  mockFailed.current = false
   mockReports.current = [flood]
   mockHistory.current = []
   mockTalk.current = { talk: [], officeSeenAt: 0 }
@@ -246,16 +265,85 @@ describe('the office and the person who reported', () => {
     expect(box).toHaveValue('The water is rising')
     tap('Send')
     await screen.findByRole('button', { name: 'Tell the office something' })
-    expect(new Set(written().map(({ id }) => id)).size).toBe(1)
+    const [first, second] = written().map(({ id }) => id)
+    expect(first).toMatch(/^[0-9a-f-]{36}$/)
+    expect(second).toBe(first)
   })
 
   it('asks if it is solved once the office says it is over', async () => {
     mockReports.current = [{ ...heard, status: 'resolved' }]
     renderThread()
     tap('No, not yet')
-    expect(await screen.findByText(/The office knows it is not solved yet/)).toBeVisible()
+    expect(await screen.findByText(/Sent: it is not solved yet. What is still wrong/)).toBeVisible()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('You said it is not solved')
     expect(written()).toEqual([expect.objectContaining({ isSolved: false })])
-    expect(screen.queryByText('Is the problem solved?')).toBeNull()
+    // The question stays in the story, without its buttons.
+    expect(screen.getByText('Is the problem solved?')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'No, not yet' })).toBeNull()
+  })
+
+  it('thanks them only once they say that it is solved', async () => {
+    mockReports.current = [{ ...heard, status: 'resolved' }]
+    renderThread()
+    const title = screen.getByRole('heading', { level: 1 })
+    expect(title).toHaveTextContent('The office says it is finished')
+    expect(screen.queryByText(/You helped your town/)).toBeNull()
+    tap('Yes, it is solved')
+    expect(await screen.findByText(/You helped your town/)).toBeVisible()
+  })
+
+  it('offers to try again when the words of the office did not come', () => {
+    mockReports.current = [{ ...heard, officeWroteAt: heard.submittedAt + 5000 }]
+    const view = renderThread()
+    expect(screen.getByText(/Getting the message/)).toBeVisible()
+    view.unmount()
+    mockFailed.current = true
+    renderThread()
+    expect(screen.getByText(/it did not load/)).toBeVisible()
+    tap('Try again')
+    expect(mockRetry).toHaveBeenCalled()
+    expect(localStorage.getItem('bantayog_responder_notice_seen')).toBeNull()
+  })
+
+  it('shows 911 to somebody who is not safe, and moves the keyboard to the story', async () => {
+    mockReports.current = [{ ...heard, officeWroteAt: heard.submittedAt + 2000 }]
+    mockTalk.current = { talk: [office({ ready: 'safe' })], officeSeenAt: 0 }
+    renderThread()
+    tap('No')
+    expect(await screen.findByText('Call 911 now if you can.')).toBeVisible()
+    expect(screen.getByText('Sent. Not read yet.')).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'You and the office' })).toHaveFocus()
+  })
+
+  it('keeps an unsent draft, and says when the box is full', () => {
+    mockReports.current = [heard]
+    const view = renderThread()
+    tap('Tell the office something')
+    const box = screen.getByLabelText('Tell the office something')
+    expect(box).toHaveFocus()
+    fireEvent.change(box, { target: { value: 'a'.repeat(250) } })
+    expect(screen.getByText('50 letters left')).toBeVisible()
+    fireEvent.change(box, { target: { value: 'a'.repeat(300) } })
+    expect(screen.getByText(/^Full/)).toBeVisible()
+    view.unmount()
+    renderThread()
+    expect(screen.getByLabelText('Tell the office something')).toHaveValue('a'.repeat(300))
+    tap('Cancel')
+    expect(screen.getByRole('button', { name: 'Tell the office something' })).toBeVisible()
+  })
+
+  it('shows the last messages first, and stops after ten that nobody read', () => {
+    mockReports.current = [heard]
+    const mine = Array.from({ length: 10 }, (_, i) => ({
+      ...{ id: String(i), from: 'citizen' as const, words: `Message ${String(i)}` },
+      ...{ at: heard.submittedAt + i, kind: 'words' as const },
+    }))
+    mockTalk.current = { talk: mine, officeSeenAt: 0 }
+    renderThread()
+    expect(screen.getByText(/You sent 10 messages/)).toBeVisible()
+    expect(screen.queryByText('Message 0')).toBeNull()
+    tap('Show 7 earlier messages')
+    expect(screen.getByText('Message 0')).toBeVisible()
   })
 
   it('says when the office has read it', () => {

@@ -1,5 +1,6 @@
 import localforage from 'localforage'
 import type { ReportType, Severity } from '@bantayog/shared-types'
+import { forgetStory } from '../lib/story-store.js'
 
 export interface StoredReport {
   publicRef: string
@@ -107,5 +108,6 @@ export async function deleteReport(publicRef: string): Promise<void> {
     const filtered = all.filter((r) => r.publicRef !== publicRef)
     await localforage.setItem(KEY, filtered)
   })
+  forgetStory(publicRef)
   window.dispatchEvent(new Event('bantayog:report-saved'))
 }

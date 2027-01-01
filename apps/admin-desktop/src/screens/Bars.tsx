@@ -10,6 +10,7 @@ import { ago, count, headline, placeLine, typeName } from '../lib/words'
 import { Button, Dialog } from '../ui/ui'
 import { useWindow } from '../ui/useWindow'
 import { useOffice } from './office'
+import { CitizenWords } from './incidents/CitizenWords'
 import { CallResponder } from './incidents/CallResponder'
 
 /** The two bars above every page: an SOS, and an incident that is stuck. */
@@ -156,6 +157,7 @@ export function TroubleBar() {
       <p className="min-w-0 flex-1">
         <strong className="text-warn">{headline(troubles, names)}.</strong>{' '}
         {typeName(incident.type)}, {placeLine(incident)}
+        {worst.written && <CitizenWords incident={worst.written} />}
         {others.length > 1 && (
           <span className="text-soft"> And {count(others.length - 1, 'other')} to act on.</span>
         )}

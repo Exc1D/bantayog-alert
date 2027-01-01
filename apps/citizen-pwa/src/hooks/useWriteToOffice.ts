@@ -1,9 +1,10 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { httpsCallable } from 'firebase/functions'
-import type { TalkMessage } from '@bantayog/shared-validators'
 import { fns } from '../services/firebase.js'
+import { savedTry, saveTry } from '../lib/story-store.js'
 import { loadReports } from '../services/localForageReports.js'
 import type { MessageKey } from '../utils/translations.js'
+import type { LiveStory } from './useReportHistory.js'
 
 interface Said {
   words: string
@@ -22,17 +23,16 @@ function problemFor(err: unknown): MessageKey {
   return code.endsWith('resource-exhausted') ? 'talk.tooMany' : 'talk.failed'
 }
 
-/** Sends what this person says about their own report, and keeps what has arrived. */
-export function useWriteToOffice(publicRef: string) {
-  const [sent, setSent] = useState<TalkMessage[]>([])
+/** Sends what this person says about their own report. */
+export function useWriteToOffice(publicRef: string, { talk, add }: LiveStory) {
   const [isSending, setSending] = useState(false)
   const [problem, setProblem] = useState<MessageKey | null>(null)
-  // The same words keep their id, so trying again never writes them twice.
-  const tried = useRef<{ words: string; id: string } | null>(null)
-
   async function write(said: Said): Promise<boolean> {
-    const id = tried.current?.words === said.words ? tried.current.id : crypto.randomUUID()
-    tried.current = { words: said.words, id }
+    // The same words keep their id, so trying again never writes them twice.
+    const tried = savedTry(publicRef)
+    const isAgain = tried?.words === said.words && !talk.some(({ id }) => id === tried.id)
+    const id = isAgain ? tried.id : crypto.randomUUID()
+    saveTry(publicRef, { words: said.words, id })
     setSending(true)
     setProblem(null)
     try {
@@ -40,8 +40,8 @@ export function useWriteToOffice(publicRef: string) {
       if (!stored) throw new Error('This report is not on this phone')
       const call = httpsCallable<ToServer, { at: number }>(fns(), 'writeToOffice')
       const { data } = await call({ publicRef, secret: stored.secret, id, ...said })
-      tried.current = null
-      setSent((before) => [...before, { id, from: 'citizen', kind: 'words', at: data.at, ...said }])
+      saveTry(publicRef, null)
+      add({ id, from: 'citizen', kind: 'words', at: data.at, ...said })
       return true
     } catch (err: unknown) {
       console.warn('[useWriteToOffice] not sent', err)
@@ -52,5 +52,5 @@ export function useWriteToOffice(publicRef: string) {
     }
   }
 
-  return { sent, isSending, problem, write }
+  return { isSending, problem, write }
 }

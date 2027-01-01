@@ -472,3 +472,18 @@ describe('erasing someone whose report was joined', () => {
     })
   })
 })
+
+describe('somebody who waits for an answer', () => {
+  it('waits on the incident that stays, and takes it along when it is taken apart', async () => {
+    const waits = { waits: true, since: START, from: ['r2'], notSolved: ['r2'] }
+    await seedReport('r1')
+    await seedReport('r2', {}, { citizen: waits })
+    expect(await join('r1', 'r2')).toMatchObject({ success: true })
+    expect((await read('reports/r1'))?.citizen).toEqual(waits)
+    expect(await read('reports/r2')).not.toHaveProperty('citizen')
+
+    await separateReportCore(db, { reportId: 'r2', actor: ana, ...key() })
+    expect(await read('reports/r1')).not.toHaveProperty('citizen')
+    expect((await read('reports/r2'))?.citizen).toEqual(waits)
+  })
+})

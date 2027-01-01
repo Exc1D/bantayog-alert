@@ -1,242 +1,151 @@
-import { useState } from 'react'
-import { CheckCheck, CircleCheck, PencilLine, Send } from 'lucide-react'
+import { useRef, useState, type ReactNode } from 'react'
+import { CircleCheck } from 'lucide-react'
 import {
-  CITIZEN_ASKS,
-  MAX_TALK_WORDS,
+  MAX_UNREAD,
   openQuestion,
-  type TalkKind,
+  saidDanger,
+  unreadOf,
   type TalkMessage,
 } from '@bantayog/shared-validators'
-import type { ReportStory } from '../../hooks/useReportHistory.js'
 import { useLanguage } from '../../hooks/useLanguage.js'
+import type { LiveStory } from '../../hooks/useReportHistory.js'
 import { useWriteToOffice } from '../../hooks/useWriteToOffice.js'
-import { MESSAGES, type MessageKey } from '../../utils/translations.js'
+import { isFinished, isWordMissing, solvedAnswer } from '../../lib/report-talk.js'
+import type { MessageKey } from '../../utils/translations.js'
 import { ErrorNote } from '../ErrorNote.js'
-import { FIELD_CLASS } from '../field-class.js'
 import type { MyReport } from '../MapTab/types.js'
+import {
+  AnswerCard,
+  answersTo,
+  DangerCard,
+  english,
+  MissingWords,
+  NOT_SOLVED,
+  SOLVED,
+  useWordsOf,
+} from './answers.js'
+import { Bubbles } from './Bubbles.js'
+import { WriteBox } from './WriteBox.js'
 
-const CLOCK = new Intl.DateTimeFormat('en-PH', {
-  ...{ month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' },
-})
+type Answer = (key: MessageKey, isSolved?: boolean) => void
 
-/** One tap is a whole answer. The office gets the English words. */
-const ANSWERS: Partial<Record<TalkKind, MessageKey[]>> = {
-  yes_no: ['talk.yes', 'talk.no', 'talk.dontKnow'],
-  how_many: ['talk.one', 'talk.few', 'talk.many', 'talk.crowd', 'talk.dontKnow'],
-}
-const SOLVED: MessageKey = 'talk.solved'
-const NOT_SOLVED: MessageKey = 'talk.notSolved'
-const READY_WORDS = [...Object.values(ANSWERS).flat(), SOLVED, NOT_SOLVED]
-const english = (key: MessageKey) => MESSAGES.en[key]
-
-/** What was sent in the office's words, back in the words of this phone. */
-function useWordsOf() {
-  const { language, t } = useLanguage()
-  return ({ from, words, ready }: TalkMessage): string => {
-    if (ready) return CITIZEN_ASKS[ready][language === 'fil' ? 'fil' : 'en']
-    const key = from === 'citizen' && READY_WORDS.find((one) => english(one) === words)
-    return key ? t(key) : words
-  }
+interface FirstProps {
+  report: MyReport
+  story: LiveStory
+  question: TalkMessage | undefined
+  isSending: boolean
+  onAnswer: Answer
 }
 
-function Bubble({ message, isRead }: { message: TalkMessage; isRead: boolean }) {
+/** What matters most right now: get the words, answer them, or call 911. */
+function First({ report, story, question, isSending, onAnswer }: FirstProps): ReactNode {
   const { t } = useLanguage()
   const wordsOf = useWordsOf()
-  const isMine = message.from === 'citizen'
-  return (
-    <li
-      className={`max-w-[88%] rounded-3xl px-4 py-3 ${
-        isMine ? 'justify-self-end bg-brand-100' : 'justify-self-start bg-surface-100'
-      }`}
-    >
-      <p className="m-0 text-sm font-bold text-surface-700">
-        {t(isMine ? 'talk.you' : 'talk.office')}{' '}
-        <time dateTime={new Date(message.at).toISOString()} className="font-medium">
-          {CLOCK.format(message.at)}
-        </time>
-      </p>
-      <p className="m-0 mt-0.5 whitespace-pre-wrap break-words text-base leading-snug">
-        {wordsOf(message)}
-      </p>
-      {isRead ? (
-        <p className="m-0 mt-1 flex items-center gap-1 text-sm text-surface-700">
-          <CheckCheck size={16} aria-hidden="true" className="text-brand-600" /> {t('talk.read')}
-        </p>
-      ) : null}
-    </li>
-  )
-}
-
-interface AskProps {
-  question: string
-  answers: MessageKey[]
-  isSending: boolean
-  onAnswer: (key: MessageKey) => void
-}
-
-function AnswerCard({ question, answers, isSending, onAnswer }: AskProps) {
-  const { t } = useLanguage()
-  return (
-    <div className="rounded-3xl bg-[#FFC93C] p-5">
-      <p className="m-0 font-display text-[1.375rem] font-extrabold leading-tight">{question}</p>
-      {answers.length > 0 ? (
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          {answers.map((key) => (
-            <button
-              key={key}
-              type="button"
-              disabled={isSending}
-              onClick={() => {
-                onAnswer(key)
-              }}
-              className="min-h-[52px] rounded-2xl border-0 bg-white px-3 py-2 text-base font-bold leading-tight text-surface-900 disabled:opacity-60"
-            >
-              {t(key)}
-            </button>
-          ))}
-        </div>
-      ) : null}
-    </div>
-  )
-}
-
-function WriteBox({
-  isSending,
-  isAnswer,
-  isWanted,
-  onSend,
-}: {
-  isSending: boolean
-  isAnswer: boolean
-  /** The next thing to do is to write. Else it is one quiet button. */
-  isWanted: boolean
-  onSend: (words: string) => Promise<boolean>
-}) {
-  const { t } = useLanguage()
-  const [words, setWords] = useState('')
-  const [isOpen, setOpen] = useState(false)
-  const label = t(isAnswer ? 'talk.answer' : 'talk.write')
-  const send = async () => {
-    if (!(await onSend(words.trim()))) return
-    setWords('')
-    setOpen(false)
+  if (isWordMissing(report, story.talk)) {
+    return <MissingWords hasFailed={story.hasFailed} onRetry={story.retry} />
   }
-  if (!isOpen && !isWanted && words === '') {
+  if (saidDanger(story.talk)) return <DangerCard />
+  if (question) {
     return (
-      <button
-        type="button"
-        onClick={() => {
-          setOpen(true)
-        }}
-        className="btn btn--secondary btn--full"
-      >
-        <PencilLine size={20} aria-hidden="true" /> {label}
-      </button>
+      <AnswerCard
+        question={wordsOf(question)}
+        answers={answersTo(question)}
+        isSending={isSending}
+        onAnswer={onAnswer}
+      />
     )
   }
+  if (!isFinished(report) || solvedAnswer(story.talk, report)) return null
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault()
-        void send()
+    <AnswerCard
+      question={t('talk.solvedAsk')}
+      answers={[SOLVED, NOT_SOLVED]}
+      isSending={isSending}
+      onAnswer={(key) => {
+        onAnswer(key, key === SOLVED)
       }}
-    >
-      <label className="block text-base font-bold">
-        {label}
-        <textarea
-          rows={2}
-          maxLength={MAX_TALK_WORDS}
-          value={words}
-          onChange={(event) => {
-            setWords(event.target.value)
-          }}
-          className={`${FIELD_CLASS} py-3`}
-        />
-      </label>
-      <p className="m-0 mt-1 text-[0.9375rem] leading-snug text-surface-700">{t('talk.hint')}</p>
-      <button
-        type="submit"
-        disabled={isSending || words.trim() === ''}
-        className="btn btn--primary btn--full mt-3"
-      >
-        <Send size={20} aria-hidden="true" /> {t(isSending ? 'common.sending' : 'talk.send')}
-      </button>
-    </form>
+    />
   )
 }
 
-const OVER: readonly string[] = ['resolved', 'closed']
-export const asksIfSolved = ({ status }: MyReport) => OVER.includes(status)
+function Ending({ answer, asksMore }: { answer: TalkMessage; asksMore: boolean }) {
+  const { t } = useLanguage()
+  return (
+    <p role="status" className="m-0 flex items-start gap-2 text-base font-bold leading-snug">
+      {answer.isSolved ? (
+        <CircleCheck size={22} aria-hidden="true" className="shrink-0 text-brand-600" />
+      ) : null}
+      {t(answer.isSolved ? 'talk.thanks' : 'talk.notSolvedSent')}
+      {asksMore ? ` ${t('talk.whatIsWrong')}` : null}
+    </p>
+  )
+}
 
-/** They say how it ended. Only the newest answer counts, and a new ending asks again. */
-function solvedAnswer(talk: TalkMessage[], report: MyReport): boolean | undefined {
-  const since = report.lastStatusAt ?? 0
-  return talk.filter(({ at, isSolved }) => isSolved !== undefined && at >= since).pop()?.isSolved
+/** What the conversation still waits for. */
+function whatIsOpen(report: MyReport, { talk, officeSeenAt }: LiveStory) {
+  const question = openQuestion(talk)
+  const ending = solvedAnswer(talk, report)
+  // Said no, and not yet what is wrong.
+  const asksMore = ending?.isSolved === false && talk.at(-1) === ending
+  return {
+    ...{ question, ending, asksMore },
+    isFull: unreadOf(talk, officeSeenAt).length >= MAX_UNREAD,
+    isWanted: question?.kind === 'words' || asksMore,
+  }
 }
 
 /** Questions of the office and answers of the person who reported, about one report. */
-export function Talk({ report, story }: { report: MyReport; story: ReportStory }) {
+export function Talk({ report, story }: { report: MyReport; story: LiveStory }) {
   const { t } = useLanguage()
-  const wordsOf = useWordsOf()
-  const { sent, isSending, problem, write } = useWriteToOffice(report.publicRef)
-  const known = new Set(story.talk.map(({ id }) => id))
-  const talk = [...story.talk, ...sent.filter(({ id }) => !known.has(id))]
-  const question = openQuestion(talk)
-  const isOver = asksIfSolved(report)
-  const solved = isOver ? solvedAnswer(talk, report) : undefined
-  const seenAt = story.officeSeenAt ?? 0
-  const lastMine = talk.filter(({ from }) => from === 'citizen').pop()
+  const heading = useRef<HTMLHeadingElement>(null)
+  const { isSending, problem, write } = useWriteToOffice(report.publicRef, story)
+  const { talk, officeSeenAt = 0 } = story
+  const { question, ending, asksMore, isFull, isWanted } = whatIsOpen(report, story)
+  // What went wrong is said next to what was pressed.
+  const [from, setFrom] = useState<'card' | 'box'>('card')
+  // The button that was pressed is gone then, and a keyboard must not start over.
+  const send = async (said: Parameters<typeof write>[0], by: typeof from) => {
+    setFrom(by)
+    const isSent = await write(said)
+    if (isSent) heading.current?.focus({ preventScroll: true })
+    return isSent
+  }
+  const box = isFull ? (
+    <p className="m-0 text-base font-bold leading-snug">{t('talk.tooMany')}</p>
+  ) : (
+    <WriteBox
+      publicRef={report.publicRef}
+      isSending={isSending}
+      label={question ? 'talk.answer' : 'talk.write'}
+      isWanted={isWanted}
+      problem={from === 'box' ? problem : null}
+      onSend={(words) => send({ words }, 'box')}
+    />
+  )
 
   return (
     <section aria-labelledby="talk-heading" className="grid grid-cols-1 gap-3 text-surface-900">
       <h2
+        ref={heading}
+        tabIndex={-1}
         id="talk-heading"
-        className="m-0 font-display text-[1.375rem] font-extrabold leading-tight"
+        className="m-0 font-display text-[1.375rem] font-extrabold leading-tight focus:outline-none"
       >
         {t('talk.title')}
       </h2>
-      {talk.length > 0 ? (
-        <ol aria-live="polite" className="m-0 grid list-none grid-cols-1 gap-2 p-0">
-          {talk
-            .filter((message) => message !== question)
-            .map((message) => (
-              <Bubble
-                key={message.id}
-                message={message}
-                isRead={message === lastMine && message.at <= seenAt}
-              />
-            ))}
-        </ol>
-      ) : null}
-      {question ? (
-        <AnswerCard
-          question={wordsOf(question)}
-          answers={ANSWERS[question.kind] ?? []}
-          isSending={isSending}
-          onAnswer={(key) => void write({ words: english(key) })}
+      <div aria-live="polite" className="empty:hidden">
+        <First
+          {...{ report, story, question, isSending }}
+          onAnswer={(key, isSolved) =>
+            void send({ words: english(key), ...(isSolved !== undefined && { isSolved }) }, 'card')
+          }
         />
-      ) : null}
-      {isOver && solved === undefined ? (
-        <AnswerCard
-          question={t('talk.solvedAsk')}
-          answers={[SOLVED, NOT_SOLVED]}
-          isSending={isSending}
-          onAnswer={(key) => void write({ words: english(key), isSolved: key === SOLVED })}
-        />
-      ) : null}
-      {solved === undefined ? null : (
-        <p role="status" className="m-0 flex items-start gap-2 text-base font-bold leading-snug">
-          <CircleCheck size={22} aria-hidden="true" className="shrink-0 text-brand-600" />
-          {t(solved ? 'talk.thanks' : 'talk.officeKnows')}
-        </p>
-      )}
-      {problem ? <ErrorNote message={problem} /> : null}
-      <WriteBox
-        isSending={isSending}
-        isAnswer={question !== undefined}
-        isWanted={question?.kind === 'words' || solved === false}
-        onSend={(words) => write({ words })}
-      />
+      </div>
+      {ending ? <Ending answer={ending} asksMore={asksMore} /> : null}
+      {from === 'card' && problem ? <ErrorNote message={problem} /> : null}
+      {isWanted ? box : null}
+      <Bubbles talk={talk.filter((message) => message !== question)} officeSeenAt={officeSeenAt} />
+      {isWanted ? null : box}
     </section>
   )
 }

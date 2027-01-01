@@ -1,6 +1,5 @@
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import {
-  FieldValue,
   Timestamp,
   type DocumentData,
   type Firestore,
@@ -12,7 +11,9 @@ import {
   BantayogErrorCode,
   CITIZEN_ASKS,
   MAX_TALK_WORDS,
+  MAX_UNREAD,
   talkOf,
+  unreadOf,
   type CitizenAsk,
   type TalkMessage,
 } from '@bantayog/shared-validators'
@@ -21,10 +22,12 @@ import { sendFcmToCitizen } from '../ops/fcm-send.js'
 import { adminCallable, onceForAdmin, type AdminDeps } from '../shared/admin-callable.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
 import { getCitizenCallableCorsOrigins } from '../shared/callable-config.js'
+import { officeName } from '../shared/office-name.js'
 import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
 import { bantayogErrorToHttps } from '../shared/https-error.js'
 import { reportIdFor } from './report-secret.js'
 import { reportInTown } from './town-report.js'
+import { withoutWaiting, withWords } from './waiting.js'
 
 /**
  * The words stand in `report_private`, which only the town and the province can
@@ -59,8 +62,8 @@ const officeSchema = z
 type OfficeDeps = AdminDeps<z.infer<typeof officeSchema>>
 type Say = NonNullable<OfficeDeps['say']>
 
-const toOfficeMessage = (say: Say, at: number): TalkMessage => ({
-  ...{ id: crypto.randomUUID(), from: 'office', at },
+const toOfficeMessage = (say: Say, id: string, at: number, office: string): TalkMessage => ({
+  ...{ id, from: 'office', at, office },
   ...('ready' in say
     ? { ready: say.ready, words: CITIZEN_ASKS[say.ready].en, kind: CITIZEN_ASKS[say.ready].kind }
     : { words: say.words, kind: say.needsAnswer ? 'words' : 'tell' }),
@@ -70,30 +73,28 @@ const toOfficeMessage = (say: Say, at: number): TalkMessage => ({
 const shownWith = (reportId: string, report: DocumentData) =>
   typeof report.mergedInto === 'string' ? report.mergedInto : reportId
 
+/** Far more than anybody reads, and still small enough for one document. */
+const KEPT = 400
+
+/** Nobody else wrote at the same moment, so that each message is news once. */
+const momentFor = (now: number, known: DocumentData | undefined) =>
+  Math.max(
+    now,
+    (talkOf(known?.talk).pop()?.at ?? 0) + 1,
+    ((known?.officeSeenAt as number | undefined) ?? 0) + 1,
+  )
+
+const withMessage = (known: DocumentData | undefined, message: object) =>
+  [...((known?.talk ?? []) as object[]), message].slice(-KEPT)
+
 function assertHasApp(report: DocumentData, known: DocumentData | undefined): string {
   const ref: unknown = known?.publicTrackingRef
   const isOwnPhone = report.reporterRole === 'citizen' && known?.takenBy === undefined
   if (!isOwnPhone || typeof ref !== 'string' || report.submittedBy === 'citizen_deleted') {
     throw no(FAILED_PRECONDITION, 'They did not report with the app')
   }
+  if (report.status === 'cancelled') throw no(FAILED_PRECONDITION, 'They took this report back')
   return ref
-}
-
-/**
- * What an incident shows while somebody waits for the office. Several people can
- * wait on one incident: each of them has to be read before it goes quiet.
- */
-interface Waiting {
-  waits: true
-  since: number
-  from: string[]
-  isNotSolved?: boolean
-}
-
-function without(reportId: string, citizen: unknown): Waiting | FieldValue {
-  const waiting = citizen as Waiting | undefined
-  const from = (waiting?.from ?? []).filter((id) => id !== reportId)
-  return waiting && from.length > 0 ? { ...waiting, from } : FieldValue.delete()
 }
 
 async function stopWaiting(
@@ -104,15 +105,14 @@ async function stopWaiting(
 ): Promise<void> {
   const shownRef = db.collection('reports').doc(shownWith(reportId, report))
   const shown = shownRef.id === reportId ? report : (await tx.get(shownRef)).data()
-  if (shown?.citizen) tx.update(shownRef, { citizen: without(reportId, shown.citizen) })
+  if (shown?.citizen) tx.update(shownRef, { citizen: withoutWaiting(reportId, shown) })
 }
 
 const hasUnread = (talk: TalkMessage[], readUpTo: number) =>
   talk.some(({ from, at, isSolved }) => from === 'citizen' && at > readUpTo && isSolved !== true)
 
 async function putOfficeWords(db: Firestore, deps: OfficeDeps): Promise<TalkMessage | null> {
-  const { reportId, say, actor, readUpTo } = deps
-  const at = deps.now.toMillis()
+  const { reportId, say, actor, readUpTo, idempotencyKey: id } = deps
   return db.runTransaction(async (tx) => {
     const ref = db.collection('reports').doc(reportId)
     const privateRef = db.collection('report_private').doc(reportId)
@@ -120,12 +120,17 @@ async function putOfficeWords(db: Firestore, deps: OfficeDeps): Promise<TalkMess
     const report = reportInTown(snap, actor.claims)
     const known = privateSnap.data()
     const lookupRef = db.collection('report_lookup').doc(assertHasApp(report, known))
-    const message = say && toOfficeMessage(say, at)
-    const isMore = hasUnread(talkOf(known?.talk), readUpTo)
+    const talk = talkOf(known?.talk)
+    // The first try got this far already.
+    const sent = talk.find((one) => one.id === id)
+    if (sent) return sent
+    const at = momentFor(deps.now.toMillis(), known)
+    const message = say && toOfficeMessage(say, id, at, officeName(actor.claims))
+    const isMore = hasUnread(talk, readUpTo)
     if (!isMore) await stopWaiting(tx, db, reportId, report)
     tx.update(privateRef, {
       officeSeenAt: isMore ? readUpTo : at,
-      ...(message && { talk: FieldValue.arrayUnion({ ...message, byUid: actor.uid }) }),
+      ...(message && { talk: withMessage(known, { ...message, byUid: actor.uid }) }),
     })
     tx.update(lookupRef, { talkAt: at, ...(message && { officeWroteAt: at }) })
     return message
@@ -188,22 +193,12 @@ const citizenSchema = z
 
 export type CitizenWords = z.infer<typeof citizenSchema>
 
-/** Messages in a row without a word from the office. */
-const MAX_IN_A_ROW = 10
-/** The same person does not ring the office again before this time is over. */
-const RING_AGAIN_MS = 5 * 60_000
-
-const inARow = (talk: TalkMessage[]) =>
-  talk.length - 1 - talk.map(({ from }) => from).lastIndexOf('office')
-
-/** Rings the office. What they wrote a moment ago rang already. */
-function waitingToo(before: unknown, reportId: string, at: number, isSolved?: boolean): Waiting {
-  const old = before as Waiting | undefined
-  return {
-    waits: true,
-    since: old && at - old.since < RING_AGAIN_MS ? old.since : at,
-    from: [...new Set([...(old?.from ?? []), reportId])],
-    ...((isSolved === false || old?.isNotSolved) && { isNotSolved: true }),
+/** Saying that it is not solved must still get through to an office that reads nothing. */
+const MORE_FOR_SOLVED = 5
+function assertMayWrite(known: DocumentData, talk: TalkMessage[], isSolved?: boolean): void {
+  const allowed = MAX_UNREAD + (isSolved === undefined ? 0 : MORE_FOR_SOLVED)
+  if (unreadOf(talk, known.officeSeenAt as number | undefined).length >= allowed) {
+    throw no(RATE_LIMITED, 'The office has not read it yet')
   }
 }
 
@@ -233,24 +228,24 @@ export async function writeToOfficeCore(
     const talk = talkOf(known.talk)
     const sent = talk.find((one) => one.id === id)
     if (sent) return { at: sent.at }
-    if (inARow(talk) >= MAX_IN_A_ROW) throw no(RATE_LIMITED, 'The office has not answered yet')
+    assertMayWrite(known, talk, isSolved)
     if (isSolved !== undefined && !IS_OVER.includes(shown.status as string)) {
       throw no(FAILED_PRECONDITION, 'The office is still working on it')
     }
+    const at = momentFor(now, known)
     const message: TalkMessage = {
-      ...{ id, from: 'citizen', words: said, at: now, kind: 'words' },
+      ...{ id, from: 'citizen', words: said, at, kind: 'words' },
       ...(isSolved !== undefined && { isSolved }),
     }
     tx.update(db.collection('report_private').doc(reportId), {
-      talk: FieldValue.arrayUnion(message),
+      talk: withMessage(known, message),
     })
-    // Good news waits for nobody.
-    if (isSolved !== true) {
-      tx.update(shownRef, {
-        citizen: waitingToo(shown.citizen, reportId, now, isSolved),
-      })
-    }
-    return { at: now }
+    // Good news waits for nobody, and ends the waiting.
+    const citizen = isSolved
+      ? withoutWaiting(reportId, shown)
+      : withWords(shown, { reportId, at, isSolved })
+    tx.update(shownRef, { citizen })
+    return { at }
   })
 }
 

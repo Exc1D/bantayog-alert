@@ -49,6 +49,7 @@ import {
 } from './joined-reports.js'
 import { writeReportEvent } from './report-event.js'
 import { reportedAt } from './report-time.js'
+import { waitingTogether } from './waiting.js'
 
 const STATUSES_WITH_A_TEAM = new Set(['assigned', 'acknowledged', 'en_route', 'on_scene'])
 
@@ -173,7 +174,9 @@ function writeDuplicate(
   const update = { ...buildMergeDuplicateReportUpdate(primaryReportId) }
   const updatedAt = Timestamp.now()
   if (its.length === 0) {
-    tx.update(db.collection('reports').doc(dupId), { ...update, updatedAt })
+    tx.update(db.collection('reports').doc(dupId), {
+      ...{ ...update, citizen: FieldValue.delete(), updatedAt },
+    })
     tx.update(db.collection('report_ops').doc(dupId), { status: update.status, updatedAt })
     return
   }
@@ -182,6 +185,7 @@ function writeDuplicate(
     at,
     more: {
       ...update,
+      citizen: FieldValue.delete(),
       firstReportedAt: FieldValue.delete(),
       mediaRefs: photosOf(one.report).filter(
         (photo) => !its.some(({ photos }) => photos.includes(photo)),
@@ -288,6 +292,7 @@ export async function mergeDuplicatesCore(
           at,
           more: {
             ...buildPrimaryMergeReportUpdate(primaryReportId, reportRows),
+            ...waitingTogether(known.map(({ report }) => report)),
             updatedAt: Timestamp.now(),
           },
           moreOps: { ...placeEventId, updatedAt: Timestamp.now() },

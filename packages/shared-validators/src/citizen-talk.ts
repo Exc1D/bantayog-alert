@@ -4,6 +4,8 @@
  */
 
 export const MAX_TALK_WORDS = 300
+/** Messages of a citizen that the office has not read. Then they have to wait. */
+export const MAX_UNREAD = 10
 
 export const CITIZEN_ASKS = {
   hurt: { kind: 'yes_no', en: 'Is anybody hurt?', fil: 'May nasaktan ba?' },
@@ -42,6 +44,8 @@ export interface TalkMessage {
   ready?: CitizenAsk
   /** Their answer to "Is the problem solved?" */
   isSolved?: boolean
+  /** Which office wrote it, like "Daet MDRRMO". */
+  office?: string
   /** The alert did not get through, so somebody has to call them. */
   noRing?: true
 }
@@ -57,7 +61,9 @@ const extras = ({
   ready,
   isSolved,
   noRing,
-}: Record<string, unknown>): Pick<TalkMessage, 'ready' | 'isSolved' | 'noRing'> => ({
+  office,
+}: Record<string, unknown>): Pick<TalkMessage, 'ready' | 'isSolved' | 'noRing' | 'office'> => ({
+  ...(typeof office === 'string' && { office }),
   ...(isAsk(ready) && { ready }),
   ...(typeof isSolved === 'boolean' && { isSolved }),
   ...(noRing === true && { noRing: true as const }),
@@ -80,4 +86,27 @@ export const talkOf = (value: unknown): TalkMessage[] =>
 export function openQuestion(talk: TalkMessage[]): TalkMessage | undefined {
   const last = talk.filter(({ kind, from }) => from === 'citizen' || kind !== 'tell').pop()
   return last?.from === 'office' ? last : undefined
+}
+
+/** What the office has not read: a word from the office means that it read what stood there. */
+export function unreadOf(talk: TalkMessage[], officeSeenAt = 0): TalkMessage[] {
+  const wroteAt = talk.filter(({ from }) => from === 'office').pop()?.at ?? 0
+  return talk.filter(({ from, at }) => from === 'citizen' && at > Math.max(wroteAt, officeSeenAt))
+}
+
+const isCitizen = ({ from }: TalkMessage) => from === 'citizen'
+const isDanger = ({ ready }: TalkMessage, { words }: TalkMessage) =>
+  (ready === 'safe' && words === 'No') || (ready === 'hurt' && words === 'Yes')
+
+/** They said that they are not safe, or that somebody is hurt, and the office has not answered. */
+export function saidDanger(talk: TalkMessage[]): boolean {
+  const asked = talk.filter(({ from, kind }) => from === 'office' && kind !== 'tell').pop()
+  if (!asked) return false
+  const after = talk.slice(talk.indexOf(asked) + 1)
+  const answer = after.find(isCitizen)
+  return (
+    answer !== undefined &&
+    isDanger(asked, answer) &&
+    after.slice(after.indexOf(answer)).every(isCitizen)
+  )
 }

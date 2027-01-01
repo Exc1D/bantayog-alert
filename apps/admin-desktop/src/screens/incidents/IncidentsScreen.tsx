@@ -30,6 +30,7 @@ import { useOffice } from '../office'
 import IncidentMap from './IncidentMap'
 import { AgencyCases } from './AgencyCases'
 import { CallDialog } from './CallDialog'
+import { CitizenWords } from './CitizenWords'
 import { Detail } from './Detail'
 import { ListLayout } from './ListLayout'
 import { Alike, QueueGroup, QueueItem } from './Queue'
@@ -72,6 +73,12 @@ function useProgress(now: number) {
   }
 }
 
+/** Words about something that is over stand among what is open. */
+const alsoOver = (incident: Incident, problem: string | null) =>
+  DONE_STATUSES.includes(incident.status)
+    ? [doneStatus(incident.status), problem].filter(Boolean).join('. ')
+    : problem
+
 function OpenList({ townId, selectedId }: { townId: string | undefined; selectedId?: string }) {
   const { incidents, writtenAfter, teamsOn } = useLive()
   const { isSeen } = useOffice()
@@ -113,9 +120,10 @@ function OpenList({ townId, selectedId }: { townId: string | undefined; selected
         row={{
           ...incident,
           when: ago(incident.reportedAt, now),
-          problem,
+          problem: alsoOver(incident, problem),
           unread: group.id === 'check' && !isSeen(incident.id),
           note: progress(incident),
+          words: incident.citizen && <CitizenWords incident={incident} />,
           hasCamera: teamsOn(incident.id).some(hasCamera),
         }}
       />

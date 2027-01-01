@@ -73,7 +73,7 @@ function ChoiceTags({
   gone: boolean
 }) {
   return (
-    <span className="flex shrink-0 flex-col items-end gap-1">
+    <span className="flex min-w-0 flex-col items-end gap-1 max-sm:ml-9 max-sm:items-start">
       {gone && <Tag>No longer free</Tag>}
       {reason && <Tag tone="good">{reason}</Tag>}
       {before && <Tag tone="warn">{teamStatus(before)}</Tag>}
@@ -118,7 +118,7 @@ function ChoiceRow({
   return (
     <label
       htmlFor={id}
-      className={`flex min-h-14 items-center gap-3 rounded-lg border px-3 py-2 ${gone ? 'border-line text-quiet' : 'cursor-pointer'} ${picked ? 'border-info bg-info/10' : 'border-line hover:bg-raised'}`}
+      className={`flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border px-3 py-2 ${gone ? 'border-line text-quiet' : 'cursor-pointer'} ${picked ? 'border-info bg-info/10' : 'border-line hover:bg-raised'}`}
     >
       <Tick
         id={id}
@@ -127,7 +127,7 @@ function ChoiceRow({
         disabled={gone}
         onChange={onToggle}
       />
-      <span className="min-w-0 flex-1">
+      <span className="min-w-0 flex-1 basis-40">
         <span className="block truncate font-semibold">{responder.name}</span>
         <span className="block text-[14px] text-soft">{where.filter(Boolean).join(' · ')}</span>
       </span>
@@ -219,7 +219,7 @@ export function ChooseTeam({
     else onPick(picked.includes(uid) ? picked.filter((id) => id !== uid) : [...picked, uid])
   }
   return (
-    <fieldset {...handlers}>
+    <fieldset {...handlers} className="min-w-0">
       <legend className="sr-only">{one ? 'Choose one person' : 'Choose who goes'}</legend>
       {allFar && (
         <p className="mb-2 text-[14px] text-soft">We do not know how far away they are.</p>

@@ -7,6 +7,7 @@ import { joinedOf, photosOf, placeOf, withJoined, type Known } from './joined-re
 import { writeReportEvent } from './report-event.js'
 import { reportedAt } from './report-time.js'
 import { reportInTown } from './town-report.js'
+import { waitingApart } from './waiting.js'
 
 const schema = z
   .object({
@@ -50,9 +51,11 @@ export function separateReportCore(db: Firestore, deps: AdminDeps<z.infer<typeof
         readCopies(tx, db, keptId),
       ])
       const at = deps.now.toMillis()
+      const waiting = waitingApart(reportId, keptSnap.data())
 
       tx.update(ref, {
         status: 'new',
+        ...waiting.its,
         mergedInto: FieldValue.delete(),
         lastStatusAt: at,
         lastStatusBy: actor.uid,
@@ -82,6 +85,7 @@ export function separateReportCore(db: Firestore, deps: AdminDeps<z.infer<typeof
         more: {
           firstReportedAt: Math.min(own, ...others.map(reportedAt)),
           ...photosWithout(report, kept, others),
+          ...waiting.stays,
         },
         moreOps: isPlaceBack ? { placeEventId: eventId } : {},
       })

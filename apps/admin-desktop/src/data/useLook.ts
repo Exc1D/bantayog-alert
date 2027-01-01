@@ -41,6 +41,8 @@ interface Troubled {
   incident: Pick<Incident, 'id' | 'type' | 'town' | 'barangay'>
   troubles: Trouble[]
   teams: Team[]
+  /** A citizen wrote, and this office may read it. */
+  written?: Incident
 }
 
 /**
@@ -65,7 +67,15 @@ export function useTroubled(now: number): Troubled[] {
     return [...incidents, ...writtenAfter].sort(byDanger).flatMap((incident): Troubled[] => {
       const troubles = look(incident).troubles.filter((one) => isForLevel(one, incident, watch))
       if (troubles.length === 0) return []
-      return [{ id: incident.id, incident, troubles, teams: around(incident.id).teams }]
+      return [
+        {
+          id: incident.id,
+          incident,
+          troubles,
+          teams: around(incident.id).teams,
+          ...(incident.citizen && { written: incident }),
+        },
+      ]
     })
   }, [scope, incidents, writtenAfter, teams, around, look, watch, now])
 }

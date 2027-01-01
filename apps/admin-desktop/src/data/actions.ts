@@ -300,8 +300,13 @@ export async function openAgain({ id, status }: Pick<Incident, 'id' | 'status'>,
 }
 
 /** `readUpTo` is the newest that stood on our screen: later words still ring. */
-export const writeToCitizen = (reportId: string, readUpTo: number, say: Say) =>
-  once((key) => callables.writeToCitizen({ reportId, readUpTo, say, ...key }))
+export const writeToCitizen = (
+  reportId: string,
+  readUpTo: number,
+  say: Say,
+  idempotencyKey: IdempotencyKey,
+) =>
+  once((key) => callables.writeToCitizen({ reportId, readUpTo, say, ...key }), { idempotencyKey })
 
 /** The citizen sees that we read it, and nobody here is told about it any more. */
 export const readCitizen = (reportId: string, readUpTo: number) =>

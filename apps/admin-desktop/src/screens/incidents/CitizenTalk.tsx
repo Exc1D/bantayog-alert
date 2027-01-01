@@ -1,5 +1,12 @@
-import { useState } from 'react'
-import { Check, MessageSquareText, MessageSquareWarning, RotateCcw, Send } from 'lucide-react'
+import { useRef, useState } from 'react'
+import {
+  Check,
+  MessageSquareText,
+  MessageSquareWarning,
+  RotateCcw,
+  Send,
+  ShieldAlert,
+} from 'lucide-react'
 import {
   CITIZEN_ASKS,
   MAX_TALK_WORDS,
@@ -10,50 +17,87 @@ import {
 import { openAgain, readCitizen, writeToCitizen } from '../../data/actions'
 import { useNow } from '../../data/useNow'
 import { useTalk, type Talk } from '../../data/useTalk'
+import { useUnsent } from '../../data/useUnsent'
 import type { Incident } from '../../lib/incidents'
-import type { Say } from '../../services/callables'
+import type { IdempotencyKey, Say } from '../../services/callables'
 import { ago } from '../../lib/words'
-import { useAction } from '../../ui/Notices'
+import { useAction, useNotices } from '../../ui/Notices'
 import { Button, TextArea, TickRow } from '../../ui/ui'
+
+interface Done {
+  onDone: () => void
+}
 
 const ASKS = Object.entries(CITIZEN_ASKS) as [CitizenAsk, { en: string }][]
 
-function Words({ message, isOpen }: { message: TalkMessage; isOpen: boolean }) {
+function Words({ message, state }: { message: TalkMessage; state?: string | undefined }) {
   const now = useNow(60_000)
   const isOurs = message.from === 'office'
+  const who = isOurs ? (message.office ?? 'We') : 'The citizen'
   return (
     <li className={`max-w-[88%] rounded-xl px-3 py-2 ${isOurs ? 'ml-auto bg-info/15' : 'bg-base'}`}>
       <p className="text-[13px] font-semibold text-soft">
-        {isOurs ? 'We wrote' : 'The citizen wrote'} {ago(message.at, now)}
+        {who} wrote {ago(message.at, now)}
       </p>
       <p className="whitespace-pre-wrap break-words text-[16px]">{message.words}</p>
-      {isOpen && (
-        <p className="text-[14px] font-semibold text-warn">
-          {message.noRing
-            ? 'Their phone did not ring. They see it when they open the app. In a hurry? Call them.'
-            : 'No answer yet.'}
-        </p>
-      )}
+      {state && <p className="text-[14px] font-semibold text-warn">{state}</p>}
     </li>
   )
+}
+
+const NO_RING = 'Their phone did not ring. They see this when they open the app.'
+
+/** Until the citizen writes, we do not know that they saw it. */
+function stateOf(message: TalkMessage, messages: TalkMessage[]): string | undefined {
+  const isAnswered = messages
+    .slice(messages.indexOf(message))
+    .some(({ from }) => from === 'citizen')
+  if (isAnswered) return undefined
+  if (message.noRing) return NO_RING
+  return message === openQuestion(messages) ? 'No answer yet.' : undefined
 }
 
 interface Facing {
   incident: Incident
   talk: Talk
   news: string | null
+  /** Opens the window where who is in danger is written down. */
+  onCorrect?: (() => void) | undefined
 }
 
-function Composer({ incident, talk, onDone }: Omit<Facing, 'news'> & { onDone: () => void }) {
-  const [words, setWords] = useState('')
-  const [needsAnswer, setNeedsAnswer] = useState(true)
+/** Sends it once, also when the first answer was lost and somebody presses again. */
+function useSay({ incident, talk }: Pick<Facing, 'incident' | 'talk'>, onDone: () => void) {
+  const notices = useNotices()
   const [busy, run] = useAction()
+  const tried = useRef<{ said: string; readUpTo: number; key: IdempotencyKey } | null>(null)
   const send = (say: Say) => {
+    const said = JSON.stringify(say)
+    if (tried.current?.said !== said) {
+      tried.current = { said, readUpTo: talk.readUpTo, key: crypto.randomUUID() }
+    }
+    const { readUpTo, key } = tried.current
     void run(async () => {
-      await writeToCitizen(incident.id, talk.readUpTo, say)
+      const { hasRung } = await writeToCitizen(incident.id, readUpTo, say, key)
+      tried.current = null
+      if (hasRung) notices.done('Sent to the citizen.')
+      else notices.warned('Written down, but their phone did not ring. In a hurry? Call them.')
       onDone()
-    }, 'Sent to the citizen.')
+    })
   }
+  return { busy, send }
+}
+
+function Composer({ incident, talk, onDone }: Pick<Facing, 'incident' | 'talk'> & Done) {
+  const {
+    unsent: { words, needsAnswer },
+    set,
+    forget,
+  } = useUnsent(incident.id)
+  const close = () => {
+    forget()
+    onDone()
+  }
+  const { busy, send } = useSay({ incident, talk }, close)
   return (
     <div className="space-y-3">
       <div>
@@ -81,14 +125,14 @@ function Composer({ incident, talk, onDone }: Omit<Facing, 'news'> & { onDone: (
         maxLength={MAX_TALK_WORDS}
         value={words}
         onChange={(event) => {
-          setWords(event.target.value)
+          set({ words: event.target.value, needsAnswer })
         }}
       />
       <TickRow
         label="Ask them to answer"
         checked={needsAnswer}
         onChange={() => {
-          setNeedsAnswer(!needsAnswer)
+          set({ words, needsAnswer: !needsAnswer })
         }}
       />
       <div className="flex flex-wrap gap-2">
@@ -102,7 +146,7 @@ function Composer({ incident, talk, onDone }: Omit<Facing, 'news'> & { onDone: (
         >
           <Send size={18} aria-hidden="true" /> Send to the citizen
         </Button>
-        <Button look="bare" onClick={onDone}>
+        <Button look="bare" onClick={close}>
           Cancel
         </Button>
       </div>
@@ -111,7 +155,7 @@ function Composer({ incident, talk, onDone }: Omit<Facing, 'news'> & { onDone: (
 }
 
 /** They say that it is not over, and it stands as finished. */
-function OpenAgain({ incident, talk }: Omit<Facing, 'news'>) {
+function OpenAgain({ incident, talk }: Pick<Facing, 'incident' | 'talk'>) {
   const [busy, run] = useAction()
   return (
     <Button
@@ -129,7 +173,7 @@ function OpenAgain({ incident, talk }: Omit<Facing, 'news'>) {
   )
 }
 
-function ReadIt({ incident, talk }: Omit<Facing, 'news'>) {
+function ReadIt({ incident, talk }: Pick<Facing, 'incident' | 'talk'>) {
   const [busy, run] = useAction()
   return (
     <Button
@@ -155,25 +199,39 @@ function whatIsNew({ citizen }: Incident, isNew: boolean): string | null {
   return citizen ? 'Someone whose report was joined wrote to you. Look below' : null
 }
 
-function Answers({ incident, talk, news, onWrite }: Facing & { onWrite: () => void }) {
-  const asksAgain = incident.citizen?.isNotSolved && CAN_OPEN_AGAIN.includes(incident.status)
+const writeLabel = (isNews: boolean, asksAgain: boolean) =>
+  asksAgain ? 'Write why it stays closed' : isNews ? 'Write back' : 'Write to the citizen'
+
+const saysNotSolved = ({ citizen, status }: Incident) =>
+  citizen?.isNotSolved === true && CAN_OPEN_AGAIN.includes(status)
+
+function Answers({ incident, talk, news, onCorrect, onWrite }: Facing & { onWrite: () => void }) {
+  const isNew = talk.unread.length > 0
+  const asksAgain = saysNotSolved(incident)
   return (
     <div className="flex flex-wrap gap-2">
       {asksAgain && <OpenAgain incident={incident} talk={talk} />}
       <Button look={news && !asksAgain ? 'act' : 'plain'} onClick={onWrite}>
         <MessageSquareText size={18} aria-hidden="true" />
-        {news ? 'Write back' : 'Write to the citizen'}
+        {writeLabel(news !== null, asksAgain)}
       </Button>
-      {talk.isNew && <ReadIt incident={incident} talk={talk} />}
+      {isNew && onCorrect && (
+        <Button onClick={onCorrect}>
+          <ShieldAlert size={18} aria-hidden="true" /> Write down who is in danger
+        </Button>
+      )}
+      {isNew && !asksAgain && <ReadIt incident={incident} talk={talk} />}
     </div>
   )
 }
 
 /** All that was written, and what can be done about it. */
-function Conversation({ incident, talk, news }: Facing) {
+function Conversation(facing: Facing) {
+  const { incident, talk } = facing
   const { messages } = talk
-  const [writing, setWriting] = useState(false)
-  const question = openQuestion(messages)
+  const { unsent } = useUnsent(incident.id)
+  // It goes on where somebody was called away.
+  const [writing, setWriting] = useState(unsent.words !== '')
   const write = (on: boolean) => () => {
     setWriting(on)
   }
@@ -182,26 +240,25 @@ function Conversation({ incident, talk, news }: Facing) {
       {messages.length > 0 && (
         <ol aria-live="polite" className="max-h-80 space-y-2 overflow-y-auto">
           {messages.map((message) => (
-            <Words key={message.id} message={message} isOpen={message === question} />
+            <Words key={message.id} message={message} state={stateOf(message, messages)} />
           ))}
         </ol>
       )}
       {writing ? (
         <Composer incident={incident} talk={talk} onDone={write(false)} />
       ) : (
-        <Answers incident={incident} talk={talk} news={news} onWrite={write(true)} />
+        <Answers {...facing} onWrite={write(true)} />
       )}
     </>
   )
 }
 
 /** Asks and answers between this office and one person who reported. */
-export function CitizenTalk({ incident }: { incident: Incident }) {
+export function CitizenTalk({ incident, onCorrect }: Pick<Facing, 'incident' | 'onCorrect'>) {
   const talk = useTalk(incident)
-  if (!talk) return null
-  const { hasApp, isNew } = talk
-  const news = whatIsNew(incident, isNew)
-  if (!hasApp) {
+  if (!talk || incident.isFromTeam) return null
+  const news = whatIsNew(incident, talk.unread.length > 0)
+  if (!talk.hasApp) {
     return (
       <p className={`text-[14px] ${news ? 'font-semibold text-warn' : 'text-quiet'}`}>
         {news ?? 'This came by phone call, so you cannot write to them. Call them.'}
@@ -219,7 +276,7 @@ export function CitizenTalk({ incident }: { incident: Incident }) {
         <Icon size={20} className="shrink-0" aria-hidden="true" />
         {news ?? 'Messages with the citizen'}
       </h2>
-      <Conversation incident={incident} talk={talk} news={news} />
+      <Conversation incident={incident} talk={talk} news={news} onCorrect={onCorrect} />
     </section>
   )
 }

@@ -179,12 +179,12 @@ const STATUS_CONFIG: Record<string, StatusConfig> = {
     reachedStages: ['received'],
   },
   cancelled_false_report: {
-    currentStage: 'addressed',
-    explanation: 'track.explain.withdrawn',
-    fineStatus: 'track.fine.withdrawn',
-    headline: 'track.head.withdrawn',
-    nextStep: 'track.next.resubmitNew',
-    reachedStages: ['received'],
+    currentStage: 'not_accepted',
+    explanation: 'track.explain.notReal',
+    fineStatus: 'track.fine.notAccepted',
+    headline: 'track.head.notVerified',
+    nextStep: 'track.next.notReal',
+    reachedStages: ['received', 'being_reviewed'],
   },
   merged_as_duplicate: {
     currentStage: 'addressed',

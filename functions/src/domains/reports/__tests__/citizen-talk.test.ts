@@ -7,6 +7,7 @@ const sendFcmToCitizen = vi.hoisted(() => vi.fn())
 vi.mock('../../ops/fcm-send.js', () => ({ sendFcmToCitizen }))
 
 import { writeToCitizenCore, writeToOfficeCore } from '../citizen-talk.js'
+import { incidentHistoryCore } from '../incident-history.js'
 import { requestLookupImpl } from '../request-lookup.js'
 import { hashSecret } from '../report-secret.js'
 
@@ -76,12 +77,48 @@ describe('the office and the person who reported', () => {
     expect((await talk())[0]).toMatchObject({ kind: 'tell', noRing: true })
 
     const seen = await requestLookupImpl({ db, data: { ...key, includeHistory: true } })
-    expect(seen.talk).toMatchObject([{ from: 'office', words: 'A team is near.' }])
-    expect(seen.talk[0]).not.toHaveProperty('noRing')
+    expect(seen.talk).toMatchObject([
+      { from: 'office', words: 'A team is near.', office: 'Daet MDRRMO' },
+    ])
+    expect(seen.talk?.[0]).not.toHaveProperty('noRing')
     expect(JSON.stringify(seen)).not.toContain('dina')
     expect(seen.officeSeenAt).toBeGreaterThan(0)
     const lookup = (await db.collection('report_lookup').doc(key.publicRef).get()).data()
     expect(lookup).toMatchObject({ officeWroteAt: seen.officeSeenAt })
+  })
+
+  it('write once when the office presses again after an error', async () => {
+    sendFcmToCitizen.mockRejectedValueOnce(new Error('unavailable'))
+    const press = {
+      ...{ reportId: 'r1', say: { ready: 'hurt' as const }, actor: daet, readUpTo: 0 },
+      idempotencyKey: crypto.randomUUID(),
+    }
+    const now = Timestamp.fromMillis(later())
+    await expect(writeToCitizenCore(db, { ...press, now })).rejects.toThrow('unavailable')
+    await writeToCitizenCore(db, { ...press, now: Timestamp.fromMillis(later(10 * 60_000)) })
+    expect(await talk()).toHaveLength(1)
+  })
+
+  it('each have a moment of their own, in the order they were written', async () => {
+    const now = later()
+    const say = (words: string) =>
+      writeToOfficeCore(db, { ...key, id: crypto.randomUUID(), words, now })
+    expect((await say('One')).at).toBeLessThan((await say('Two')).at)
+    expect((await talk()).map(({ words }) => words)).toEqual(['One', 'Two'])
+  })
+
+  it('stand in the history of the incident with who wrote it', async () => {
+    await office({ ready: 'hurt' })
+    await citizen('Yes')
+    const history = (actor: typeof daet) =>
+      incidentHistoryCore(db, {
+        ...{ reportId: 'r1', actor, now: Timestamp.fromMillis(later()) },
+      })
+    const { lines } = await history(daet)
+    expect(lines.filter(({ what }) => what.endsWith('_wrote'))).toMatchObject([
+      { what: 'office_wrote', reason: 'Is anybody hurt?' },
+      { what: 'citizen_wrote', reason: 'Yes' },
+    ])
   })
 
   it('never write the same words twice when the phone tries again', async () => {
@@ -100,12 +137,12 @@ describe('the office and the person who reported', () => {
     expect(((await report())?.citizen as { since: number }).since).toBeGreaterThan(first.since)
   })
 
-  it('stop somebody who keeps writing, until the office has answered', async () => {
+  it('stop somebody who keeps writing, until the office has read it', async () => {
     for (let i = 0; i < 10; i++) await citizen(`Message ${String(i)}`)
-    await expect(citizen('One more')).rejects.toThrow('has not answered')
-    await office({ ready: 'wait' })
+    await expect(citizen('One more')).rejects.toThrow('has not read it')
+    await office(null)
     await citizen('Thank you')
-    expect(await talk()).toHaveLength(12)
+    expect(await talk()).toHaveLength(11)
   })
 
   it('keep waiting for words that came while the office read the ones before', async () => {
@@ -142,10 +179,19 @@ describe('is the problem solved?', () => {
   it('tells the office at once when it is not', async () => {
     await db.doc('reports/r1').update({ status: 'closed' })
     await citizen('The road is still blocked', { isSolved: false })
-    expect((await report())?.citizen).toMatchObject({ waits: true, isNotSolved: true })
+    expect((await report())?.citizen).toMatchObject({ waits: true, notSolved: ['r1'] })
     expect((await talk())[0]?.isSolved).toBe(false)
     await citizen('Please hurry')
-    expect((await report())?.citizen).toMatchObject({ isNotSolved: true })
+    expect((await report())?.citizen).toMatchObject({ notSolved: ['r1'] })
+    await citizen('It is solved', { isSolved: true })
+    expect(await report()).not.toHaveProperty('citizen')
+  })
+
+  it('can still be said by somebody who wrote too much', async () => {
+    for (let i = 0; i < 10; i++) await citizen(`Message ${String(i)}`)
+    await db.doc('reports/r1').update({ status: 'closed' })
+    await citizen('No, not yet', { isSolved: false })
+    expect((await report())?.citizen).toMatchObject({ notSolved: ['r1'] })
   })
 
   it('does not ring for good news', async () => {
@@ -182,5 +228,6 @@ describe('who may write', () => {
   it('is nobody after the citizen took the report back', async () => {
     await db.doc('reports/r1').update({ status: 'cancelled' })
     await expect(citizen('Hi')).rejects.toThrow('took this report back')
+    await expect(office({ ready: 'hurt' })).rejects.toThrow('took this report back')
   })
 })

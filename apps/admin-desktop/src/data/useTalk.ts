@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { collection, documentId, query, where } from 'firebase/firestore'
-import { talkOf, type TalkMessage } from '@bantayog/shared-validators'
+import { talkOf, unreadOf, type TalkMessage } from '@bantayog/shared-validators'
 import { db } from '../app/firebase'
 import type { Incident } from '../lib/incidents'
 import { useLiveQuery } from './useLiveQuery'
@@ -9,8 +9,8 @@ export interface Talk {
   messages: TalkMessage[]
   /** They reported with their own phone, so they can read what we write. */
   hasApp: boolean
-  /** What they wrote, and nobody here has read yet. */
-  isNew: boolean
+  /** What they wrote, and nobody here has read yet. "Yes, it is solved" needs nobody. */
+  unread: TalkMessage[]
   /** When the newest words on this screen were written. */
   readUpTo: number
 }
@@ -22,10 +22,7 @@ function toTalk(_: string, { talk, officeSeenAt, takenBy }: Record<string, unkno
     messages,
     readUpTo: messages.at(-1)?.at ?? 0,
     hasApp: takenBy === undefined,
-    // "Yes, it is solved" needs nobody.
-    isNew: messages.some(
-      ({ from, at, isSolved }) => from === 'citizen' && at > seenAt && isSolved !== true,
-    ),
+    unread: unreadOf(messages, seenAt).filter(({ isSolved }) => isSolved !== true),
   }
 }
 

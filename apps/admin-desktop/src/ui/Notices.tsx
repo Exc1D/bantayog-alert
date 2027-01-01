@@ -13,7 +13,7 @@ import { failure } from '../lib/words'
 
 export interface Notice {
   id: number
-  kind: 'done' | 'failed' | 'waiting' | 'heard'
+  kind: 'done' | 'failed' | 'waiting' | 'heard' | 'warned'
   text: string
   /** The way back, or the step that is easily forgotten. `done` is what it says after. */
   undo?: { label: string; run: () => Promise<unknown>; done?: string }
@@ -26,6 +26,8 @@ interface Notices {
   failed: (err: unknown) => void
   /** Not known yet. Stays until the answer replaces it. */
   waiting: (text: string) => void
+  /** It is done, but not all of it worked. Stays until it is read. */
+  warned: (text: string) => void
   /** Somebody outside answered. Stays until it is read, and never hides a failure. */
   heard: (text: string, at?: string) => void
 }
@@ -50,6 +52,7 @@ const NOTICE = {
   done: { Icon: Check, tone: 'text-good', edge: 'border-good/60' },
   failed: { Icon: AlertTriangle, tone: 'text-alarm', edge: 'border-alarm' },
   waiting: { Icon: HelpCircle, tone: 'text-warn', edge: 'border-warn' },
+  warned: { Icon: AlertTriangle, tone: 'text-warn', edge: 'border-warn' },
   heard: { Icon: Eye, tone: 'text-info', edge: 'border-info' },
 }
 
@@ -88,6 +91,9 @@ export function NoticesProvider({ children }: { children: ReactNode }) {
       failed,
       waiting: (text) => {
         show({ kind: 'waiting', text })
+      },
+      warned: (text) => {
+        show({ kind: 'warned', text })
       },
       heard: (text, at) => {
         const next: Notice = {

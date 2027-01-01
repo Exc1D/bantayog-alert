@@ -35,6 +35,7 @@ import { Button, Dialog, DialogButtons, Select, TextArea, Tick } from '../../ui/
 import { usePaused } from '../../ui/usePaused'
 import { useWindow } from '../../ui/useWindow'
 import { NobodyThere } from './AgencyLine'
+import { UnreadWords } from './CitizenWords'
 import { PlaceNotSure } from './PlaceNotSure'
 
 interface Props {
@@ -95,9 +96,11 @@ export function NotRealDialog({ incident, onClose }: Props) {
   if (isOver) return null
   return (
     <Dialog title="Mark this report as not real?" onClose={onClose}>
+      <UnreadWords incident={incident} />
       <Options name="Why?" options={NOT_REAL} value={reason} onChange={setReason} />
       <p className="mt-3 text-[14px] text-warn">
-        The citizen will see that the report was not confirmed. You can open it again.
+        The citizen sees that you could not confirm it, and can still write to you. You can open it
+        again.
       </p>
       <DialogButtons missing={!reason && 'Choose why first.'}>
         <Button onClick={onClose}>Go back</Button>
@@ -641,6 +644,7 @@ export function CloseDialog({ incident, onClose }: Props) {
   if (isOver) return null
   return (
     <Dialog title="Close this incident?" onClose={onClose}>
+      <UnreadWords incident={incident} />
       <TextArea
         label={finished ? 'Note for the record (optional)' : 'Why is it over?'}
         placeholder={finished ? 'Fire out. Nobody hurt.' : 'Team called in: fire out, nobody hurt.'}

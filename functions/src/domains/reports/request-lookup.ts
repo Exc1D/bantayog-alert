@@ -48,8 +48,9 @@ export interface RequestLookupResult {
   municipalityLabel: string
   /** When each status was reached, oldest first. Lets the citizen see "Seen at 14:02". */
   history: StatusHistoryEntry[]
-  /** What the office and the citizen wrote, oldest first. Only the tracking screen asks. */
-  talk: TalkMessage[]
+  /** What the office and the citizen wrote, oldest first. Only the tracking screen asks.
+   *  Left out when it could not be read. */
+  talk?: TalkMessage[]
   /** When the office last read or answered it. */
   officeSeenAt?: number
 }
@@ -123,7 +124,16 @@ async function readTalk(
   db: Firestore,
   reportId: string,
 ): Promise<Pick<RequestLookupResult, 'talk' | 'officeSeenAt'>> {
-  const known = (await db.collection('report_private').doc(reportId).get()).data()
+  const snap = await db
+    .collection('report_private')
+    .doc(reportId)
+    .get()
+    .catch((err: unknown) => {
+      console.error('[requestLookup] could not read what was written', err)
+    })
+  // Left out, the phone keeps what it has. An empty list would say that nobody wrote.
+  if (!snap) return {}
+  const known = snap.data()
   const seen: unknown = known?.officeSeenAt
   return {
     talk: talkOf(known?.talk).map(({ noRing: _, ...message }) => message),
@@ -196,7 +206,7 @@ export async function requestLookupImpl(input: RequestLookupInput): Promise<Requ
   const [history, words] = includeHistory
     ? await Promise.all([
         withTimeout(readStatusHistory(input.db, reportId), HISTORY_READ_TIMEOUT_MS, []),
-        readTalk(input.db, reportId),
+        withTimeout(readTalk(input.db, reportId), HISTORY_READ_TIMEOUT_MS, {}),
       ])
     : [[], { talk: [] }]
 
