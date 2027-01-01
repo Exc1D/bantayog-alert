@@ -83,8 +83,8 @@ describe('statusMeta', () => {
     expect(statusMeta('cancelled').label).toBe('Cancelled')
   })
 
-  it('returns Cancelled for cancelled_false_report', () => {
-    expect(statusMeta('cancelled_false_report').label).toBe('Cancelled')
+  it('returns Not accepted for cancelled_false_report', () => {
+    expect(statusMeta('cancelled_false_report').label).toBe('Not accepted')
   })
 
   it('returns Merged for merged_as_duplicate', () => {

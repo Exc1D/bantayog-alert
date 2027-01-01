@@ -32,7 +32,7 @@ describe('buildTrackingTimeline', () => {
     ['resolved', 'addressed', ['received', 'being_reviewed', 'response_coordinated']],
     ['closed', 'addressed', ['received', 'being_reviewed', 'response_coordinated']],
     ['cancelled', 'addressed', ['received']],
-    ['cancelled_false_report', 'addressed', ['received']],
+    ['cancelled_false_report', 'not_accepted', ['received', 'being_reviewed']],
     ['merged_as_duplicate', 'addressed', ['received', 'being_reviewed']],
   ] as const)(
     'maps %s to %s without marking a later stage reached',
