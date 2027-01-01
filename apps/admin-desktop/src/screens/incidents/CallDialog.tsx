@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useBlocker, useNavigate } from 'react-router-dom'
 import { MAX_LANDMARK } from '@bantayog/shared-validators'
-import { logCall } from '../../data/actions'
+import { joinReports, logCall } from '../../data/actions'
 import type { IdempotencyKey } from '../../services/callables'
 import { useLive } from '../../data/LiveData'
 import { BARANGAYS_BY_MUNICIPALITY } from '../../lib/declare-alert-options'
@@ -9,7 +9,7 @@ import type { Place, Severity } from '../../lib/incidents'
 import { DANGER_OPTIONS, KIND_OPTIONS, toDanger, toKind, type Kind } from '../../lib/kinds'
 import { TOWNS, type Scope } from '../../lib/scope'
 import { isUnknown } from '../../lib/words'
-import { useAction } from '../../ui/Notices'
+import { useAction, useNotices } from '../../ui/Notices'
 import { Button, Dialog, DialogButtons, Field, Select, TextArea, TickRow } from '../../ui/ui'
 import { toMobile } from '../people/person'
 import { countOf, HOW_MANY_MISSING, InDanger, isCount, type PeopleThere } from './InDanger'
@@ -190,18 +190,102 @@ function useAskBeforeLeaving(isWritten: boolean) {
   }, [isWritten])
 }
 
-/** The same call keeps its key, so pressing Save again can never write it down twice. */
+type WholeCall = Call & { kind: Kind; danger: Severity }
+
+interface Saved {
+  reportId: string
+  /** The server would not make them one, so somebody has to. */
+  isTwice: boolean
+}
+
+const WRITTEN_TWICE =
+  'This call was written down twice. Open the other one and press “Same as another”.'
+
+const isJoined = (keep: string, others: string[]): Promise<boolean> =>
+  joinReports(keep, others).then(
+    () => true,
+    (err: unknown) => {
+      console.warn('[call] written down twice', err)
+      return false
+    },
+  )
+
+/**
+ * The same call keeps its key, so pressing Save again can never write it down twice.
+ * If the words changed after an answer was lost, the first one may be an incident
+ * already. Then the two become one: two teams must not go to one roof.
+ */
 function useSaveCall() {
-  const tried = useRef<{ call: Call; key: IdempotencyKey } | null>(null)
-  return async (call: Call & { kind: Kind; danger: Severity }): Promise<string> => {
-    const before = tried.current
-    const key = before && isSame(before.call, call) ? before.key : crypto.randomUUID()
-    tried.current = { call, key }
-    try {
-      return (await logCall(toSend(call), key)).reportId
-    } catch (err) {
-      throw isUnknown(err) ? new Error('The call may be saved', { cause: err }) : err
+  const tried = useRef<{ call: WholeCall; key: IdempotencyKey }[]>([])
+  const saveAll = async (): Promise<Saved> => {
+    const saved: string[] = []
+    for (const one of [...tried.current]) {
+      try {
+        saved.push((await logCall(toSend(one.call), one.key)).reportId)
+      } catch (err) {
+        if (isUnknown(err)) throw new Error('The call may be saved', { cause: err })
+        // The server said no, so this one is not written down.
+        tried.current = tried.current.filter((other) => other !== one)
+        if (saved.length === 0 && tried.current.length === 0) throw err
+      }
     }
+    const last = saved.pop() ?? ''
+    return { reportId: last, isTwice: saved.length > 0 && !(await isJoined(last, saved)) }
+  }
+  return (call: WholeCall): Promise<Saved> => {
+    if (!tried.current.some((one) => isSame(one.call, call))) {
+      tried.current = [...tried.current, { call, key: crypto.randomUUID() }]
+    }
+    return saveAll()
+  }
+}
+
+/**
+ * A phone throws pages away to save memory. What was written stays in this tab only,
+ * for this person only, because there is a caller's number in it.
+ */
+function useDraft(uid: string, empty: Call) {
+  const key = `call:${uid}`
+  const [draft] = useState(() => {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(key) ?? 'null') as Partial<Call> | null
+      return saved && { ...empty, ...saved }
+    } catch (err) {
+      console.warn('[call] could not read what was written', err)
+      return null
+    }
+  })
+  const keep = useCallback(
+    (call: Call | null) => {
+      try {
+        if (call) sessionStorage.setItem(key, JSON.stringify(call))
+        else sessionStorage.removeItem(key)
+      } catch (err) {
+        console.warn('[call] could not keep what was written', err)
+      }
+    },
+    [key],
+  )
+  return { draft, keep }
+}
+
+function useCallForm(scope: Scope) {
+  const [empty] = useState(() => blank(scope))
+  const { draft, keep } = useDraft(scope.uid, empty)
+  const [call, setCall] = useState(draft ?? empty)
+  return {
+    call,
+    set: (change: Partial<Call>) => {
+      const next = { ...call, ...change }
+      setCall(next)
+      keep(next)
+    },
+    isWritten: !isSame(call, empty),
+    /** From before the page was thrown away. */
+    isOld: draft !== null,
+    forget: () => {
+      keep(null)
+    },
   }
 }
 
@@ -226,18 +310,14 @@ export function CallDialog({ onClose }: { onClose: () => void }) {
   const { scope } = useLive()
   const navigate = useNavigate()
   const [busy, run] = useAction()
-  const [empty] = useState(() => blank(scope))
-  const [call, setCall] = useState(empty)
+  const notices = useNotices()
+  const { call, set, isWritten, isOld, forget } = useCallForm(scope)
   const [isLeaving, setLeaving] = useState(false)
-  const isWritten = !isSame(call, empty)
   useAskBeforeLeaving(isWritten)
   const isSaved = useRef(false)
   // The Back button of a phone would take the form and every word in it along.
   const way = useBlocker(() => isWritten && !isSaved.current)
   const saveCall = useSaveCall()
-  const set = (change: Partial<Call>) => {
-    setCall({ ...call, ...change })
-  }
   const missing = whatIsMissing(call)
   const leave = () => {
     if (isWritten) setLeaving(true)
@@ -247,20 +327,23 @@ export function CallDialog({ onClose }: { onClose: () => void }) {
   const save = async () => {
     const { kind, danger } = call
     if (!kind || !danger) return
-    let reportId = ''
-    const ok = await run(async () => {
-      reportId = await saveCall({ ...call, kind, danger })
+    let saved: Saved | undefined
+    await run(async () => {
+      saved = await saveCall({ ...call, kind, danger })
     }, 'Written down.')
-    if (!ok) return
+    if (!saved) return
+    if (saved.isTwice) notices.failed(WRITTEN_TWICE)
     isSaved.current = true
+    forget()
     onClose()
-    void navigate(`/incidents/${reportId}`)
+    void navigate(`/incidents/${saved.reportId}`)
   }
 
   if (isLeaving || way.state === 'blocked') {
     return (
       <ThrowAway
         onThrow={() => {
+          forget()
           onClose()
           way.proceed?.()
         }}
@@ -274,6 +357,7 @@ export function CallDialog({ onClose }: { onClose: () => void }) {
   return (
     <Dialog title="Write down a call" onClose={leave} isKept>
       <div className="space-y-4">
+        {isOld && <p className="font-semibold text-info">You had written this before.</p>}
         {/* First what is lost when the line drops: how to call back, and where to go. */}
         <Field
           label="Their mobile number"

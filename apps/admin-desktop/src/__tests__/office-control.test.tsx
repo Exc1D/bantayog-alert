@@ -73,6 +73,7 @@ afterEach(() => {
 beforeEach(() => {
   call.mockReset().mockResolvedValue({ reportId: 'i1' })
   data.lists = {}
+  sessionStorage.clear()
   data.citizen = { displayName: 'Rosa Diaz' }
 })
 
@@ -149,6 +150,50 @@ describe('writing down a call', () => {
     const keys = sent('logCall').map((one) => (one as { idempotencyKey: string }).idempotencyKey)
     expect(keys[0]).toEqual(expect.any(String))
     expect(new Set(keys).size).toBe(1)
+  })
+
+  it('becomes one incident when the words changed after the answer was lost', async () => {
+    const { user, router } = await writeDown()
+    await user.selectOptions(screen.getByLabelText('What happened?'), 'flood')
+    await user.selectOptions(screen.getByLabelText('How bad is it?'), 'high')
+    await user.type(screen.getByLabelText('What did they say?'), 'On the roof')
+    vi.useFakeTimers({ shouldAdvanceTime: true, advanceTimeDelta: 500 })
+    call.mockRejectedValue(Object.assign(new Error('x'), { code: 'functions/unavailable' }))
+    await user.click(await button('Save and open it'))
+    expect(await screen.findByText(/It will not be written down twice/)).toBeVisible()
+    vi.useRealTimers()
+    call.mockImplementation((name, payload) =>
+      Promise.resolve(
+        name === 'logCall'
+          ? { reportId: (payload as { description: string }).description }
+          : { success: true },
+      ),
+    )
+    await user.type(screen.getByLabelText('What did they say?'), ' with a baby')
+    await user.click(await button('Save and open it'))
+    await waitFor(() => {
+      expect(sent('mergeDuplicates')).toEqual([
+        expect.objectContaining({
+          primaryReportId: 'On the roof with a baby',
+          duplicateReportIds: ['On the roof'],
+        }),
+      ])
+    })
+    await waitFor(() => {
+      expect(decodeURI(router.state.location.pathname)).toBe('/incidents/On the roof with a baby')
+    })
+  })
+
+  it('is still there after the phone threw the page away', async () => {
+    data.live = live(TOWN, {})
+    const kept = { said: 'Water to the knee', landmark: 'School' }
+    sessionStorage.setItem('call:a', JSON.stringify(kept))
+    const { user } = open('/incidents')
+    await user.click(await button('Write down a call'))
+    expect(screen.getByLabelText('What did they say?')).toHaveValue('Water to the knee')
+    await user.click(await button('Go back'))
+    await user.click(await button('Throw it away'))
+    expect(sessionStorage.getItem('call:a')).toBeNull()
   })
 
   it('asks before the Back button takes what was written along', async () => {

@@ -185,6 +185,16 @@ describe('SOS and backup', () => {
     expect(kinds({ teams: [team({ ...told, handledAt: NOW + 1 })] })).toEqual([])
   })
 
+  it('still shows what a team asked for after it had to leave', () => {
+    const left = team({
+      ...{ status: 'unable_to_complete', sentAt: NOW - 60 * MIN },
+      ...{ backupAt: NOW - 30 * MIN, changedAt: NOW },
+    })
+    expect(kinds({ teams: [left] })).toEqual(['backup', 'could_not_finish'])
+    const next = team({ dispatchId: 'd2', sentAt: NOW + 1 })
+    expect(kinds({ teams: [left, next] })).toEqual([])
+  })
+
   it('ends a call for backup once someone was sent after it', () => {
     const asking = team({ status: 'on_scene', backupAt: NOW })
     expect(kinds({ teams: [asking, team({ dispatchId: 'd2', sentAt: NOW - MIN })] })).toEqual([

@@ -3,8 +3,10 @@ import { useNavigate } from 'react-router-dom'
 import {
   Building2,
   Camera,
+  ListChecks,
   LogOut,
   Megaphone,
+  Radio,
   Search,
   User,
   Video,
@@ -15,7 +17,14 @@ import { useLook, useNames } from '../data/useLook'
 import { useNow } from '../data/useNow'
 import { useFocusTrap } from '../hooks/useFocusTrap'
 import { matches } from '../lib/find'
-import { agencyCode, byDanger, hasCamera } from '../lib/incidents'
+import {
+  agencyCode,
+  byDanger,
+  hasCamera,
+  type HelpRequest,
+  type Team,
+  type What,
+} from '../lib/incidents'
 import { TOWNS, townName } from '../lib/scope'
 import { GROUPS } from '../lib/troubles'
 import { DANGER, ago, phoneNumber, placeLine, typeName } from '../lib/words'
@@ -93,8 +102,28 @@ function useEyes(): Found[] {
   }, [teams, responders, names, navigate, now])
 }
 
+interface Case {
+  incidentId: string
+  incident: What
+  when: string
+  said: string
+}
+
+/** What an agency works on: the town asked for help, or sent their people without asking. */
+function casesOf(teams: Team[], requests: HelpRequest[], now: number): Case[] {
+  const sent = teams.flatMap(({ incident, incidentId, sentAt }): Case[] =>
+    incident ? [{ incident, incidentId, when: `Sent ${ago(sentAt, now)}`, said: '' }] : [],
+  )
+  const asked = requests.flatMap(({ incident, incidentId, createdAt }): Case[] => {
+    if (!incident) return []
+    const when = `Asked ${ago(createdAt, now)}`
+    return [{ incident, incidentId, when, said: incident.description }]
+  })
+  return [...new Map([...sent, ...asked].map((one) => [one.incidentId, one])).values()]
+}
+
 function useEverything(onSignOut: () => void): Found[] {
-  const { scope, incidents, responders, agencies, requests } = useLive()
+  const { scope, incidents, teams, responders, agencies, requests } = useLive()
   const { warnPublic } = useOffice()
   const navigate = useNavigate()
   const now = useNow(60_000)
@@ -116,14 +145,18 @@ function useEverything(onSignOut: () => void): Found[] {
         kind: 'Go to',
         title: 'Warn the public',
         detail: 'Send a warning to citizens',
-        words: 'warn public alert declare warning evacuate',
+        words: 'warn public alert declare warning evacuate lumikas babala',
         icon: Megaphone,
         open: () => {
           warnPublic()
         },
       })
       const sections = [
-        ['shelters', 'Where people can go', 'evacuation centers shelters open full school gym'],
+        [
+          'shelters',
+          'Where people can go',
+          'evacuation centers shelters open full school gym lumikas evacuate',
+        ],
         ['hotline', 'Phone numbers', 'town hotline emergency contact police fire hospital'],
         ['posts', 'Community posts', 'hide post feed author'],
         ['warnings', 'Warnings sent', 'alerts retire'],
@@ -146,6 +179,29 @@ function useEverything(onSignOut: () => void): Found[] {
       detail: 'Open the person, then “Account”',
       words: 'pause stop remove block account responder password',
       open: go('/responders'),
+    })
+    pages.push({
+      ...{ key: 'add', kind: 'Go to', icon: User, title: 'Add a responder' },
+      detail: 'On the page Responders',
+      words: 'add new responder person team member account create',
+      open: go('/responders'),
+    })
+    pages.push({
+      ...{
+        key: 'radio',
+        kind: 'Go to',
+        icon: Radio,
+        title: 'Write down what a team said by radio',
+      },
+      detail: 'Open the incident. It stands with the team',
+      words: 'radio walkie team said yes no arrived finished done need more help cannot',
+      open: go('/incidents'),
+    })
+    pages.push({
+      ...{ key: 'finished', kind: 'Go to', icon: ListChecks, title: 'Finished incidents' },
+      detail: 'At the end of the list, “Show finished incidents”',
+      words: 'finished closed done old incidents history spreadsheet',
+      open: go('/incidents'),
     })
     pages.push({
       key: 'out',
@@ -174,21 +230,15 @@ function useEverything(onSignOut: () => void): Found[] {
     })
     const asked: Found[] =
       scope.level === 'agency'
-        ? requests.flatMap(({ incident, incidentId, createdAt }) =>
-            incident
-              ? [
-                  {
-                    key: incidentId,
-                    kind: 'Incidents',
-                    title: `${typeName(incident.type)}, ${placeLine(incident)}`,
-                    detail: `${DANGER[incident.severity]} · Asked ${ago(createdAt, now)}`,
-                    words: `${typeName(incident.type)} ${placeLine(incident)} ${incident.landmark ?? ''} ${incident.description}`,
-                    icon: { type: incident.type, severity: incident.severity },
-                    open: go(`/incidents/${incidentId}`),
-                  },
-                ]
-              : [],
-          )
+        ? casesOf(teams, requests, now).map(({ incident, incidentId, when, said }) => ({
+            key: incidentId,
+            kind: 'Incidents',
+            title: `${typeName(incident.type)}, ${placeLine(incident)}`,
+            detail: `${DANGER[incident.severity]} · ${when}`,
+            words: `${typeName(incident.type)} ${placeLine(incident)} ${incident.landmark ?? ''} ${said}`,
+            icon: { type: incident.type, severity: incident.severity },
+            open: go(`/incidents/${incidentId}`),
+          }))
         : []
     const people: Found[] = responders.map((responder) => {
       const code = agencyCode(agencies.get(responder.agencyId), responder.agencyId)
@@ -229,7 +279,19 @@ function useEverything(onSignOut: () => void): Found[] {
           }))
         : []
     return [...open, ...asked, ...people, ...towns, ...pages, ...offices]
-  }, [scope, incidents, look, responders, agencies, requests, now, navigate, warnPublic, onSignOut])
+  }, [
+    scope,
+    incidents,
+    teams,
+    look,
+    responders,
+    agencies,
+    requests,
+    now,
+    navigate,
+    warnPublic,
+    onSignOut,
+  ])
 }
 
 export default function SearchBox({

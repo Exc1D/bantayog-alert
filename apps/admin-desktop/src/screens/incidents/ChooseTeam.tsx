@@ -79,7 +79,8 @@ function ChoiceTags({
       {before && <Tag tone="warn">{teamStatus(before)}</Tag>}
       {!responder.canReceiveAlerts && (
         <Tag tone="warn">
-          <PhoneCall size={13} aria-hidden="true" /> Call them too
+          <PhoneCall size={13} aria-hidden="true" />{' '}
+          {responder.isNew ? 'Never used the app. Call them' : 'Call them too'}
         </Tag>
       )}
     </span>

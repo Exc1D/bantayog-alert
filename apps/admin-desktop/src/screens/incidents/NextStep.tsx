@@ -41,7 +41,7 @@ import {
 } from '../../lib/words'
 import { Button, Tag, TextArea, Tick, type Tone } from '../../ui/ui'
 import { useAction } from '../../ui/Notices'
-import { NobodyThere } from './AgencyLine'
+import { CallAgency, NobodyThere } from './AgencyLine'
 import { CallResponder, CallSilent } from './CallResponder'
 import { ChooseTeam, useChoices } from './ChooseTeam'
 import type { Ask } from './IncidentWindow'
@@ -141,6 +141,7 @@ function AskedAgencies({ incidentId, teams }: { incidentId: string; teams: Team[
             {requestState(request, now) === 'pending' && (
               <NobodyThere agencyId={request.agencyId} />
             )}
+            {requestState(request, now) === 'expired' && <CallAgency agencyId={request.agencyId} />}
           </li>
         )
       })}

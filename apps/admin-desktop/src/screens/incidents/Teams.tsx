@@ -159,10 +159,12 @@ function TeamNow({ team, late }: { team: Team; late: boolean }) {
 }
 
 function TeamWarnings({ team }: { team: Team }) {
+  const need = team.backupAt !== undefined && team.backupReason
+  if (team.status === 'unable_to_complete' && need) return <Warning>They needed: “{need}”</Warning>
   if (!isWorking(team)) return null
   return (
     <>
-      {team.backupAt !== undefined && <Warning>They need: “{team.backupReason}”</Warning>}
+      {need && <Warning>They need: “{need}”</Warning>}
       {isWaitingForAnswer(team) && !team.alertReached && (
         <Warning>The alert did not reach their phone. Call them.</Warning>
       )}

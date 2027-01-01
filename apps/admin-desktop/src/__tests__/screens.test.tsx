@@ -744,6 +744,16 @@ describe('town admin', () => {
     expect(await screen.findByText('Responder cel is ready to go.')).toBeVisible()
   })
 
+  it('finds what an agency was sent to without being asked', async () => {
+    const about = { type: 'flood', severity: 'high', town: 'Daet', barangay: 'Lag-on' } as const
+    data.live = live(AGENCY, { teams: [team({ incident: about })] })
+    const { user } = open('/responders')
+    await user.click(await button(/^Find/))
+    const dialog = within(await screen.findByRole('dialog'))
+    await user.type(dialog.getByRole('combobox'), 'lag-on')
+    expect(dialog.getByRole('option', { name: /Flood, Lag-on, Daet/ })).toBeVisible()
+  })
+
   it('finds an incident by what the citizen wrote', async () => {
     data.live = live(TOWN, { incidents: [incident()] })
     const { user } = open('/responders')

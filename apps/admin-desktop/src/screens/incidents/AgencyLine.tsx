@@ -17,6 +17,21 @@ function useNobodyThere(agencyId: string, short: string): string | null {
     : `Nobody at ${short} has this app open. Last seen ${ago(seen, now)}.`
 }
 
+/** Whoever did not answer on the screen may still pick up the phone. */
+export function CallAgency({ agencyId }: { agencyId: string }) {
+  const agency = useLive().agencies.get(agencyId)
+  if (!agency?.phone) return null
+  return (
+    <a
+      href={`tel:${agency.phone.replace(/[^+\d]/g, '')}`}
+      className="tnum inline-flex min-h-11 items-center gap-2 rounded-lg border border-line bg-raised px-3 font-semibold hover:bg-[#263043]"
+    >
+      <Phone size={16} className="shrink-0" aria-hidden="true" />
+      Call {agencyCode(agency, agencyId)} <span className="whitespace-nowrap">{agency.phone}</span>
+    </a>
+  )
+}
+
 /** A request on an empty desk helps nobody: whoever asks has to know that, and whom to call. */
 export function NobodyThere({ agencyId }: { agencyId: string }) {
   const agency = useLive().agencies.get(agencyId)
@@ -32,15 +47,9 @@ export function NobodyThere({ agencyId }: { agencyId: string }) {
           ? 'Call them too.'
           : 'No number is saved for them. Reach them by radio. The province can add the number under Offices.'}
       </p>
-      {phone && (
-        <a
-          href={`tel:${phone.replace(/[^+\d]/g, '')}`}
-          className="tnum mt-2 inline-flex min-h-11 items-center gap-2 rounded-lg border border-line bg-raised px-3 font-semibold hover:bg-[#263043]"
-        >
-          <Phone size={16} className="shrink-0" aria-hidden="true" />
-          Call {short} <span className="whitespace-nowrap">{phone}</span>
-        </a>
-      )}
+      <div className="mt-2 empty:hidden">
+        <CallAgency agencyId={agencyId} />
+      </div>
     </div>
   )
 }
