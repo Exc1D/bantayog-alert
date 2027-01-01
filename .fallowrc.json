@@ -2,10 +2,12 @@
   "entry": [
     "apps/citizen-pwa/public/sw.js",
     "apps/admin-desktop/public/sw.js",
+    "apps/responder-app/public/sw.js",
     "e2e-tests/k6/scenarios/*.js",
     "e2e-tests/k6/seed.ts",
     "functions/scripts/*.ts",
     "scripts/**/*.ts"
   ],
+  "ignoreDependencies": ["@capacitor/android"],
   "ignorePatterns": ["functions/lib/**", "lib/**", "packages/**/lib/**", "functions-dist/**"]
 }

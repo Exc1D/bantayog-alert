@@ -178,6 +178,44 @@ describe('requestBackupCore', () => {
     })
   })
 
+  itif(available)('counts also when it gets here after the end of the job', async () => {
+    const ask = (status: string) => {
+      const dispatchId = `late-${status}`
+      const seed = { env: testEnv!, dispatchId, reportId: 'report-5', responderUid: 'r1', status }
+      return seedDispatchActive(seed).then(() =>
+        testEnv!.withSecurityRulesDisabled(async (ctx) => {
+          await requestBackupCore(ctx.firestore() as unknown as Firestore, {
+            ...{ dispatchId, reason: 'Ambulance', idempotencyKey: crypto.randomUUID() },
+            actor: { uid: 'r1', claims: { role: 'responder', municipalityId: 'daet' } },
+            now: Timestamp.now(),
+          })
+        }),
+      )
+    }
+    for (const over of ['resolved', 'cancelled', 'superseded', 'unable_to_complete']) {
+      await expect(ask(over)).resolves.toBeUndefined()
+    }
+    await expect(ask('declined')).rejects.toMatchObject({ code: 'FAILED_PRECONDITION' })
+  })
+
+  itif(available)('opens a closed incident again, so that somebody can be sent', async () => {
+    const seed = { dispatchId: 'late', reportId: 'report-6', responderUid: 'r1' }
+    await seedDispatchActive({ env: testEnv!, ...seed, status: 'cancelled' })
+    await testEnv!.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore() as unknown as Firestore
+      await db.collection('reports').doc('report-6').set({ status: 'closed' })
+      await requestBackupCore(db, {
+        ...{ dispatchId: 'late', reason: 'Ambulance', idempotencyKey: crypto.randomUUID() },
+        actor: { uid: 'r1', claims: { role: 'responder', municipalityId: 'daet' } },
+        now: Timestamp.now(),
+      })
+      const read = async (path: string) => (await db.doc(path).get()).data()
+      expect(await read('reports/report-6')).toMatchObject({ status: 'reopened' })
+      // Every list of the office finds it by this, although the team is off the job.
+      expect(await read('dispatches/late')).toMatchObject({ helpOpen: true })
+    })
+  })
+
   itif(available)('is idempotent on same key', async () => {
     await seedDispatchActive({
       env: testEnv!,

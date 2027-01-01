@@ -45,6 +45,7 @@ describe('telemetry-client', () => {
       },
     )
     const clearWatch = vi.fn()
+    const onRefused = vi.fn()
     const originalGeolocation = navigator.geolocation
     Object.defineProperty(navigator, 'geolocation', {
       value: { watchPosition, clearWatch, getCurrentPosition: vi.fn() },
@@ -54,8 +55,9 @@ describe('telemetry-client', () => {
     const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
 
     try {
-      const stop = await startTracking('dispatch-1', vi.fn())
+      const stop = await startTracking(vi.fn(), onRefused)
       await stop()
+      expect(onRefused).toHaveBeenCalled()
 
       expect(consoleWarn).toHaveBeenCalledWith(
         '[telemetry-client] web geolocation unavailable:',

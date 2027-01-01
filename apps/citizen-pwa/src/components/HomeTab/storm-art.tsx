@@ -1,5 +1,4 @@
-import { levelOfSky, type SignalLevel } from '../../lib/wind-signal.js'
-import type { Palette } from './TownScene.js'
+import { levelOfSky, type SignalLevel, type Palette } from '@bantayog/shared-ui/sky'
 
 // What the wind of each PAGASA signal does, drawn from the Beaufort forces the
 // signals stand for: 1 is force 6 to 7 (whole trees sway), 2 is force 8 to 9

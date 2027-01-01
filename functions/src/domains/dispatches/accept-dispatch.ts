@@ -14,6 +14,7 @@ import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
 import { isAccountActive } from '../ops/admin-auth.js'
 import { getResponderCallableCorsOrigins } from '../shared/callable-config.js'
+import { isActiveTeamStatus } from './dispatch-scope.js'
 import { mirrorDispatchStatusToReportInTransaction } from '../reports/dispatch-report-mirror.js'
 
 export const acceptDispatchRequestSchema = z
@@ -30,6 +31,10 @@ export interface AcceptDispatchCoreDeps {
   actor: { uid: string }
   now: Timestamp
 }
+
+const isOver = (report?: { status?: ReportStatus }) =>
+  report?.status !== undefined && isTerminalReportStatus(report.status)
+const isAcceptedAlready = (status: string) => status !== 'pending' && isActiveTeamStatus(status)
 
 export async function acceptDispatchCore(
   db: Firestore,
@@ -70,6 +75,11 @@ export async function acceptDispatchCore(
         }
         const assignedTo = d.assignedTo
 
+        // Tapped again, because their screen did not hear that the first one arrived.
+        if (isAcceptedAlready(d.status)) {
+          return { status: 'accepted' as const, dispatchId: deps.dispatchId }
+        }
+
         // Guard: do not accept if the report is already terminal
         const reportId = d.reportId
         if (!reportId) {
@@ -77,14 +87,11 @@ export async function acceptDispatchCore(
         }
         const reportRef = db.collection('reports').doc(reportId)
         const reportSnap = await tx.get(reportRef)
-        if (reportSnap.exists) {
-          const report = reportSnap.data() as { status?: ReportStatus }
-          if (report.status && isTerminalReportStatus(report.status)) {
-            throw new BantayogError(
-              BantayogErrorCode.FAILED_PRECONDITION,
-              'Report is already in a terminal state',
-            )
-          }
+        if (isOver(reportSnap.data())) {
+          throw new BantayogError(
+            BantayogErrorCode.FAILED_PRECONDITION,
+            'Report is already in a terminal state',
+          )
         }
 
         if (d.status !== 'pending') {
@@ -110,6 +117,7 @@ export async function acceptDispatchCore(
         tx.update(dispatchRef, {
           status: 'accepted',
           acceptedAt: nowMillis,
+          statusUpdatedAt: nowMillis,
           lastStatusAt: nowMillis,
         })
 

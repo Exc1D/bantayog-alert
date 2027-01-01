@@ -1,0 +1,130 @@
+import '@testing-library/jest-dom/vitest'
+import { expect, it, vi } from 'vitest'
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
+
+const now = vi.hoisted(() => ({
+  me: null as object | null,
+  isKnown: true,
+  open: [] as object[],
+  sos: [] as object[],
+  photos: [] as object[],
+  line: 'live',
+  reach: 'yes',
+  setDuty: vi.fn(),
+  turnOn: vi.fn(),
+}))
+vi.mock('../data/Jobs', () => ({
+  useJobs: () => ({ uid: 'u', open: now.open, sos: now.sos, loose: [], line: now.line }),
+}))
+vi.mock('../data/Reach', () => ({ useReach: () => ({ state: now.reach, turnOn: now.turnOn }) }))
+vi.mock('../data/useMe', () => ({
+  useMe: () => ({ me: now.me, setDuty: now.setDuty, isKnown: now.isKnown }),
+}))
+vi.mock('../hooks/useOffice', () => ({ useOffice: () => ({ name: 'the office', phone: '1' }) }))
+vi.mock('../hooks/useOfficialAlerts', () => ({ useOfficialAlerts: () => ({ alerts: [] }) }))
+vi.mock('../job/JobScreen', () => ({ JobScreen: () => null }))
+vi.mock('./Frame', () => ({ Frame: ({ children }: { children: React.ReactNode }) => children }))
+
+const { NowPage } = await import('./NowPage')
+vi.mock('../data/photos', () => ({ usePhotos: () => now.photos }))
+const { backAt, lastTold } = await import('../data/seen-jobs')
+
+const ME = { townId: 'daet', duty: 'available' }
+function show(more: Partial<typeof now> = {}) {
+  Object.assign(
+    now,
+    { me: ME, isKnown: true, open: [], sos: [], photos: [], line: 'live', reach: 'yes' },
+    more,
+  )
+  return render(
+    <MemoryRouter>
+      <NowPage uid="u" />
+    </MemoryRouter>,
+  )
+}
+const title = () => screen.getByRole('heading', { level: 1 }).textContent
+
+it('says "you can be called" only when phone, line and office all say so', () => {
+  const cases: [Partial<typeof now>, string][] = [
+    [{}, 'You can be called'],
+    [{ me: null }, 'Checking…'],
+    [{ reach: 'checking' }, 'Checking…'],
+    [{ line: 'opening' }, 'Checking…'],
+    [{ line: 'lost' }, 'No signal'],
+    [{ reach: 'denied' }, 'This phone will not ring'],
+    [{ reach: 'not_asked' }, 'This phone will not ring yet'],
+    [{ reach: 'broken' }, 'This phone may not ring'],
+    [{ me: { ...ME, duty: 'off_duty' } }, 'You are off duty'],
+    [{ open: [{ now: 'stopped', waiting: [], refused: [] }] }, 'Not free yet'],
+  ]
+  for (const [more, words] of cases) {
+    const { unmount } = show(more)
+    expect(title()).toBe(words)
+    unmount()
+  }
+})
+
+it('does not say that the office cannot send them before the office knows', () => {
+  const me = { ...ME, duty: 'off_duty' }
+  const { unmount } = show({ me, isKnown: false, line: 'lost' })
+  expect(screen.getByRole('status')).toHaveTextContent('They can still send you')
+  unmount()
+  show({ me })
+  expect(screen.getByRole('status')).toHaveTextContent('The office cannot send you')
+})
+
+it('takes a break with a reason, and comes back with one tap', async () => {
+  const { unmount } = show()
+  await userEvent.click(screen.getByRole('button', { name: /can't be sent now/i }))
+  // Long enough to read the choices.
+  const later = performance.now() + 1_000
+  vi.spyOn(performance, 'now').mockReturnValue(later)
+  await userEvent.click(screen.getByRole('button', { name: 'My shift is over' }))
+  vi.restoreAllMocks()
+  expect(now.setDuty).toHaveBeenCalledWith('off_duty', 'My shift is over')
+  unmount()
+  show({ me: { ...ME, duty: 'off_duty' } })
+  await userEvent.click(screen.getByRole('button', { name: "I'm ready again" }))
+  expect(now.setDuty).toHaveBeenLastCalledWith('available')
+})
+
+it('offers a quiet minute after a job, and a game only on other days', () => {
+  const back = (at = Date.now()) => {
+    localStorage.setItem('bantayog.responder.' + backAt('u'), String(at))
+  }
+  const offer = () => {
+    const { unmount } = show()
+    const found = screen.queryByRole('button', { name: 'Take a breath' }) !== null
+    expect(screen.queryByRole('button', { name: 'Practice' }) === null).toBe(found)
+    unmount()
+    return found
+  }
+  expect(offer()).toBe(false)
+  back()
+  expect(offer()).toBe(true)
+  back(Date.now() - 3 * 3_600_000)
+  expect(offer()).toBe(false)
+})
+
+it('makes no jokes while an SOS is open', () => {
+  show({ sos: [{ id: 'j' }] })
+  expect(screen.queryByRole('button', { name: /Bantay/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Practice' })).toBeNull()
+})
+
+it('never says that the office has a photo that is still on this phone', () => {
+  const update = { kind: 'answer', words: 'Show it.', text: 'A photo', photoUploadId: 'p' }
+  localStorage.setItem(
+    'bantayog.responder.' + lastTold('u'),
+    JSON.stringify({ update, at: Date.now() }),
+  )
+  const photo = { id: 'p', uid: 'u', state: 'ready', at: Date.now() }
+  const { unmount } = show({ photos: [photo] })
+  expect(screen.queryByText(/The office has this/)).toBeNull()
+  expect(screen.getByText('A photo: Sending…')).toBeInTheDocument()
+  unmount()
+  show()
+  expect(screen.getByText(/The office has this/)).toBeInTheDocument()
+})

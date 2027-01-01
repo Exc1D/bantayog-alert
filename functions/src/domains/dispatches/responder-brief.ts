@@ -16,12 +16,14 @@ import {
  * What the assigned responder needs from the report but cannot read:
  * report_private and report_ops are admin-only by rules.
  *
- * lifeSafety and place are copied onto the dispatch. reporterPhone must not be: agency
- * admins can read dispatches. It goes through writeDispatchContact.
+ * lifeSafety and place are copied onto the dispatch. reporterPhone and callerWords must
+ * not be: agency admins can read dispatches. They go through writeDispatchContact.
  */
 export interface ResponderBrief {
   /** null: no number was given, or it was erased. */
   reporterPhone: string | null
+  /** What they wrote, for the team that goes. null like the number. */
+  callerWords: string | null
   lifeSafety?: DispatchLifeSafety
   place: ReportPlace
 }
@@ -32,10 +34,17 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
     : undefined
 }
 
-export function buildResponderBrief(privateData: unknown, opsData: unknown): ResponderBrief {
+const filled = (value: unknown) => (typeof value === 'string' && value ? value : undefined)
+
+export function buildResponderBrief(
+  privateData: unknown,
+  opsData: unknown,
+  reportData?: unknown,
+): ResponderBrief {
   const phone = msisdnPhSchema.safeParse(asRecord(privateData)?.contactPhone)
   const brief: ResponderBrief = {
     reporterPhone: phone.success ? phone.data : null,
+    callerWords: filled(asRecord(reportData)?.description)?.slice(0, 1_000) ?? null,
     place: placeFromOps(opsData),
   }
 
@@ -51,11 +60,12 @@ export async function readResponderBrief(
   db: Firestore,
   reportId: string,
 ): Promise<ResponderBrief> {
-  const [privateSnap, opsSnap] = await Promise.all([
+  const [privateSnap, opsSnap, reportSnap] = await Promise.all([
     tx.get(db.collection('report_private').doc(reportId)),
     tx.get(db.collection('report_ops').doc(reportId)),
+    tx.get(db.collection('reports').doc(reportId)),
   ])
-  return buildResponderBrief(privateSnap.data(), opsSnap.data())
+  return buildResponderBrief(privateSnap.data(), opsSnap.data(), reportSnap.data())
 }
 
 /** Who is coming and how to call them. */
@@ -64,8 +74,6 @@ export interface SentPerson {
   name?: string
   phone?: string
 }
-
-const filled = (value: unknown) => (typeof value === 'string' && value ? value : undefined)
 
 /**
  * Copied onto the dispatch, because whoever runs the incident must be able to
@@ -88,7 +96,7 @@ export async function readSentPerson(
 }
 
 /**
- * Stores the reporter's number where only the assigned responder can read it
+ * Stores the reporter's number and words where only the assigned responder can read it
  * (dispatch_contacts in firestore.rules). Always written, even without a
  * number: a repeat dispatch to the same responder reuses the dispatch ID and
  * must not keep an old one.
@@ -98,13 +106,14 @@ export function writeDispatchContact(
   db: Firestore,
   contact: { dispatchRef: DocumentReference; reportId: string; responderUid: string } & Pick<
     ResponderBrief,
-    'reporterPhone'
+    'reporterPhone' | 'callerWords'
   >,
 ): void {
   tx.set(db.collection('dispatch_contacts').doc(contact.dispatchRef.id), {
     reportId: contact.reportId,
     responderUid: contact.responderUid,
     phone: contact.reporterPhone,
+    words: contact.callerWords,
     schemaVersion: 1,
   })
 }
@@ -119,7 +128,7 @@ export function writeDispatchContact(
  * The landmark goes for the same reason: "in front of Nena's house". So do the
  * same words in every incident this report was ever joined into.
  *
- * The responder's copy of the callback number goes, including the one that
+ * The responder's copy of the callback number and of the words goes, including the one that
  * dispatches held before dispatch_contacts existed. The life-safety copy keeps
  * only its yes/no flags; lifeSafety stays an object because deployed responder
  * apps parse it as one.
@@ -128,7 +137,7 @@ export async function eraseReporterDetails(db: Firestore, reportId: string): Pro
   await eraseFromOps(db, reportId)
   await eraseFromHistory(db, reportId)
   const contacts = await db.collection('dispatch_contacts').where('reportId', '==', reportId).get()
-  for (const contact of contacts.docs) await contact.ref.update({ phone: null })
+  for (const contact of contacts.docs) await contact.ref.update({ phone: null, words: null })
   await eraseFromDispatches(db, reportId)
   await eraseFromRequests(db, reportId)
 }

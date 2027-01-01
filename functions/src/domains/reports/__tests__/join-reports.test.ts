@@ -230,6 +230,20 @@ describe('joining a worse report', () => {
   })
 })
 
+describe('what a team told us', () => {
+  test('is over when someone dealt with it, but not what they said after', async () => {
+    await seedReport('r1', { status: 'verified' })
+    await send()
+    await db.doc('dispatches/r1_res1').update({ told: { at: 7, words: ['We cannot find it'] } })
+    const heard = (toldAt: number) =>
+      markHandledCore(db, { kind: 'heard', id: 'r1_res1', toldAt, actor: ana, ...key() })
+    await expect(heard(6)).rejects.toThrow('told us more')
+    await heard(7)
+    expect(await team()).not.toHaveProperty('told')
+    expect(await team()).not.toHaveProperty('handledAt')
+  })
+})
+
 describe('telling the team', () => {
   test('is over when someone says they know, but not for news that came after', async () => {
     await seedReport('r1', { status: 'verified' })

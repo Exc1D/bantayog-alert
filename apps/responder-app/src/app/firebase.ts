@@ -55,9 +55,14 @@ export const auth = getAuth(app)
 export const functions = getFunctions(app, 'asia-southeast1')
 export const rtdb = getDatabase(app)
 
+const FIRESTORE_EMULATOR_PORT = Number(import.meta.env.VITE_FIRESTORE_EMULATOR_PORT ?? '8081')
+/** Where the calls come from. Any answer from here, even "not found", means that there is a line. */
+export const LINE_CHECK_URL = USE_EMULATOR
+  ? `http://127.0.0.1:${String(FIRESTORE_EMULATOR_PORT)}/`
+  : 'https://firestore.googleapis.com/'
+
 if (USE_EMULATOR) {
-  const FIRESTORE_EMULATOR_PORT = import.meta.env.VITE_FIRESTORE_EMULATOR_PORT ?? '8081'
-  connectFirestoreEmulator(db, '127.0.0.1', Number(FIRESTORE_EMULATOR_PORT))
+  connectFirestoreEmulator(db, '127.0.0.1', FIRESTORE_EMULATOR_PORT)
   connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true })
   connectFunctionsEmulator(functions, '127.0.0.1', 5001)
   connectDatabaseEmulator(rtdb, '127.0.0.1', 9000)

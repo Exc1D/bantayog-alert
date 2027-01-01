@@ -4,11 +4,12 @@ const callables = vi.hoisted(() => ({
   verifyReport: vi.fn(),
   dispatchResponder: vi.fn(),
   mergeDuplicates: vi.fn(),
+  teamPhoto: vi.fn(),
 }))
 vi.mock('../services/callables', () => ({ callables }))
 vi.mock('../app/firebase', () => ({ db: {}, functions: {} }))
 
-import { confirmReal, joinReports, sendTeams } from './actions'
+import { confirmReal, joinReports, loadTeamPhoto, sendTeams } from './actions'
 
 const lost = Object.assign(new Error('unavailable'), { code: 'functions/unavailable' })
 
@@ -26,6 +27,17 @@ describe('admin actions', () => {
     )
     expect(keys).toHaveLength(2)
     expect(new Set(keys).size).toBe(1)
+  })
+
+  it('does not go on asking for a photo that was deleted', async () => {
+    const gone = Object.assign(new Error('gone'), { code: 'functions/not-found' })
+    callables.teamPhoto
+      .mockRejectedValueOnce(gone)
+      .mockRejectedValueOnce(lost)
+      .mockResolvedValue({ mimeType: 'image/webp', data: 'AA==' })
+    expect(await loadTeamPhoto('p1')).toBeNull()
+    await expect(loadTeamPhoto('p2')).rejects.toBe(lost)
+    expect(await loadTeamPhoto('p2')).toBe('data:image/webp;base64,AA==')
   })
 
   it('still sends the others when one person cannot go', async () => {

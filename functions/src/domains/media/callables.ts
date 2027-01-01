@@ -8,7 +8,10 @@ import { bantayogErrorToHttps } from '../shared/https-error.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
 import { adminDb, getDefaultBucketName } from '../../admin-init.js'
 import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
-import { getCitizenCallableCorsOrigins } from '../shared/callable-config.js'
+import {
+  getCitizenCallableCorsOrigins,
+  getResponderCallableCorsOrigins,
+} from '../shared/callable-config.js'
 
 const ALLOWED_MIME = new Set(['image/jpeg', 'image/png', 'image/webp'])
 const MAX_SIZE_BYTES = 10 * 1024 * 1024
@@ -104,7 +107,8 @@ export async function requestUploadUrlImpl(
 export const requestUploadUrl = onCall(
   {
     region: 'asia-southeast1',
-    cors: getCitizenCallableCorsOrigins(),
+    // Both apps send photos.
+    cors: [...getCitizenCallableCorsOrigins(), ...getResponderCallableCorsOrigins()],
     enforceAppCheck: shouldEnforceAppCheck(),
     maxInstances: 10,
   },

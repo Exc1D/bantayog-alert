@@ -16,8 +16,12 @@ export default defineConfig(({ command, mode }) => {
       rollupOptions: {
         output: {
           manualChunks(id: string) {
-            if (id.includes('node_modules/leaflet') || id.includes('node_modules/react-leaflet')) {
+            if (id.includes('node_modules/leaflet')) {
               return 'leaflet'
+            }
+            // Some of it is only asked for later. Without signal it has to be here already.
+            if (id.includes('node_modules/@capacitor')) {
+              return 'capacitor'
             }
             if (id.includes('node_modules/firebase')) {
               return 'firebase'

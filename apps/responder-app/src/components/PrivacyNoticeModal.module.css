@@ -1,14 +1,36 @@
-.noticeText,
-.englishNotice {
-  font-size: 0.9rem;
-  line-height: 1.6;
+.shade {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgb(0 0 0 / 70%);
 }
 
-.noticeText {
-  margin-bottom: 0.75rem;
+.paper {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 34rem;
+  max-height: 90dvh;
+  padding: 18px;
+  overflow-y: auto;
+  border: 2px solid var(--line);
+  border-radius: 20px;
+  background: var(--card);
+  color: var(--text);
+  font-size: 1.0625rem;
+  line-height: 1.45;
 }
 
-.englishNotice {
-  color: #4b5563;
-  margin-bottom: 1.5rem;
+.paper h2 {
+  margin: 0;
+  font-size: 1.375rem;
+  line-height: 1.2;
+}
+
+.paper p {
+  margin: 0;
 }

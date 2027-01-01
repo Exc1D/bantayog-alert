@@ -121,8 +121,14 @@ export async function wasSent(scope: Scope, one: Unanswered): Promise<string | n
   return null
 }
 
-export const answerSos = (dispatchId: string, outcome: 'safe' | 'help_there') =>
-  once((key) => callables.answerSos({ dispatchId, outcome, ...key }))
+/** `sosAt` is the press this is about: they can press again while someone answers. */
+export const answerSos = (
+  { dispatchId, sosAt }: Pick<Team, 'dispatchId' | 'sosAt'>,
+  outcome: 'seen' | 'safe' | 'help_there',
+) =>
+  once((key) =>
+    callables.answerSos({ dispatchId, outcome, ...(sosAt !== undefined && { sosAt }), ...key }),
+  )
 
 /** Nobody else is needed for these, so they leave the top of the list. */
 export const markHandled = (all: { kind: 'team' | 'request'; id: string }[]) =>
@@ -131,6 +137,43 @@ export const markHandled = (all: { kind: 'team' | 'request'; id: string }[]) =>
 /** Somebody called the team. `newsAt` says which news they were told. */
 export const markTold = (dispatchId: string, newsAt: number) =>
   once((key) => callables.markHandled({ kind: 'told', id: dispatchId, newsAt, ...key }))
+
+/** Somebody reacted to what a team told. `toldAt` says which words they had read. */
+export const markHeard = (dispatchId: string, toldAt: number) =>
+  once((key) => callables.markHandled({ kind: 'heard', id: dispatchId, toldAt, ...key }))
+
+type AskInput = Parameters<typeof callables.askNearby>[0]
+
+/** One question to somebody who is free. The answer comes back on that person. */
+export const askNearby = (responderUid: string, reportId: string, question: AskInput['question']) =>
+  once((key) => callables.askNearby({ responderUid, reportId, question, ...key }))
+
+/** Without an offer it only asks for the way to the phone. */
+export const watchCamera = (dispatchId: string, watchId: string, offer?: string) =>
+  callables.watchCamera({ dispatchId, watchId, ...(offer && { offer }) })
+
+/** A photo never changes, so each is read once while the page stays open. */
+const teamPhotos = new Map<string, string>()
+
+const GONE = ['functions/not-found', 'functions/permission-denied']
+
+/**
+ * The photo itself, for an <img>. No link to it exists that could be passed on.
+ * Null: it was deleted, or it is not for this office.
+ */
+export async function loadTeamPhoto(photoId: string): Promise<string | null> {
+  const known = teamPhotos.get(photoId)
+  if (known) return known
+  try {
+    const { mimeType, data } = await callables.teamPhoto({ photoId })
+    const photo = `data:${mimeType};base64,${data}`
+    teamPhotos.set(photoId, photo)
+    return photo
+  } catch (err) {
+    if (GONE.includes(String((err as { code?: unknown } | null)?.code))) return null
+    throw err
+  }
+}
 
 export const separateReport = (reportId: string) =>
   once((key) => callables.separateReport({ reportId, ...key }))
@@ -211,6 +254,12 @@ export const closeIncident = (reportId: string, summary: string) =>
 
 export const reopenIncident = (reportId: string, reason: string) =>
   once((key) => callables.reopenReport({ reportId, reason, ...key }))
+
+/** A finished incident cannot take a team. It is closed first, and then opened again. */
+export async function openForHelp({ id, status }: Pick<Incident, 'id' | 'status'>, what: string) {
+  if (status === 'resolved') await closeIncident(id, '')
+  await reopenIncident(id, `The team asked for more help: ${what}`)
+}
 
 export const takeOffMap = (reportId: string) =>
   once((key) => callables.unpublishReport({ reportId, reason: 'sensitive_content', ...key }))

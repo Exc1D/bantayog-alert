@@ -7,15 +7,18 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { useLocation } from 'react-router-dom'
-import { AlertTriangle, Check, HelpCircle, X } from 'lucide-react'
+import { Link, useLocation } from 'react-router-dom'
+import { AlertTriangle, Check, Eye, HelpCircle, X } from 'lucide-react'
 import { failure } from '../lib/words'
 
 interface Notice {
   id: number
-  kind: 'done' | 'failed' | 'waiting'
+  kind: 'done' | 'failed' | 'waiting' | 'heard'
   text: string
-  undo?: { label: string; run: () => Promise<unknown> }
+  /** The way back, or the step that is easily forgotten. `done` is what it says after. */
+  undo?: { label: string; run: () => Promise<unknown>; done?: string }
+  /** Where to see it. */
+  at?: string
 }
 
 interface Notices {
@@ -23,12 +26,14 @@ interface Notices {
   failed: (err: unknown) => void
   /** Not known yet. Stays until the answer replaces it. */
   waiting: (text: string) => void
+  /** Somebody outside answered. Stays until it is read, and never hides a failure. */
+  heard: (text: string, at?: string) => void
 }
 
 interface View {
   notice: Notice | null
   undoing: boolean
-  undo: (run: () => Promise<unknown>) => void
+  undo: (step: NonNullable<Notice['undo']>) => void
   dismiss: () => void
 }
 
@@ -45,6 +50,7 @@ const NOTICE = {
   done: { Icon: Check, tone: 'text-good', edge: 'border-good/60' },
   failed: { Icon: AlertTriangle, tone: 'text-alarm', edge: 'border-alarm' },
   waiting: { Icon: HelpCircle, tone: 'text-warn', edge: 'border-warn' },
+  heard: { Icon: Eye, tone: 'text-info', edge: 'border-info' },
 }
 
 const DONE_MS = 6_000
@@ -83,6 +89,13 @@ export function NoticesProvider({ children }: { children: ReactNode }) {
       waiting: (text) => {
         show({ kind: 'waiting', text })
       },
+      heard: (text, at) => {
+        const next: Notice = {
+          ...{ id: Date.now(), kind: 'heard', text },
+          ...(at && { at }),
+        }
+        setNotice((now) => (now?.kind === 'failed' ? now : next))
+      },
     }),
     [show, failed],
   )
@@ -101,11 +114,11 @@ export function NoticesProvider({ children }: { children: ReactNode }) {
     }
   }, [notice])
 
-  async function undo(run: () => Promise<unknown>) {
+  async function undo({ run, done = 'Undone.' }: NonNullable<Notice['undo']>) {
     setUndoing(true)
     try {
       await run()
-      show({ kind: 'done', text: 'Undone.' })
+      show({ kind: 'done', text: done })
     } catch (err) {
       failed(err)
     } finally {
@@ -116,7 +129,7 @@ export function NoticesProvider({ children }: { children: ReactNode }) {
   const view: View = {
     notice,
     undoing,
-    undo: (run) => void undo(run),
+    undo: (step) => void undo(step),
     dismiss: () => {
       setNotice(null)
     },
@@ -151,12 +164,21 @@ export function NoticeBar() {
         >
           <Icon size={20} className={`shrink-0 ${tone}`} aria-hidden="true" />
           <p className="min-w-0 flex-1 font-medium">{notice.text}</p>
+          {notice.at && (
+            <Link
+              to={notice.at}
+              onClick={dismiss}
+              className="inline-flex min-h-11 shrink-0 items-center rounded-md px-3 font-bold text-info hover:bg-panel"
+            >
+              Look
+            </Link>
+          )}
           {undoIt && (
             <button
               type="button"
               disabled={undoing}
               onClick={() => {
-                undo(undoIt.run)
+                undo(undoIt)
               }}
               className="min-h-11 shrink-0 rounded-md px-3 font-bold text-info hover:bg-panel disabled:opacity-50"
             >

@@ -1,0 +1,42 @@
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: var(--safe-top) 6px 0 16px;
+  background: var(--card);
+  color: var(--text);
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.line {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+}
+
+.line svg {
+  flex: none;
+}
+
+.live {
+  color: var(--soft);
+}
+
+.lost {
+  color: var(--warn);
+}
+
+.tool {
+  display: grid;
+  width: 52px;
+  height: 52px;
+  place-items: center;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+}

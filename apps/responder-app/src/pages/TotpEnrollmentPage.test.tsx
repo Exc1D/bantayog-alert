@@ -67,7 +67,7 @@ describe('TotpEnrollmentPage', () => {
   it('renders the heading for TOTP setup', () => {
     renderPage()
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
-      /Set Up Two-Factor Authentication/i,
+      'Protect your account, once',
     )
   })
 
@@ -78,14 +78,14 @@ describe('TotpEnrollmentPage', () => {
 
   it('shows Generate QR Code button on first step', () => {
     renderPage()
-    expect(screen.getByRole('button', { name: /generate qr code/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /show the code/i })).toBeInTheDocument()
   })
 
   it('generates session and secret when Generate QR Code is clicked', async () => {
     const user = userEvent.setup()
     renderPage()
 
-    await user.click(screen.getByRole('button', { name: /generate qr code/i }))
+    await user.click(screen.getByRole('button', { name: /show the code/i }))
 
     await waitFor(() => {
       expect(mockGetSession).toHaveBeenCalledTimes(1)
@@ -98,7 +98,7 @@ describe('TotpEnrollmentPage', () => {
     const user = userEvent.setup()
     renderPage()
 
-    await user.click(screen.getByRole('button', { name: /generate qr code/i }))
+    await user.click(screen.getByRole('button', { name: /show the code/i }))
 
     await waitFor(() => {
       expect(screen.getByRole('img', { name: /authenticator setup qr code/i })).toBeInTheDocument()
@@ -109,7 +109,7 @@ describe('TotpEnrollmentPage', () => {
     const user = userEvent.setup()
     renderPage()
 
-    await user.click(screen.getByRole('button', { name: /generate qr code/i }))
+    await user.click(screen.getByRole('button', { name: /show the code/i }))
 
     await waitFor(() => {
       expect(screen.getByText('ABCDEFGHIJKLMNOP')).toBeInTheDocument()
@@ -120,7 +120,7 @@ describe('TotpEnrollmentPage', () => {
     const user = userEvent.setup()
     renderPage()
 
-    await user.click(screen.getByRole('button', { name: /generate qr code/i }))
+    await user.click(screen.getByRole('button', { name: /show the code/i }))
     await waitFor(() => screen.getByRole('button', { name: /next/i }))
     await user.click(screen.getByRole('button', { name: /next/i }))
 
@@ -131,7 +131,7 @@ describe('TotpEnrollmentPage', () => {
     const user = userEvent.setup()
     renderPage()
 
-    await user.click(screen.getByRole('button', { name: /generate qr code/i }))
+    await user.click(screen.getByRole('button', { name: /show the code/i }))
     await waitFor(() => screen.getByRole('button', { name: /next/i }))
     await user.click(screen.getByRole('button', { name: /next/i }))
     await user.click(screen.getByRole('button', { name: /back/i }))
@@ -155,28 +155,28 @@ describe('TotpEnrollmentPage', () => {
     const user = userEvent.setup()
     renderPage()
 
-    await user.click(screen.getByRole('button', { name: /generate qr code/i }))
+    await user.click(screen.getByRole('button', { name: /show the code/i }))
     await waitFor(() => screen.getByRole('button', { name: /next/i }))
     await user.click(screen.getByRole('button', { name: /next/i }))
 
     const input = screen.getByLabelText(/6-digit code/i)
     await user.type(input, '123')
 
-    expect(screen.getByRole('button', { name: /verify/i })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /finish/i })).toBeDisabled()
   })
 
   it('calls enroll with assertion when Verify is clicked with valid code', async () => {
     const user = userEvent.setup()
     renderPage()
 
-    await user.click(screen.getByRole('button', { name: /generate qr code/i }))
+    await user.click(screen.getByRole('button', { name: /show the code/i }))
     await waitFor(() => screen.getByRole('button', { name: /next/i }))
     await user.click(screen.getByRole('button', { name: /next/i }))
 
     const input = screen.getByLabelText(/6-digit code/i)
     await user.type(input, '123456')
 
-    await user.click(screen.getByRole('button', { name: /verify/i }))
+    await user.click(screen.getByRole('button', { name: /finish/i }))
 
     await waitFor(() => {
       expect(mockAssertionForEnrollment).toHaveBeenCalledTimes(1)
@@ -190,13 +190,13 @@ describe('TotpEnrollmentPage', () => {
     const user = userEvent.setup()
     renderPage()
 
-    await user.click(screen.getByRole('button', { name: /generate qr code/i }))
+    await user.click(screen.getByRole('button', { name: /show the code/i }))
     await waitFor(() => screen.getByRole('button', { name: /next/i }))
     await user.click(screen.getByRole('button', { name: /next/i }))
 
     const input = screen.getByLabelText(/6-digit code/i)
     await user.type(input, '999999')
-    await user.click(screen.getByRole('button', { name: /verify/i }))
+    await user.click(screen.getByRole('button', { name: /finish/i }))
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent(/invalid|try again/i)
@@ -207,13 +207,13 @@ describe('TotpEnrollmentPage', () => {
     const user = userEvent.setup()
     renderPage()
 
-    await user.click(screen.getByRole('button', { name: /generate qr code/i }))
+    await user.click(screen.getByRole('button', { name: /show the code/i }))
     await waitFor(() => screen.getByRole('button', { name: /next/i }))
     await user.click(screen.getByRole('button', { name: /next/i }))
 
     const input = screen.getByLabelText(/6-digit code/i)
     await user.type(input, '123456')
-    await user.click(screen.getByRole('button', { name: /verify/i }))
+    await user.click(screen.getByRole('button', { name: /finish/i }))
 
     await waitFor(() => screen.getByRole('button', { name: /continue/i }))
     await user.click(screen.getByRole('button', { name: /continue/i }))

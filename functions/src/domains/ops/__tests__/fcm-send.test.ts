@@ -82,10 +82,45 @@ describe('sendFcmToResponder', () => {
 
     const result = await sendFcmToResponder({ uid: 'r1', title: 'T', body: 'B' })
     expect(result.warnings).toEqual([])
-    expect(mockSendEachForMulticast).toHaveBeenCalledWith({
-      tokens: ['token1'],
-      notification: { title: 'T', body: 'B' },
-    })
+    expect(mockSendEachForMulticast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tokens: ['token1'],
+        notification: { title: 'T', body: 'B' },
+      }),
+    )
+  })
+
+  it('wakes a sleeping phone, loudly, on every kind of phone', async () => {
+    mockGet.mockResolvedValueOnce({ exists: true, data: () => ({ fcmTokens: ['token1'] }) })
+    mockSendEachForMulticast.mockResolvedValueOnce({ responses: [{ success: true }] })
+
+    await sendFcmToResponder({ uid: 'r1', title: 'T', body: 'B' })
+
+    expect(mockSendEachForMulticast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        android: expect.objectContaining({
+          priority: 'high',
+          notification: { channelId: 'calls' },
+        }) as unknown,
+        webpush: { headers: { Urgency: 'high', TTL: '14400' } },
+        apns: {
+          headers: { 'apns-priority': '10' },
+          payload: { aps: { sound: 'default', 'interruption-level': 'time-sensitive' } },
+        },
+      }),
+    )
+  })
+
+  it('sends the same urgent message again when the first try fails', async () => {
+    mockGet.mockResolvedValueOnce({ exists: true, data: () => ({ fcmTokens: ['token1'] }) })
+    mockSendEachForMulticast
+      .mockRejectedValueOnce(new Error('network'))
+      .mockResolvedValueOnce({ responses: [{ success: true }] })
+
+    await sendFcmToResponder({ uid: 'r1', title: 'T', body: 'B' })
+
+    const [first, second] = mockSendEachForMulticast.mock.calls
+    expect(second).toEqual(first)
   })
 
   it('removes invalid tokens on failure', async () => {
@@ -137,7 +172,7 @@ describe('sendFcmToResponder', () => {
     const { txUpdate } = setupTransactionMock(['invalid1', 'invalid2'])
 
     const result = await sendFcmToResponder({ uid: 'r1', title: 'T', body: 'B' })
-    expect(result.warnings).toEqual(['fcm_one_token_invalid'])
+    expect(result.warnings).toEqual(['fcm_one_token_invalid', 'fcm_no_token'])
     expect(txUpdate).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
@@ -170,5 +205,30 @@ describe('sendFcmToResponder', () => {
     const result = await sendFcmToResponder({ uid: 'r1', title: 'T', body: 'B' })
     expect(result.warnings).toEqual(['fcm_network_error'])
     expect(mockSendEachForMulticast).toHaveBeenCalledTimes(2)
+  })
+
+  const answers = (...codes: (string | null)[]) => ({
+    responses: codes.map((code) =>
+      code ? { success: false, error: { code } } : { success: true },
+    ),
+  })
+
+  it('tries only the phone that was not reached once more', async () => {
+    mockGet.mockResolvedValueOnce({ exists: true, data: () => ({ fcmTokens: ['a', 'b'] }) })
+    mockSendEachForMulticast
+      .mockResolvedValueOnce(answers(null, 'messaging/server-unavailable'))
+      .mockResolvedValueOnce(answers(null))
+
+    const result = await sendFcmToResponder({ uid: 'r1', title: 'T', body: 'B' })
+    expect(result.warnings).toEqual([])
+    expect(mockSendEachForMulticast.mock.calls[1]?.[0]).toMatchObject({ tokens: ['b'] })
+  })
+
+  it('never says it was sent when no phone was reached', async () => {
+    mockGet.mockResolvedValueOnce({ exists: true, data: () => ({ fcmTokens: ['a'] }) })
+    mockSendEachForMulticast.mockResolvedValue(answers('messaging/internal-error'))
+
+    const result = await sendFcmToResponder({ uid: 'r1', title: 'T', body: 'B' })
+    expect(result.warnings).toEqual(['fcm_network_error'])
   })
 })

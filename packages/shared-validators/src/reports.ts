@@ -15,6 +15,21 @@ const reportOpsReportTypeSchema = z.enum([
   'other',
 ])
 
+/** For responders: what an alert and the responder app call it. */
+export const REPORT_TYPES_IN_FILIPINO: Record<string, string> = {
+  flood: 'Baha',
+  fire: 'Sunog',
+  earthquake: 'Lindol',
+  typhoon: 'Bagyo',
+  landslide: 'Pagguho ng lupa',
+  storm_surge: 'Daluyong',
+  medical: 'Medikal na emergency',
+  accident: 'Aksidente',
+  structural: 'Sirang gusali',
+  security: 'Krimen o gulo',
+  other: 'Emergency',
+} satisfies Record<z.infer<typeof reportOpsReportTypeSchema>, string>
+
 const locationConfidenceSchema = z.enum(['exact', 'approximate', 'manual'])
 
 // People who cannot wade or walk out on their own; they change what a team brings.

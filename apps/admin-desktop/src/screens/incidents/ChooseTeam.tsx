@@ -8,13 +8,20 @@ import { rankChoices, type Choice, type Incident, type Place } from '../../lib/i
 import { townName, type Scope } from '../../lib/scope'
 import { distance, teamStatus } from '../../lib/words'
 import { Button, Tag, Tick } from '../../ui/ui'
+import { usePaused } from '../../ui/usePaused'
 
 const SHOWN = 3
+/** A finger that is already on its way down. */
+const MOVED_MS = 500
 const NOWHERE = new Map<string, Place>()
 
-/** Who can go, best first, with their distance if their phone shares it. */
+/**
+ * Who can go, best first, with their distance if their phone shares it. `need` is
+ * what a team that is there already asked for.
+ */
 export function useChoices(
   incident: Pick<Incident, 'type' | 'id' | 'place' | 'doubt' | 'townId' | 'partial'>,
+  need?: string,
 ): {
   choices: Choice[]
   /** False while something is still coming that can change the order. */
@@ -33,11 +40,11 @@ export function useChoices(
   const choices = useMemo(
     () =>
       rankChoices({
-        ...{ incident, responders, agencies, now },
+        ...{ incident, responders, agencies, now, need },
         places: places ?? NOWHERE,
         teams: [...teams, ...before],
       }),
-    [incident, responders, teams, before, agencies, places, now],
+    [incident, responders, teams, before, agencies, places, now, need],
   )
   return {
     choices,
@@ -127,9 +134,14 @@ function ChoiceRow({
  * The best choice changes while distances and answers arrive. The list may not
  * move under a finger, so it keeps its order while it is pointed at or has the
  * focus. Whoever is new comes last, and whoever left keeps their row for now.
+ * Before the distances are in there is no order to keep yet: a window opens with
+ * the focus on its first row, and would show the wrong person as the nearest.
  */
-function useSteady(choices: Choice[]) {
+function useSteady(choices: Choice[], located: boolean) {
+  const [isTouched, setIsTouched] = useState(false)
   const [held, setHeld] = useState<Choice[] | null>(null)
+  if (isTouched && located && !held) setHeld(choices)
+  if (!isTouched && held) setHeld(null)
   const uidOf = ({ responder }: Choice) => responder.uid
   const find = (list: Choice[], uid: string) => list.find((one) => uidOf(one) === uid)
   const steady = held
@@ -139,18 +151,20 @@ function useSteady(choices: Choice[]) {
       ]
     : choices
   const hold = () => {
-    setHeld((before) => before ?? choices)
+    setIsTouched(true)
   }
+  // Whoever is new comes last and moves nobody.
+  const order = (held ?? choices).map(uidOf).join()
   return {
-    steady,
+    ...{ steady, order },
     handlers: {
       onPointerEnter: hold,
       onFocus: hold,
       onPointerLeave: ({ currentTarget }: { currentTarget: Element }) => {
-        if (!currentTarget.contains(document.activeElement)) setHeld(null)
+        if (!currentTarget.contains(document.activeElement)) setIsTouched(false)
       },
       onBlur: ({ currentTarget, relatedTarget }: FocusEvent) => {
-        if (!currentTarget.contains(relatedTarget)) setHeld(null)
+        if (!currentTarget.contains(relatedTarget)) setIsTouched(false)
       },
     },
   }
@@ -171,7 +185,9 @@ export function ChooseTeam({
 }) {
   const { scope } = useLive()
   const [all, setAll] = useState(false)
-  const { steady, handlers } = useSteady(choices)
+  const { steady, order, handlers } = useSteady(choices, located)
+  // When the distances come the rows change places once. A tick then is for another person.
+  const [hasMoved] = usePaused(order, MOVED_MS)
   if (steady.length === 0) {
     return (
       <div className="rounded-lg border border-dashed border-line p-4">
@@ -191,6 +207,7 @@ export function ChooseTeam({
     ({ responder }, i) => all || i < SHOWN || picked.includes(responder.uid),
   )
   const toggle = (uid: string) => {
+    if (hasMoved) return
     if (one) onPick([uid])
     else onPick(picked.includes(uid) ? picked.filter((id) => id !== uid) : [...picked, uid])
   }

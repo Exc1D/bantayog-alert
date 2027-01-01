@@ -18,17 +18,18 @@ import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
 import { getResponderCallableCorsOrigins } from '../shared/callable-config.js'
 import { mirrorDispatchStatusToReportInTransaction } from '../reports/dispatch-report-mirror.js'
-import { sendFcmToCitizen, type FcmSendResult } from '../ops/fcm-send.js'
+import { sendFcmToCitizen } from '../ops/fcm-send.js'
+import { mapFcmResult, type FcmResult } from '../ops/fcm-result.js'
 import { writeDispatchStatusEvent } from './dispatch-status-event.js'
 
-type FcmResult = 'sent' | 'no_token' | 'network_error' | 'sent_with_invalid_tokens'
+const IN_ORDER = ['accepted', 'acknowledged', 'en_route', 'on_scene', 'resolved']
 
-function mapFcmResult(fcm: FcmSendResult): FcmResult {
-  if (fcm.warnings.includes('fcm_no_token')) return 'no_token'
-  if (fcm.warnings.includes('fcm_network_error')) return 'network_error'
-  if (fcm.warnings.length > 0) return 'sent_with_invalid_tokens'
-  return 'sent'
-}
+/**
+ * They tap again when their screen did not hear that the first tap arrived. Saying
+ * no would tell them that the office does not know, and it does.
+ */
+const isAlreadyThere = (from: string, to: string) =>
+  IN_ORDER.includes(from) && IN_ORDER.indexOf(from) >= IN_ORDER.indexOf(to)
 
 function buildResolvedCitizenBody(resolutionSummary: string | undefined): string {
   const trimmed = resolutionSummary?.trim()
@@ -105,6 +106,8 @@ export const advanceDispatchCore = async (
             'Only assigned responder can advance',
           )
         }
+
+        if (isAlreadyThere(dispatch.status, to)) return null
 
         // Guard: do not advance if the report is already terminal
         const reportRef = db.collection('reports').doc(dispatch.reportId)
@@ -187,6 +190,8 @@ export const advanceDispatchCore = async (
           correlationId,
         }
       })
+
+      if (!transition) return { status: to }
 
       if (transition.status !== 'resolved') {
         return { status: transition.status }

@@ -49,3 +49,21 @@ a {
     transition-duration: 1ms !important;
   }
 }
+
+/* A white map at night blinds more than any button. */
+:root:not([data-look='sun']) [role='application'] .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9);
+}
+
+/* The map's own buttons and letters are made for a mouse. */
+[role='application'] .leaflet-control-zoom a {
+  width: 52px;
+  height: 52px;
+  font-size: 1.75rem;
+  line-height: 52px;
+}
+
+[role='application'] .leaflet-tooltip {
+  font-size: 1rem;
+  font-weight: 600;
+}

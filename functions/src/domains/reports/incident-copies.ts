@@ -180,16 +180,34 @@ const TITLES: Record<TeamNews, string> = {
   landmark: 'More about the place',
 }
 
+const TITLES_IN_FILIPINO: Record<TeamNews, string> = {
+  trapped: 'May mga na-trap na',
+  hurt: 'May mga nasaktan na',
+  taken_out: 'Tinanggal ang ulat na may nanganganib',
+  people: 'May balita tungkol sa mga tao roon',
+  place: 'Nagbago ang lugar',
+  unsure: 'Hindi na sigurado ang lugar',
+  landmark: 'May dagdag na detalye sa lugar',
+}
+
 /** After the transaction. The office is asked to call them as well. */
 export async function pushNews({ news, landmark, teams }: TeamsToTell): Promise<void> {
   const [worst] = news
   if (!worst) return
-  const body = [landmark && `Near: ${landmark}`, 'Open the app to see what is known.']
-    .filter(Boolean)
-    .join('. ')
+  const body = `${landmark ? `Near: ${landmark}. ` : ''}Open the app to see what is known.`
+  const fil = {
+    title: TITLES_IN_FILIPINO[worst],
+    body: `${landmark ? `Malapit sa: ${landmark}. ` : ''}Buksan ang app para makita ang nalalaman.`,
+  }
   await Promise.all(
     teams.map(({ dispatchId, reportId, uid }) =>
-      sendFcmToResponder({ uid, title: TITLES[worst], body, data: { dispatchId, reportId } }),
+      sendFcmToResponder({
+        uid,
+        title: TITLES[worst],
+        body,
+        fil,
+        data: { kind: 'news', dispatchId, reportId },
+      }),
     ),
   )
 }

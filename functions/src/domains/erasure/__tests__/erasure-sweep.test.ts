@@ -210,6 +210,7 @@ describe('erasureSweepCore', () => {
         // Photos deleted where attachPendingMedia put them, and their records too
         expect(mockDeleteFile).toHaveBeenCalledWith('report_media/daet/report-1/upload-1')
         expect(mockGetFiles).toHaveBeenCalledWith({ prefix: 'report_media/daet/report-1/' })
+        expect(mockGetFiles).toHaveBeenCalledWith({ prefix: 'team_media/report-1/' })
         expect(mockDeleteFile).toHaveBeenCalledWith('report_media/daet/report-1/stray.jpg')
         const mediaSnap = await db.collection('reports').doc('report-1').collection('media').get()
         expect(mediaSnap.empty).toBe(true)

@@ -9,26 +9,43 @@ import type { Team } from '../lib/incidents'
 import { ago, count, headline, placeLine, typeName } from '../lib/words'
 import { Button, Dialog } from '../ui/ui'
 import { useWindow } from '../ui/useWindow'
+import { useOffice } from './office'
 import { CallResponder } from './incidents/CallResponder'
 
 /** The two bars above every page: an SOS, and an incident that is stuck. */
 
+/** What they told the office after they pressed. Both times are from their phone. */
+const saidSince = ({ says, sosAt = 0, sosPressedAt = sosAt }: Team) =>
+  says && says.at >= sosPressedAt ? says.text : undefined
+
+/** Why this window has nothing left to answer, or null while it has. */
+function overWhy(sos: Team[], team: Team, name: string, already: string): string | null {
+  const open = sos.find(({ dispatchId }) => dispatchId === team.dispatchId)
+  if (!open) return already
+  return open.sosAt === team.sosAt ? null : `${name} pressed SOS again. Call them now.`
+}
+
 function AnswerDialog({ team, name, onClose }: { team: Team; name: string; onClose: () => void }) {
   const { responder, sos } = useLive()
-  const isOpen = sos.some(({ dispatchId }) => dispatchId === team.dispatchId)
   const already = `The SOS of ${name} was already answered.`
-  const over = isOpen ? null : already
+  const over = overWhy(sos, team, name, already)
   const { act, busy, isOver } = useWindow(onClose, over)
   if (isOver) return null
+  const since = saidSince(team)
   const person = responder(team.sosByUid ?? team.responderUid)
   const answer = (outcome: 'safe' | 'help_there') => {
-    void act(() => answerSos(team.dispatchId, outcome), `The SOS of ${name} is answered.`, already)
+    void act(() => answerSos(team, outcome), `The SOS of ${name} is answered.`, already)
   }
   return (
     <Dialog title={`Is ${name} safe?`} onClose={onClose}>
       <p className="mb-4 text-soft">
         Call them, or ask by radio. The SOS stays on every screen until you answer here.
       </p>
+      {since && (
+        <p className="mb-4 text-[17px]">
+          Since then they told you: <strong>“{since}”</strong> Call them to be sure.
+        </p>
+      )}
       <div className="space-y-2">
         {person && <CallResponder responder={person} big />}
         <Button
@@ -62,6 +79,7 @@ export function SosBar() {
   const { sos, incidents } = useLive()
   const names = useNames()
   const now = useNow()
+  const { seeSos } = useOffice()
   const [answering, setAnswering] = useState<Team>()
   const close = useCallback(() => {
     setAnswering(undefined)
@@ -71,6 +89,7 @@ export function SosBar() {
   return (
     <>
       {sos.map((team) => {
+        const since = saidSince(team)
         const about = team.incident ?? incidents.find(({ id }) => id === team.incidentId)
         return (
           <div
@@ -83,12 +102,16 @@ export function SosBar() {
               SOS: {nameOf(team)} is in danger.{' '}
               <span className="font-medium">
                 {about && `${typeName(about.type)}, ${placeLine(about)}. `}
-                Pressed {ago(team.sosAt ?? 0, now)}.
+                Pressed {ago(team.sosAt ?? 0, now)}.{since && ` They told you: “${since}”`}
               </span>
             </p>
             <div className="flex w-full gap-2 sm:w-auto">
               <Link
                 to={`/incidents/${team.incidentId}`}
+                // Also when that incident is on the screen already.
+                onClick={() => {
+                  seeSos([team])
+                }}
                 className="grid min-h-11 flex-1 place-items-center rounded-lg border-2 border-white px-4 font-bold"
               >
                 Open
@@ -96,6 +119,7 @@ export function SosBar() {
               <button
                 type="button"
                 onClick={() => {
+                  seeSos([team])
                   setAnswering(team)
                 }}
                 className="min-h-11 flex-[2] whitespace-nowrap rounded-lg bg-white px-5 font-bold text-stop"

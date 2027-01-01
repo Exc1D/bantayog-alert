@@ -1,3 +1,4 @@
+import { stormSky, type Sky } from '@bantayog/shared-ui/sky'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronRight, MapPin } from 'lucide-react'
@@ -6,12 +7,11 @@ import { useLanguage } from '../hooks/useLanguage.js'
 import { useLiveReportCount } from '../hooks/useLiveReports.js'
 import { useTownWatch, type TownWatch } from '../hooks/useTownWatch.js'
 import { usePageTitle } from '../hooks/usePageTitle.js'
-import { stormSky } from '../lib/wind-signal.js'
-import { Bantay, type BantayMood } from './HomeTab/Bantay.js'
+import { Bantay, type BantayMood } from '@bantayog/shared-ui/bantay'
 import { AlertRow } from './HomeTab/AlertRow.js'
 import { MUNICIPALITY_LABELS } from './SubmitReportForm/location-constants.js'
 import type { TownGift } from './HomeTab/daily-questions.js'
-import { TownLandmark, TownScene, type Sky } from './HomeTab/TownScene.js'
+import { TownLandmark, TownScene } from './HomeTab/TownScene.js'
 
 const NO_GIFTS: readonly TownGift[] = []
 

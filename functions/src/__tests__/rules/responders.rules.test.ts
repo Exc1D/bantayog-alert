@@ -1,6 +1,6 @@
 import { assertFails, assertSucceeds } from '@firebase/rules-unit-testing'
 import type { RulesTestEnvironment } from '@firebase/rules-unit-testing'
-import { arrayUnion, doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore'
+import { arrayUnion, doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore'
 import { afterAll, beforeAll, describe, it } from 'vitest'
 import { authed, createTestEnvSafe } from '../helpers/rules-harness.js'
 import { seedActiveAccount, seedResponder, staffClaims, ts } from '../helpers/seed-factories.js'
@@ -79,6 +79,24 @@ describe('responders rules', () => {
       staffClaims({ role: 'responder', municipalityId: 'daet', agencyId: 'bfp' }),
     )
     await assertSucceeds(setDoc(doc(db, 'responders/resp-1'), phoneRegistration, { merge: true }))
+  })
+
+  // The same write as saveDuty in the responder app. If the second one is refused,
+  // whoever takes a break can never be sent again.
+  itif(!!env)('responder can go off duty and come back', async () => {
+    const db = authed(
+      env,
+      'resp-1',
+      staffClaims({ role: 'responder', municipalityId: 'daet', agencyId: 'bfp' }),
+    )
+    const duty = (availabilityStatus: string, availabilityReason: string | null) =>
+      updateDoc(doc(db, 'responders/resp-1'), {
+        ...{ availabilityStatus, availabilityReason, updatedAt: Date.now() },
+      })
+    await assertSucceeds(duty('off_duty', 'My shift is over'))
+    await assertSucceeds(duty('available', null))
+    await assertSucceeds(duty('on_break', 'On a break'))
+    await assertSucceeds(duty('available', null))
   })
 
   itif(!!env)('responder cannot register a phone on another responder', async () => {

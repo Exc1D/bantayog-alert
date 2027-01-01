@@ -73,13 +73,23 @@ const LINES: Record<string, Words> = {
   unable_to_complete: ({ team }) => `${team} could not finish`,
   cancelled_team: ({ who, team }) => `${who} stopped ${team}`,
   superseded: ({ team }) => `${team} was replaced`,
-  backup_requested: ({ team }) => `${team} asked for backup`,
+  team_says: ({ team }) => `${team} told us`,
+  team_saw: ({ team }) => `${team} saw what changed`,
+  team_photo: ({ team }) => `${team} sent a photo`,
+  near_asked: ({ who, team }) => `${who} asked ${team} to look from nearby`,
+  near_answered: ({ team }) => `${team}, nearby, answered`,
+  backup_requested: ({ team }) => `${team} asked for more help`,
   sos: ({ team }) => `${team} pressed SOS`,
+  sos_seen: ({ who, team }) => `${who} opened the SOS of ${team}`,
   sos_answered: ({ who, team, reason }) =>
     `${who} answered the SOS of ${team}. ${SOS_ANSWERS[reason] ?? ''}`.trim(),
   agency_has_nobody: ({ who, team, agency }) =>
     `${who} said ${agency} has nobody to send in place of ${team}`,
+  camera_on: ({ team }) => `${team} turned the camera on`,
+  camera_off: ({ team }) => `${team} turned the camera off`,
+  camera_watched: ({ who, team }) => `${who} watched through the camera of ${team}`,
   team_told: ({ who, team }) => `${who} told ${team} what changed`,
+  team_heard: ({ who, team }) => `${who} dealt with what ${team} told us`,
   problem_handled: ({ who, team }) => `${who} decided nobody is needed in place of ${team}`,
 }
 

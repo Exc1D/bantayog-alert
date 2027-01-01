@@ -41,3 +41,11 @@ it('says what joining reports changed for the people who are going', () => {
     'Ana Reyes told Carlo what changed',
   )
 })
+
+it('says who looked through whose camera, and when it was on', () => {
+  const line = { at: 1, who: 'Ana Reyes', team: 'Carlo' }
+  expect(historyWords({ ...line, what: 'camera_watched' }, String)).toBe(
+    'Ana Reyes watched through the camera of Carlo',
+  )
+  expect(historyWords({ ...line, what: 'camera_on' }, String)).toBe('Carlo turned the camera on')
+})

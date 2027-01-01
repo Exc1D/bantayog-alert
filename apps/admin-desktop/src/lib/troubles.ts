@@ -20,6 +20,8 @@ import {
 export type TroubleKind =
   | 'sos'
   | 'backup'
+  | 'late_word'
+  | 'told'
   | 'tell'
   | 'silent'
   | 'said_no'
@@ -80,15 +82,30 @@ function actedSince(at: number, around: Around, now: number): boolean {
   )
 }
 
+/** Without signal a call for help can get here together with "done", or after it. */
+const JUST_BEFORE = 10 * MINUTE
+/** The office ended it, and knew what they had asked for. */
+const STOPPED = ['cancelled', 'superseded']
+
+/** The server has the same rule for agencies: `helpAskedAt` in moved-on.ts. */
+function needsHelp(team: Team): team is Team & Required<Pick<Team, 'backupAt'>> {
+  if (team.backupAt === undefined) return false
+  const since = STOPPED.includes(team.status) ? team.changedAt : team.changedAt - JUST_BEFORE
+  return isWorking(team) || team.backupAt > since
+}
+
+/** They were there without signal while the job ended. What came before the end is over with it. */
+const hasLateWord = (team: Team): team is Team & Required<Pick<Team, 'told'>> =>
+  team.told !== undefined && !isWorking(team) && team.told.at > team.changedAt
+
 function whatWentWrong(team: Team, now: number): Trouble | null {
   if (team.status === 'declined') return { kind: 'said_no', at: team.changedAt, team }
   if (team.status === 'unable_to_complete') {
     return { kind: 'could_not_finish', at: team.changedAt, team }
   }
   if (isLate(team, now) || fellThrough(team)) return { kind: 'silent', at: team.answerBy, team }
-  return team.backupAt !== undefined && isWorking(team)
-    ? { kind: 'backup', at: team.backupAt, team }
-    : null
+  if (needsHelp(team)) return { kind: 'backup', at: team.backupAt, team }
+  return hasLateWord(team) ? { kind: 'late_word', at: team.told.at, team } : null
 }
 
 function howTheyAnswered(request: HelpRequest, now: number): Trouble | null {
@@ -106,12 +123,21 @@ export const teamsToTell = (teams: Team[], now: number) =>
       team.tell !== undefined && isWorking(team) && !isLate(team, now),
   )
 
+/** Teams that are going, and told us something that nobody has reacted to. */
+export const teamsThatTold = (teams: Team[]) =>
+  teams.filter(
+    (team): team is Team & Required<Pick<Team, 'told'>> =>
+      team.told !== undefined && isWorking(team),
+  )
+
 const WORST_FIRST: TroubleKind[] = [
   'sos',
   'backup',
+  'late_word',
   'could_not_finish',
   'said_no',
   'silent',
+  'told',
   'tell',
   'agency_no',
   'agency_silent',
@@ -120,7 +146,8 @@ const WORST_FIRST: TroubleKind[] = [
 
 /** What went wrong with the teams and agencies on one incident, worst first. */
 export function troublesWith(around: Around, now: number): Trouble[] {
-  const teams = around.teams.filter(({ status }) => !['cancelled', 'superseded'].includes(status))
+  const isOver = (team: Team) => STOPPED.includes(team.status) && !hasLateWord(team)
+  const teams = around.teams.filter((team) => !isOver(team) || needsHelp(team))
   const since = { ...around, teams }
   return (
     [
@@ -134,10 +161,14 @@ export function troublesWith(around: Around, now: number): Trouble[] {
       })
       // Sending someone else does not tell the first team anything.
       .concat(teamsToTell(teams, now).map((team) => ({ kind: 'tell', at: team.tell.at, team })))
+      .concat(teamsThatTold(teams).map((team) => ({ kind: 'told', at: team.told.at, team })))
       .concat(around.sos.map((team) => ({ kind: 'sos', at: team.sosAt ?? 0, team })))
       .sort((a, b) => WORST_FIRST.indexOf(a.kind) - WORST_FIRST.indexOf(b.kind) || a.at - b.at)
   )
 }
+
+/** What can get here when the job is over already, and still counts. */
+export const isAfterEnd = (kind: TroubleKind) => kind === 'backup' || kind === 'late_word'
 
 export interface Look {
   stage: Stage
@@ -150,8 +181,12 @@ export interface Look {
 /** Everything the screens need to know about where an incident stands. */
 export function lookAt(incident: Incident, around: Around, now: number): Look {
   const stage = stageOf(incident, around.teams)
+  const isOpen = stage === 'send' || stage === 'moving'
   const troubles = troublesWith(around, now).filter(
-    ({ kind }) => kind === 'sos' || stage === 'send' || stage === 'moving',
+    ({ kind, at }) =>
+      kind === 'sos' ||
+      isOpen ||
+      (isAfterEnd(kind) && (stage === 'close' || at > incident.changedAt)),
   )
   const waited = now - incident.changedAt
   const alone = stage === 'send' && !around.requests.some((one) => isHoping(one, around, now))
@@ -166,8 +201,24 @@ export function lookAt(incident: Incident, around: Around, now: number): Look {
   }
 }
 
+/** Everything the teams ask for, each thing once. */
+export const needsIn = (troubles: Trouble[]): string[] => [
+  ...new Set(
+    troubles.filter(({ kind }) => kind === 'backup').map(({ team }) => team?.backupReason ?? ''),
+  ),
+]
+
+/**
+ * What the teams ask for, if anything. Empty when they ask for different things:
+ * then no one choice is right.
+ */
+export function needOf(troubles: Trouble[]): string | undefined {
+  const needs = needsIn(troubles)
+  return needs.length > 1 ? '' : needs[0]
+}
+
 /** Solved by one call to the team, not by sending someone. */
-export const isNews = ({ kind }: Trouble) => kind === 'tell'
+export const isNews = ({ kind }: Trouble) => kind === 'tell' || kind === 'told'
 
 export const isSos = ({ troubles }: Pick<Look, 'troubles'>) => troubles[0]?.kind === 'sos'
 
@@ -227,7 +278,7 @@ export const isForLevel = (trouble: Trouble, incident: Incident, watch: Watch) =
 const CALL_FIRST = 2 * MINUTE
 
 export const isRinging = (trouble: Trouble, now: number) =>
-  !isNews(trouble) || now - trouble.at >= CALL_FIRST
+  trouble.kind !== 'tell' || now - trouble.at >= CALL_FIRST
 
 /**
  * What rings for this incident. Each reason has its own key, so opening an

@@ -1,0 +1,644 @@
+.whole {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+
+.whole > * {
+  flex: none;
+}
+
+.whole > :last-child {
+  flex: 1;
+  min-height: 0;
+}
+
+.screen {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow-y: auto;
+}
+
+.body {
+  display: flex;
+  /* With the largest letters the dock is tall. Then all of it scrolls, and nothing is lost. */
+  flex: 1 0 0;
+  min-height: 240px;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 16px 20px;
+  overflow-y: auto;
+}
+
+/* On the smallest phones the SOS under it must stay in sight. */
+@media (max-height: 36em) {
+  .body {
+    min-height: 200px;
+  }
+}
+
+/* Two bars or more on top: this scrolls, so that the SOS under it stays whole. */
+@media (max-height: 44em) {
+  .whole > :nth-child(n + 3) .body {
+    min-height: 100px;
+  }
+}
+
+.doubt {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 2px 0;
+  color: var(--warn);
+  font-size: 1.1875rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.doubt svg {
+  flex: none;
+}
+
+/* Where the thumb is. It never moves. */
+.dock {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 10px 16px calc(12px + var(--safe-bottom));
+  border-top: 1px solid var(--edge);
+  background: var(--card);
+}
+
+.stage {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--warn);
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.stage svg {
+  flex: none;
+}
+
+.known {
+  color: var(--soft);
+}
+
+.title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+}
+
+.what {
+  margin: 0;
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+/* On a small phone the address needs this room more. */
+@media (max-height: 42em) {
+  .extra {
+    display: none;
+  }
+}
+
+.aloud {
+  display: grid;
+  flex: none;
+  align-self: center;
+  width: 52px;
+  height: 52px;
+  margin: -4px 0 -8px auto;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--raised);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.question {
+  margin: 4px 0 0;
+  font-size: min(1.875rem, 9vw);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+/* All the same size and color: nothing here says what to answer. */
+.answers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.answers > button {
+  min-height: 72px;
+  padding-inline: 8px;
+  font-size: min(1.5rem, 7vw);
+}
+
+.where {
+  margin: 0;
+  font-size: 1.3125rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.near {
+  margin: 0;
+  font-size: 1.1875rem;
+  line-height: 1.35;
+}
+
+.soft {
+  margin: 0;
+  color: var(--soft);
+  font-size: 1.0625rem;
+  line-height: 1.4;
+}
+
+.strong {
+  display: block;
+  font-size: 1.3125rem;
+  font-weight: 700;
+}
+
+.tiles {
+  display: grid;
+  position: sticky;
+  /* Over the padding of the page: on a small phone they stay in sight above the dock. */
+  bottom: -20px;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 10px;
+  padding: 8px 0;
+  background: var(--base);
+}
+
+.tile {
+  flex-direction: column;
+  gap: 4px;
+  min-height: 64px;
+  padding: 6px 2px;
+  font-size: min(1.0625rem, 5vw);
+}
+
+/* Four in a row: a word must not break in two. */
+.tile:first-child:nth-last-child(n + 4),
+.tile:first-child:nth-last-child(n + 4) ~ .tile {
+  font-size: min(1.0625rem, 4.1vw);
+}
+
+.two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.two > * {
+  gap: 8px;
+  padding-inline: 8px;
+  font-size: min(1.0625rem, 5.6vw);
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 76px;
+  padding: 6px 6px 6px 16px;
+  border: 2px solid var(--line);
+  border-radius: 16px;
+  font-size: 1.1875rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+/* Two lines at most: SOS is below it and must not move. They tapped these words just now. */
+.step > span {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: min(1.125rem, 5.4vw);
+}
+
+.step button {
+  flex: none;
+  gap: 8px;
+  padding-inline: 14px;
+  font-size: min(1.1875rem, 6vw);
+  width: auto;
+  min-height: 60px;
+}
+
+/* The word that has to be found in a panic, also by somebody who does not see red. */
+.hold > span {
+  display: grid;
+  font-size: 0.9375rem;
+  line-height: 1.15;
+}
+
+.hold strong {
+  font-size: 1.625rem;
+  letter-spacing: 0.02em;
+  line-height: 1;
+}
+
+/* Over a page that is not about the job. */
+.justTold:not(:empty) {
+  flex: none;
+  padding: 8px 16px;
+  background: var(--card);
+}
+
+.hold {
+  border-width: 3px;
+  position: relative;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  /* A sliding finger must not become a scroll, which would end the hold. */
+  touch-action: none;
+}
+
+.other {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--edge);
+  background: var(--raised);
+  font-size: min(1.125rem, 6vw);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.other > span {
+  flex: 1;
+}
+
+.other svg {
+  flex: none;
+}
+
+.strip {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--edge);
+  color: var(--text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.strip.ringing {
+  color: var(--on-look);
+}
+
+.first {
+  display: block;
+}
+
+/* Another call, or an SOS that nobody has opened: somebody has to look at it now. */
+.ringing {
+  background: var(--look);
+  color: var(--on-look);
+}
+
+/* It ended a practice. What was made up a moment ago is not any more. */
+.isReal {
+  margin: 0;
+  padding: 10px 16px;
+  background: var(--look);
+  color: var(--on-look);
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+
+/* An SOS that the office does not have. Nothing on the screen matters more. */
+.unsent {
+  background: var(--danger);
+  color: var(--on-danger);
+}
+
+/* Read, not tapped, so there is no box around it. */
+.body .people {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+/* Red is only the sign: they read it to help, and are not in danger themselves. */
+.danger > svg {
+  color: var(--danger-text);
+}
+
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 10px 16px;
+  background: var(--look);
+  color: var(--on-look);
+  font-size: min(1.5rem, 7.5vw);
+  font-weight: 700;
+}
+
+/* On amber. It is not an answer, so it is not where the answers are. */
+.later {
+  flex: none;
+  width: auto;
+  min-height: 52px;
+  margin-left: auto;
+  padding: 6px 14px;
+  border-color: var(--on-look);
+  background: none;
+  color: var(--on-look);
+  font-size: min(1.0625rem, 5vw);
+}
+
+.asks {
+  flex: none;
+  padding-right: 10px;
+  font-size: min(1.3125rem, 5.8vw);
+  line-height: 1.2;
+}
+
+/* No word is cut, however large the letters are set. */
+.banner svg,
+.endedIcon {
+  flex: none;
+}
+
+.clock {
+  margin-left: auto;
+  font-size: min(1.75rem, 8vw);
+  font-variant-numeric: tabular-nums;
+}
+
+.bad {
+  margin: 0;
+  color: var(--soft);
+  font-size: 1.1875rem;
+  font-weight: 700;
+}
+
+.said {
+  margin: 6px 0;
+  padding-left: 22px;
+}
+
+.more {
+  display: block;
+  font-size: 1.1875rem;
+}
+
+.endedIcon {
+  margin-top: 24px;
+  color: var(--warn);
+}
+
+.stack {
+  display: grid;
+  gap: 10px;
+}
+
+.sos {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+
+.sosBody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  padding: 0 16px 14px;
+  overflow-y: auto;
+}
+
+/* The same in every state, so nothing ever moves under the thumb. */
+.sosDock {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 10px 16px calc(12px + var(--safe-bottom));
+  border-top: 1px solid var(--edge);
+  background: var(--card);
+}
+
+/* Until the office has the SOS, a call is the only thing that helps. */
+.callNow a {
+  border-color: var(--info);
+  background: var(--info);
+  color: var(--base);
+}
+
+.callNow a svg {
+  color: inherit;
+}
+
+/* Red until the office has it. After that, the calm way out counts. */
+.sosTitle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 -16px;
+  padding: calc(18px + var(--safe-top)) 16px 16px;
+  border-bottom: 1px solid var(--edge);
+  background: var(--raised);
+}
+
+.sosTitle svg {
+  flex: none;
+}
+
+.sosTitle.unsent {
+  background: var(--danger);
+}
+
+.sos h1 {
+  margin: 0;
+  font-size: min(2.25rem, 10vw);
+  line-height: 1.1;
+}
+
+.sos p {
+  margin: 0;
+  font-size: min(1.3125rem, 6.2vw);
+  line-height: 1.35;
+}
+
+.sos .lost,
+.sos .unopened,
+.sos .seen {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-weight: 700;
+}
+
+.sos .unopened,
+.sos .lost {
+  padding: 10px 12px;
+  border: 2px solid var(--warn);
+  border-radius: 14px;
+  background: var(--warn-tint);
+}
+
+.seen svg,
+.unopened svg,
+.lost svg {
+  flex: none;
+}
+
+.sos .push {
+  margin-top: auto;
+}
+
+.write {
+  width: 100%;
+  min-height: 110px;
+  padding: 12px 14px;
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  font-size: 1.1875rem;
+}
+
+/* A small phone: what and where come first, so everything around it gives way. */
+@media (max-height: 38em) {
+  .body {
+    gap: 8px;
+    padding-top: 8px;
+  }
+
+  .dock {
+    gap: 8px;
+    padding-block: 8px calc(8px + var(--safe-bottom));
+  }
+
+  .dock button {
+    min-height: 60px;
+  }
+
+  .banner {
+    gap: 8px;
+    min-height: 56px;
+    padding-block: 6px;
+  }
+
+  .clock {
+    font-size: min(1.5rem, 7vw);
+  }
+}
+
+/* A very small phone, or very large letters: what, where and the way there. The rest is below. */
+@media (max-height: 36em) {
+  /* The names of what is off need this room, above all over the lock. */
+  .endedIcon {
+    display: none;
+  }
+
+  .title {
+    order: -4;
+  }
+
+  .place {
+    order: -3;
+  }
+
+  /* Only when the office does not know. */
+  .stage:not(.known) {
+    order: -2;
+  }
+
+  /* "Is anybody coming?" comes before how many need help. */
+  .help {
+    order: -2;
+  }
+
+  .people {
+    order: -1;
+  }
+
+  .far {
+    display: none;
+  }
+}
+
+/* Two bars or more on top leave little room: the address must stay in it. */
+@media (max-height: 44em) {
+  .whole > :nth-child(n + 3) .title {
+    order: -4;
+  }
+
+  .whole > :nth-child(n + 3) .what {
+    font-size: min(2rem, 8.5vw);
+  }
+
+  .whole > :nth-child(n + 3) .body {
+    gap: 6px;
+  }
+
+  .whole > :nth-child(n + 3) .place {
+    order: -3;
+  }
+
+  /* Only when the office does not know. */
+  .whole > :nth-child(n + 3) .stage:not(.known) {
+    order: -2;
+  }
+
+  .whole > :nth-child(n + 3) .help {
+    order: -2;
+  }
+
+  .whole > :nth-child(n + 3) .people {
+    order: -1;
+  }
+
+  .whole > :nth-child(n + 3) .near {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+/* While a finger holds SOS, on top of whatever comes up under it. */
+.heldBar {
+  display: flex;
+  position: fixed;
+  z-index: 10;
+  inset: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 64px;
+  padding: calc(8px + var(--safe-top)) 16px 8px;
+  background: var(--danger);
+  color: var(--on-danger);
+  font-size: min(1.5rem, 7vw);
+  font-weight: 700;
+  pointer-events: none;
+}

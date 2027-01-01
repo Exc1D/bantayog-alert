@@ -35,7 +35,8 @@ import { MapGuard } from '../../providers/ErrorBoundary'
 import { Button, DangerWord, Dialog, Empty, Getting, TypeIcon } from '../../ui/ui'
 import { useWide } from '../../ui/useWide'
 import { CallTown } from '../CallTown'
-import { useOffice } from '../office'
+import { useOffice, useSeeSos } from '../office'
+import { AskNearby, EyesNearby } from './AskNearby'
 import IncidentMap from './IncidentMap'
 import { IncidentWindow, type Ask, type Question } from './IncidentWindow'
 import { History } from './History'
@@ -150,7 +151,8 @@ function Photos({ incidentId }: { incidentId: string }) {
   }
   if (photos.length === 0) return null
   return (
-    <>
+    <section aria-label="Photos from the caller">
+      <h2 className="mb-2 text-[17px] font-bold">Photos from the caller</h2>
       <div className="flex gap-2 overflow-x-auto">
         {photos.map((photo, i) => (
           <button
@@ -179,7 +181,7 @@ function Photos({ incidentId }: { incidentId: string }) {
           <img src={open} alt="Sent by the caller, full size" className="w-full rounded-lg" />
         </Dialog>
       )}
-    </>
+    </section>
   )
 }
 
@@ -246,6 +248,7 @@ function useAttention(incident: Incident | null | undefined) {
   const look = useLook(now)
   const watch = useWatch(now)
   const { markSeen } = useOffice()
+  const seeSos = useSeeSos(incident?.id)
   const id = incident?.id
   const keys = useRef<string[]>([])
   useEffect(() => {
@@ -254,7 +257,8 @@ function useAttention(incident: Incident | null | undefined) {
   })
   const acknowledge = useCallback(() => {
     if (id) keys.current.forEach(markSeen)
-  }, [id, markSeen])
+    seeSos()
+  }, [id, markSeen, seeSos])
   return { acknowledge, attention: { onPointerDown: acknowledge, onKeyDown: acknowledge } }
 }
 
@@ -348,6 +352,7 @@ export function Detail({ id }: { id: string }) {
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <Reporter incidentId={id} />
+          {!DONE_STATUSES.includes(incident.status) && <AskNearby incident={incident} />}
           {scope.level === 'province' && (
             <CallTown townId={incident.townId} label={incident.town} />
           )}
@@ -356,6 +361,7 @@ export function Detail({ id }: { id: string }) {
       </div>
       <NextStep incident={incident} teams={teams} ask={ask} />
       <Teams teams={teams} incident={incident} />
+      <EyesNearby incidentId={id} />
       <Joined incident={incident} />
       <InlineMap incident={incident} />
       <MoreActions incident={incident} teams={teams} ask={ask} />

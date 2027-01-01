@@ -21,7 +21,9 @@ export function usePicked(choices: Choice[], located: boolean, unsent?: string[]
   const [touched, setTouched] = useState(unsent)
   const [settled, setSettled] = useState<string>()
   const here = (uid: string) => choices.some(({ responder }) => responder.uid === uid)
-  const kept = choices.find(({ responder, before }) => responder.uid === settled && !before)
+  const kept = choices.find(
+    ({ responder, before, offNeed }) => responder.uid === settled && !before && !offNeed,
+  )
   const start = kept ? settled : safeToSuggest(choices)
 
   // From here on the tick stays on the same person, whoever is nearer later.

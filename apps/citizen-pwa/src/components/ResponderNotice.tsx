@@ -4,7 +4,7 @@ import { useFocusTrap } from '../hooks/useFocusTrap.js'
 import { useLanguage } from '../hooks/useLanguage.js'
 import { readFromPhone, saveToPhone } from '../lib/phone-store.js'
 import { getHazardTypePresentation } from '../utils/status-registry.js'
-import { Bantay } from './HomeTab/Bantay.js'
+import { Bantay } from '@bantayog/shared-ui/bantay'
 import type { MyReport } from './MapTab/types.js'
 
 const STORAGE_KEY = 'bantayog_responder_notice_seen'

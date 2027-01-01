@@ -1,6 +1,6 @@
+import { skyForHour } from '@bantayog/shared-ui/sky'
 import { Link, useNavigate } from 'react-router-dom'
 import { Bell, Download, Megaphone, Phone, Truck } from 'lucide-react'
-import { skyForHour } from '../components/HomeTab/TownScene.js'
 import { LanguagePicker } from '../components/LanguagePicker.js'
 import { SceneHeader } from '../components/SceneHeader.js'
 import { TownSelect } from '../components/TownSelect.js'

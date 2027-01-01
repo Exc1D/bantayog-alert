@@ -25,7 +25,7 @@ export default tseslint.config(
       'functions/scripts/**',
       'scripts/**',
       // Plain-JS service workers — excluded from TypeScript project service.
-      'apps/responder-app/public/firebase-messaging-sw.js',
+      'apps/responder-app/public/sw.js',
       'apps/citizen-pwa/public/sw.js',
       'apps/admin-desktop/public/sw.js',
       // k6 load-test scripts — plain JS, not part of any TS project.

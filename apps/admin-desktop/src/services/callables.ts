@@ -1,6 +1,7 @@
 import { httpsCallable } from 'firebase/functions'
 import { functions } from '../app/firebase'
 import type { HistoryLine } from '../lib/history'
+import type { ReadyAsk } from '@bantayog/shared-validators'
 import type { ReportStatus, DispatchStatus } from '@bantayog/shared-types'
 import type {
   UpdateMunicipalityContactInput,
@@ -132,17 +133,37 @@ export const callables = {
     { id: string; idempotencyKey: IdempotencyKey } & (
       | { kind: 'team' | 'request' }
       | { kind: 'told'; newsAt: number }
+      | { kind: 'heard'; toldAt: number }
     ),
     { id: string }
   >('markHandled'),
   answerSos: callable<
-    { dispatchId: string; outcome: 'safe' | 'help_there'; idempotencyKey: IdempotencyKey },
+    {
+      dispatchId: string
+      outcome: 'seen' | 'safe' | 'help_there'
+      sosAt?: number
+      idempotencyKey: IdempotencyKey
+    },
     { dispatchId: string }
   >('answerSos'),
   separateReport: callable<
     { reportId: string; idempotencyKey: IdempotencyKey },
     { reportId: string; status: 'new' }
   >('separateReport'),
+  askNearby: callable<
+    {
+      responderUid: string
+      reportId: string
+      question: { ready: ReadyAsk } | { words: string }
+      idempotencyKey: IdempotencyKey
+    },
+    { askId: string; hasRung: boolean }
+  >('askNearby'),
+  watchCamera: callable<
+    { dispatchId: string; watchId: string; offer?: string },
+    { iceServers: RTCIceServer[] }
+  >('watchCamera'),
+  teamPhoto: callable<{ photoId: string }, { mimeType: string; data: string }>('teamPhoto'),
   setIncidentPlace: callable<
     {
       reportId: string

@@ -1,18 +1,5 @@
 import type { AlertDoc } from '@bantayog/shared-types'
-
-export const SIGNAL_LEVELS = [1, 2, 3, 4, 5] as const
-export type SignalLevel = (typeof SIGNAL_LEVELS)[number]
-
-/** The sky for each PAGASA wind signal. */
-export type StormSky = `storm${SignalLevel}`
-
-const STORM_SKIES = {
-  1: 'storm1',
-  2: 'storm2',
-  3: 'storm3',
-  4: 'storm4',
-  5: 'storm5',
-} as const satisfies Record<SignalLevel, StormSky>
+import { SIGNAL_LEVELS, type SignalLevel } from '@bantayog/shared-ui/sky'
 
 const NAMED_SIGNAL = /signal\s*(?:no\.?|number|numero|blg\.?|#)?\s*([1-5])\b/gi
 /** Not at the dot in "No. 3". */
@@ -37,12 +24,4 @@ function signalIn(text: string): SignalLevel | null | undefined {
 export function signalOf({ title, body }: Pick<AlertDoc, 'title' | 'body'>): SignalLevel | null {
   const inTitle = signalIn(title)
   return (inTitle === undefined ? signalIn(body) : inTitle) ?? null
-}
-
-export function stormSky(level: SignalLevel): StormSky {
-  return STORM_SKIES[level]
-}
-
-export function levelOfSky(sky: string): SignalLevel | undefined {
-  return SIGNAL_LEVELS.find((level) => sky === stormSky(level))
 }

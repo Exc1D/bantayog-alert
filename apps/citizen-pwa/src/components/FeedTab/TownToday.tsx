@@ -1,10 +1,11 @@
+import { skyForHour } from '@bantayog/shared-ui/sky'
 import { useLanguage } from '../../hooks/useLanguage.js'
 import { MUNICIPALITY_LABELS } from '../SubmitReportForm/location-constants.js'
-import { Bantay } from '../HomeTab/Bantay.js'
+import { Bantay } from '@bantayog/shared-ui/bantay'
 import { DailyQuestionCard, useDailyQuestion } from '../HomeTab/DailyQuestionCard.js'
 import { earnedGifts } from '../HomeTab/daily-questions.js'
-import { skyForHour, TownScene } from '../HomeTab/TownScene.js'
-import { TOWN_VIEWS } from '../HomeTab/town-views.js'
+import { TownScene } from '../HomeTab/TownScene.js'
+import { TOWN_VIEWS } from '@bantayog/shared-ui/town-views'
 
 /** The post of a calm day: the town's own view at this hour, and one question to answer. */
 export function TownToday({ townId, now }: { townId: string; now: number }) {

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore'
 import { db } from '../app/firebase'
+import { Button } from './ui'
 import styles from './PrivacyNoticeModal.module.css'
 
 export const NOTICE_VERSION = '1.1'
@@ -91,66 +92,26 @@ export function PrivacyNoticeModal({ uid }: Props) {
 
   return (
     <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        backgroundColor: 'rgba(0,0,0,0.6)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        zIndex: 9000,
-        padding: '1rem',
-      }}
+      className={styles.shade}
       role="dialog"
       aria-modal="true"
       aria-labelledby="privacy-notice-title"
     >
-      <div
-        style={{
-          backgroundColor: '#fff',
-          // The app's own text is light, for its dark pages.
-          color: '#111827',
-          borderRadius: '0.75rem',
-          padding: '1.5rem',
-          maxWidth: '32rem',
-          width: '100%',
-          maxHeight: '80vh',
-          overflowY: 'auto',
-        }}
-      >
-        <h2
-          id="privacy-notice-title"
-          style={{ fontSize: '1.1rem', fontWeight: 700, marginBottom: '1rem' }}
-        >
-          Abiso sa Pagprotekta ng Datos / Data Privacy Notice
-        </h2>
-        <p className={styles.noticeText}>
+      <div className={styles.paper}>
+        <h2 id="privacy-notice-title">Abiso sa Pagprotekta ng Datos / Data Privacy Notice</h2>
+        <p>
           Bilang responder ng <strong>Bantayog Alert</strong>, ang iyong lokasyon at mga aksyon ay
           naitala para sa koordinasyon ng pagtugon sa sakuna sa Camarines Norte. Maaaring itago ang
           mga talang ito nang hanggang 90 araw.
         </p>
-        <p className={styles.englishNotice}>
+        <p>
           As a <strong>Bantayog Alert</strong> responder, your location and actions are logged to
           coordinate disaster response and may be retained for up to 90 days. Your data is protected
           under Republic Act 10173.
         </p>
-        <button
-          onClick={() => void handleDismiss()}
-          disabled={isSubmitting}
-          style={{
-            width: '100%',
-            padding: '0.75rem',
-            backgroundColor: '#1d4ed8',
-            color: '#fff',
-            border: 'none',
-            borderRadius: '0.5rem',
-            fontWeight: 600,
-            cursor: isSubmitting ? 'not-allowed' : 'pointer',
-            opacity: isSubmitting ? 0.7 : 1,
-          }}
-        >
+        <Button look="go" onClick={() => void handleDismiss()} disabled={isSubmitting}>
           {isSubmitting ? 'Saving…' : 'Sang-ayon / I Agree'}
-        </button>
+        </Button>
       </div>
     </div>
   )

@@ -8,7 +8,7 @@ import {
   type What,
 } from './incidents'
 import { townName } from './scope'
-import { isNews, troublesWith, type Around, type Trouble } from './troubles'
+import { isNews, troublesWith, type Around, type Trouble, type TroubleKind } from './troubles'
 
 type About = What & Pick<Incident, 'id' | 'townId' | 'lifeSafety'>
 
@@ -40,6 +40,10 @@ function about(id: string, request: HelpRequest | undefined, teams: Team[]): Abo
   }
 }
 
+/** Only the town can open a finished incident again, or a job that it called off. */
+const isForTown = (kind: TroubleKind, team?: Team) =>
+  kind === 'late_word' || (kind === 'backup' && team?.status === 'resolved')
+
 /**
  * What an agency has to act on: its own people who could not go, whoever sent
  * them. It ends when somebody else was sent, which only the server can tell an
@@ -52,8 +56,11 @@ export function ownTroubles({ teams, requests, sos }: Around, now: number): Trou
     ({ kind, at, team }) =>
       kind === 'sos' ||
       kind === 'tell' ||
-      // The town keeps an old problem on its own list. An agency has moved on.
-      (Math.max(team?.movedOnAt ?? 0, saidNoAt) < at && now - at < DAY),
+      kind === 'told' ||
+      (!isForTown(kind, team) &&
+        // The town keeps an old problem on its own list. An agency has moved on.
+        Math.max(team?.movedOnAt ?? 0, saidNoAt) < at &&
+        now - at < DAY),
   )
 }
 

@@ -1,5 +1,6 @@
 import type { Firestore } from 'firebase-admin/firestore'
 import { logDimension } from '@bantayog/shared-validators'
+import { teamPhotoFolder, writeTeamPhoto, type TeamPhotoClaim } from '../asks/team-photo-store.js'
 
 const log = logDimension('attachPendingMedia')
 
@@ -11,6 +12,9 @@ const log = logDimension('attachPendingMedia')
 //
 //   storage half (onMediaFinalize): bucket, storagePath, ownerUid, mimeType, strippedAt
 //   report half (materializer):     reportId, municipalityId, reporterUid, claimedAt
+//
+// A photo that a responder takes for the office has `team` in its report half, and goes to
+// a folder of its own: see asks/team-photo-store.ts.
 
 /** Upload IDs arrive from clients; anything else could turn a doc ID into a path. */
 const SAFE_ID = /^[A-Za-z0-9_-]{1,128}$/
@@ -53,6 +57,7 @@ export interface PendingMedia {
   municipalityId?: string
   reporterUid?: string
   claimedAt?: number
+  team?: TeamPhotoClaim
 }
 
 /**
@@ -86,7 +91,7 @@ export async function attachPendingMediaCore(
   if (!snap.exists) return 'gone'
   const pending = snap.data() as PendingMedia
   const { bucket, storagePath, ownerUid, mimeType, strippedAt } = pending
-  const { reportId, municipalityId, reporterUid } = pending
+  const { reportId, municipalityId, reporterUid, team } = pending
   if (!bucket || !storagePath || !ownerUid || !mimeType || strippedAt === undefined) {
     return 'waiting'
   }
@@ -104,7 +109,10 @@ export async function attachPendingMediaCore(
   }
 
   const files = input.bucketFor(bucket)
-  const destination = reportMediaPath(municipalityId, reportId, input.uploadId)
+  const { uploadId } = input
+  const destination = team
+    ? `${teamPhotoFolder(reportId)}${uploadId}`
+    : reportMediaPath(municipalityId, reportId, uploadId)
   try {
     await files.file(storagePath).copy(destination)
   } catch (err: unknown) {
@@ -116,14 +124,17 @@ export async function attachPendingMediaCore(
 
   const now = input.now ?? (() => Date.now())
   const batch = input.db.batch()
-  batch.set(input.db.collection('reports').doc(reportId).collection('media').doc(input.uploadId), {
-    uploadId: input.uploadId,
-    storagePath: destination,
-    mimeType,
-    strippedAt,
-    addedAt: now(),
-    schemaVersion: 1,
-  })
+  if (team) {
+    writeTeamPhoto(batch, input.db, {
+      ...{ ...team, uploadId, reportId, municipalityId, responderUid: ownerUid },
+      ...{ storagePath: destination, mimeType, at: strippedAt },
+    })
+  } else {
+    batch.set(input.db.collection('reports').doc(reportId).collection('media').doc(uploadId), {
+      ...{ uploadId, storagePath: destination, mimeType, strippedAt },
+      ...{ addedAt: now(), schemaVersion: 1 },
+    })
+  }
   batch.delete(pendingRef)
   await batch.commit()
 

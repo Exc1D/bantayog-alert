@@ -1,6 +1,6 @@
+import { skyForHour } from '@bantayog/shared-ui/sky'
 import { Link } from 'react-router-dom'
 import { useLanguage } from '../hooks/useLanguage.js'
-import { skyForHour } from './HomeTab/TownScene.js'
 import { SceneHeader } from './SceneHeader.js'
 
 export function GoodbyeScreen() {

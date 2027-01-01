@@ -1,6 +1,6 @@
-import { render, renderHook, screen } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Choice, Incident, Place } from '../lib/incidents'
 import { ChooseTeam, useChoices } from '../screens/incidents/ChooseTeam'
 import { incident, live, person, TOWN } from './office'
@@ -49,6 +49,45 @@ it('does not move anyone while a finger or the keyboard is on the list', async (
   expect(names()[0]).toContain('Responder ana')
   await user.click(screen.getByRole('button', { name: 'Elsewhere' }))
   expect(names()[0]).toContain('Responder cel')
+})
+
+describe('when the distances come', () => {
+  const onPick = vi.fn()
+  const list = (uids: string[], located: boolean) => (
+    <ChooseTeam
+      choices={uids.map((uid) => choice(uid))}
+      located={located}
+      picked={[]}
+      onPick={onPick}
+    />
+  )
+  const boxOf = (uid: string) => screen.getByRole('checkbox', { name: new RegExp(uid) })
+
+  it('takes the right order, also with the focus on the list already', () => {
+    const { rerender } = render(list(['far', 'near'], false))
+    act(() => {
+      boxOf('far').focus()
+    })
+    rerender(list(['near', 'far'], true))
+    expect(names()[0]).toContain('near')
+    // From here on it stays.
+    rerender(list(['far', 'near'], true))
+    expect(names()[0]).toContain('near')
+  })
+
+  it('takes no tick that was meant for the row that stood there', () => {
+    vi.useFakeTimers()
+    const { rerender } = render(list(['far', 'near'], false))
+    rerender(list(['near', 'far'], true))
+    fireEvent.click(boxOf('near'))
+    expect(onPick).not.toHaveBeenCalled()
+    act(() => {
+      vi.advanceTimersByTime(600)
+    })
+    fireEvent.click(boxOf('near'))
+    expect(onPick).toHaveBeenCalledWith(['near'])
+    vi.useRealTimers()
+  })
 })
 
 it('always shows whoever is ticked, also beyond the first three', () => {

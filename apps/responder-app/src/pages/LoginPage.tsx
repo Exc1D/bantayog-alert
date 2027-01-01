@@ -1,104 +1,166 @@
-import { useState } from 'react'
-import type { SyntheticEvent } from 'react'
+import { useState, type SyntheticEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { signInWithEmailAndPassword } from 'firebase/auth'
-import { Shield } from 'lucide-react'
+import {
+  getMultiFactorResolver,
+  signInWithEmailAndPassword,
+  signOut,
+  TotpMultiFactorGenerator,
+  type MultiFactorError,
+  type MultiFactorResolver,
+  type UserCredential,
+} from 'firebase/auth'
+import { ArrowLeft, CircleAlert, LogIn } from 'lucide-react'
 import { auth } from '../app/firebase'
-import styles from './LoginPage.module.css'
+import { LanguageButton } from '../components/LanguageButton'
+import { Button, Notice } from '../components/ui'
+import type { Words } from '../lib/filipino'
+import { t } from '../lib/language'
+import styles from '../screens/Page.module.css'
+
+const codeOf = (err: unknown) => String((err as { code?: unknown } | null)?.code)
+
+const WORDS: Record<string, Words> = {
+  'auth/invalid-credential': 'The email or the password is wrong.',
+  'auth/wrong-password': 'The email or the password is wrong.',
+  'auth/user-not-found': 'The email or the password is wrong.',
+  'auth/invalid-email': 'This is not a whole email address.',
+  'auth/invalid-verification-code': 'The code is wrong or too old. Type the newest one.',
+  'auth/code-expired': 'The code is wrong or too old. Type the newest one.',
+  'auth/totp-challenge-timeout': 'That took too long. Sign in again.',
+  'auth/user-disabled': 'Your agency has closed this account. Ask them.',
+  'auth/too-many-requests': 'Too many tries. Wait a few minutes.',
+  'auth/network-request-failed': 'No signal. Try again when you have some.',
+}
 
 export function LoginPage() {
   const navigate = useNavigate()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [error, setError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(false)
+  const [code, setCode] = useState('')
+  /** The password was right, and Firebase now wants the code. */
+  const [second, setSecond] = useState<MultiFactorResolver | null>(null)
+  const [error, setError] = useState<Words | null>(null)
+  const [isBusy, setIsBusy] = useState(false)
 
-  async function handleLogin(e: SyntheticEvent) {
-    e.preventDefault()
-    setError(null)
-    setLoading(true)
-    try {
-      const cred = await signInWithEmailAndPassword(auth, email, password)
-      if (import.meta.env.VITE_USE_EMULATOR !== 'true') {
-        const tokenResult = await cred.user.getIdTokenResult(true)
-        const role = (tokenResult.claims as Record<string, unknown> | undefined)?.role
-        if (role !== 'responder') {
-          const { signOut } = await import('firebase/auth')
-          await signOut(auth)
-          setError('This account is not registered as a responder.')
-          return
-        }
+  async function open({ user }: UserCredential) {
+    // Accounts on this computer's test server have no role.
+    if (import.meta.env.VITE_USE_EMULATOR !== 'true') {
+      const { claims } = await user.getIdTokenResult(true)
+      if (claims.role !== 'responder') {
+        await signOut(auth)
+        setSecond(null)
+        setError('This account is not a responder. Ask your agency.')
+        return
       }
-      void navigate('/', { replace: true })
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Login failed')
-    } finally {
-      setLoading(false)
+    }
+    void navigate('/', { replace: true })
+  }
+
+  async function signIn() {
+    if (second) {
+      const factor = second.hints.find(({ factorId }) => factorId === 'totp')
+      if (!factor) {
+        setError('This account needs a code this app cannot ask for. Ask your agency.')
+        return
+      }
+      const answer = TotpMultiFactorGenerator.assertionForSignIn(factor.uid, code)
+      await open(await second.resolveSignIn(answer))
+      return
+    }
+    try {
+      await open(await signInWithEmailAndPassword(auth, email.trim(), password))
+    } catch (err) {
+      if (codeOf(err) !== 'auth/multi-factor-auth-required') throw err
+      setSecond(getMultiFactorResolver(auth, err as MultiFactorError))
     }
   }
 
+  function submit(event: SyntheticEvent) {
+    event.preventDefault()
+    setError(null)
+    setIsBusy(true)
+    signIn()
+      .catch((err: unknown) => {
+        console.error('[sign-in] failed', err)
+        setCode('')
+        if (codeOf(err) === 'auth/totp-challenge-timeout') setSecond(null)
+        setError(WORDS[codeOf(err)] ?? 'That did not work. Try again.')
+      })
+      .finally(() => {
+        setIsBusy(false)
+      })
+  }
+
   return (
-    <div className={styles.page}>
-      <div className={styles.card}>
-        <div className={styles.brand}>
-          <div className={styles.brandIcon} aria-hidden="true">
-            <Shield size={40} strokeWidth={2} />
-          </div>
-          <h1 className={styles.brandTitle}>BANTAYOG ALERT</h1>
-          <p className={styles.brandSubtitle}>Responder Portal · Camarines Norte</p>
-        </div>
-
-        <form
-          className={styles.form}
-          onSubmit={(e) => {
-            void handleLogin(e)
-          }}
-        >
-          <div className={styles.field}>
-            <label htmlFor="email" className={styles.label}>
-              Email
-            </label>
+    <main className={styles.page}>
+      <img src="/icons/icon-192.png" width={72} height={72} alt="" />
+      <h1>{t('Bantayog Alert for responders')}</h1>
+      {error !== null && (
+        <Notice tone="risk" icon={CircleAlert} role="alert">
+          {t(error)}
+        </Notice>
+      )}
+      <form className={styles.list} onSubmit={submit}>
+        {second ? (
+          <label key="code" className={styles.field}>
+            {t('The 6 numbers from your authenticator app')}
             <input
-              id="email"
-              type="email"
-              className={styles.input}
-              value={email}
-              onChange={(e) => {
-                setEmail(e.target.value)
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              value={code}
+              onChange={(event) => {
+                setCode(event.target.value.replace(/\D/g, ''))
               }}
-              autoComplete="email"
               required
             />
-          </div>
-
-          <div className={styles.field}>
-            <label htmlFor="password" className={styles.label}>
-              Password
+          </label>
+        ) : (
+          <>
+            <label className={styles.field}>
+              {t('Email')}
+              <input
+                type="email"
+                autoComplete="email"
+                value={email}
+                onChange={(event) => {
+                  setEmail(event.target.value)
+                }}
+                required
+              />
             </label>
-            <input
-              id="password"
-              type="password"
-              className={styles.input}
-              value={password}
-              onChange={(e) => {
-                setPassword(e.target.value)
-              }}
-              autoComplete="current-password"
-              required
-            />
-          </div>
-
-          {error !== null && (
-            <p role="alert" className={styles.error}>
-              {error}
-            </p>
-          )}
-
-          <button type="submit" className={styles.submitBtn} disabled={loading}>
-            {loading ? 'Signing in…' : 'Sign In'}
-          </button>
-        </form>
-      </div>
-    </div>
+            <label className={styles.field}>
+              {t('Password')}
+              <input
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(event) => {
+                  setPassword(event.target.value)
+                }}
+                required
+              />
+            </label>
+          </>
+        )}
+        <Button type="submit" look="go" icon={LogIn} disabled={isBusy}>
+          {isBusy ? t('One moment…') : t('Sign in')}
+        </Button>
+        {second && (
+          <Button
+            icon={ArrowLeft}
+            onClick={() => {
+              setSecond(null)
+              setCode('')
+              setError(null)
+            }}
+          >
+            {t('Use another account')}
+          </Button>
+        )}
+      </form>
+      <p className={styles.soft}>{t('Forgot your password? Ask your agency for a new one.')}</p>
+      <LanguageButton />
+    </main>
   )
 }

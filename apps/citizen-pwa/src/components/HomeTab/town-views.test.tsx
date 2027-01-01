@@ -1,10 +1,10 @@
+import { SIGNAL_LEVELS, stormSky, type Sky } from '@bantayog/shared-ui/sky'
 import { afterEach, describe, expect, it } from 'vitest'
 import { render } from '@testing-library/react'
 import { setHomeTown } from '../../hooks/useHomeTown.js'
 import { MUNICIPALITY_LABELS } from '../SubmitReportForm/location-constants.js'
-import { SIGNAL_LEVELS, stormSky } from '../../lib/wind-signal.js'
-import { TownScene, type Sky } from './TownScene.js'
-import { TOWN_VIEWS } from './town-views.js'
+import { TownScene } from './TownScene.js'
+import { TOWN_VIEWS } from '@bantayog/shared-ui/town-views'
 
 afterEach(() => {
   localStorage.clear()

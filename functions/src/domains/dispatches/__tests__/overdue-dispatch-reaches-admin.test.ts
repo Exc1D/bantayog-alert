@@ -213,9 +213,13 @@ describe('a dispatch nobody answers', () => {
         acknowledgementDeadlineAt: missedAt + window,
         fcmResult: 'sent',
       })
-      expect(mocks.sendFcmToResponder).toHaveBeenCalledTimes(1)
+      expect(mocks.sendFcmToResponder).toHaveBeenCalledTimes(2)
       expect(mocks.sendFcmToResponder).toHaveBeenCalledWith(
         expect.objectContaining({ uid: 'r2', data: expect.objectContaining({ dispatchId: next }) }),
+      )
+      // The first person may wake up later, and must not go as well.
+      expect(mocks.sendFcmToResponder).toHaveBeenCalledWith(
+        expect.objectContaining({ uid: 'r1', title: 'Someone else is going' }),
       )
 
       // Still r2's turn just before the new deadline, and the admin's right after it.

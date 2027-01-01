@@ -1,7 +1,7 @@
 import { relativeTimeKey } from '../../lib/time-ago.js'
 import type { useLanguage } from '../../hooks/useLanguage.js'
 import { getHazardTypePresentation } from '../../utils/status-registry.js'
-import type { BantayMood } from './Bantay.js'
+import type { BantayMood } from '@bantayog/shared-ui/bantay'
 import type { TownStatus } from './town-status.js'
 
 /** Nothing known to be wrong anywhere: only then may Bantay play. */

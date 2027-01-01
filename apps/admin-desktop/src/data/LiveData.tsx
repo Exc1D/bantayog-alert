@@ -150,6 +150,17 @@ function useLists(scope: Scope) {
       ),
     toTeam,
   )
+  // The same for a call for help: it can get here together with "done", or after it.
+  const help = useLiveQuery(
+    `help:${key}`,
+    () =>
+      query(
+        collection(db, 'dispatches'),
+        ...within(scope, DISPATCH_FIELDS),
+        where('helpOpen', '==', true),
+      ),
+    toTeam,
+  )
   const responders = useLiveQuery(
     `responders:${key}`,
     () =>
@@ -172,7 +183,7 @@ function useLists(scope: Scope) {
       ),
     toHelpRequest,
   )
-  return { reports, teams, sos, responders, requests }
+  return { reports, teams, sos, help, responders, requests }
 }
 
 function gather(sent: Team[], asked: HelpRequest[], sos: Team[]): Map<string, Around> {
@@ -189,9 +200,9 @@ function gather(sent: Team[], asked: HelpRequest[], sos: Team[]): Map<string, Ar
 }
 
 export function LiveData({ scope, children }: { scope: Scope; children: ReactNode }) {
-  const { reports, teams, sos, responders, requests } = useLists(scope)
+  const { reports, teams, sos, help, responders, requests } = useLists(scope)
   const agencies = useAgencies()
-  const lists = [reports, teams, sos, responders, requests]
+  const lists = [reports, teams, sos, help, responders, requests]
   // One list that is refused must not hide the others. Without any, nothing is known.
   const ready =
     lists.every((list) => list.ready || list.failed) &&
@@ -216,7 +227,11 @@ export function LiveData({ scope, children }: { scope: Scope; children: ReactNod
   )
   const sent = useMemo(() => withLine(teams.items, answerBy, line), [teams.items, line])
   const asked = useMemo(() => withLine(requests.items, expiresAt, line), [requests.items, line])
-  const byIncident = useMemo(() => gather(sent, asked, sos.items), [sent, asked, sos.items])
+  const byIncident = useMemo(() => {
+    const isSent = new Set(sent.map(({ dispatchId }) => dispatchId))
+    const late = help.items.filter(({ dispatchId }) => !isSent.has(dispatchId))
+    return gather([...sent, ...late], asked, sos.items)
+  }, [sent, help.items, asked, sos.items])
   const respondersById = useMemo(
     () => new Map(responders.items.map((responder) => [responder.uid, responder])),
     [responders.items],

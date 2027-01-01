@@ -3,7 +3,7 @@ import { PawPrint } from 'lucide-react'
 import { useLanguage } from '../../hooks/useLanguage.js'
 import { useHaptics } from '../../lib/haptics.js'
 import { readFromPhone, saveToPhone } from '../../lib/phone-store.js'
-import { Bantay } from './Bantay.js'
+import { Bantay } from '@bantayog/shared-ui/bantay'
 import { earnedGifts, localDay, nextGift, questionForDay } from './daily-questions.js'
 
 const STORAGE_KEY = 'bantayog_daily_question'

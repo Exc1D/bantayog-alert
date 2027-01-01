@@ -1,3 +1,4 @@
+import { skyForHour } from '@bantayog/shared-ui/sky'
 import { useState, type SyntheticEvent } from 'react'
 import { httpsCallable } from 'firebase/functions'
 import { useNavigate } from 'react-router-dom'
@@ -7,7 +8,6 @@ import type { MessageKey } from '../utils/translations.js'
 import { statusMeta } from '../utils/incident-meta.js'
 import { BackButton } from './BackButton.js'
 import { FIELD_CLASS } from './field-class.js'
-import { skyForHour } from './HomeTab/TownScene.js'
 import { SceneHeader } from './SceneHeader.js'
 import { loadReports } from '../services/localForageReports.js'
 import {

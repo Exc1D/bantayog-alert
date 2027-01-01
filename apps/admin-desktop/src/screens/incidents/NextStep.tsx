@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, Check, CheckCircle2, Copy, HandHelping, Siren, XCircle } from 'lucide-react'
-import { confirmReal, markHandled, separateReport, takeBackRequest } from '../../data/actions'
+import {
+  confirmReal,
+  markHandled,
+  openForHelp,
+  separateReport,
+  takeBackRequest,
+} from '../../data/actions'
 import { useLive } from '../../data/LiveData'
 import { useNames } from '../../data/useLook'
 import { useNow } from '../../data/useNow'
@@ -16,7 +22,15 @@ import {
   type Stage,
   type Team,
 } from '../../lib/incidents'
-import { isNews, lookAt, lostTeams, type Look, type Trouble } from '../../lib/troubles'
+import {
+  isAfterEnd,
+  isNews,
+  lookAt,
+  lostTeams,
+  needOf,
+  type Look,
+  type Trouble,
+} from '../../lib/troubles'
 import {
   ANSWER_UNKNOWN,
   countdown,
@@ -32,7 +46,7 @@ import { ChooseTeam, useChoices } from './ChooseTeam'
 import type { Ask } from './IncidentWindow'
 import { SendButton } from './SendButton'
 import { SentUnsure, type Going } from './SentUnsure'
-import { TellTeam } from './TellTeam'
+import { HearTeam, TellTeam } from './TellTeam'
 import { usePicked } from './usePicked'
 import { useSend } from './useSend'
 
@@ -235,7 +249,7 @@ function SendingCard({ going, stale }: { going: Going; stale: boolean }) {
 
 function SendCard(props: SendCardProps) {
   const { incident, teams, check, title, hint, troubles, ways, onSent, sending } = props
-  const { choices, located, names } = useChoices(incident)
+  const { choices, located, names } = useChoices(incident, needOf(troubles))
   const { unsent } = sending
   const { picked, pick, paused } = usePicked(
     choices,
@@ -564,6 +578,48 @@ function WhileMoving({ incident, teams, look, ask, sending }: StepProps & { send
   )
 }
 
+const CAN_OPEN_AGAIN = ['resolved', 'closed']
+
+/** Their call for help got here together with "done", or after the incident was closed. */
+function HelpAfterEnd({
+  incident,
+  look,
+  late: { kind, team },
+}: Pick<StepProps, 'incident' | 'look'> & { late: Trouble }) {
+  const isHelp = kind === 'backup'
+  const what = (isHelp ? team?.backupReason : team?.told?.words.join('. ')) ?? 'more help'
+  const names = useNames()
+  const [busy, run] = useAction()
+  const { label, Icon, onClick, disabled = false } = useDismiss(look.troubles)
+  return (
+    <Card
+      title={helpTitle(look.troubles, names)}
+      hint={
+        isHelp
+          ? 'They also said that they are finished, so call them if you are not sure.'
+          : 'This got here after their job had ended. Call them if you are not sure.'
+      }
+    >
+      <div className="space-y-2">
+        <Button
+          look="act"
+          big
+          className="w-full"
+          busy={busy}
+          onClick={() => {
+            void run(() => openForHelp(incident, what), 'Open again. Now choose who should go.')
+          }}
+        >
+          <Siren size={20} aria-hidden="true" /> Open it again to send help
+        </Button>
+        <Button className="w-full" onClick={onClick} disabled={disabled}>
+          <Icon size={18} aria-hidden="true" /> {label}
+        </Button>
+      </div>
+    </Card>
+  )
+}
+
 /** The one thing to do now. Everything else on the page supports this decision. */
 export function NextStep({ incident, teams, ask }: Omit<StepProps, 'look'>) {
   const { around } = useLive()
@@ -585,6 +641,11 @@ export function NextStep({ incident, teams, ask }: Omit<StepProps, 'look'>) {
     },
     unsent,
   }
+  const late = look.troubles.find(({ kind }) => isAfterEnd(kind))
+  const isOver = look.stage === 'close' || look.stage === 'done'
+  if (isOver && late && CAN_OPEN_AGAIN.includes(incident.status)) {
+    return <HelpAfterEnd incident={incident} look={look} late={late} />
+  }
   const card: Record<Stage, ReactNode> = {
     check: <CheckOrSend {...step} sending={sending} />,
     send: <CheckOrSend {...step} sending={sending} />,
@@ -600,6 +661,7 @@ export function NextStep({ incident, teams, ask }: Omit<StepProps, 'look'>) {
   }
   return (
     <>
+      <HearTeam teams={teams} />
       <TellTeam teams={teams} />
       {card[look.stage]}
     </>

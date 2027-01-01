@@ -28,6 +28,7 @@ export {
   MAX_PEOPLE_NEEDING_HELP,
   VULNERABLE_GROUP_LABELS,
   PEOPLE_POSITION_LABELS,
+  REPORT_TYPES_IN_FILIPINO,
   pickRescueDetails,
 } from './reports.js'
 export type {
@@ -111,6 +112,8 @@ export type {
   UpdateMunicipalityContactOutput,
 } from './municipalities.js'
 export { CAMARINES_NORTE_BARANGAYS, getBarangayGazetteer } from './barangays.js'
+export { TEAM_WORDS } from './team-words.js'
+export { ASK_KINDS, READY_ASKS, type AskKind, type ReadyAsk } from './asks.js'
 export type { BarangayEntry } from './barangays.js'
 export {
   dispatchToReportState,

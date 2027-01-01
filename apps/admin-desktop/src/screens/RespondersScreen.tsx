@@ -1,18 +1,20 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { UserPlus } from 'lucide-react'
+import { UserPlus, Video } from 'lucide-react'
 import { MsisdnInvalidError, normalizeMsisdn } from '@bantayog/shared-validators'
 import { addResponder, pauseAccount, removeAccount, resumeAccount, setDuty } from '../data/actions'
 import { useLive } from '../data/LiveData'
 import { useNow } from '../data/useNow'
-import { agencyCode, isWorking, type Responder, type Team } from '../lib/incidents'
+import { agencyCode, hasCamera, isWorking, type Responder, type Team } from '../lib/incidents'
+import { isFresh } from '../lib/asks'
 import { TOWNS, townName, type Scope } from '../lib/scope'
 import { matches } from '../lib/find'
 import { teamNow } from '../lib/words'
 import { Button, Dialog, DialogButtons, Field, Page, Select, Tag } from '../ui/ui'
 import { Nothing } from './Nothing'
-import { useAction } from '../ui/Notices'
+import { useAction, useNotices } from '../ui/Notices'
 import { useWindow } from '../ui/useWindow'
+import { AskLine } from './incidents/AskNearby'
 import { CallResponder } from './incidents/CallResponder'
 
 type Place = 'out' | 'ready' | 'busy' | 'off' | 'paused'
@@ -46,6 +48,13 @@ function changedMeanwhile({ name, paused }: Responder, now: Responder | undefine
   return now.paused ? isPaused : isBack
 }
 
+/** Only their own office knows whether they are at work. */
+function useOwnDuty({ agencyId }: Responder) {
+  const { scope, agencies } = useLive()
+  const code = agencyCode(agencies.get(agencyId), agencyId)
+  return { code, isOurs: scope.level !== 'town' || code === 'MDRRMO' }
+}
+
 /** `responder` stays as it was when this opened, so no button changes its meaning. */
 function AccountDialog({ responder, onClose }: { responder: Responder; onClose: () => void }) {
   const { responders } = useLive()
@@ -53,8 +62,21 @@ function AccountDialog({ responder, onClose }: { responder: Responder; onClose: 
   const { name, uid, paused } = responder
   const { gone, isPaused, isBack } = alreadyDone(name)
   const now = responders.find((one) => one.uid === uid)
+  const notices = useNotices()
+  const { isOurs } = useOwnDuty(responder)
   const { act, busy, isOver } = useWindow(onClose, changedMeanwhile(responder, now))
   if (isOver) return null
+  const resume = async () => {
+    const isOn = await act(() => resumeAccount(uid), `${name} can sign in again.`, isBack)
+    // Easily forgotten: somebody who was on duty before the pause is not now.
+    if (!isOn) return
+    notices.done(
+      `${name} can sign in again. They are off duty.`,
+      isOurs
+        ? { label: 'Put on duty', run: () => setDuty(uid, true), done: `${name} is ready to go.` }
+        : undefined,
+    )
+  }
   if (removing) {
     return (
       <Dialog title={`Remove ${name} for good?`} onClose={onClose}>
@@ -84,7 +106,7 @@ function AccountDialog({ responder, onClose }: { responder: Responder; onClose: 
           className="w-full"
           busy={busy}
           onClick={() => {
-            if (paused) void act(() => resumeAccount(uid), `${name} can sign in again.`, isBack)
+            if (paused) void resume()
             else void act(() => pauseAccount(uid), `${name} is paused.`, isPaused)
           }}
         >
@@ -110,12 +132,10 @@ function AccountDialog({ responder, onClose }: { responder: Responder; onClose: 
 }
 
 function DutyButton({ responder, place }: { responder: Responder; place: Place }) {
-  const { scope, agencies } = useLive()
+  const { code, isOurs } = useOwnDuty(responder)
   const [busy, run] = useAction()
   if (place === 'out' || place === 'paused') return null
-  const code = agencyCode(agencies.get(responder.agencyId), responder.agencyId)
-  // Only their own office knows whether they are at work.
-  if (scope.level === 'town' && code !== 'MDRRMO') {
+  if (!isOurs) {
     return (
       <span className="self-center px-2 text-[14px] text-quiet">
         {place === 'ready' ? `On duty, set by ${code}` : `${code} sets their duty`}
@@ -176,6 +196,14 @@ function Row({
           {teamNow(team, now)}
         </Link>
       )}
+      {team && hasCamera(team) && (
+        <Link
+          to={`/incidents/${team.incidentId}#camera-${team.dispatchId}`}
+          className="inline-flex min-h-11 items-center gap-1.5 font-semibold text-info underline"
+        >
+          <Video size={18} aria-hidden="true" /> Camera on. Watch
+        </Link>
+      )}
       <div className="flex flex-wrap gap-2">
         <CallResponder responder={responder} />
         <DutyButton responder={responder} place={place} />
@@ -183,6 +211,11 @@ function Row({
           Account<span className="sr-only"> of {responder.name}</span>
         </Button>
       </div>
+      {place === 'ready' && responder.ask && isFresh(responder.ask, now) && (
+        <div className="basis-full">
+          <AskLine ask={responder.ask} photos={responder.photos} />
+        </div>
+      )}
     </li>
   )
 }

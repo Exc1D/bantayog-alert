@@ -50,6 +50,7 @@ const team = (change: Partial<Team> = {}): Team => ({
   changedAt: NOW,
   answerBy: NOW + 5 * MIN,
   alertReached: true,
+  photos: [],
   ...change,
 })
 
@@ -64,6 +65,7 @@ const person = (uid: string, change: Partial<Responder> = {}): Responder => ({
   canReceiveAlerts: true,
   lastSeenAt: NOW,
   skills: [],
+  photos: [],
   ...change,
 })
 
@@ -227,6 +229,23 @@ describe('who should go', () => {
     expect(safeToSuggest(rank([person('home')], { teams: [no] }))).toBeUndefined()
   })
 
+  it('puts whoever brings what a team asked for first, and ticks nobody else', () => {
+    const rescue = person('rescue', { agencyId: 'mdrrmo-daet', canReceiveAlerts: false })
+    const places = new Map([['fire', here]])
+    const ambulance = rank([person('fire'), rescue], { places, need: 'Ambulance' })
+    expect(ambulance.map(({ responder }) => responder.uid)).toEqual(['rescue', 'fire'])
+    // Not everyone at the rescue office comes with the ambulance.
+    expect(safeToSuggest(ambulance)).toBeUndefined()
+    const nurse = person('nurse', { agencyId: 'mdrrmo-daet', skills: ['medical'] })
+    const three = rank([person('fire'), rescue, nurse], { places, need: 'Ambulance' })
+    expect(three.map(({ responder }) => responder.uid)).toEqual(['nurse', 'rescue', 'fire'])
+    expect(safeToSuggest(three)).toBe('nurse')
+    expect(safeToSuggest(rank([person('fire')], { places, need: 'Firefighters' }))).toBe('fire')
+    expect(safeToSuggest(rank([rescue], { places, need: 'Rescue boat or tools' }))).toBeUndefined()
+    expect(safeToSuggest(rank([person('fire')], { places, need: 'A crane' }))).toBeUndefined()
+    expect(safeToSuggest(rank([person('fire')], { places, need: 'More people' }))).toBe('fire')
+  })
+
   it('names agencies the way people say them', () => {
     expect(agencyCode(agencies.get('bfp'), 'bfp')).toBe('BFP')
     expect(agencyCode(agencies.get('mdrrmo-daet'), 'mdrrmo-daet')).toBe('MDRRMO')
@@ -290,6 +309,11 @@ describe('reading what the server stored', () => {
     expect(toTeam('d', { ...doc, sosOpen: true })).toMatchObject({ sosAt: NOW, sosByUid: 'r1' })
     expect(toTeam('d', { ...doc, sosOpen: false }).sosAt).toBeUndefined()
     expect(toTeam('d', doc).note).toBeUndefined()
+    expect(toTeam('d', { ...doc, says: { text: 'Road blocked', at: 7 } }).says).toEqual({
+      text: 'Road blocked',
+      at: 7,
+    })
+    expect(toTeam('d', doc)).not.toHaveProperty('says')
   })
 
   it('knows who went silent before they were replaced', () => {

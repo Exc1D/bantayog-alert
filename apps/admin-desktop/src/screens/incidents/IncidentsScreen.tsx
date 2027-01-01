@@ -11,6 +11,7 @@ import { useWhereabouts } from '../../data/useIncident'
 import {
   byDanger,
   DONE_STATUSES,
+  hasCamera,
   foldSame,
   isWorking,
   requestState,
@@ -71,7 +72,7 @@ function useProgress(now: number) {
 }
 
 function OpenList({ townId, selectedId }: { townId: string | undefined; selectedId?: string }) {
-  const { incidents } = useLive()
+  const { incidents, teamsOn } = useLive()
   const { isSeen } = useOffice()
   const now = useNow()
   const look = useLook(now)
@@ -112,6 +113,7 @@ function OpenList({ townId, selectedId }: { townId: string | undefined; selected
           problem,
           unread: group.id === 'check' && !isSeen(incident.id),
           note: progress(incident),
+          hasCamera: teamsOn(incident.id).some(hasCamera),
         }}
       />
     )

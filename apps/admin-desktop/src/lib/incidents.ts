@@ -1,4 +1,5 @@
 import type { DispatchLifeSafety, Pin, TeamNews } from '@bantayog/shared-validators'
+import { toAsk, toPhotos, type Ask, type TeamPhoto } from './asks'
 import type { Unheard } from './line'
 import {
   isOnePlace,
@@ -52,6 +53,12 @@ export interface Incident extends What {
   mergedInto?: string
 }
 
+/** What their phone said to one try to see its picture. */
+export interface WatchAnswer {
+  answer?: string
+  refused?: 'busy' | 'cannot'
+}
+
 export interface Team {
   dispatchId: string
   incidentId: string
@@ -67,9 +74,26 @@ export interface Team {
   note?: string
   /** An SOS nobody has answered. The responder is in danger themselves. */
   sosAt?: number
+  /** The same moment by the clock of their phone, or `sosAt` if that is earlier. */
+  sosPressedAt?: number
   sosByUid?: string
+  /** Their phone says already that an office has seen it. */
+  sosSeen?: true
   backupAt?: number
   backupReason?: string
+  /** The last thing the team told the office from the field. */
+  says?: { text: string; at: number }
+  photos: TeamPhoto[]
+  /** The office may look through their phone, and since when. */
+  camera?: { on: boolean; at: number }
+  /** By the name of the try. */
+  watch?: Record<string, WatchAnswer>
+  /** What they told, and nobody here has reacted to it yet. */
+  told?: { at: number; words: string[] }
+  /** The place moved, and they are on the way again from the old one. */
+  toNewPlace?: boolean
+  /** When they read in the app what the office had changed. */
+  sawNewsAt?: number
   /** Everything that went wrong before this moment was dealt with. */
   handledAt?: number
   /** Someone else was sent, or the incident closed. An agency cannot see that itself. */
@@ -104,6 +128,11 @@ export interface Responder {
   lastSeenAt: number
   phone?: string
   skills: string[]
+  /** What an office asked them while they were on no job. */
+  ask?: Ask
+  /** The answers they gave before that. */
+  askedBefore?: Ask[]
+  photos: TeamPhoto[]
 }
 
 export interface Agency {
@@ -261,7 +290,9 @@ function toOutcome(doc: Record<string, unknown>, uid: string): Partial<Team> {
   return {
     ...(doc.sosOpen === true && {
       sosAt: toMillis(doc.sosTriggeredAt),
+      sosPressedAt: Math.min(toMillis(doc.sosTriggeredAt), toMillis(doc.sosPressedAt) || Infinity),
       sosByUid: text(doc.sosByUid) || uid,
+      ...(doc.sosSeenAt != null && { sosSeen: true }),
     }),
     ...(doc.handledAt != null && { handledAt: toMillis(doc.handledAt) }),
     ...(doc.movedOnAt != null && { movedOnAt: toMillis(doc.movedOnAt) }),
@@ -269,11 +300,28 @@ function toOutcome(doc: Record<string, unknown>, uid: string): Partial<Team> {
     ...(replacedBy && {
       replacedBy: { responderUid: text(replacedBy.uid), agencyId: text(replacedBy.agencyId) },
     }),
-    ...(doc.backupRequestedAt != null && {
-      backupAt: toMillis(doc.backupRequestedAt),
-      backupReason: text(doc.backupReason),
-    }),
   }
+}
+
+/** What they asked for or told, and when it got here. */
+const toCalls = (doc: Record<string, unknown>): Partial<Team> => ({
+  ...(doc.toNewPlace === true && { toNewPlace: true }),
+  ...(doc.backupRequestedAt != null && {
+    backupAt: toMillis(doc.backupRequestedAt),
+    backupReason: text(doc.backupReason),
+  }),
+})
+
+function toSays(value: unknown): Team['says'] {
+  const { text: said, at } = (value ?? {}) as Record<string, unknown>
+  return text(said) ? { text: text(said), at: toMillis(at) } : undefined
+}
+
+function toCamera(doc: Record<string, unknown>): Partial<Team> {
+  const { on, at } = (doc.camera ?? {}) as Record<string, unknown>
+  if (typeof on !== 'boolean') return {}
+  const watch = doc.watch as Team['watch']
+  return { camera: { on, at: toMillis(at) }, ...(watch && { watch }) }
 }
 
 function toTell(value: unknown): Team['tell'] {
@@ -281,6 +329,15 @@ function toTell(value: unknown): Team['tell'] {
   const news = teamNewsSchema.options.filter((one) => Array.isArray(what) && what.includes(one))
   return news.length > 0 ? { at: toMillis(at), what: news } : undefined
 }
+
+function toTold(value: unknown): Team['told'] {
+  const { at, words } = (value ?? {}) as { at?: unknown; words?: unknown }
+  const said = Array.isArray(words) ? words.map(text).filter(Boolean) : []
+  return said.length > 0 ? { at: toMillis(at), words: said } : undefined
+}
+
+/** The office can look through their phone now. */
+export const hasCamera = (team: Team) => isWorking(team) && team.camera?.on === true
 
 export function toTeam(dispatchId: string, doc: Record<string, unknown>): Team {
   const assignedTo = (doc.assignedTo ?? {}) as Record<string, unknown>
@@ -294,6 +351,8 @@ export function toTeam(dispatchId: string, doc: Record<string, unknown>): Team {
   const lifeSafety = doc.lifeSafety as LifeSafety | undefined
   const person = toPerson(doc.person)
   const tell = toTell(doc.tell)
+  const says = toSays(doc.says)
+  const told = toTold(doc.told)
   return {
     dispatchId,
     incidentId: text(doc.reportId),
@@ -304,12 +363,18 @@ export function toTeam(dispatchId: string, doc: Record<string, unknown>): Team {
     sentAt,
     changedAt: toMillis(doc.statusUpdatedAt) || sentAt,
     answerBy: toMillis(doc.acknowledgementDeadlineAt),
+    photos: toPhotos(doc.photos),
     alertReached: doc.fcmResult !== 'no_token' && doc.fcmResult !== 'network_error',
     ...(note && { note }),
     ...toOutcome(doc, text(assignedTo.uid)),
+    ...toCalls(doc),
+    ...toCamera(doc),
     ...(doc.sentByProvince === true && { sentByProvince: true }),
     ...(person && { person }),
     ...(tell && { tell }),
+    ...(says && { says }),
+    ...(told && { told }),
+    ...(toMillis(doc.sawNewsAt) > 0 && { sawNewsAt: toMillis(doc.sawNewsAt) }),
     ...(incident && { incident: toWhat(incident, lifeSafety) }),
     ...(lifeSafety && { lifeSafety }),
   }
@@ -319,6 +384,7 @@ export function toResponder(uid: string, doc: Record<string, unknown>): Responde
   const status = text(doc.availabilityStatus)
   const tokens = doc.fcmTokens
   const phone = text(doc.phone)
+  const ask = toAsk(doc.ask)
   const skills = Array.isArray(doc.specializations) ? doc.specializations.map(text) : []
   return {
     uid,
@@ -336,6 +402,11 @@ export function toResponder(uid: string, doc: Record<string, unknown>): Responde
       toMillis(doc.updatedAt),
     ),
     skills: skills.filter(Boolean),
+    photos: toPhotos(doc.photos),
+    ...(ask && { ask }),
+    askedBefore: (Array.isArray(doc.askedBefore) ? doc.askedBefore : []).flatMap(
+      (one) => toAsk(one) ?? [],
+    ),
     ...(phone && { phone }),
   }
 }
@@ -542,8 +613,34 @@ export function agencyCode(agency: Agency | undefined, agencyId: string): string
   return agency?.name ?? agencyId.toUpperCase()
 }
 
-export function bestAgencies(type: string): string[] {
+function bestAgencies(type: string): string[] {
   return BEST_AGENCIES[type] ?? RESCUE
+}
+
+const MORE_PEOPLE = 'More people'
+const AMBULANCE = 'Ambulance'
+/** Who may bring what a team asks for, by the words of the buttons in their app. */
+const BRINGS: Partial<Record<string, string[]>> = {
+  [AMBULANCE]: RESCUE,
+  Firefighters: FIRE,
+  Police: POLICE,
+  'Rescue boat or tools': RESCUE,
+}
+const isAnyone = (need: string | undefined) => need === undefined || need === MORE_PEOPLE
+
+/** Nobody, when a team wrote in its own words what it needs. A person has to read that. */
+export function rightAgencies(type: string, need: string | undefined): string[] {
+  return isAnyone(need) ? bestAgencies(type) : (BRINGS[need] ?? [])
+}
+
+/**
+ * Every fire officer is a firefighter. Not everyone at a rescue office has the
+ * ambulance or the boat, so that has to be known of the person.
+ */
+function surelyBrings(need: string | undefined, code: string, skills: string[]): boolean {
+  if (isAnyone(need)) return true
+  if (need === AMBULANCE) return skills.includes('medical')
+  return !RESCUE.includes(code) && rightAgencies('', need).includes(code)
 }
 
 export interface Choice {
@@ -552,6 +649,8 @@ export interface Choice {
   km?: number
   /** Whose job this kind of incident is. */
   fits: boolean
+  /** A team asked for something, and it is not known that this person brings it. */
+  offNeed?: true
   /** How they answered when they were asked for this same incident. */
   before?: string
   /** They work in the town where it happened. */
@@ -581,6 +680,9 @@ function choiceScore(choice: Choice, order: string[], now: number, isSure: boole
   )
 }
 
+/** Whoever surely brings it, then whoever may, then the rest. */
+const byNeed = ({ offNeed, fits }: Choice) => (offNeed ? (fits ? 1 : 2) : 0)
+
 /**
  * Who can go, best first: the right agency, then distance, then whether the
  * alert will reach their phone. Anyone already on a call is left out.
@@ -592,15 +694,17 @@ export function rankChoices(input: {
   agencies: Map<string, Agency>
   places: Map<string, Place>
   now: number
+  /** What a team on this incident asked for. */
+  need?: string | undefined
 }): Choice[] {
-  const { incident, responders, teams, agencies, places, now } = input
+  const { incident, responders, teams, agencies, places, now, need } = input
   const busy = new Set(teams.filter(isWorking).map((team) => team.responderUid))
   const before = new Map(
     teams
       .filter((team) => team.incidentId === incident.id && (fellThrough(team) || team.wentSilent))
       .map((team) => [team.responderUid, team.wentSilent ? 'timed_out' : team.status]),
   )
-  const order = bestAgencies(incident.type)
+  const order = rightAgencies(incident.type, need)
   const isSure = incident.place !== undefined && !incident.doubt
   const choices = responders
     .filter((r) => r.active && r.availability === 'available' && !busy.has(r.uid))
@@ -612,6 +716,7 @@ export function rankChoices(input: {
         responder,
         code,
         fits: order.includes(code),
+        ...(!surelyBrings(need, code, responder.skills) && { offNeed: true as const }),
         local: responder.townId === incident.townId,
         nearest: false,
         // Distance to a pin that may be wrong would be a made-up number.
@@ -626,16 +731,17 @@ export function rankChoices(input: {
       (a, b) =>
         // Whoever has not been tried yet comes first, however far they are.
         Number(a.before !== undefined) - Number(b.before !== undefined) ||
+        (isAnyone(need) ? 0 : byNeed(a) - byNeed(b)) ||
         choiceScore(a, order, now, isSure) - choiceScore(b, order, now, isSure),
     )
 }
 
 /**
  * Who is ticked before anyone looks. Nobody, when the first in the list may be
- * hours away or has already said no.
+ * hours away, has already said no, or may not bring what a team asked for.
  */
 export function safeToSuggest(choices: Choice[]): string | undefined {
   const top = choices[0]
-  if (!top || top.before || (top.km === undefined && !top.local)) return undefined
+  if (!top || top.before || top.offNeed || (top.km === undefined && !top.local)) return undefined
   return top.responder.uid
 }

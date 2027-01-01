@@ -1,120 +1,79 @@
-import { useEffect } from 'react'
 import {
   createBrowserRouter,
-  RouterProvider,
   Navigate,
   Outlet,
-  useNavigate,
+  RouterProvider,
+  useOutletContext,
 } from 'react-router-dom'
-import { ProtectedRoute } from '@bantayog/shared-ui'
-import { Shell } from './components/Shell'
+import { useAccount } from './data/account'
+import { PRACTICE_JOB } from './data/job'
+import { Interrupts } from './job/Interrupts'
+import { JobPage, SosPage } from './job/JobPage'
+import { useLanguage } from './lib/language'
 import { LoginPage } from './pages/LoginPage'
-import { DispatchListPage } from './pages/DispatchListPage'
-import { DispatchDetailPage } from './pages/DispatchDetailPage'
-import { MapPage } from './pages/MapPage'
-import { FeedPage } from './pages/FeedPage'
-import { AlertsPage } from './pages/AlertsPage'
-import { ProfilePage } from './pages/ProfilePage'
-
-import { DispatchHistoryPage } from './pages/DispatchHistoryPage'
-import { ResponderWitnessReportPage } from './pages/ResponderWitnessReportPage'
-import { SosPage } from './pages/SosPage'
-import { BackupRequestPage } from './pages/BackupRequestPage'
-import { TotpGuard } from './pages/TotpGuard'
 import { TotpEnrollmentPage } from './pages/TotpEnrollmentPage'
-import { subscribeForegroundPush, subscribeNotificationTap } from './services/push-client'
+import { PracticeLayout } from './practice/PracticeLayout'
+import { PracticeJobPage, PracticePage, PracticeSosPage } from './practice/PracticePage'
+import { AfterPage } from './screens/AfterPage'
+import { AroundPage } from './screens/AroundPage'
+import { Gate } from './screens/Gate'
+import { MePage } from './screens/MePage'
+import { NowPage } from './screens/NowPage'
+import { ReportPage } from './screens/ReportPage'
+import { SignedIn } from './screens/SignedIn'
+import { WarningsPage } from './screens/WarningsPage'
 
-function NotificationRouter() {
-  const navigate = useNavigate()
-
-  useEffect(() => {
-    const unsubscribeTap = subscribeNotificationTap((dispatchId) => {
-      void navigate(`/dispatches/${dispatchId}`)
-    })
-    const unsubscribeForeground = subscribeForegroundPush((payload) => {
-      if (import.meta.env.DEV) {
-        const type = (payload as Record<string, unknown> | undefined)?.type
-        console.warn('[push] foreground notification received', type)
-      }
-    })
-    return () => {
-      unsubscribeTap()
-      unsubscribeForeground()
-    }
-  }, [navigate])
-
-  return null
-}
-
-function TabLayout() {
+function Protected() {
+  const account = useAccount()
+  if (account.state !== 'in') return <Gate state={account.state} />
+  // A new person gets a new app: nothing of the one before stays on the screen.
   return (
-    <Shell>
-      <Outlet />
-    </Shell>
+    <SignedIn key={account.uid} uid={account.uid}>
+      <Interrupts>
+        <Outlet context={account.uid} />
+      </Interrupts>
+    </SignedIn>
   )
 }
 
-function AppLayout() {
-  return (
-    <>
-      <NotificationRouter />
-      <Outlet />
-    </>
-  )
+const useUid = () => useOutletContext<string>()
+const Now = () => <NowPage uid={useUid()} />
+const Me = () => <MePage uid={useUid()} />
+
+function SecondStep() {
+  const { state } = useAccount()
+  if (state === 'out') return <Navigate to="/login" replace />
+  return state === 'in' ? <Navigate to="/" replace /> : <TotpEnrollmentPage />
 }
 
 const router = createBrowserRouter([
+  { path: '/login', element: <LoginPage /> },
+  { path: '/totp-enroll', element: <SecondStep /> },
   {
-    element: <AppLayout />,
+    element: <Protected />,
     children: [
-      { path: '/login', element: <LoginPage /> },
+      { path: '/', element: <Now /> },
       {
-        element: (
-          <ProtectedRoute allowedRoles={['responder']}>
-            <Outlet />
-          </ProtectedRoute>
-        ),
+        element: <PracticeLayout />,
         children: [
-          { path: '/totp-enroll', element: <TotpEnrollmentPage /> },
-          {
-            element: (
-              <TotpGuard>
-                <TabLayout />
-              </TotpGuard>
-            ),
-            children: [
-              { path: '/', element: <DispatchListPage /> },
-              { path: '/map', element: <MapPage /> },
-              { path: '/feed', element: <FeedPage /> },
-              { path: '/alerts', element: <AlertsPage /> },
-              { path: '/profile', element: <ProfilePage /> },
-            ],
-          },
-          {
-            element: (
-              <TotpGuard>
-                <Outlet />
-              </TotpGuard>
-            ),
-            children: [
-              { path: '/dispatches/:dispatchId', element: <DispatchDetailPage /> },
-              {
-                path: '/dispatches/:dispatchId/witness-report',
-                element: <ResponderWitnessReportPage />,
-              },
-              { path: '/dispatches/:dispatchId/sos', element: <SosPage /> },
-              { path: '/dispatches/:dispatchId/backup', element: <BackupRequestPage /> },
-
-              { path: '/history', element: <DispatchHistoryPage /> },
-            ],
-          },
+          { path: '/practice', element: <PracticePage /> },
+          { path: `/dispatches/${PRACTICE_JOB}`, element: <PracticeJobPage /> },
+          { path: `/dispatches/${PRACTICE_JOB}/sos`, element: <PracticeSosPage /> },
         ],
       },
-      { path: '/dispatches', element: <Navigate to="/" replace /> },
+      { path: '/dispatches/:dispatchId', element: <JobPage /> },
+      { path: '/dispatches/:dispatchId/sos', element: <SosPage /> },
+      { path: '/report', element: <ReportPage /> },
+      { path: '/around', element: <AroundPage /> },
+      { path: '/alerts', element: <WarningsPage /> },
+      { path: '/me', element: <Me /> },
+      { path: '/after', element: <AfterPage /> },
+      { path: '*', element: <Navigate to="/" replace /> },
     ],
   },
 ])
 
 export function AppRouter() {
-  return <RouterProvider router={router} />
+  // Drawn again from the start when the language changes: words are read once.
+  return <RouterProvider key={useLanguage()} router={router} />
 }

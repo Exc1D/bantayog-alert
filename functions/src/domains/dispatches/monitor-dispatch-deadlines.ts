@@ -2,8 +2,8 @@ import { Transaction } from 'firebase-admin/firestore'
 import { adminDb } from '../../admin-init.js'
 import { getMonitorConfig, LEASE_EXPIRY_MS } from './monitor-config.js'
 import { notifyReassignedResponder } from './notify-reassigned-responder.js'
-import { readHandOver, writeHandOver } from './hand-over.js'
-import { logDimension, type DispatchIncident } from '@bantayog/shared-validators'
+import { readHandOver, tellReplaced, writeHandOver, type HandOver } from './hand-over.js'
+import { logDimension } from '@bantayog/shared-validators'
 
 const log = logDimension('monitorDispatchDeadlines')
 const ACTIVE_STATUSES = ['pending', 'accepted', 'acknowledged', 'en_route', 'on_scene']
@@ -34,8 +34,8 @@ interface Handover {
   dispatchId: string
   reportId: string
   to: FreeResponder
-  incident: DispatchIncident
   correlationId: string
+  handOver: HandOver
 }
 
 type Outcome = { needsAdmin: true; municipalityId?: string } | ({ needsAdmin: false } & Handover)
@@ -153,7 +153,6 @@ async function alertNewResponder(
       dispatchId: handover.dispatchId,
       reportId: handover.reportId,
       responder: handover.to,
-      incident: handover.incident,
       correlationId: handover.correlationId,
       nowMillis: now,
     })
@@ -324,7 +323,7 @@ export async function monitorDispatchDeadlinesCore(
           // An admin asked for this job to be done; the first person's silence
           // does not change who is answerable for it.
           const { dispatchedBy, dispatchedByRole, idempotencyKey, idempotencyPayloadHash } = data
-          const incident = writeHandOver(tx, db, handOver, {
+          writeHandOver(tx, db, handOver, {
             to: candidate,
             at: now,
             reason: 'deadline_exceeded',
@@ -353,8 +352,8 @@ export async function monitorDispatchDeadlinesCore(
             dispatchId: handOver.toRef.id,
             reportId: data.reportId ?? '',
             to: candidate,
-            incident,
             correlationId,
+            handOver,
           }
         },
       )
@@ -367,6 +366,7 @@ export async function monitorDispatchDeadlinesCore(
         // One new job each: a second missed dispatch must go to someone else.
         freeResponders = freeResponders.filter((r) => r.uid !== outcome.to.uid)
         await alertNewResponder(db, outcome, now)
+        await tellReplaced(outcome.handOver)
       }
     } catch (err) {
       log({

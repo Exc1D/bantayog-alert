@@ -1,4 +1,4 @@
-import type { Firestore, Transaction } from 'firebase-admin/firestore'
+import type { DocumentData, Firestore, Transaction } from 'firebase-admin/firestore'
 import {
   dispatchToReportState,
   type DispatchLifeSafety,
@@ -96,6 +96,7 @@ export interface ActiveTeam {
   status: DispatchStatus
   assignedTo: { uid: string; agencyId: string; municipalityId: string }
   reportStatus: ReportStatus
+  data: DocumentData
 }
 
 export function isActiveTeamStatus(status: unknown): boolean {
@@ -127,6 +128,7 @@ export async function readActiveTeams(
       return {
         ...{ dispatchId: d.id, status, assignedTo },
         reportStatus: dispatchToReportState(status) ?? 'assigned',
+        data: d.data(),
       }
     })
     .sort((a, b) => ACTIVE_TEAM_STATUSES.indexOf(a.status) - ACTIVE_TEAM_STATUSES.indexOf(b.status))

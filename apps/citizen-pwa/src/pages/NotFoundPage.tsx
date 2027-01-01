@@ -1,5 +1,5 @@
+import { skyForHour } from '@bantayog/shared-ui/sky'
 import { Link } from 'react-router-dom'
-import { skyForHour } from '../components/HomeTab/TownScene.js'
 import { SceneHeader } from '../components/SceneHeader.js'
 import { useLanguage } from '../hooks/useLanguage.js'
 

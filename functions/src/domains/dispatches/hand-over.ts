@@ -9,7 +9,6 @@ import {
   BantayogError,
   BantayogErrorCode,
   isTerminalReportStatus,
-  type DispatchIncident,
   type ReportStatus,
 } from '@bantayog/shared-validators'
 import { dispatchIncident } from './dispatch-incident.js'
@@ -27,6 +26,7 @@ import {
   type ResponderBrief,
   type SentPerson,
 } from './responder-brief.js'
+import { tellStoodDown } from './tell-stood-down.js'
 import { readTeamsInTrouble, writeMovedOn } from './moved-on.js'
 import { openSosOf } from './team-event.js'
 
@@ -139,6 +139,12 @@ function moveReport(
   })
 }
 
+/** After the transaction. Whoever said no already knows. */
+export async function tellReplaced({ fromRef, from }: HandOver): Promise<void> {
+  if (!isActiveTeamStatus(from.status) && from.status !== 'needs_admin') return
+  await tellStoodDown({ dispatchId: fromRef.id, dispatch: from }, 'someone_else')
+}
+
 export function writeHandOver(
   tx: Transaction,
   db: Firestore,
@@ -156,7 +162,7 @@ export function writeHandOver(
       unknown
     > & { sentByProvince?: true }
   },
-): DispatchIncident {
+): void {
   const { fromRef, from, toRef, earlier, report, brief, person, requests } = handOver
   const { to, at, reason, correlationId, actorUid, actorRole } = change
   const reportId = from.reportId as string
@@ -200,12 +206,13 @@ export function writeHandOver(
   }
 
   // The reporter's number follows the job, and leaves whoever had it before.
-  const { reporterPhone } = brief
+  const { reporterPhone, callerWords } = brief
   writeDispatchContact(tx, db, {
     dispatchRef: toRef,
     reportId,
     responderUid: to.uid,
     reporterPhone,
+    callerWords,
   })
   if (first?.uid) {
     writeDispatchContact(tx, db, {
@@ -213,6 +220,7 @@ export function writeHandOver(
       reportId,
       responderUid: first.uid,
       reporterPhone: null,
+      callerWords: null,
     })
   }
   moveReport(tx, db, handOver, { at, actorUid, actorRole, correlationId })
@@ -232,5 +240,4 @@ export function writeHandOver(
     ...{ reason, at, correlationId },
     schemaVersion: 1,
   })
-  return incident
 }

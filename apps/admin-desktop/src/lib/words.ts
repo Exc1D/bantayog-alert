@@ -4,7 +4,7 @@ import {
   type DispatchLifeSafety,
   type TeamNews,
 } from '@bantayog/shared-validators'
-import type { Trouble, TroubleKind } from './troubles'
+import { isAfterEnd, type Trouble, type TroubleKind } from './troubles'
 import { isLate, type Team } from './incidents'
 
 /** Every phrase the screens share, so the same thing is never called two names. */
@@ -35,13 +35,18 @@ const TEAM_STATUS: Record<string, string> = {
 
 export const teamStatus = (status: string) => TEAM_STATUS[status] ?? typeName(status)
 
+/** For the server they are still at the scene, which is the old place. */
+export const isGoingAgain = ({ status, toNewPlace }: Pick<Team, 'status' | 'toNewPlace'>) =>
+  status === 'on_scene' && toNewPlace === true
+
 /** Where a team stands now. After its time is up, "waiting" would be untrue. */
 export function teamNow(
-  team: Pick<Team, 'status' | 'answerBy' | 'wentSilent' | 'unheard'>,
+  team: Pick<Team, 'status' | 'answerBy' | 'wentSilent' | 'unheard' | 'toNewPlace'>,
   now: number,
 ): string {
   if (isLate(team, now) && team.unheard) return ANSWER_UNKNOWN
-  return isLate(team, now) || team.wentSilent ? 'Did not answer' : teamStatus(team.status)
+  if (isLate(team, now) || team.wentSilent) return 'Did not answer'
+  return isGoingAgain(team) ? 'On the way to the new place' : teamStatus(team.status)
 }
 
 /** The time is over, and without a line nobody here can see an answer. */
@@ -56,7 +61,9 @@ export interface Names {
 
 /** "Carlo is on the way" */
 export function teamSentence(team: Team, names: Names): string {
-  const now = { en_route: 'is on the way', on_scene: 'is at the scene' }[team.status]
+  const now = isGoingAgain(team)
+    ? 'is on the way to the new place'
+    : { en_route: 'is on the way', on_scene: 'is at the scene' }[team.status]
   return `${names.team(team)} ${now ?? 'said yes'}`
 }
 
@@ -110,6 +117,14 @@ const isUnheard = ({ kind, team, request }: Trouble) =>
   (kind === 'silent' && team?.unheard !== undefined) ||
   (kind === 'agency_silent' && request?.unheard !== undefined)
 
+/** All that nobody has reacted to: “We cannot find the place”, “It is worse here” */
+export const wordsOf = (team?: Pick<Team, 'told'>) =>
+  (team?.told?.words ?? []).map((words) => `“${words}”`).join(', ')
+
+/** "Carlo Nieva needs: Ambulance" */
+const needs = (who: string, what = '') =>
+  what ? `${who} needs: ${what.replace(/[.!\s]+$/, '')}` : `${who} needs more help`
+
 /** One thing that went wrong, in a sentence that names who. */
 export function troubleText(trouble: Trouble, names: Names): string {
   const { kind, team, request } = trouble
@@ -117,7 +132,9 @@ export function troubleText(trouble: Trouble, names: Names): string {
   if (isUnheard(trouble)) return notHeard(who)
   return {
     sos: `${team?.sosByUid ? names.team({ ...team, responderUid: team.sosByUid }) : who} pressed SOS`,
-    backup: `${who} asks for backup`,
+    backup: needs(who, team?.backupReason),
+    late_word: `${who} told us: ${wordsOf(team)}`,
+    told: `${who} told us: ${wordsOf(team)}`,
     tell: `Tell ${who}: ${worstNews(team?.tell?.what ?? [])}`,
     silent: `${who} ${LOST.silent}`,
     said_no: `${who} ${LOST.said_no}`,
@@ -153,7 +170,7 @@ export function headline(troubles: Trouble[], names: Names): string | null {
   const said = (kinds: TroubleKind[]) =>
     troubles.filter(({ kind }) => kinds.includes(kind)).map((one) => troubleText(one, names))
   const all = [
-    ...said(['sos', 'backup']),
+    ...said(['sos', 'backup', 'late_word', 'told']),
     ...lost,
     ...(unheard.length > 0 ? [notHeard(listOf(unheard))] : []),
     ...tellText(troubles, names),
@@ -167,7 +184,7 @@ export function helpTitle(troubles: Trouble[], names: Names): string {
   // Someone may be on the way already. First find out.
   if (troubles.every(isUnheard)) return headline(troubles, names) ?? ''
   const kind = troubles[0]?.kind
-  const what = kind === 'sos' || kind === 'backup' ? 'Send help' : 'Send someone else'
+  const what = kind === 'sos' || (kind && isAfterEnd(kind)) ? 'Send help' : 'Send someone else'
   return `${headline(troubles, names) ?? ''}. ${what}`
 }
 
@@ -289,7 +306,12 @@ const FAILURES: [RegExp, string][] = [
   [/already notified/i, 'This person was already asked. Choose someone else.'],
   [/more news for this team/i, 'There is more news for them. Read it first.'],
   [/place was changed again/i, 'The place was changed again after that. Look at it first.'],
-  [/not available|off.?shift|not active/i, 'This person just went off duty. Choose someone else.'],
+  [/no longer on this job/i, 'They are no longer on this job.'],
+  [/on a job now/i, 'They are on a job now. Ask them on that incident.'],
+  [
+    /not available|off.?shift|not active|not on duty/i,
+    'This person just went off duty. Choose someone else.',
+  ],
   [/already withdrawn|request is withdrawn/i, 'The town took this request back.'],
   [/ran out of time|expired/i, 'This request ran out of time. The town has to ask again.'],
   [/not one of yours|not your|not in your|not for your/i, 'This is outside your area.'],

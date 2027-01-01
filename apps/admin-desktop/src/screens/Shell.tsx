@@ -1,12 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { BellOff, BellRing, LogOut, Megaphone, Search, WifiOff } from 'lucide-react'
 import { useAuth } from '@bantayog/shared-ui'
+import { answerSos } from '../data/actions'
 import { useAlarm } from '../data/useAlarm'
+import { useHeard } from '../data/useHeard'
 import { useLive } from '../data/LiveData'
 import { useNow } from '../data/useNow'
 import { useSeen } from '../data/useSeen'
 import { useWaiting } from '../data/useWaiting'
+import type { Team } from '../lib/incidents'
 import { townName } from '../lib/scope'
 import { clockTime, countdown } from '../lib/words'
 import { WindowGuard } from '../providers/ErrorBoundary'
@@ -17,6 +20,9 @@ import { SosBar, TroubleBar } from './Bars'
 import { NotLoaded } from './NotLoaded'
 import SearchBox from './SearchBox'
 import { WarnDialog } from './WarnDialog'
+
+/** On a phone held sideways a big picture needs the room. The alarm bars stay. */
+const LOW_AND_BIG = '[@media(max-height:500px)]:group-has-[[data-big]]/shell:hidden'
 
 function useOfficeName(): { name: string; level: string } {
   const { scope, agencies } = useLive()
@@ -77,7 +83,7 @@ function Tabs({ waiting, place }: { waiting: number; place: 'top' | 'bottom' }) 
       className={
         place === 'top'
           ? 'hidden h-full items-stretch gap-1 lg:flex'
-          : 'flex shrink-0 border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] lg:hidden'
+          : `${LOW_AND_BIG} flex shrink-0 border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] lg:hidden`
       }
     >
       {NAV[scope.level].map(({ to, label, Icon }) => (
@@ -166,7 +172,9 @@ function TopBar({
   const { scope } = useLive()
   const { name, level } = useOfficeName()
   return (
-    <header className="flex h-16 shrink-0 items-center gap-3 border-b border-line bg-panel px-4 lg:gap-5">
+    <header
+      className={`${LOW_AND_BIG} flex h-16 shrink-0 items-center gap-3 border-b border-line bg-panel px-4 lg:gap-5`}
+    >
       <div className="min-w-0 leading-tight lg:min-w-fit">
         <p className="truncate text-[16px] font-bold">{name}</p>
         <p className="truncate text-[13px] text-quiet">{level}</p>
@@ -262,33 +270,62 @@ function useWindows() {
   return { searching, search, stopSearch, warning, warnPublic, stopWarning }
 }
 
-export function Shell() {
-  const { signOut } = useAuth()
-  const { ready, line } = useLive()
-  const notices = useNotices()
+/** What waits here, and rings until someone has looked at it. */
+function useRinging() {
+  const { line } = useLive()
   const { isSeen, markSeen } = useSeen()
   const { waiting, keys, arrivals } = useWaiting()
   const ring = keys.filter((key) => !isSeen(key))
   // A line that dies rings once. After that the bar says it.
   const lost = line.down ? [`no-line:${String(line.heardAt)}`] : []
   const alarm = useAlarm(ring, [...arrivals, ...lost])
+  return { waiting, alarm, isRinging: ring.length > 0, isSeen, markSeen }
+}
+
+/** Once for each press. The server ignores it when another desk was first. */
+function useSosSeen() {
+  const told = useRef(new Set<string>())
+  return useCallback((teams: Team[]) => {
+    for (const team of teams) {
+      const press = `${team.dispatchId}:${String(team.sosAt)}`
+      if (team.sosSeen || told.current.has(press)) continue
+      told.current.add(press)
+      answerSos(team, 'seen').catch((err: unknown) => {
+        // The next touch tries again.
+        told.current.delete(press)
+        console.warn('[sos] could not tell them that it was seen', err)
+      })
+    }
+  }, [])
+}
+
+export function Shell() {
+  const { signOut } = useAuth()
+  const { ready } = useLive()
+  const notices = useNotices()
+  const { waiting, alarm, isRinging, isSeen, markSeen } = useRinging()
   const { searching, search, stopSearch, warning, warnPublic, stopWarning } = useWindows()
   useWaitingTitle(waiting)
+  useHeard()
   useFindKey(search)
+  const seeSos = useSosSeen()
 
-  const office = useMemo(() => ({ warnPublic, markSeen, isSeen }), [warnPublic, markSeen, isSeen])
+  const office = useMemo(
+    () => ({ warnPublic, markSeen, isSeen, seeSos }),
+    [warnPublic, markSeen, isSeen, seeSos],
+  )
   const leave = useCallback(() => {
     signOut().catch(notices.failed)
   }, [signOut, notices])
 
   return (
     <OfficeContext.Provider value={office}>
-      <div className="flex h-dvh flex-col overflow-clip">
+      <div className="group/shell flex h-dvh flex-col overflow-clip">
         <SosBar />
         <NoLineBar />
         <TopBar
           alarm={alarm}
-          ringing={ring.length > 0}
+          ringing={isRinging}
           waiting={waiting}
           onFind={search}
           onWarn={() => {
@@ -297,7 +334,11 @@ export function Shell() {
           onLeave={leave}
         />
         <TroubleBar />
-        {ready ? <Outlet /> : <NotLoaded />}
+        {/* A big picture fills this, and never covers the bars above it. What is behind it
+            is really gone, so the keyboard cannot end up on a button that nobody sees. */}
+        <div className="flex min-h-0 flex-1 flex-col has-[[data-big]]:invisible has-[[data-big]]:[contain:layout]">
+          {ready ? <Outlet /> : <NotLoaded />}
+        </div>
         <NoticeBar />
         <Tabs waiting={waiting} place="bottom" />
       </div>

@@ -101,7 +101,7 @@ describe('words on screen', () => {
     expect(headline([no, ...silent('Ben')], names)).toBe('Ana said no. Ben did not answer')
     expect(headline(silent('A', 'B', 'C'), names)).toBe('A, B and C did not answer')
     expect(headline(silent('A', 'B', 'C', 'D'), names)).toBe('4 people did not answer')
-    expect(headline([lost('backup', 'Ana'), no], names)).toBe('Ana asks for backup. Ana said no')
+    expect(headline([lost('backup', 'Ana'), no], names)).toBe('Ana needs more help. Ana said no')
     // News for one team never covers up another that did not answer.
     const tell = (who: string): Trouble => ({
       ...lost('tell', who),

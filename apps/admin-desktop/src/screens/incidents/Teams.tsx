@@ -12,18 +12,21 @@ import {
   type Incident,
   type Team,
 } from '../../lib/incidents'
-import { ago, countdown, teamNow } from '../../lib/words'
+import { ago, countdown, isGoingAgain, teamNow } from '../../lib/words'
 import { Button, Dialog, DialogButtons, Tag, type Tone } from '../../ui/ui'
 import { useWindow } from '../../ui/useWindow'
 import { CallResponder } from './CallResponder'
 import { ChooseTeam, useChoices } from './ChooseTeam'
 import { SentUnsure, type Going } from './SentUnsure'
+import { TeamCamera } from './TeamCamera'
+import { TeamPhotos } from './TeamPhotos'
 import { usePicked } from './usePicked'
 
 type About = Pick<Incident, 'id' | 'type' | 'place' | 'doubt' | 'townId'>
 
 function tone(team: Team, late: boolean): Tone {
   if (late || fellThrough(team) || team.wentSilent) return 'warn'
+  if (isGoingAgain(team)) return 'info'
   if (team.status === 'on_scene' || team.status === 'resolved') return 'good'
   return isWorking(team) ? 'info' : 'quiet'
 }
@@ -154,7 +157,7 @@ function TeamWarnings({ team }: { team: Team }) {
   if (!isWorking(team)) return null
   return (
     <>
-      {team.backupAt !== undefined && <Warning>Asked for backup: “{team.backupReason}”</Warning>}
+      {team.backupAt !== undefined && <Warning>They need: “{team.backupReason}”</Warning>}
       {isWaitingForAnswer(team) && !team.alertReached && (
         <Warning>The alert did not reach their phone. Call them.</Warning>
       )}
@@ -180,6 +183,19 @@ function TeamRow({ team, next, ...buttons }: RowProps & { next: string | undefin
         {next && `. Replaced by ${next}`}
       </p>
       <TeamWarnings team={team} />
+      {team.says && (
+        <p className="mt-1 text-[15px]">
+          They told you: “{team.says.text}”{' '}
+          <span className="text-[13px] text-quiet">{ago(team.says.at, now)}</span>
+        </p>
+      )}
+      {isWorking(team) && <TeamCamera team={team} name={names.team(team)} />}
+      <TeamPhotos photos={team.photos} name={names.team(team)} />
+      {team.sawNewsAt !== undefined && (
+        <p className="mt-1 text-[14px] text-soft">
+          Saw the change in their app {ago(team.sawNewsAt, now)}
+        </p>
+      )}
       {team.note && <p className="mt-1 text-[14px] text-soft">“{team.note}”</p>}
       {isWorking(team) && <TeamButtons team={team} {...buttons} late={late} />}
     </li>

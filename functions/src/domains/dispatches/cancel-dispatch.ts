@@ -17,6 +17,7 @@ import { isAccountActive } from '../ops/admin-auth.js'
 import { getAdminCallableCorsOrigins } from '../shared/callable-config.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
 import { writeDispatchStatusEvent } from './dispatch-status-event.js'
+import { tellStoodDown } from './tell-stood-down.js'
 import {
   ADMIN_ROLES,
   managesDispatch,
@@ -61,8 +62,8 @@ export async function cancelDispatchCore(db: Firestore, deps: CancelDispatchCore
       payload: idempotentPayload,
       now: () => deps.now.toMillis(),
     },
-    async () =>
-      db.runTransaction(async (tx) => {
+    async () => {
+      const { dispatch, ...done } = await db.runTransaction(async (tx) => {
         const dispatchRef = db.collection('dispatches').doc(deps.dispatchId)
         const dispatchSnap = await tx.get(dispatchRef)
         if (!dispatchSnap.exists) {
@@ -111,6 +112,7 @@ export async function cancelDispatchCore(db: Firestore, deps: CancelDispatchCore
 
         tx.update(dispatchRef, {
           status: to,
+          statusUpdatedAt: deps.now.toMillis(),
           lastStatusAt: deps.now.toMillis(),
           cancelledBy: deps.actor.uid,
           cancelReason: deps.reason,
@@ -169,8 +171,11 @@ export async function cancelDispatchCore(db: Firestore, deps: CancelDispatchCore
           },
         })
 
-        return { status: to, dispatchId: deps.dispatchId }
-      }),
+        return { status: to, dispatchId: deps.dispatchId, dispatch }
+      })
+      await tellStoodDown({ dispatchId: deps.dispatchId, dispatch })
+      return done
+    },
   )
   return result
 }

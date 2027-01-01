@@ -1,0 +1,196 @@
+.bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-height: 60px;
+  padding: 6px 8px 6px 16px;
+  border-bottom: 1px solid var(--edge);
+  background: var(--raised);
+  font-size: min(1.125rem, 6vw);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+/* With very big letters the button goes under the words. */
+.bar > span {
+  flex: 1 1 6em;
+}
+
+.bar svg {
+  flex: none;
+  vertical-align: -3px;
+}
+
+.bar small {
+  display: block;
+  color: var(--warn);
+  font-size: 1rem;
+}
+
+/* Shape and words say it too: an open eye, and "sees and hears you". */
+.seen {
+  box-shadow: inset 6px 0 0 var(--go);
+}
+
+.bar .off {
+  flex: none;
+  width: auto;
+  min-height: 48px;
+  padding: 4px 14px;
+  font-size: 1.0625rem;
+}
+
+.aim,
+.chest {
+  display: flex;
+  position: fixed;
+  z-index: 40;
+  flex-direction: column;
+  background: #000;
+  color: #fff;
+  inset: 0;
+}
+
+/* In the top layer: over a question that was left open, and nothing behind it can be used. */
+.chest {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.chest::backdrop {
+  background: none;
+}
+
+.fingertip {
+  position: fixed;
+  z-index: 50;
+  left: 50%;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  margin: 0;
+  padding: 12px 20px;
+  border: 2px solid var(--edge);
+  border-radius: 14px;
+  background: #000;
+  color: #fff;
+  font-size: 1.25rem;
+  font-weight: 700;
+  pointer-events: none;
+  translate: -50% 0;
+  inset-block-start: 40%;
+}
+
+.view {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  object-fit: cover;
+}
+
+.under {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 16px calc(16px + var(--safe-bottom));
+  background: var(--base);
+  color: var(--text);
+  font-size: 1.125rem;
+}
+
+.two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.under h1 {
+  margin: 0;
+  font-size: 1.75rem;
+  line-height: 1.15;
+}
+
+.under p {
+  margin: 0;
+}
+
+.wake {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px;
+  border: 0;
+  background: none;
+  /* Can still be read, and a black pixel costs nothing. */
+  color: #8b949d;
+  font: inherit;
+  font-size: 1.125rem;
+  -webkit-touch-callout: none;
+  touch-action: none;
+  user-select: none;
+}
+
+.wake strong {
+  color: #a9b2ba;
+  font-size: 1.375rem;
+}
+
+.slide {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.sos {
+  padding: 0 16px calc(16px + var(--safe-bottom));
+}
+
+.chest .sos button {
+  background: #1c0f0e;
+}
+
+/* What came in is seen through it. Only the buttons below are covered. */
+.window {
+  background: none;
+}
+
+.window .wake {
+  justify-content: flex-end;
+  padding: 0;
+}
+
+.window .slide {
+  width: 100%;
+  padding: 14px 16px 18px;
+  border-top: 2px solid var(--edge);
+  background: #000;
+  color: #fff;
+  font-size: 1.375rem;
+  font-weight: 700;
+}
+
+.window .sos {
+  background: #000;
+}
+
+/* Without SOS below it, it still covers all the buttons of the page. */
+.window .wake:last-child .slide {
+  justify-content: center;
+  min-height: 168px;
+}
+
+.play {
+  width: 100%;
+  max-height: 45dvh;
+  border-radius: 12px;
+  background: #000;
+}

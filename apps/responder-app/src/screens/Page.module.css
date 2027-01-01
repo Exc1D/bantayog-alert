@@ -1,0 +1,241 @@
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+
+.page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  padding: 16px 16px 28px;
+  overflow-y: auto;
+}
+
+.page h1 {
+  margin: 0;
+  font-size: 1.875rem;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.page h2 {
+  margin: 12px 0 0;
+  font-size: 1.3125rem;
+}
+
+.text {
+  margin: 0;
+  font-size: 1.125rem;
+  line-height: 1.4;
+}
+
+.soft {
+  margin: 0;
+  color: var(--soft);
+  font-size: 1.0625rem;
+  line-height: 1.4;
+}
+
+.state {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: 20px;
+  background: var(--card);
+}
+
+.stateTitle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.stateTitle svg {
+  flex: none;
+}
+
+.state svg {
+  color: var(--go);
+}
+
+.unreachable {
+  outline: 2px solid var(--warn);
+  outline-offset: -2px;
+  background: var(--warn-tint);
+}
+
+.unreachable .stateTitle svg {
+  color: var(--warn);
+}
+
+.tabs {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  padding-bottom: var(--safe-bottom);
+  border-top: 1px solid var(--edge);
+  background: var(--card);
+}
+
+.tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 66px;
+  border-top: 4px solid transparent;
+  color: var(--soft);
+  font-size: min(1rem, 4.4vw);
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+}
+
+.tab[aria-current='page'] {
+  border-top-color: var(--info);
+  color: var(--text);
+}
+
+.list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--card);
+}
+
+.item strong {
+  font-size: 1.1875rem;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.field input,
+.field textarea {
+  width: 100%;
+  min-height: 60px;
+  padding: 12px 14px;
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--text);
+  font-size: 1.1875rem;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.grid legend {
+  margin-bottom: 8px;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.grid button {
+  padding-inline: 6px;
+  font-size: min(1.0625rem, 5.6vw);
+}
+
+.grid button[aria-pressed='true'] {
+  border-color: var(--info);
+  background: var(--info-tint);
+  outline: 2px solid var(--info);
+}
+
+.map {
+  flex: none;
+  height: 46dvh;
+  min-height: 260px;
+  overflow: hidden;
+  border: 2px solid var(--line);
+  border-radius: 16px;
+}
+
+.foot {
+  display: grid;
+  gap: 8px;
+  padding: 10px 16px calc(10px + var(--safe-bottom));
+  border-top: 1px solid var(--edge);
+  background: var(--card);
+}
+
+.beside {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.breathe {
+  display: grid;
+  gap: 14px;
+  justify-items: stretch;
+  padding: 18px;
+  border-radius: 20px;
+  background: var(--card);
+}
+
+.breathe p {
+  margin: 0;
+  font-size: 1.375rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* It grows with the breath in, and sinks with the breath out. */
+.lungs {
+  display: grid;
+  width: 150px;
+  height: 150px;
+  margin: 8px auto;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--info-tint);
+  transform: scale(0.82);
+}
+
+.lungs[data-way='in'] {
+  transform: scale(1.08);
+  transition: transform 4s ease-in-out;
+}
+
+.lungs[data-way='out'] {
+  transition: transform 6s ease-in-out;
+}
+
+.breather {
+  width: 92px;
+  height: auto;
+}
+
+.onlyHere {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.onlyHere svg {
+  flex: none;
+}

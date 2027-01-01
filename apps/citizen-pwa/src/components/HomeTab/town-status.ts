@@ -1,5 +1,6 @@
+import { type SignalLevel } from '@bantayog/shared-ui/sky'
 import { ACTIVE_REPORT_STATUSES, type AlertDoc } from '@bantayog/shared-types'
-import { signalOf, type SignalLevel } from '../../lib/wind-signal.js'
+import { signalOf } from '../../lib/wind-signal.js'
 import type { PublicIncident } from '../MapTab/types.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000

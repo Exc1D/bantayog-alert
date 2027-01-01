@@ -1,5 +1,8 @@
 import type { ReactNode } from 'react'
+import { Download, Phone, RotateCw } from 'lucide-react'
 import { useVersionGate } from '../hooks/useVersionGate'
+import styles from '../screens/Page.module.css'
+import { Button, ButtonLink } from './ui'
 
 function isValidHttpsUrl(url: string): boolean {
   try {
@@ -19,34 +22,30 @@ export function VersionGate({ children }: Props) {
 
   if (blocked) {
     return (
-      <div
-        style={{
-          position: 'fixed',
-          inset: 0,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          backgroundColor: '#ffffff',
-          padding: '2rem',
-          textAlign: 'center',
-          zIndex: 9999,
-        }}
-      >
-        <h1 style={{ fontSize: '1.25rem', fontWeight: 700, marginBottom: '0.75rem' }}>
-          App Update Required
-        </h1>
-        <p style={{ color: '#4b5563', marginBottom: '1.5rem' }}>
-          Mangyaring i-install ang pinakabagong bersyon para makapagpatuloy.
+      <main className={styles.page}>
+        <h1 role="alert">This app is too old to use</h1>
+        <p className={styles.text}>
+          Get the newest one. Until then, take calls by phone.
           <br />
-          Please install the latest version to continue.
+          Kunin ang pinakabagong bersyon. Tumawag muna sa telepono.
         </p>
         {updateUrl && isValidHttpsUrl(updateUrl) && (
-          <a href={updateUrl} style={{ color: '#1d4ed8', textDecoration: 'underline' }}>
-            Download update
-          </a>
+          <ButtonLink look="go" icon={Download} href={updateUrl}>
+            Get the new app
+          </ButtonLink>
         )}
-      </div>
+        <Button
+          icon={RotateCw}
+          onClick={() => {
+            location.reload()
+          }}
+        >
+          Try again
+        </Button>
+        <ButtonLink look="call" icon={Phone} href="tel:911">
+          Call 911
+        </ButtonLink>
+      </main>
     )
   }
 
