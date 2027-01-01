@@ -252,6 +252,16 @@ describe('closing and opening an account', () => {
     expect(signIns.get(uid)).toMatchObject({ disabled: false })
   })
 
+  test('nobody is cut off in the middle of a job', async () => {
+    const { uid } = await addAna()
+    await db.doc('dispatches/d1').set({ assignedTo: { uid }, status: 'on_scene' })
+    await expect(responder(uid, 'suspended')).rejects.toThrow('on a job now')
+    await expect(responder(uid, 'revoked')).rejects.toThrow('on a job now')
+    expect(await read(`active_accounts/${uid}`)).toMatchObject({ accountStatus: 'active' })
+    await db.doc('dispatches/d1').update({ status: 'resolved' })
+    await responder(uid, 'suspended')
+  })
+
   const office = (
     uid: string,
     status: 'active' | 'suspended' | 'revoked',

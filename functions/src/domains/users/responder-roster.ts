@@ -22,7 +22,7 @@ import {
   toAdminClaims,
   type AdminClaims,
 } from '../dispatches/dispatch-scope.js'
-import { applyStatus, type AccountStatus } from './manage-account.js'
+import { applyStatus, refuseOnAJob, type AccountStatus } from './manage-account.js'
 
 const log = logDimension('responderRoster')
 
@@ -103,6 +103,7 @@ export async function setResponderAccountStatusCore(
             'Only a paused account can be turned back on',
           )
         }
+        if (targetStatus !== 'active') await refuseOnAJob(db, uid, (query) => tx.get(query))
 
         tx.update(responderRef, {
           accountStatus: targetStatus,
