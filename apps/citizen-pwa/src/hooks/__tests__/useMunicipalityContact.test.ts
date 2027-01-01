@@ -25,6 +25,7 @@ import { onSnapshot } from 'firebase/firestore'
 describe('useMunicipalityContact', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    localStorage.clear()
     mockUnsubscribe = vi.fn()
     mockOnSnapshotCallback = null
     mockOnSnapshotError = null
@@ -46,6 +47,7 @@ describe('useMunicipalityContact', () => {
     act(() => {
       mockOnSnapshotCallback?.({
         exists: () => true,
+        metadata: { fromCache: false },
         data: () => ({
           mdrrmoLabel: 'Daet MDRRMO',
           mdrrmoHotline: '(054) 721-1216',
@@ -77,6 +79,7 @@ describe('useMunicipalityContact', () => {
     act(() => {
       mockOnSnapshotCallback?.({
         exists: () => true,
+        metadata: { fromCache: false },
         data: () => ({
           label: 'Mercedes',
           mdrrmoHotline: '0917 000 0000',
@@ -96,6 +99,7 @@ describe('useMunicipalityContact', () => {
     act(() => {
       mockOnSnapshotCallback?.({
         exists: () => true,
+        metadata: { fromCache: false },
         data: () => ({
           mdrrmoLabel: 'Vinzons MDRRMO',
         }),
@@ -103,5 +107,28 @@ describe('useMunicipalityContact', () => {
     })
 
     expect(result.current).toEqual(DEFAULT_CONTACT)
+  })
+
+  it('still knows the number when the phone opens the app without internet', () => {
+    const contact = { mdrrmoLabel: 'Labo MDRRMO', mdrrmoHotline: '0917 111 1111' }
+    const first = renderHook(() => useMunicipalityContact('labo'))
+    act(() => {
+      mockOnSnapshotCallback?.({
+        exists: () => true,
+        metadata: { fromCache: false },
+        data: () => contact,
+      })
+    })
+    first.unmount()
+
+    const { result } = renderHook(() => useMunicipalityContact('labo'))
+    act(() => {
+      mockOnSnapshotCallback?.({
+        exists: () => false,
+        metadata: { fromCache: true },
+        data: () => undefined,
+      })
+    })
+    expect(result.current).toEqual({ label: 'Labo MDRRMO', hotline: '0917 111 1111' })
   })
 })

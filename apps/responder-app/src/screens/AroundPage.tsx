@@ -8,12 +8,15 @@ import { MAP_TILES } from '@bantayog/shared-ui/map-tiles'
 import { Button, Notice } from '../components/ui'
 import { useJobs } from '../data/Jobs'
 import { isWorking } from '../data/job'
+import { useMe } from '../data/useMe'
 import { useMyPlace, type Place } from '../hooks/useMyPlace'
 import { useNow } from '../hooks/useNow'
 import { usePublicFeed, type PublicFeedItem } from '../hooks/usePublicFeed'
+import { useTownHelp } from '../hooks/useTownHelp'
 import { t } from '../lib/language'
 import { ago, distance, placeName, typeName } from '../lib/words'
 import { Frame } from './Frame'
+import { TownHelp } from './TownHelp'
 import styles from './Page.module.css'
 
 const PROVINCE: L.LatLngTuple = [14.1131, 122.9553]
@@ -21,14 +24,15 @@ const OVER = ['resolved', 'closed', 'rejected', 'cancelled']
 
 interface Pin extends Place {
   name: string
-  kind: 'me' | 'job' | 'other'
+  kind: 'me' | 'job' | 'shelter' | 'other'
 }
 
 /** What the province already made public, nearest first, and my own job. */
 export function AroundPage() {
   const navigate = useNavigate()
   const { items, error, loading } = usePublicFeed()
-  const { open } = useJobs()
+  const { open, uid } = useJobs()
+  const { shelters, numbers } = useTownHelp(useMe(uid).me?.townId)
   const here = useMyPlace()
   const now = useNow()
 
@@ -56,8 +60,11 @@ export function AroundPage() {
           ? [{ ...publicLocation, name: typeName(reportType), kind: 'other' as const }]
           : [],
       ),
+      ...shelters.flatMap(({ location, name, state }) =>
+        location && state === 'open' ? [{ ...location, name, kind: 'shelter' as const }] : [],
+      ),
     ],
-    [here, open, seen],
+    [here, open, seen, shelters],
   )
 
   return (
@@ -99,12 +106,13 @@ export function AroundPage() {
           </li>
         ))}
       </ul>
+      <TownHelp shelters={shelters} numbers={numbers} />
     </Frame>
   )
 }
 
 /** The job is where to go, so it has the color of the next step. */
-const COLORS = { me: '#2f6db3', job: '#1f7a55', other: '#a8701a' }
+const COLORS = { me: '#2f6db3', job: '#1f7a55', shelter: '#4a4f57', other: '#a8701a' }
 
 function PinMap({ pins }: { pins: Pin[] }) {
   const box = useRef<HTMLDivElement>(null)

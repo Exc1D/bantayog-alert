@@ -21,9 +21,32 @@ vi.mock('firebase/firestore', () => ({
   onSnapshot: mockOnSnapshot,
 }))
 
-import { useOfficialAlerts } from './useOfficialAlerts'
+import { isOver, useOfficialAlerts } from './useOfficialAlerts'
+
+it('knows that a warning is over when the office ended it or its time is up', () => {
+  const warning = {
+    ...{ id: 'a', message: '', hazardType: 'flood', affectedMunicipalityIds: [], declaredBy: '' },
+    ...{ declaredAtMillis: 1, publishedAtMillis: 1 },
+  }
+  expect(isOver(warning, 100)).toBe(false)
+  expect(isOver({ ...warning, endsAtMillis: 101 }, 100)).toBe(false)
+  expect(isOver({ ...warning, endsAtMillis: 100 }, 100)).toBe(true)
+  expect(isOver({ ...warning, overNote: '' }, 100)).toBe(true)
+})
 
 describe('useOfficialAlerts', () => {
+  it('keeps what the office said when it ended a warning', async () => {
+    const ended = { message: 'Flood', endedAt: 5, endMessage: 'Go home', effectiveUntil: 9 }
+    mockOnSnapshot.mockImplementation((_q, onNext) => {
+      onNext({ docs: [{ id: 'a', data: () => ended }] })
+      return vi.fn()
+    })
+    const { result } = renderHook(() => useOfficialAlerts())
+    await waitFor(() => {
+      expect(result.current.alerts[0]).toMatchObject({ overNote: 'Go home', endsAtMillis: 9 })
+    })
+  })
+
   beforeEach(() => {
     vi.clearAllMocks()
     mockCollection.mockReturnValue({ _tag: 'collection' })

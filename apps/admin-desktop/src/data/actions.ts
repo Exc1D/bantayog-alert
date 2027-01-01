@@ -362,3 +362,18 @@ export const officeAccount = {
 export const saveAgency = (
   agency: Omit<Parameters<typeof callables.saveAgency>[0], 'idempotencyKey'>,
 ) => once((key) => callables.saveAgency({ ...agency, ...key }))
+
+type TownHelp = Parameters<typeof callables.changeTownHelp>[0]
+
+/** `seen` is the entry as it was on the screen. Left out for a new one, and `entry: null` takes it away. */
+export const changeTownHelp = (
+  municipalityId: string,
+  change: Pick<TownHelp, 'list' | 'entry'>,
+  seen?: { id: string; updatedAt: number },
+) =>
+  once((key) =>
+    callables.changeTownHelp({
+      ...{ municipalityId, ...change, ...key },
+      ...(seen && { id: seen.id, seenAt: seen.updatedAt }),
+    } as TownHelp),
+  )

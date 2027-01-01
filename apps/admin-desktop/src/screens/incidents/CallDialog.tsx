@@ -6,12 +6,11 @@ import { useLive } from '../../data/LiveData'
 import { BARANGAYS_BY_MUNICIPALITY } from '../../lib/declare-alert-options'
 import type { Place, Severity } from '../../lib/incidents'
 import { DANGER_OPTIONS, KIND_OPTIONS, toDanger, toKind, type Kind } from '../../lib/kinds'
-import { outsideTown, TOWNS } from '../../lib/scope'
-import { MapGuard } from '../../providers/ErrorBoundary'
+import { TOWNS } from '../../lib/scope'
 import { useAction } from '../../ui/Notices'
-import { Button, Dialog, DialogButtons, Field, Select, TextArea, Tick } from '../../ui/ui'
+import { Button, Dialog, DialogButtons, Field, Select, TextArea, TickRow } from '../../ui/ui'
 import { toMobile } from '../people/person'
-import PlaceMap from './PlaceMap'
+import { PickPlace } from './PickPlace'
 
 const CHOOSE = { value: '', label: 'Choose…' }
 
@@ -55,23 +54,6 @@ function whatIsMissing(call: Call): string | undefined {
     ],
   ]
   return gaps.find(([isGap]) => isGap)?.[1]
-}
-
-function TickRow({
-  label,
-  checked,
-  onChange,
-}: {
-  label: string
-  checked: boolean
-  onChange: () => void
-}) {
-  return (
-    <label className="flex min-h-11 cursor-pointer items-center gap-3 font-semibold">
-      <Tick type="checkbox" checked={checked} onChange={onChange} />
-      {label}
-    </label>
-  )
 }
 
 interface PartProps {
@@ -143,7 +125,6 @@ function What({ call, set }: PartProps) {
 function Where({ call, set }: PartProps) {
   const { scope } = useLive()
   const barangays = BARANGAYS_BY_MUNICIPALITY[call.townId] ?? []
-  const farOff = call.place && outsideTown(call.place, call.townId)
   return (
     <>
       {scope.level === 'province' && (
@@ -190,24 +171,13 @@ function Where({ call, set }: PartProps) {
         />
       )}
       {call.townId && call.isPlaceKnown && (
-        <div>
-          <p className="mb-1.5 text-[14px] text-soft">
-            Move the map until the pin stands on the place.
-          </p>
-          <div className="isolate h-56 overflow-hidden rounded-lg border border-line">
-            <MapGuard>
-              <PlaceMap
-                key={call.townId}
-                start={undefined}
-                townId={call.townId}
-                onMove={(place) => {
-                  set({ place })
-                }}
-              />
-            </MapGuard>
-          </div>
-          {farOff && <p className="mt-1 text-[14px] font-semibold text-warn">It is {farOff}.</p>}
-        </div>
+        <PickPlace
+          townId={call.townId}
+          place={call.place}
+          onMove={(place) => {
+            set({ place })
+          }}
+        />
       )}
     </>
   )

@@ -63,6 +63,7 @@ describe('subscribeAlerts', () => {
       {
         id: 'alert-1',
         title: 'Flood',
+        kind: 'other',
         body: 'Rise',
         severity: 'high',
         publishedAt: 1,
@@ -107,7 +108,8 @@ describe('subscribeAlerts', () => {
     expect(callback).toHaveBeenCalledWith([
       {
         id: 'alert-1',
-        title: 'Flood Alert',
+        title: '',
+        kind: 'flood',
         body: '[TEST:run] Flood proof alert',
         severity: 'high',
         publishedAt: 1,

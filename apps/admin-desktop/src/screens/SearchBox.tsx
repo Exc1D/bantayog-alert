@@ -120,7 +120,8 @@ function useEverything(onSignOut: () => void): Found[] {
         },
       })
       const sections = [
-        ['hotline', 'Town hotline', 'phone number emergency contact'],
+        ['shelters', 'Where people can go', 'evacuation centers shelters open full school gym'],
+        ['hotline', 'Phone numbers', 'town hotline emergency contact police fire hospital'],
         ['posts', 'Community posts', 'hide post feed author'],
         ['warnings', 'Warnings sent', 'alerts retire'],
         ['map', 'On the citizens’ map', 'public incidents take down'],

@@ -64,6 +64,10 @@ export function isEmergencyAlert(alert: AlertDoc): boolean {
   return alert.severity === 'critical' || alert.severity === 'high'
 }
 
+/** People have to leave their home, early or at once. */
+export const isEvacuation = ({ kind }: AlertDoc): boolean =>
+  kind === 'evacuation_order' || kind === 'preemptive_evacuation'
+
 /** Most serious first, then newest. */
 export function byUrgency(a: AlertDoc, b: AlertDoc): number {
   return SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] || b.publishedAt - a.publishedAt

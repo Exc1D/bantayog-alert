@@ -37,6 +37,18 @@ describe('AlertsTab', () => {
     expect(screen.getByText('No active alerts')).toBeInTheDocument()
   })
 
+  it.each([
+    ['evacuation_order', /^1Leave now/],
+    ['tsunami_warning', /^1Go to high ground now/],
+    ['flood_advisory', /^1Listen to your barangay/],
+  ])('says what to do for %s', (kind, first) => {
+    const alert = { id: 'a', title: 'x', body: '', severity: 'critical', publishedAt: Date.now() }
+    mockAlerts.mockReturnValue({ alerts: [{ ...alert, kind }], loading: false })
+    render(<AlertsTab />, { wrapper: MemoryRouter })
+    const steps = within(screen.getByRole('region', { name: 'What to do now' }))
+    expect(steps.getAllByRole('listitem')[0]).toHaveTextContent(first)
+  })
+
   it('renders issuedBy row when present', () => {
     mockAlerts.mockReturnValue({
       alerts: [

@@ -21,7 +21,7 @@ import { useReach, type Reachable } from '../data/Reach'
 import { useMe, type Duty, type Me } from '../data/useMe'
 import type { Line } from '../data/useOpenJobs'
 import { useNow } from '../hooks/useNow'
-import { useOfficialAlerts } from '../hooks/useOfficialAlerts'
+import { isOver, useOfficialAlerts } from '../hooks/useOfficialAlerts'
 import { useOffice } from '../hooks/useOffice'
 import type { Words } from '../lib/filipino'
 import { t, translated } from '../lib/language'
@@ -282,8 +282,10 @@ const DAY_MS = 86_400_000
 function LatestWarning() {
   const { alerts } = useOfficialAlerts()
   const now = useNow()
-  const latest = alerts[0]
-  if (!latest || now - latest.publishedAtMillis > DAY_MS) return null
+  const latest = alerts.find(
+    (alert) => now - alert.publishedAtMillis <= DAY_MS && !isOver(alert, now),
+  )
+  if (!latest) return null
   return (
     <Link to="/alerts">
       <Notice tone="warn" icon={Bell}>

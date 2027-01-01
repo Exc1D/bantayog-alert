@@ -10,6 +10,8 @@ export interface MinAppVersionDoc {
 export interface AlertDoc {
   id: string
   title: string
+  /** What it is about, like "flood_advisory". */
+  kind?: string
   body: string
   severity: 'info' | 'low' | 'medium' | 'high' | 'critical'
   publishedAt: number

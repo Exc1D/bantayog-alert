@@ -9,7 +9,7 @@ export function directionsUrl({
   landmark,
   barangay,
   town,
-}: Incident): string | null {
+}: Pick<Incident, 'location' | 'pin' | 'landmark' | 'barangay' | 'town'>): string | null {
   // The pin of a town is its middle: look for the words instead.
   const words = [landmark, barangay, town, 'Camarines Norte'].filter(Boolean).join(', ')
   const isExact = location && pin !== 'town'

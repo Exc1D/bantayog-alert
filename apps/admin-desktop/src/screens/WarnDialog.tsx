@@ -14,6 +14,7 @@ import {
   HAZARD_TYPE_LABELS,
   SECTOR_LABELS,
 } from '../lib/declare-alert-options'
+import { isEmergencyWarning, warningName } from '@bantayog/shared-validators'
 import { useLive } from '../data/LiveData'
 import { TOWNS, townName } from '../lib/scope'
 import { callables } from '../services/callables'
@@ -92,6 +93,13 @@ function KindSelect({ value, onChange }: { value: string; onChange: (value: stri
           </optgroup>
         ))}
       </select>
+      {value && (
+        <p className="mt-1 text-[13px] text-quiet">
+          {isEmergencyWarning(value)
+            ? 'Phones show it as an emergency, with what to do, where to go and whom to call.'
+            : 'Phones show it as information, not as an emergency.'}
+        </p>
+      )}
     </div>
   )
 }
@@ -105,7 +113,7 @@ function whereLine(towns: ReadonlySet<string>, barangays: ReadonlySet<string>): 
 function Preview({ values }: { values: DeclareAlertPayloadInput }) {
   return (
     <div className="rounded-xl border border-stop bg-stop/15 p-4">
-      <p className="text-[18px] font-bold">{HAZARD_TYPE_LABELS[values.hazardType]}</p>
+      <p className="text-[18px] font-bold">{warningName(values.hazardType, 'en')}</p>
       <p className="text-[14px] text-soft">
         {whereLine(values.selectedMunicipalityIds, values.selectedBarangayIds)}
       </p>

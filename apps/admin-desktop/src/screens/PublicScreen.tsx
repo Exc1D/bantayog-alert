@@ -1,31 +1,32 @@
 import { useCallback, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { collection, or, query, where } from 'firebase/firestore'
-import { Eye, EyeOff, Megaphone, Phone } from 'lucide-react'
+import { Eye, EyeOff, Megaphone } from 'lucide-react'
 import { db } from '../app/firebase'
 import { endWarning, showToCitizens } from '../data/actions'
 import { useLive } from '../data/LiveData'
 import { useLiveQuery } from '../data/useLiveQuery'
 import { useNow } from '../data/useNow'
-import { useTownContact, type TownContact } from '../data/useTownContact'
-import { normalizeHotlineForm, validateHotlineForm } from '../lib/hotline-form'
-import { callables } from '../services/callables'
+import { useMyTowns } from '../data/useMyTowns'
 import { toMillis, type Incident } from '../lib/incidents'
 import { TOWNS, townName } from '../lib/scope'
 import { ago, count, placeLine, typeName } from '../lib/words'
-import { Button, Dialog, DialogButtons, Field, Page, Tag, TextArea } from '../ui/ui'
+import { Button, Dialog, DialogButtons, Page, Tag, TextArea } from '../ui/ui'
 import { Nothing } from './Nothing'
 import { useAction } from '../ui/Notices'
 import { usePaused } from '../ui/usePaused'
 import { useWindow } from '../ui/useWindow'
 import { OffMapDialog } from './incidents/dialogs'
 import { useOffice } from './office'
+import { Numbers } from './public/Numbers'
+import { Shelters } from './public/Shelters'
 
 const TABS = [
   { id: 'warnings', label: 'Warnings' },
+  { id: 'shelters', label: 'Where to go' },
   { id: 'map', label: 'Citizens’ map' },
   { id: 'posts', label: 'Community posts' },
-  { id: 'hotline', label: 'Hotline' },
+  { id: 'hotline', label: 'Phone numbers' },
 ] as const
 
 interface Warning {
@@ -144,12 +145,6 @@ function ShowHide({
       {shown ? 'Hide from citizens' : 'Show again'}
     </Button>
   )
-}
-
-/** The towns this admin looks after. */
-function useMyTowns(): string[] {
-  const { scope } = useLive()
-  return scope.level === 'town' ? [scope.townId] : TOWNS.map((town) => town.id)
 }
 
 const inTown = (townId: string) => where(`municipalityScope.${townId}`, '==', true)
@@ -413,122 +408,6 @@ function Posts() {
   )
 }
 
-/** What someone else changed since the window opened. */
-function justChanged(before: TownContact, now: TownContact): string | null {
-  if (now.hotline !== before.hotline)
-    return `The hotline was just changed to ${now.hotline}. Look at it first.`
-  return now.office === before.office
-    ? null
-    : `Who answers was just changed to “${now.office}”. Look at it first.`
-}
-
-function HotlineDialog({
-  townId,
-  contact,
-  onClose,
-}: {
-  townId: string
-  contact: TownContact
-  onClose: () => void
-}) {
-  // An old window must never put an old number back.
-  const [before] = useState(contact)
-  const [office, setOffice] = useState(contact.office || `${townName(townId)} MDRRMO`)
-  const [hotline, setHotline] = useState(contact.hotline)
-  const { act, busy, isOver } = useWindow(onClose, justChanged(before, contact))
-  const values = normalizeHotlineForm({ mdrrmoLabel: office, mdrrmoHotline: hotline })
-  const missing = Object.values(validateHotlineForm(values))[0]
-  const save = () =>
-    callables.updateMunicipalityContact({
-      municipalityId: townId,
-      ...values,
-      seen: { mdrrmoLabel: before.office, mdrrmoHotline: before.hotline },
-    })
-  if (isOver) return null
-  return (
-    <Dialog title={`Hotline of ${townName(townId)}`} onClose={onClose}>
-      <div className="space-y-4">
-        <Field
-          label="Number"
-          type="tel"
-          autoComplete="off"
-          hint="Call it yourself first. Citizens in danger will use it."
-          value={hotline}
-          onChange={(e) => {
-            setHotline(e.target.value)
-          }}
-        />
-        <Field
-          label="Who answers?"
-          value={office}
-          onChange={(e) => {
-            setOffice(e.target.value)
-          }}
-        />
-      </div>
-      <DialogButtons>
-        <Button onClick={onClose}>Go back</Button>
-        <Button
-          look="act"
-          busy={busy}
-          disabled={missing !== undefined}
-          onClick={() => {
-            const mine = { office: values.mdrrmoLabel, hotline: values.mdrrmoHotline }
-            void act(save, 'Saved. Citizens see it now.', justChanged(before, mine) ?? undefined)
-          }}
-        >
-          Save
-        </Button>
-      </DialogButtons>
-      {missing && hotline && <p className="mt-2 text-right text-[14px] text-warn">{missing}</p>}
-    </Dialog>
-  )
-}
-
-function HotlineRow({ townId }: { townId: string }) {
-  const [editing, setEditing] = useState(false)
-  const contact = useTownContact(townId)
-  const close = useCallback(() => {
-    setEditing(false)
-  }, [])
-  return (
-    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-line bg-panel px-4 py-3">
-      <span className="min-w-0 flex-1 basis-40">
-        <span className="block font-bold">{townName(townId)}</span>
-        <span className={`tnum block ${contact && !contact.hotline ? 'text-warn' : 'text-[17px]'}`}>
-          {contact ? contact.hotline || 'No number saved yet' : 'Loading…'}
-        </span>
-      </span>
-      <Button
-        disabled={!contact}
-        onClick={() => {
-          setEditing(true)
-        }}
-      >
-        <Phone size={18} aria-hidden="true" /> {contact?.hotline ? 'Change' : 'Add'}
-        <span className="sr-only"> the hotline of {townName(townId)}</span>
-      </Button>
-      {editing && contact && <HotlineDialog townId={townId} contact={contact} onClose={close} />}
-    </li>
-  )
-}
-
-function Hotline() {
-  const towns = useMyTowns()
-  return (
-    <>
-      <p className="mb-3 text-soft">
-        Citizens are shown this number to call, above all when a report cannot be sent.
-      </p>
-      <ul className="space-y-2">
-        {towns.map((townId) => (
-          <HotlineRow key={townId} townId={townId} />
-        ))}
-      </ul>
-    </>
-  )
-}
-
 export default function PublicScreen() {
   const [params, setParams] = useSearchParams()
   const warnings = useWarnings()
@@ -568,7 +447,8 @@ export default function PublicScreen() {
         {tab.id === 'warnings' && <Warnings items={warnings.items} ready={warnings.ready} />}
         {tab.id === 'map' && <OnMap />}
         {tab.id === 'posts' && <Posts />}
-        {tab.id === 'hotline' && <Hotline />}
+        {tab.id === 'shelters' && <Shelters />}
+        {tab.id === 'hotline' && <Numbers />}
       </div>
     </Page>
   )

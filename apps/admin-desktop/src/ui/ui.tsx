@@ -346,3 +346,21 @@ export function Tick({
     </>
   )
 }
+
+/** One thing to tick, in words. */
+export function TickRow({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string
+  checked: boolean
+  onChange: () => void
+}) {
+  return (
+    <label className="flex min-h-11 cursor-pointer items-center gap-3 font-semibold">
+      <Tick type="checkbox" checked={checked} onChange={onChange} />
+      {label}
+    </label>
+  )
+}

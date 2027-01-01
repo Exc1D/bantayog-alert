@@ -43,7 +43,7 @@ describe('ending a warning', () => {
     expect(send).toHaveBeenCalledTimes(1)
     expect(send).toHaveBeenCalledWith(
       expect.objectContaining({
-        notification: { title: 'It is over. Flood: Daet', body: 'You can go home.' },
+        notification: { title: 'It is over. Flood warning: Daet', body: 'You can go home.' },
       }),
     )
   })

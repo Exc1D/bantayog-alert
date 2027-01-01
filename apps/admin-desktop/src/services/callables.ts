@@ -6,6 +6,8 @@ import type { OfficeRole } from '../lib/offices'
 import type { ReadyAsk } from '@bantayog/shared-validators'
 import type { ReportStatus, DispatchStatus } from '@bantayog/shared-types'
 import type {
+  ShelterInput,
+  TownNumberInput,
   UpdateMunicipalityContactInput,
   UpdateMunicipalityContactOutput,
 } from '@bantayog/shared-validators'
@@ -252,6 +254,18 @@ export const callables = {
     UpdateMunicipalityContactInput,
     UpdateMunicipalityContactOutput
   >('updateMunicipalityContact'),
+  changeTownHelp: callable<
+    {
+      municipalityId: string
+      id?: string
+      seenAt?: number
+      idempotencyKey: IdempotencyKey
+    } & (
+      | { list: 'shelters'; entry: ShelterInput | null }
+      | { list: 'numbers'; entry: TownNumberInput | null }
+    ),
+    { id: string }
+  >('changeTownHelp'),
   createResponder: callable<
     {
       displayName: string

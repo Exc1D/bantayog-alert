@@ -1,7 +1,9 @@
-import { useState, useEffect } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { warningName } from '@bantayog/shared-validators'
 import { subscribeAlerts } from '../services/firebase-web/firestore.js'
 import { db, hasFirebaseConfig } from '../services/firebase.js'
 import type { AlertDoc } from '@bantayog/shared-types'
+import { useLanguage } from './useLanguage.js'
 
 export function useAlerts(): {
   alerts: AlertDoc[]
@@ -11,6 +13,7 @@ export function useAlerts(): {
   checkedAt: number | null
 } {
   const firebaseConfigured = hasFirebaseConfig()
+  const { language } = useLanguage()
   const [alerts, setAlerts] = useState<AlertDoc[]>([])
   const [loading, setLoading] = useState(firebaseConfigured)
   const [error, setError] = useState<Error | null>(null)
@@ -42,5 +45,12 @@ export function useAlerts(): {
     return unsubscribe
   }, [firebaseConfigured])
 
-  return { alerts, loading, error, checkedAt }
+  const named = useMemo(
+    () =>
+      alerts.map((alert) =>
+        alert.title ? alert : { ...alert, title: warningName(alert.kind ?? 'other', language) },
+      ),
+    [alerts, language],
+  )
+  return { alerts: named, loading, error, checkedAt }
 }

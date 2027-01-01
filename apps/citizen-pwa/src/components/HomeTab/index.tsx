@@ -8,6 +8,7 @@ import { useMunicipalityContact } from '../../hooks/useMunicipalityContact.js'
 import { useShareLiveReports } from '../../hooks/useLiveReports.js'
 import { usePublicIncidents } from '../../hooks/usePublicIncidents.js'
 import { relativeTimeKey } from '../../lib/time-ago.js'
+import { PlacesToGo } from '../TownHelp.js'
 import { MUNI_LABELS_SORTED, MUNICIPALITY_LABELS } from '../SubmitReportForm/location-constants.js'
 import { earnedGifts } from './daily-questions.js'
 import { DailyQuestionCard, useDailyQuestion } from './DailyQuestionCard.js'
@@ -20,6 +21,7 @@ import {
   earlierAlert,
   getTownStatus,
   hasSeriousTrouble,
+  isEvacuation,
   nearbyAlert,
   type TownStatus,
 } from './town-status.js'
@@ -95,6 +97,35 @@ function EverydayCards({
   )
 }
 
+const mustLeave = (status: TownStatus) => status.kind === 'alert' && isEvacuation(status.alert)
+
+/** Told to leave, people need one thing before anything else: a place to go. */
+function LeaveFirst({ status, townId }: { status: TownStatus; townId: string | undefined }) {
+  if (!mustLeave(status)) return null
+  return (
+    <div className="px-4 pt-5">
+      <PlacesToGo townId={townId} isEmergency atFirst={1} />
+    </div>
+  )
+}
+
+function EmergencyCards({
+  status,
+  townId,
+  bag,
+}: {
+  status: TownStatus
+  townId: string | undefined
+  bag: GoBag
+}) {
+  return (
+    <>
+      {mustLeave(status) ? null : <PlacesToGo townId={townId} isEmergency />}
+      <GoBagCard bag={bag} isEmergency />
+    </>
+  )
+}
+
 function HomeScreen({
   incidentResult,
   townId,
@@ -143,11 +174,12 @@ function HomeScreen({
             <YourReportCard reports={reports} />
           </div>
         ) : null}
+        <LeaveFirst status={status} townId={townId} />
         <QuickReport contact={contact} townId={townId} isEmergency={isEmergency}>
           <HappeningNow incidents={incidentResult.incidents} now={now} place={place} />
         </QuickReport>
         <div className="grid grid-cols-1 gap-5 px-4">
-          {isEmergency ? <GoBagCard bag={bag} isEmergency /> : null}
+          {isEmergency ? <EmergencyCards status={status} townId={townId} bag={bag} /> : null}
           <DoneThisWeek incidents={incidentResult.incidents} now={now} place={place} />
           {isEmergency ? null : <EverydayCards bag={bag} daily={daily} isPlayful={isPlayful} />}
         </div>

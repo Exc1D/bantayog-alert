@@ -120,6 +120,42 @@
   font-size: 1.1875rem;
 }
 
+.shelter {
+  justify-self: start;
+  padding: 3px 10px;
+  border: 2px solid var(--line);
+  border-radius: 999px;
+  font-size: 1.0625rem;
+  font-weight: 700;
+}
+
+.shelter[data-state='open'] {
+  border-color: var(--go);
+}
+
+.shelter[data-state='full'] {
+  border-color: var(--warn);
+  background: var(--warn-tint);
+}
+
+.item > a {
+  margin-top: 8px;
+}
+
+.over {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.over svg {
+  flex: none;
+  color: var(--go);
+}
+
 .field {
   display: grid;
   gap: 6px;

@@ -1,10 +1,11 @@
 import { useNavigate } from 'react-router-dom'
-import { ArrowLeft, CloudOff } from 'lucide-react'
+import { ArrowLeft, CircleCheck, CloudOff } from 'lucide-react'
+import { warningName } from '@bantayog/shared-validators'
 import { Button, Notice } from '../components/ui'
 import { useNow } from '../hooks/useNow'
-import { useOfficialAlerts } from '../hooks/useOfficialAlerts'
-import { t } from '../lib/language'
-import { ago, typeName } from '../lib/words'
+import { isOver, useOfficialAlerts } from '../hooks/useOfficialAlerts'
+import { currentLanguage, t } from '../lib/language'
+import { ago } from '../lib/words'
 import { Frame } from './Frame'
 import styles from './Page.module.css'
 
@@ -12,6 +13,8 @@ export function WarningsPage() {
   const navigate = useNavigate()
   const { alerts, loading, error, retry } = useOfficialAlerts()
   const now = useNow()
+  // The ones that still count come first.
+  const sorted = [...alerts].sort((a, b) => Number(isOver(a, now)) - Number(isOver(b, now)))
   return (
     <Frame>
       <h1>{t('Official warnings')}</h1>
@@ -27,10 +30,18 @@ export function WarningsPage() {
         </p>
       )}
       <ul className={styles.list}>
-        {alerts.map((alert) => (
+        {sorted.map((alert) => (
           <li key={alert.id} className={styles.item}>
-            <strong>{typeName(alert.hazardType)}</strong>
-            <p className={styles.text}>{alert.message}</p>
+            <strong>{warningName(alert.hazardType, currentLanguage())}</strong>
+            {isOver(alert, now) && (
+              <p className={styles.over}>
+                <CircleCheck size={22} aria-hidden="true" />
+                <span>
+                  {t('It is over.')} {alert.overNote}
+                </span>
+              </p>
+            )}
+            <p className={isOver(alert, now) ? styles.soft : styles.text}>{alert.message}</p>
             <p className={styles.soft}>
               {t('Sent {ago}', { ago: ago(alert.publishedAtMillis, now) })}
             </p>

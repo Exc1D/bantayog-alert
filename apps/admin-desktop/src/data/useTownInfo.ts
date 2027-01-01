@@ -1,5 +1,11 @@
 import { useEffect, useState } from 'react'
 import { doc, onSnapshot } from 'firebase/firestore'
+import {
+  sheltersOf,
+  townNumbersOf,
+  type Shelter,
+  type TownNumber,
+} from '@bantayog/shared-validators'
 import { db } from '../app/firebase'
 
 const RETRY_MS = 5_000
@@ -10,14 +16,22 @@ export interface TownContact {
   hotline: string
 }
 
+/** Everything a town's office tells people on its own record. */
+export interface TownInfo extends TownContact {
+  /** Where people can go. */
+  shelters: Shelter[]
+  /** Whom else they can call. */
+  numbers: TownNumber[]
+}
+
 const text = (value: unknown) => (typeof value === 'string' ? value : '')
 
 /**
- * The town's own hotline, as citizens see it now. Undefined until the server has
+ * What the town tells people, as they see it now. Undefined until the server has
  * answered, which is not the same as "none saved".
  */
-export function useTownContact(townId: string): TownContact | undefined {
-  const [known, setKnown] = useState<{ townId: string; contact: TownContact }>()
+export function useTownInfo(townId: string): TownInfo | undefined {
+  const [known, setKnown] = useState<{ townId: string; info: TownInfo }>()
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     let retry: ReturnType<typeof setTimeout> | undefined
@@ -28,11 +42,16 @@ export function useTownContact(townId: string): TownContact | undefined {
         // Memory is no answer. Without a line, the last answer stays.
         if (snapshot.metadata.fromCache) return
         const data = snapshot.data()
-        const contact = { office: text(data?.mdrrmoLabel), hotline: text(data?.mdrrmoHotline) }
-        setKnown({ townId, contact })
+        setKnown({
+          townId,
+          info: {
+            ...{ office: text(data?.mdrrmoLabel), hotline: text(data?.mdrrmoHotline) },
+            ...{ shelters: sheltersOf(data), numbers: townNumbersOf(data) },
+          },
+        })
       },
       (err) => {
-        console.error('[live] hotline of', townId, err)
+        console.error('[live] what people see of', townId, err)
         retry = setTimeout(() => {
           setAttempt((n) => n + 1)
         }, RETRY_MS)
@@ -43,5 +62,5 @@ export function useTownContact(townId: string): TownContact | undefined {
       clearTimeout(retry)
     }
   }, [townId, attempt])
-  return known?.townId === townId ? known.contact : undefined
+  return known?.townId === townId ? known.info : undefined
 }

@@ -27,6 +27,7 @@ export const FILIPINO = {
   'Your job stays open': 'Hindi mawawala ang trabaho mo',
   'What happens around me': 'Ang nangyayari sa paligid ko',
   'Official warnings': 'Opisyal na babala',
+  'It is over.': 'Tapos na ito.',
   'Me and my past jobs': 'Ako at ang mga dating trabaho',
   Pages: 'Mga pahina',
   Now: 'Ngayon',
@@ -300,6 +301,15 @@ export const FILIPINO = {
   'Another call: {what}': 'Isa pang tawag: {what}',
   Map: 'Mapa',
   'Confirmed emergencies': 'Mga kumpirmadong emergency',
+  'Where to bring people': 'Saan dadalhin ang mga tao',
+  'Open now': 'Bukas ngayon',
+  'Full. Choose another one.': 'Puno na. Pumili ng iba.',
+  'Not open. Ask the office first.': 'Hindi bukas. Magtanong muna sa opisina.',
+  'The office has listed no evacuation center here. Ask.':
+    'Walang inilistang evacuation center ang opisina. Magtanong.',
+  'The office said so {ago}': 'Sinabi ng opisina {ago}',
+  'Show the way': 'Ituro ang daan',
+  'Numbers in your town': 'Mga numero sa bayan mo',
   'These could not be loaded.': 'Hindi makuha ang mga ito.',
   'The office has confirmed none in public. That does not mean that nothing is happening.':
     'Wala pang kinumpirma ang opisina sa publiko. Hindi ibig sabihin na walang nangyayari.',

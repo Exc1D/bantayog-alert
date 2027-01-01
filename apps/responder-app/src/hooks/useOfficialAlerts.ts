@@ -11,7 +11,15 @@ export interface OfficialAlertItem {
   declaredAtMillis: number
   publishedAtMillis: number
   declaredBy: string
+  /** What to do now that the office said it is over. Empty when it said nothing more. */
+  overNote?: string
+  /** When it stops by itself. */
+  endsAtMillis?: number
 }
+
+/** Nobody has to act on it any more. */
+export const isOver = ({ overNote, endsAtMillis }: OfficialAlertItem, now: number) =>
+  overNote !== undefined || (endsAtMillis !== undefined && endsAtMillis <= now)
 
 function readStringArray(value: unknown): string[] {
   if (!Array.isArray(value)) return []
@@ -23,6 +31,7 @@ function readString(value: unknown, fallback: string): string {
 }
 
 function mapOfficialAlert(id: string, data: Record<string, unknown>): OfficialAlertItem {
+  const endsAtMillis = toMillis(data.effectiveUntil)
   return {
     id,
     message: readString(data.message, ''),
@@ -31,6 +40,8 @@ function mapOfficialAlert(id: string, data: Record<string, unknown>): OfficialAl
     declaredAtMillis: toMillis(data.declaredAt) ?? 0,
     publishedAtMillis: toMillis(data.publishedAt) ?? 0,
     declaredBy: readString(data.declaredBy, ''),
+    ...(data.endedAt !== undefined && { overNote: readString(data.endMessage, '') }),
+    ...(endsAtMillis !== undefined && { endsAtMillis }),
   }
 }
 

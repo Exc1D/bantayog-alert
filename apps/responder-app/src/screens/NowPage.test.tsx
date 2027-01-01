@@ -10,6 +10,7 @@ const now = vi.hoisted(() => ({
   open: [] as object[],
   sos: [] as object[],
   photos: [] as object[],
+  alerts: [] as object[],
   line: 'live',
   reach: 'yes',
   setDuty: vi.fn(),
@@ -23,7 +24,11 @@ vi.mock('../data/useMe', () => ({
   useMe: () => ({ me: now.me, setDuty: now.setDuty, isKnown: now.isKnown }),
 }))
 vi.mock('../hooks/useOffice', () => ({ useOffice: () => ({ name: 'the office', phone: '1' }) }))
-vi.mock('../hooks/useOfficialAlerts', () => ({ useOfficialAlerts: () => ({ alerts: [] }) }))
+vi.mock('../hooks/useOfficialAlerts', async (original) => ({
+  ...(await original<object>()),
+  useOfficialAlerts: () => ({ alerts: now.alerts }),
+}))
+vi.mock('../app/firebase', () => ({ db: {} }))
 vi.mock('../job/JobScreen', () => ({ JobScreen: () => null }))
 vi.mock('./Frame', () => ({ Frame: ({ children }: { children: React.ReactNode }) => children }))
 
@@ -127,4 +132,16 @@ it('never says that the office has a photo that is still on this phone', () => {
   unmount()
   show()
   expect(screen.getByText(/The office has this/)).toBeInTheDocument()
+})
+
+it('shows no warning that is over', () => {
+  const publishedAtMillis = Date.now() - 60_000
+  now.alerts = [
+    { id: 'b', message: 'The river is high', publishedAtMillis, overNote: 'Go home' },
+    { id: 'a', message: 'Strong wind', publishedAtMillis },
+  ]
+  show()
+  expect(screen.queryByText('The river is high')).toBeNull()
+  expect(screen.getByText('Strong wind')).toBeVisible()
+  now.alerts = []
 })
