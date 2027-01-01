@@ -19,6 +19,7 @@ import { NAV, OfficeContext, type Office } from './office'
 import { SosBar, TroubleBar } from './Bars'
 import { NotLoaded } from './NotLoaded'
 import SearchBox from './SearchBox'
+import { SecondStepBar } from './SecondStep'
 import { WarnDialog } from './WarnDialog'
 
 /** On a phone held sideways a big picture needs the room. The alarm bars stay. */
@@ -334,6 +335,7 @@ export function Shell() {
           onLeave={leave}
         />
         <TroubleBar />
+        <SecondStepBar />
         {/* A big picture fills this, and never covers the bars above it. What is behind it
             is really gone, so the keyboard cannot end up on a button that nobody sees. */}
         <div className="flex min-h-0 flex-1 flex-col has-[[data-big]]:invisible has-[[data-big]]:[contain:layout]">

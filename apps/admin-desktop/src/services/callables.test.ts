@@ -63,10 +63,6 @@ describe('retired admin callable wrappers', () => {
     'setRetentionExempt',
     'setErasureLegalHold',
     'approveErasureRequest',
-    'suspendUser',
-    'revokeUser',
-    'resetUserTotp',
-    'createUser',
     // Retired features.
     'addCommandChannelMessage',
     'enterFieldMode',

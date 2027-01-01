@@ -1,0 +1,54 @@
+import { MsisdnInvalidError, normalizeMsisdn } from '@bantayog/shared-validators'
+
+/** What an office fills in about somebody, as typed. */
+export interface PersonForm {
+  name: string
+  email: string
+  mobile: string
+  agencyId: string
+  townId: string
+}
+
+export type Needs = Record<'agency' | 'town', boolean>
+
+export function toMobile(typed: string): string | null {
+  try {
+    return normalizeMsisdn(typed)
+  } catch (err) {
+    if (err instanceof MsisdnInvalidError) return null
+    throw err
+  }
+}
+
+const isEmail = (typed: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(typed.trim())
+
+export function whatIsMissing(form: PersonForm, needs: Needs): string | undefined {
+  if (form.name.trim() === '') return 'Write their full name.'
+  if (!isEmail(form.email)) return 'Write their email. They sign in with it.'
+  if (toMobile(form.mobile) === null) return 'Write an 11-digit mobile number, like 0917 123 4567.'
+  if (needs.agency && form.agencyId === '') return 'Choose their agency.'
+  return needs.town && form.townId === '' ? 'Choose the town they work in.' : undefined
+}
+
+/** What the server is told about a new person. Only complete forms get here. */
+export const details = (form: PersonForm) => ({
+  displayName: form.name.trim(),
+  email: form.email.trim().toLowerCase(),
+  phone: toMobile(form.mobile) ?? '',
+  ...(form.agencyId && { agencyId: form.agencyId }),
+  ...(form.townId && { municipalityId: form.townId }),
+})
+
+type Details = Partial<ReturnType<typeof details>>
+
+/** Only what is different now, so nobody is signed out for nothing. */
+export function changes(before: PersonForm, after: PersonForm): Details {
+  const was: Record<string, string> = details(before)
+  return Object.fromEntries(
+    Object.entries(details(after)).filter(([key, value]) => was[key] !== value),
+  )
+}
+
+/** These open other data or another sign-in, so the person has to sign in again. */
+export const signsOut = (changed: Details) =>
+  Boolean(changed.email ?? changed.agencyId ?? changed.municipalityId)

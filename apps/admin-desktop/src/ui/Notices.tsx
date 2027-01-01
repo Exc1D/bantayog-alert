@@ -11,7 +11,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { AlertTriangle, Check, Eye, HelpCircle, X } from 'lucide-react'
 import { failure } from '../lib/words'
 
-interface Notice {
+export interface Notice {
   id: number
   kind: 'done' | 'failed' | 'waiting' | 'heard'
   text: string

@@ -36,6 +36,11 @@ export function adminCallable<T, R>(options: {
       const { uid, claims } = requireAuth(request, options.roles)
       const parsed = options.schema.safeParse(request.data)
       if (!parsed.success) throw new HttpsError('invalid-argument', 'malformed payload')
+      const account = await adminDb.collection('active_accounts').doc(uid).get()
+      // The token of a paused admin stays good for up to an hour. This record does not.
+      if (account.data()?.accountStatus !== 'active') {
+        throw new HttpsError('permission-denied', 'account not active')
+      }
       const now = Timestamp.now()
       try {
         await enforceRateLimit(adminDb, {

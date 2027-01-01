@@ -1,5 +1,6 @@
 import { collection, getDocsFromServer, query, where } from 'firebase/firestore'
-import { db } from '../app/firebase'
+import { sendPasswordResetEmail } from 'firebase/auth'
+import { auth, db } from '../app/firebase'
 import { callables, type CancelDispatchReason } from '../services/callables'
 import type { Incident, Place, Team } from '../lib/incidents'
 import type { Scope } from '../lib/scope'
@@ -295,7 +296,33 @@ export const removeAccount = (uid: string) =>
 
 export const addResponder = (person: {
   displayName: string
+  email: string
   phone: string
   agencyId: string
   municipalityId: string
 }) => once((key) => callables.createResponder({ ...person, ...key }))
+
+export const addOfficeAccount = (
+  person: Omit<Parameters<typeof callables.createUser>[0], 'idempotencyKey'>,
+) => once((key) => callables.createUser({ ...person, ...key }))
+
+export const updateAccount = (
+  uid: string,
+  changed: Omit<Parameters<typeof callables.updateAccount>[0], 'uid' | 'idempotencyKey'>,
+) => once((key) => callables.updateAccount({ uid, ...changed, ...key }))
+
+/** Firebase sends it. The link lets them choose a password that no admin ever sees. */
+export const sendPasswordLink = (email: string) => sendPasswordResetEmail(auth, email)
+
+export const resetSecondStep = (uid: string) =>
+  once((key) => callables.resetUserTotp({ uid, ...key }))
+
+export const officeAccount = {
+  pause: (uid: string) => once((key) => callables.suspendUser({ uid, ...key })),
+  resume: (uid: string) => once((key) => callables.reinstateUser({ uid, ...key })),
+  remove: (uid: string) => once((key) => callables.revokeUser({ uid, ...key })),
+}
+
+export const saveAgency = (
+  agency: Omit<Parameters<typeof callables.saveAgency>[0], 'idempotencyKey'>,
+) => once((key) => callables.saveAgency({ ...agency, ...key }))

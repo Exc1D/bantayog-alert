@@ -127,6 +127,8 @@ export interface Responder {
   canReceiveAlerts: boolean
   lastSeenAt: number
   phone?: string
+  /** They sign in with it. */
+  email?: string
   skills: string[]
   /** What an office asked them while they were on no job. */
   ask?: Ask
@@ -384,6 +386,7 @@ export function toResponder(uid: string, doc: Record<string, unknown>): Responde
   const status = text(doc.availabilityStatus)
   const tokens = doc.fcmTokens
   const phone = text(doc.phone)
+  const email = text(doc.email)
   const ask = toAsk(doc.ask)
   const skills = Array.isArray(doc.specializations) ? doc.specializations.map(text) : []
   return {
@@ -408,6 +411,7 @@ export function toResponder(uid: string, doc: Record<string, unknown>): Responde
       (one) => toAsk(one) ?? [],
     ),
     ...(phone && { phone }),
+    ...(email && { email }),
   }
 }
 

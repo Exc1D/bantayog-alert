@@ -32,6 +32,17 @@ export async function readAccount(db: Firestore, uid: string): Promise<Account> 
 export const notYours = () =>
   new BantayogError(BantayogErrorCode.FORBIDDEN, 'This account is not one of yours')
 
+/** An agency has people in the towns it covers. It cannot put them anywhere else. */
+export function refuseOtherTowns(claims: AdminClaims, municipalityId: string | undefined): void {
+  const towns = [claims.municipalityId, ...(claims.permittedMunicipalityIds ?? [])]
+  if (claims.role === 'agency_admin' && municipalityId && !towns.includes(municipalityId)) {
+    throw new BantayogError(
+      BantayogErrorCode.FORBIDDEN,
+      'municipalityId outside caller jurisdiction',
+    )
+  }
+}
+
 /** Who may close an account, or take its second step off. */
 export function mayControl(claims: AdminClaims, account: Account): boolean {
   if (claims.role === 'provincial_superadmin') return true

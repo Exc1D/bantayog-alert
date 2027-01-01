@@ -156,6 +156,20 @@ async function provisionRow(row: StaffRow): Promise<RowResult> {
         { merge: true },
       )
 
+    // The province's list of offices reads these.
+    await adminDb
+      .collection('users')
+      .doc(uid)
+      .set(
+        {
+          ...{ uid, role, email, status: 'active' },
+          municipalityId: municipalityId || null,
+          agencyId: agencyId || null,
+          updatedAt: issuedAt,
+        },
+        { merge: true },
+      )
+
     const resetLink = await adminAuth.generatePasswordResetLink(email)
     console.log(`[INFO] Reset link for ${email}: ${resetLink}`)
 

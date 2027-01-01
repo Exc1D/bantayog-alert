@@ -31,6 +31,8 @@ vi.mock('../data/actions', () => ({
   askAgency: vi.fn(() => Promise.resolve()),
   confirmReal: vi.fn(() => Promise.resolve()),
   pauseAccount: vi.fn(),
+  removeAccount: vi.fn(),
+  resumeAccount: vi.fn(),
   sendTeams: vi.fn(),
   takeBackRequest: vi.fn(() => Promise.resolve()),
   wasSent: vi.fn(() => Promise.resolve(null)),

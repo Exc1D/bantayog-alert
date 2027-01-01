@@ -1,6 +1,7 @@
 import { httpsCallable } from 'firebase/functions'
 import { functions } from '../app/firebase'
 import type { HistoryLine } from '../lib/history'
+import type { OfficeRole } from '../lib/offices'
 import type { ReadyAsk } from '@bantayog/shared-validators'
 import type { ReportStatus, DispatchStatus } from '@bantayog/shared-types'
 import type {
@@ -28,7 +29,13 @@ function callable<P, R>(name: string) {
     httpsCallable<P, R>(functions, name, { timeout: GIVE_UP_MS })(payload).then((r) => r.data)
 }
 
-// Backend-only operations (user suspend/revoke, erasure, ...) have no frontend
+/** One account, by its id. */
+interface AccountInput {
+  uid: string
+  idempotencyKey: IdempotencyKey
+}
+
+// Backend-only operations (erasure, retention, ...) have no frontend
 // wrapper by design; see docs/runbooks/pilot-demo.md#backend-only-operations.
 export const callables = {
   suspendResponder: callable<
@@ -205,6 +212,7 @@ export const callables = {
   createResponder: callable<
     {
       displayName: string
+      email: string
       phone: string
       agencyId: string
       municipalityId?: string
@@ -213,6 +221,44 @@ export const callables = {
     },
     { uid: string }
   >('createResponder'),
+  createUser: callable<
+    {
+      displayName: string
+      email: string
+      phone: string
+      role: OfficeRole
+      municipalityId?: string
+      agencyId?: string
+      idempotencyKey: IdempotencyKey
+    },
+    { uid: string }
+  >('createUser'),
+  updateAccount: callable<
+    {
+      uid: string
+      displayName?: string
+      email?: string
+      phone?: string
+      municipalityId?: string
+      agencyId?: string
+      idempotencyKey: IdempotencyKey
+    },
+    { uid: string; isSignedOut: boolean }
+  >('updateAccount'),
+  suspendUser: callable<AccountInput, unknown>('suspendUser'),
+  reinstateUser: callable<AccountInput, unknown>('reinstateUser'),
+  revokeUser: callable<AccountInput, unknown>('revokeUser'),
+  resetUserTotp: callable<AccountInput, { wasOn: boolean }>('resetUserTotp'),
+  saveAgency: callable<
+    {
+      agencyId?: string
+      displayName: string
+      shortCode: 'BFP' | 'PNP' | 'PCG' | 'RED_CROSS' | 'DPWH' | 'OTHER'
+      municipalityId?: string
+      idempotencyKey: IdempotencyKey
+    },
+    { agencyId: string }
+  >('saveAgency'),
   escalateDispatch: callable<
     {
       dispatchId: string

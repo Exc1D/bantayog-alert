@@ -174,7 +174,7 @@ describe('changing somebody', () => {
   const change = (
     uid: string,
     what: object,
-    actor: typeof town | typeof province | typeof police = town,
+    actor: typeof town | typeof province | typeof police | typeof fire = town,
   ) => updateAccountCore(db, { uid, ...what, actor, ...key() })
 
   test('corrects a name and a number everywhere, without signing them out', async () => {
@@ -218,6 +218,7 @@ describe('changing somebody', () => {
       'not one of yours',
     )
     await expect(change(uid, { municipalityId: 'labo' })).rejects.toThrow('not one of yours')
+    await expect(change(uid, { municipalityId: 'labo' }, fire)).rejects.toThrow('jurisdiction')
     await change(uid, { municipalityId: 'labo' }, province)
   })
 

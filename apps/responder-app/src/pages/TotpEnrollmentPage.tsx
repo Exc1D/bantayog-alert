@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { multiFactor, signOut, TotpMultiFactorGenerator, type TotpSecret } from 'firebase/auth'
 
 import { auth } from '../app/firebase'
-import { createQrCodeMatrix } from '../utils/qr-code'
+import { createQrCodeMatrix } from '@bantayog/shared-ui/qr-code'
 import styles from './TotpEnrollmentPage.module.css'
 
 type Step = 'generate' | 'scan' | 'verify' | 'done'

@@ -92,6 +92,22 @@ Three levels, each with everything its job needs and nothing it cannot use:
 - A report whose `report_ops` record has not arrived has no danger level, no pin and
   cannot be joined. It can be sent to.
 
+### Accounts
+
+- Everyone an office adds signs in with an email. Firebase sends them a link to
+  choose their own password, so no admin ever knows one, and it costs nothing. The
+  phone number is only for calling: the same person may use it for the citizen app,
+  and Firebase allows a number on one sign-in only.
+- A town and an agency manage their own responders. The province manages everybody,
+  adds office accounts and agencies, and is the only one who moves people to another
+  town (`updateAccount`, `saveAgency`, the Offices page).
+- Nobody can pause, remove or reset their own account.
+- `active_accounts` decides who has access now. A token that was given out before a
+  pause stays good for up to an hour, so `adminCallable` reads this record too.
+- Warning the public needs a sign-in with a code (TOTP). The app keeps asking an
+  admin to set it up and never blocks: in an emergency they must still send help.
+  It is set up by scanning, and "They lost their phone" takes it off.
+
 ## Consequences
 
 - One rule on the server (`functions/src/domains/dispatches/dispatch-scope.ts`)
@@ -101,7 +117,7 @@ Three levels, each with everything its job needs and nothing it cannot use:
   `apps/admin-desktop/src/lib/troubles.ts` what counts as a problem and what rings.
 - Functions must be deployed before the admin app: the app calls
   `requestAgencyHelp`, `declineAgencyHelp`, `withdrawAgencyHelp`, `reinstateResponder`, `answerSos`,
-  `markHandled`, `separateReport`, `incidentHistory`, `setIncidentPlace` and
+  `markHandled`, `separateReport`, `createUser`, `updateAccount`, `saveAgency`, `reinstateUser`, `incidentHistory`, `setIncidentPlace` and
   `officeSeen`.
 - The responder app must go out first: it says "Someone else is going" to a person
   who was replaced. The old one does not know `superseded` and would not tell

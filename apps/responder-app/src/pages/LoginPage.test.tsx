@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router-dom'
 
 const mockNavigate = vi.hoisted(() => vi.fn())
 const mockSignIn = vi.hoisted(() => vi.fn())
+const mockSendLink = vi.hoisted(() => vi.fn())
 const mockSignOut = vi.hoisted(() => vi.fn())
 const mockGetIdTokenResult = vi.hoisted(() => vi.fn())
 const mockResolver = vi.hoisted(() => vi.fn())
@@ -18,6 +19,7 @@ vi.mock('firebase/auth', async (importOriginal) => {
   return {
     ...actual,
     signInWithEmailAndPassword: mockSignIn,
+    sendPasswordResetEmail: mockSendLink,
     signOut: mockSignOut,
     getMultiFactorResolver: mockResolver,
     TotpMultiFactorGenerator: {
@@ -187,5 +189,21 @@ describe('LoginPage', () => {
 
     expect(mockNavigate).toHaveBeenCalledWith('/', { replace: true })
     expect(mockSignOut).not.toHaveBeenCalled()
+  })
+
+  it('sends a link to choose a new password, without asking the office', async () => {
+    mockSendLink.mockResolvedValue(undefined)
+    render(
+      <MemoryRouter>
+        <LoginPage />
+      </MemoryRouter>,
+    )
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Forgot your password?' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Type your email above first.')
+    await user.type(screen.getByLabelText(/email/i), 'ana@example.com')
+    await user.click(screen.getByRole('button', { name: 'Forgot your password?' }))
+    expect(mockSendLink).toHaveBeenCalledWith(expect.anything(), 'ana@example.com')
+    expect(await screen.findByRole('status')).toHaveTextContent('Look in your email.')
   })
 })

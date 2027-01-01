@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { BantayogError, BantayogErrorCode, logDimension } from '@bantayog/shared-validators'
 import { ADMIN_ROLES, managesResponder } from '../dispatches/dispatch-scope.js'
 import { adminCallable, onceForAdmin, type AdminDeps } from '../shared/admin-callable.js'
+import { refuseOtherTowns } from './manage-account.js'
 import { openAccount, personFields, requireAgency } from './open-account.js'
 
 const log = logDimension('createResponder')
@@ -28,18 +29,7 @@ export async function createResponderCore(
     if (!managesResponder(claims, { agencyId, municipalityId })) {
       throw new BantayogError(BantayogErrorCode.FORBIDDEN, 'agencyId does not match caller')
     }
-    // An agency adds people only in the towns it covers.
-    const agencyTowns = [claims.municipalityId, ...(claims.permittedMunicipalityIds ?? [])]
-    if (
-      claims.role === 'agency_admin' &&
-      deps.municipalityId !== undefined &&
-      !agencyTowns.includes(deps.municipalityId)
-    ) {
-      throw new BantayogError(
-        BantayogErrorCode.FORBIDDEN,
-        'municipalityId outside caller jurisdiction',
-      )
-    }
+    refuseOtherTowns(claims, deps.municipalityId)
     await requireAgency(db, agencyId)
 
     const at = deps.now.toMillis()

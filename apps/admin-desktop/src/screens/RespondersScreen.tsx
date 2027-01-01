@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { UserPlus, Video } from 'lucide-react'
-import { MsisdnInvalidError, normalizeMsisdn } from '@bantayog/shared-validators'
 import { addResponder, pauseAccount, removeAccount, resumeAccount, setDuty } from '../data/actions'
 import { useLive } from '../data/LiveData'
 import { useNow } from '../data/useNow'
@@ -10,12 +9,13 @@ import { isFresh } from '../lib/asks'
 import { TOWNS, townName, type Scope } from '../lib/scope'
 import { matches } from '../lib/find'
 import { teamNow } from '../lib/words'
-import { Button, Dialog, DialogButtons, Field, Page, Select, Tag } from '../ui/ui'
+import { Button, Field, Page, Select, Tag } from '../ui/ui'
 import { Nothing } from './Nothing'
-import { useAction, useNotices } from '../ui/Notices'
-import { useWindow } from '../ui/useWindow'
+import { useAction } from '../ui/Notices'
 import { AskLine } from './incidents/AskNearby'
 import { CallResponder } from './incidents/CallResponder'
+import { AccountDialog } from './people/AccountDialog'
+import { AddDialog } from './people/AddDialog'
 
 type Place = 'out' | 'ready' | 'busy' | 'off' | 'paused'
 
@@ -34,20 +34,6 @@ function placeOf(responder: Responder, team: Team | undefined): Place {
   return responder.availability === 'busy' ? 'busy' : 'off'
 }
 
-const alreadyDone = (name: string) => ({
-  gone: `${name} was already removed.`,
-  isPaused: `${name} is already paused.`,
-  isBack: `${name} can already sign in again.`,
-})
-
-/** What someone else did to this account since the window opened. */
-function changedMeanwhile({ name, paused }: Responder, now: Responder | undefined): string | null {
-  const { gone, isPaused, isBack } = alreadyDone(name)
-  if (!now || !(now.active || now.paused)) return gone
-  if (now.paused === paused) return null
-  return now.paused ? isPaused : isBack
-}
-
 /** Only their own office knows whether they are at work. */
 function useOwnDuty({ agencyId }: Responder) {
   const { scope, agencies } = useLive()
@@ -55,79 +41,38 @@ function useOwnDuty({ agencyId }: Responder) {
   return { code, isOurs: scope.level !== 'town' || code === 'MDRRMO' }
 }
 
-/** `responder` stays as it was when this opened, so no button changes its meaning. */
-function AccountDialog({ responder, onClose }: { responder: Responder; onClose: () => void }) {
-  const { responders } = useLive()
-  const [removing, setRemoving] = useState(false)
-  const { name, uid, paused } = responder
-  const { gone, isPaused, isBack } = alreadyDone(name)
-  const now = responders.find((one) => one.uid === uid)
-  const notices = useNotices()
+/** Only the province moves people to another town, and an agency keeps its own. */
+function asks({ level }: Scope) {
+  return { agency: level !== 'agency', town: level === 'province' }
+}
+
+function ManageResponder({ responder, onClose }: { responder: Responder; onClose: () => void }) {
+  const { scope, responders } = useLive()
   const { isOurs } = useOwnDuty(responder)
-  const { act, busy, isOver } = useWindow(onClose, changedMeanwhile(responder, now))
-  if (isOver) return null
-  const resume = async () => {
-    const isOn = await act(() => resumeAccount(uid), `${name} can sign in again.`, isBack)
-    // Easily forgotten: somebody who was on duty before the pause is not now.
-    if (!isOn) return
-    notices.done(
-      `${name} can sign in again. They are off duty.`,
-      isOurs
-        ? { label: 'Put on duty', run: () => setDuty(uid, true), done: `${name} is ready to go.` }
-        : undefined,
-    )
-  }
-  if (removing) {
-    return (
-      <Dialog title={`Remove ${name} for good?`} onClose={onClose}>
-        <p className="text-soft">
-          They are signed out and cannot come back with this account. To stop someone for a while,
-          pause the account instead.
-        </p>
-        <DialogButtons>
-          <Button onClick={onClose}>Keep {name}</Button>
-          <Button
-            look="stop"
-            busy={busy}
-            onClick={() => {
-              void act(() => removeAccount(uid), `${name} was removed.`, gone)
-            }}
-          >
-            Remove for good
-          </Button>
-        </DialogButtons>
-      </Dialog>
-    )
-  }
+  const { uid, name } = responder
   return (
-    <Dialog title={name} onClose={onClose}>
-      <div className="space-y-2">
-        <Button
-          className="w-full"
-          busy={busy}
-          onClick={() => {
-            if (paused) void resume()
-            else void act(() => pauseAccount(uid), `${name} is paused.`, isPaused)
-          }}
-        >
-          {paused ? 'Turn the account back on' : 'Pause the account'}
-        </Button>
-        <p className="text-[14px] text-soft">
-          {paused
-            ? 'They start off duty.'
-            : 'They are signed out until you turn the account back on.'}
-        </p>
-        <Button
-          look="bare"
-          className="w-full text-alarm"
-          onClick={() => {
-            setRemoving(true)
-          }}
-        >
-          Remove for good
-        </Button>
-      </div>
-    </Dialog>
+    <AccountDialog
+      account={responder}
+      now={responders.find((one) => one.uid === uid)}
+      ask={asks(scope)}
+      control={{
+        pause: pauseAccount,
+        resume: resumeAccount,
+        remove: removeAccount,
+        // Easily forgotten: somebody who was on duty before the pause is not now.
+        afterResume: {
+          text: `${name} can sign in again. They are off duty.`,
+          ...(isOurs && {
+            next: {
+              label: 'Put on duty',
+              run: () => setDuty(uid, true),
+              done: `${name} is ready to go.`,
+            },
+          }),
+        },
+      }}
+      onClose={onClose}
+    />
   )
 }
 
@@ -220,93 +165,23 @@ function Row({
   )
 }
 
-function toMobile(typed: string): string | null {
-  try {
-    return normalizeMsisdn(typed)
-  } catch (err) {
-    if (err instanceof MsisdnInvalidError) return null
-    throw err
-  }
-}
-
-const CHOOSE = { value: '', label: 'Choose…' }
-
-function whatIsMissing(form: { name: string; phone: string | null; agency: string; town: string }) {
-  if (form.name.trim() === '') return 'Write their full name.'
-  if (form.phone === null) return 'Write an 11-digit mobile number, like 0917 123 4567.'
-  if (form.agency === '') return 'Choose their agency.'
-  return form.town === '' ? 'Choose the town they work in.' : undefined
-}
-
-function AddDialog({ onClose }: { onClose: () => void }) {
-  const { scope, agencies } = useLive()
-  const [name, setName] = useState('')
-  const [mobile, setMobile] = useState('')
-  const [agency, setAgency] = useState(scope.level === 'agency' ? scope.agencyId : '')
-  const [town, setTown] = useState(scope.level === 'province' ? '' : scope.townId)
-  const [busy, run] = useAction()
-  const phone = toMobile(mobile)
-  const missing = whatIsMissing({ name, phone, agency, town })
-  const add = () => {
-    if (!phone) return
-    const person = { displayName: name.trim(), phone, agencyId: agency, municipalityId: town }
-    void run(
-      () => addResponder(person),
-      `${name.trim()} was added. They can sign in with ${mobile.trim()}.`,
-    ).then((ok) => {
-      if (ok) onClose()
-    })
-  }
+function AddResponder({ onClose }: { onClose: () => void }) {
+  const { scope } = useLive()
+  const agencyId = scope.level === 'agency' ? scope.agencyId : ''
+  const townId = scope.level === 'province' ? '' : scope.townId
+  const isLost = scope.level === 'agency' && !townId
   return (
-    <Dialog title="Add a responder" onClose={onClose}>
-      <div className="space-y-4">
-        <Field
-          label="Full name"
-          autoComplete="off"
-          maxLength={100}
-          value={name}
-          onChange={(e) => {
-            setName(e.target.value)
-          }}
-        />
-        <Field
-          label="Mobile number"
-          hint="They sign in to the responder app with this number."
-          type="tel"
-          autoComplete="off"
-          placeholder="0917 123 4567"
-          value={mobile}
-          onChange={(e) => {
-            setMobile(e.target.value)
-          }}
-        />
-        {scope.level !== 'agency' && (
-          <Select
-            label="Agency"
-            value={agency}
-            onChange={setAgency}
-            options={[
-              CHOOSE,
-              ...[...agencies.values()].map((a) => ({ value: a.id, label: a.name })),
-            ]}
-          />
-        )}
-        {scope.level !== 'town' && (
-          <Select
-            label="Town they work in"
-            value={town}
-            onChange={setTown}
-            options={[CHOOSE, ...TOWNS.map(({ id, label }) => ({ value: id, label }))]}
-          />
-        )}
-      </div>
-      <DialogButtons missing={missing}>
-        <Button onClick={onClose}>Go back</Button>
-        <Button look="act" busy={busy} disabled={missing !== undefined} onClick={add}>
-          Add responder
-        </Button>
-      </DialogButtons>
-    </Dialog>
+    <AddDialog
+      title="Add a responder"
+      button="Add responder"
+      start={{ agencyId, townId }}
+      ask={asks(scope)}
+      missing={isLost ? 'Your account has no town. Ask the province to add them.' : undefined}
+      add={({ agencyId: agency = '', municipalityId = '', ...person }) =>
+        addResponder({ ...person, agencyId: agency, municipalityId })
+      }
+      onClose={onClose}
+    />
   )
 }
 
@@ -414,9 +289,9 @@ export default function RespondersScreen() {
           </section>
         )
       })}
-      {managing && <AccountDialog responder={managing} onClose={close} />}
+      {managing && <ManageResponder responder={managing} onClose={close} />}
       {adding && (
-        <AddDialog
+        <AddResponder
           onClose={() => {
             setAdding(false)
           }}

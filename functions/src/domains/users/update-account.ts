@@ -10,7 +10,7 @@ import {
 } from '../dispatches/dispatch-scope.js'
 import { adminCallable, onceForAdmin, type AdminDeps } from '../shared/admin-callable.js'
 import { buildClaimRevocationDoc } from './custom-claims.js'
-import { notYours, readAccount, type Account } from './manage-account.js'
+import { notYours, readAccount, refuseOtherTowns, type Account } from './manage-account.js'
 import { emailRefusal, personFields, requireAgency, writeAccountAudit } from './open-account.js'
 
 /** Only what changes. */
@@ -55,6 +55,7 @@ export async function updateAccountCore(
     if (!mayEdit(actor.claims, account) || !mayEdit(actor.claims, { ...account, ...post })) {
       throw notYours()
     }
+    refuseOtherTowns(actor.claims, deps.municipalityId)
     if (account.role === 'provincial_superadmin' && isMoved) {
       throw new BantayogError(BantayogErrorCode.INVALID_ARGUMENT, 'the province has no town')
     }
