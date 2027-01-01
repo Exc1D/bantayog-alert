@@ -9,7 +9,7 @@ import {
 } from '@bantayog/shared-validators'
 import { openAgain, readCitizen, writeToCitizen } from '../../data/actions'
 import { useNow } from '../../data/useNow'
-import { useTalk } from '../../data/useTalk'
+import { useTalk, type Talk } from '../../data/useTalk'
 import type { Incident } from '../../lib/incidents'
 import type { Say } from '../../services/callables'
 import { ago } from '../../lib/words'
@@ -38,13 +38,19 @@ function Words({ message, isOpen }: { message: TalkMessage; isOpen: boolean }) {
   )
 }
 
-function Composer({ incident, onDone }: { incident: Incident; onDone: () => void }) {
+interface Facing {
+  incident: Incident
+  talk: Talk
+  news: string | null
+}
+
+function Composer({ incident, talk, onDone }: Omit<Facing, 'news'> & { onDone: () => void }) {
   const [words, setWords] = useState('')
   const [needsAnswer, setNeedsAnswer] = useState(true)
   const [busy, run] = useAction()
   const send = (say: Say) => {
     void run(async () => {
-      await writeToCitizen(incident.id, say)
+      await writeToCitizen(incident.id, talk.readUpTo, say)
       onDone()
     }, 'Sent to the citizen.')
   }
@@ -105,7 +111,7 @@ function Composer({ incident, onDone }: { incident: Incident; onDone: () => void
 }
 
 /** They say that it is not over, and it stands as finished. */
-function OpenAgain({ incident }: { incident: Incident }) {
+function OpenAgain({ incident, talk }: Omit<Facing, 'news'>) {
   const [busy, run] = useAction()
   return (
     <Button
@@ -114,7 +120,7 @@ function OpenAgain({ incident }: { incident: Incident }) {
       onClick={() => {
         void run(async () => {
           await openAgain(incident, 'The citizen says that it is not solved')
-          await readCitizen(incident.id)
+          await readCitizen(incident.id, talk.readUpTo)
         }, 'Open again. Now choose who should go.')
       }}
     >
@@ -123,13 +129,16 @@ function OpenAgain({ incident }: { incident: Incident }) {
   )
 }
 
-function ReadIt({ incident }: { incident: Incident }) {
+function ReadIt({ incident, talk }: Omit<Facing, 'news'>) {
   const [busy, run] = useAction()
   return (
     <Button
       busy={busy}
       onClick={() => {
-        void run(() => readCitizen(incident.id), 'Noted. The citizen can see that you read it.')
+        void run(
+          () => readCitizen(incident.id, talk.readUpTo),
+          'Noted. The citizen can see that you read it.',
+        )
       }}
     >
       <Check size={18} aria-hidden="true" /> We read it
@@ -141,43 +150,28 @@ const CAN_OPEN_AGAIN = ['resolved', 'closed']
 
 /** Why it stands out, or null while nobody waits for us. */
 function whatIsNew({ citizen }: Incident, isNew: boolean): string | null {
-  if (citizen?.isNotSolved) return 'The citizen says it is not solved'
+  if (isNew && citizen?.isNotSolved) return 'The citizen says it is not solved'
   if (isNew) return 'The citizen wrote to you'
   return citizen ? 'Someone whose report was joined wrote to you. Look below' : null
 }
 
-function Answers({
-  incident,
-  news,
-  onWrite,
-}: {
-  incident: Incident
-  news: string | null
-  onWrite: () => void
-}) {
+function Answers({ incident, talk, news, onWrite }: Facing & { onWrite: () => void }) {
   const asksAgain = incident.citizen?.isNotSolved && CAN_OPEN_AGAIN.includes(incident.status)
   return (
     <div className="flex flex-wrap gap-2">
-      {asksAgain && <OpenAgain incident={incident} />}
+      {asksAgain && <OpenAgain incident={incident} talk={talk} />}
       <Button look={news && !asksAgain ? 'act' : 'plain'} onClick={onWrite}>
         <MessageSquareText size={18} aria-hidden="true" />
         {news ? 'Write back' : 'Write to the citizen'}
       </Button>
-      {news && <ReadIt incident={incident} />}
+      {talk.isNew && <ReadIt incident={incident} talk={talk} />}
     </div>
   )
 }
 
 /** All that was written, and what can be done about it. */
-function Conversation({
-  incident,
-  messages,
-  news,
-}: {
-  incident: Incident
-  messages: TalkMessage[]
-  news: string | null
-}) {
+function Conversation({ incident, talk, news }: Facing) {
+  const { messages } = talk
   const [writing, setWriting] = useState(false)
   const question = openQuestion(messages)
   const write = (on: boolean) => () => {
@@ -193,9 +187,9 @@ function Conversation({
         </ol>
       )}
       {writing ? (
-        <Composer incident={incident} onDone={write(false)} />
+        <Composer incident={incident} talk={talk} onDone={write(false)} />
       ) : (
-        <Answers incident={incident} news={news} onWrite={write(true)} />
+        <Answers incident={incident} talk={talk} news={news} onWrite={write(true)} />
       )}
     </>
   )
@@ -205,7 +199,7 @@ function Conversation({
 export function CitizenTalk({ incident }: { incident: Incident }) {
   const talk = useTalk(incident)
   if (!talk) return null
-  const { messages, hasApp, isNew } = talk
+  const { hasApp, isNew } = talk
   const news = whatIsNew(incident, isNew)
   if (!hasApp) {
     return (
@@ -225,7 +219,7 @@ export function CitizenTalk({ incident }: { incident: Incident }) {
         <Icon size={20} className="shrink-0" aria-hidden="true" />
         {news ?? 'Messages with the citizen'}
       </h2>
-      <Conversation incident={incident} messages={messages} news={news} />
+      <Conversation incident={incident} talk={talk} news={news} />
     </section>
   )
 }

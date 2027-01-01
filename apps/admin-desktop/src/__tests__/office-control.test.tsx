@@ -458,7 +458,8 @@ describe('the citizen who reported', () => {
     expect(list.getByText(/The citizen wrote to you/)).toBeVisible()
     await user.click(box.getByRole('button', { name: 'We read it' }))
     await waitFor(() => {
-      expect(sent('writeToCitizen')).toEqual([expect.objectContaining({ say: null })])
+      const readUpTo = expect.any(Number) as number
+      expect(sent('writeToCitizen')).toEqual([expect.objectContaining({ say: null, readUpTo })])
     })
   })
 

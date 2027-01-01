@@ -19,9 +19,9 @@ const labo = { uid: 'lito', claims: { role: 'municipal_admin', municipalityId: '
 const key = { publicRef: 'abcd1234', secret: 'only-on-the-phone' }
 
 type Say = Parameters<typeof writeToCitizenCore>[1]['say']
-const office = (say: Say, actor = daet) =>
+const office = (say: Say, actor = daet, readUpTo = START + tick) =>
   writeToCitizenCore(db, {
-    ...{ reportId: 'r1', say, actor, idempotencyKey: crypto.randomUUID() },
+    ...{ reportId: 'r1', say, actor, readUpTo, idempotencyKey: crypto.randomUUID() },
     now: Timestamp.fromMillis(later()),
   })
 const citizen = (words: string, more: { id?: string; isSolved?: boolean; wait?: number } = {}) => {
@@ -108,6 +108,25 @@ describe('the office and the person who reported', () => {
     expect(await talk()).toHaveLength(12)
   })
 
+  it('keep waiting for words that came while the office read the ones before', async () => {
+    const { at } = await citizen('The water is at the door')
+    await citizen('Now it is inside')
+    await office(null, daet, at)
+    expect((await report())?.citizen).toMatchObject({ waits: true })
+    expect((await db.doc('report_private/r1').get()).data()?.officeSeenAt).toBe(at)
+  })
+
+  it('wait on one incident for each person whose report was joined', async () => {
+    await db.doc('reports/main').set({
+      ...{ municipalityId: 'daet', status: 'assigned' },
+      citizen: { waits: true, since: START, from: ['main'] },
+    })
+    await db.doc('reports/r1').update({ status: 'merged_as_duplicate', mergedInto: 'main' })
+    await citizen('There are two of us here')
+    await office(null)
+    expect((await report('main'))?.citizen).toMatchObject({ waits: true, from: ['main'] })
+  })
+
   it('show a joined report with the incident it belongs to', async () => {
     await db.doc('reports/main').set({ municipalityId: 'daet', status: 'assigned' })
     await db.doc('reports/r1').update({ status: 'merged_as_duplicate', mergedInto: 'main' })
@@ -125,6 +144,8 @@ describe('is the problem solved?', () => {
     await citizen('The road is still blocked', { isSolved: false })
     expect((await report())?.citizen).toMatchObject({ waits: true, isNotSolved: true })
     expect((await talk())[0]?.isSolved).toBe(false)
+    await citizen('Please hurry')
+    expect((await report())?.citizen).toMatchObject({ isNotSolved: true })
   })
 
   it('does not ring for good news', async () => {

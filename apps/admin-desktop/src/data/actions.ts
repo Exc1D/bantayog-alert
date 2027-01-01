@@ -299,12 +299,13 @@ export async function openAgain({ id, status }: Pick<Incident, 'id' | 'status'>,
   await reopenIncident(id, why)
 }
 
-export const writeToCitizen = (reportId: string, say: Say) =>
-  once((key) => callables.writeToCitizen({ reportId, say, ...key }))
+/** `readUpTo` is the newest that stood on our screen: later words still ring. */
+export const writeToCitizen = (reportId: string, readUpTo: number, say: Say) =>
+  once((key) => callables.writeToCitizen({ reportId, readUpTo, say, ...key }))
 
 /** The citizen sees that we read it, and nobody here is told about it any more. */
-export const readCitizen = (reportId: string) =>
-  once((key) => callables.writeToCitizen({ reportId, say: null, ...key }))
+export const readCitizen = (reportId: string, readUpTo: number) =>
+  once((key) => callables.writeToCitizen({ reportId, readUpTo, say: null, ...key }))
 
 export const takeOffMap = (reportId: string) =>
   once((key) => callables.unpublishReport({ reportId, reason: 'sensitive_content', ...key }))

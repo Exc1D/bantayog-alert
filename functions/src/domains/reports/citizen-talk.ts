@@ -50,6 +50,8 @@ const officeSchema = z
         z.object({ words, needsAnswer: z.boolean() }).strict(),
       ])
       .nullable(),
+    /** The newest words of the citizen on the screen. What came after was not read. */
+    readUpTo: z.number().int().nonnegative(),
     idempotencyKey: z.uuid(),
   })
   .strict()
@@ -77,8 +79,39 @@ function assertHasApp(report: DocumentData, known: DocumentData | undefined): st
   return ref
 }
 
+/**
+ * What an incident shows while somebody waits for the office. Several people can
+ * wait on one incident: each of them has to be read before it goes quiet.
+ */
+interface Waiting {
+  waits: true
+  since: number
+  from: string[]
+  isNotSolved?: boolean
+}
+
+function without(reportId: string, citizen: unknown): Waiting | FieldValue {
+  const waiting = citizen as Waiting | undefined
+  const from = (waiting?.from ?? []).filter((id) => id !== reportId)
+  return waiting && from.length > 0 ? { ...waiting, from } : FieldValue.delete()
+}
+
+async function stopWaiting(
+  tx: Transaction,
+  db: Firestore,
+  reportId: string,
+  report: DocumentData,
+): Promise<void> {
+  const shownRef = db.collection('reports').doc(shownWith(reportId, report))
+  const shown = shownRef.id === reportId ? report : (await tx.get(shownRef)).data()
+  if (shown?.citizen) tx.update(shownRef, { citizen: without(reportId, shown.citizen) })
+}
+
+const hasUnread = (talk: TalkMessage[], readUpTo: number) =>
+  talk.some(({ from, at, isSolved }) => from === 'citizen' && at > readUpTo && isSolved !== true)
+
 async function putOfficeWords(db: Firestore, deps: OfficeDeps): Promise<TalkMessage | null> {
-  const { reportId, say, actor } = deps
+  const { reportId, say, actor, readUpTo } = deps
   const at = deps.now.toMillis()
   return db.runTransaction(async (tx) => {
     const ref = db.collection('reports').doc(reportId)
@@ -88,11 +121,10 @@ async function putOfficeWords(db: Firestore, deps: OfficeDeps): Promise<TalkMess
     const known = privateSnap.data()
     const lookupRef = db.collection('report_lookup').doc(assertHasApp(report, known))
     const message = say && toOfficeMessage(say, at)
-    for (const id of new Set([reportId, shownWith(reportId, report)])) {
-      tx.update(db.collection('reports').doc(id), { citizen: FieldValue.delete() })
-    }
+    const isMore = hasUnread(talkOf(known?.talk), readUpTo)
+    if (!isMore) await stopWaiting(tx, db, reportId, report)
     tx.update(privateRef, {
-      officeSeenAt: at,
+      officeSeenAt: isMore ? readUpTo : at,
       ...(message && { talk: FieldValue.arrayUnion({ ...message, byUid: actor.uid }) }),
     })
     tx.update(lookupRef, { talkAt: at, ...(message && { officeWroteAt: at }) })
@@ -164,10 +196,15 @@ const RING_AGAIN_MS = 5 * 60_000
 const inARow = (talk: TalkMessage[]) =>
   talk.length - 1 - talk.map(({ from }) => from).lastIndexOf('office')
 
-/** When the office has to be told. What they wrote a moment ago rang already. */
-function waitingSince(before: unknown, at: number): number {
-  const since = (before as { since?: unknown } | undefined)?.since
-  return typeof since === 'number' && at - since < RING_AGAIN_MS ? since : at
+/** Rings the office. What they wrote a moment ago rang already. */
+function waitingToo(before: unknown, reportId: string, at: number, isSolved?: boolean): Waiting {
+  const old = before as Waiting | undefined
+  return {
+    waits: true,
+    since: old && at - old.since < RING_AGAIN_MS ? old.since : at,
+    from: [...new Set([...(old?.from ?? []), reportId])],
+    ...((isSolved === false || old?.isNotSolved) && { isNotSolved: true }),
+  }
 }
 
 const IS_OVER = ['resolved', 'closed']
@@ -210,11 +247,7 @@ export async function writeToOfficeCore(
     // Good news waits for nobody.
     if (isSolved !== true) {
       tx.update(shownRef, {
-        citizen: {
-          waits: true,
-          since: waitingSince(shown.citizen, now),
-          ...(isSolved === false && { isNotSolved: true }),
-        },
+        citizen: waitingToo(shown.citizen, reportId, now, isSolved),
       })
     }
     return { at: now }

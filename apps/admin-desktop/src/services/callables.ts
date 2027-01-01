@@ -83,7 +83,7 @@ export const callables = {
     { reportId: string; status: 'reopened' | 'new' }
   >('reopenReport'),
   writeToCitizen: callable<
-    { reportId: string; say: Say | null; idempotencyKey: IdempotencyKey },
+    { reportId: string; say: Say | null; readUpTo: number; idempotencyKey: IdempotencyKey },
     { hasRung: boolean }
   >('writeToCitizen'),
   // Backend core returns expected domain failures as data; transport/auth failures still reject.

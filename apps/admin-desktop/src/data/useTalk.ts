@@ -11,6 +11,8 @@ export interface Talk {
   hasApp: boolean
   /** What they wrote, and nobody here has read yet. */
   isNew: boolean
+  /** When the newest words on this screen were written. */
+  readUpTo: number
 }
 
 function toTalk(_: string, { talk, officeSeenAt, takenBy }: Record<string, unknown>): Talk {
@@ -18,6 +20,7 @@ function toTalk(_: string, { talk, officeSeenAt, takenBy }: Record<string, unkno
   const seenAt = typeof officeSeenAt === 'number' ? officeSeenAt : 0
   return {
     messages,
+    readUpTo: messages.at(-1)?.at ?? 0,
     hasApp: takenBy === undefined,
     // "Yes, it is solved" needs nobody.
     isNew: messages.some(
