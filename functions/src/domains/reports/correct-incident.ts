@@ -26,12 +26,13 @@ const schema = z
     reportId: z.string().min(1).max(128),
     reportType: reportDocSchema.shape.reportType,
     severity: reportDocSchema.shape.severity,
-    /** Who is in danger there. Left out, what is known about them stays. */
+    /** What is different about who is in danger. The rest stays: somebody else may have written it. */
     people: z
       .object({
-        trapped: z.boolean(),
-        hurt: z.boolean(),
-        count: z.number().int().min(1).max(MAX_PEOPLE_NEEDING_HELP).optional(),
+        trapped: z.boolean().optional(),
+        hurt: z.boolean().optional(),
+        /** Null when nobody knows how many any more. */
+        count: z.number().int().min(1).max(MAX_PEOPLE_NEEDING_HELP).nullable().optional(),
       })
       .strict()
       .optional(),
@@ -45,10 +46,13 @@ type People = NonNullable<z.infer<typeof schema>['people']>
 type Fields = Record<string, unknown>
 
 function withPeople(triage: unknown, { trapped, hurt, count }: People): Fields {
-  const { peopleNeedingHelp: _, ...rest } = (triage ?? {}) as Fields
+  const { peopleNeedingHelp: known, ...rest } = (triage ?? {}) as Fields
+  const people = count === undefined ? known : count
   return {
-    ...{ ...rest, peopleTrapped: trapped, peopleInjured: hurt },
-    ...(count !== undefined && { peopleNeedingHelp: count }),
+    ...rest,
+    peopleTrapped: trapped ?? rest.peopleTrapped === true,
+    peopleInjured: hurt ?? rest.peopleInjured === true,
+    ...(typeof people === 'number' && { peopleNeedingHelp: people }),
   }
 }
 
@@ -60,8 +64,10 @@ function opsWithPeople(ops: Fields, people: People): Fields {
   const calmer = (one: Joined[string]) => {
     const { peopleTrapped, peopleInjured } = (one.triage ?? {}) as Fields
     const said = {
-      trapped: people.trapped && peopleTrapped === true,
-      hurt: people.hurt && peopleInjured === true,
+      trapped: people.trapped !== false && peopleTrapped === true,
+      hurt: people.hurt !== false && peopleInjured === true,
+      // The highest count is the one that is shown, and now the office knows it.
+      ...(people.count !== undefined && { count: null }),
     }
     return { ...one, triage: withPeople(one.triage, said) }
   }
@@ -76,8 +82,8 @@ function opsWithPeople(ops: Fields, people: People): Fields {
 function whoWasThere(ops: Fields): string {
   const { trapped, injured, peopleNeedingHelp: n } = lifeSafetyFromOps(ops) ?? {}
   const danger = [trapped && 'trapped', injured && 'hurt'].filter(Boolean).join(' and ')
-  if (!danger) return 'nobody trapped or hurt'
-  return `${n === undefined ? '' : `${String(n)} `}people ${danger}`
+  if (!danger && n === undefined) return 'nobody trapped or hurt'
+  return `${n === undefined ? '' : `${String(n)} `}people ${danger || 'who need help'}`
 }
 
 /**

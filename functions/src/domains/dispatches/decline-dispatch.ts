@@ -141,17 +141,20 @@ export async function declineDispatchCore(
           schemaVersion: 1,
         })
 
-        transaction.set(db.collection('dispatch_events').doc(), {
-          type: 'notification_delivered',
-          dispatchId,
-          responderUid: actor.uid,
-          agencyId: assignedTo.agencyId,
-          municipalityId: assignedTo.municipalityId,
-          action: 'declined',
-          at: now.toMillis(),
-          correlationId,
-          schemaVersion: 1,
-        })
+        // Heard on the radio, so nothing says that the alert reached their phone.
+        if (!deps.toldBy) {
+          transaction.set(db.collection('dispatch_events').doc(), {
+            type: 'notification_delivered',
+            dispatchId,
+            responderUid: actor.uid,
+            agencyId: assignedTo.agencyId,
+            municipalityId: assignedTo.municipalityId,
+            action: 'declined',
+            at: now.toMillis(),
+            correlationId,
+            schemaVersion: 1,
+          })
+        }
 
         return { status: 'declined' as const }
       })

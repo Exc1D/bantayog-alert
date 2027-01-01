@@ -210,8 +210,8 @@ export const callables = {
       reportId: string
       reportType: Kind
       severity: 'low' | 'medium' | 'high'
-      /** Left out, what is known about them stays. */
-      people?: { trapped: boolean; hurt: boolean; count?: number }
+      /** Only what is different. What is left out stays as it is. */
+      people?: { trapped?: boolean; hurt?: boolean; count?: number | null }
       idempotencyKey: IdempotencyKey
     },
     { reportId: string }

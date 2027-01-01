@@ -149,7 +149,7 @@ describe('correcting what it is', () => {
 
   const correct = (
     reportId: string,
-    people?: { trapped: boolean; hurt: boolean; count?: number },
+    people?: { trapped?: boolean; hurt?: boolean; count?: number | null },
   ) =>
     correctIncidentCore(db, {
       ...{ reportId, reportType: 'flood', severity: 'high', actor: daet },
@@ -189,8 +189,24 @@ describe('correcting what it is', () => {
     expect((await read(`dispatches/${dispatchId}`))?.lifeSafety).toMatchObject({
       ...{ trapped: false, injured: true, peopleNeedingHelp: 2 },
     })
-    await correct(reportId, { trapped: false, hurt: false })
+    await correct(reportId, { trapped: false, hurt: false, count: null })
     expect((await read(`dispatches/${dispatchId}`))?.lifeSafety).toBeUndefined()
+  })
+
+  it('changes only what is different, so two offices can correct it at once', async () => {
+    const { reportId } = await sendCarlo()
+    const ops = db.collection('report_ops').doc(reportId)
+    const triage = { peopleTrapped: false, peopleInjured: false, peopleNeedingHelp: 7 }
+    await ops.update({ joined: { other: { severity: 'high', triage } } })
+    await correct(reportId, { hurt: true })
+    expect(await read(`report_ops/${reportId}`)).toMatchObject({
+      triage: { peopleTrapped: true, peopleInjured: true, peopleNeedingHelp: 4 },
+      joined: { other: { triage: { peopleNeedingHelp: 7 } } },
+    })
+    await correct(reportId, { count: null })
+    const after = await read(`report_ops/${reportId}`)
+    expect(after).toMatchObject({ triage: { peopleTrapped: true, peopleInjured: true } })
+    expect(JSON.stringify(after)).not.toContain('peopleNeedingHelp')
   })
 
   it('keeps what is known about the people when only the kind is corrected', async () => {

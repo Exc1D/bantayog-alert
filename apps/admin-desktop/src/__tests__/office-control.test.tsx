@@ -152,16 +152,21 @@ describe('writing down a call', () => {
   })
 
   it('asks before the Back button takes what was written along', async () => {
-    const { user, router } = await writeDown()
+    data.live = live(TOWN, {})
+    const { user, router } = open('/responders')
+    act(() => {
+      void router.navigate('/incidents')
+    })
+    await user.click(await button('Write down a call'))
     await user.type(screen.getByLabelText('What did they say?'), 'Water')
     act(() => {
-      void router.navigate('/responders')
+      void router.navigate(-1)
     })
     await user.click(await button('Keep writing'))
     expect(screen.getByLabelText('What did they say?')).toHaveValue('Water')
     expect(router.state.location.pathname).toBe('/incidents')
     act(() => {
-      void router.navigate('/responders')
+      void router.navigate(-1)
     })
     await user.click(await button('Throw it away'))
     await waitFor(() => {
@@ -231,7 +236,7 @@ it('corrects who is in danger, and sends that only when it was changed', async (
   await user.click(dialog.getByRole('button', { name: 'Save' }))
   await waitFor(() => {
     expect(sent('correctIncident')).toEqual([
-      expect.objectContaining({ people: { trapped: true, hurt: true, count: 2 } }),
+      expect.objectContaining({ people: { trapped: true, count: 2 } }),
     ])
   })
 })

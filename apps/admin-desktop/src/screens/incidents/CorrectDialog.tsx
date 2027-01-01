@@ -13,12 +13,14 @@ const knownOf = ({ lifeSafety: life }: Incident): PeopleThere => ({
   hurt: life?.injured ?? false,
   people: life?.peopleNeedingHelp === undefined ? '' : String(life.peopleNeedingHelp),
 })
-const isSamePeople = (a: PeopleThere, b: PeopleThere) =>
-  a.trapped === b.trapped && a.hurt === b.hurt && countOf(a) === countOf(b)
-
-function toSend({ trapped, hurt, people }: PeopleThere) {
-  const count = countOf({ people })
-  return { trapped, hurt, ...(count !== undefined && { count }) }
+/** Only what was changed here, so it never undoes what somebody else wrote meanwhile. */
+function changesIn(people: PeopleThere, known: PeopleThere) {
+  const count = countOf(people)
+  return {
+    ...(people.trapped !== known.trapped && { trapped: people.trapped }),
+    ...(people.hurt !== known.hurt && { hurt: people.hurt }),
+    ...(count !== countOf(known) && { count: count ?? null }),
+  }
 }
 
 /** The caller said flood, and it is a landslide. Or a call back told us that two are trapped. */
@@ -26,12 +28,12 @@ export function CorrectDialog({ incident, onClose }: { incident: Incident; onClo
   const { around } = useLive()
   const [kind, setKind] = useState(toKind(incident.type) ?? 'other')
   const [danger, setDanger] = useState(incident.severity)
-  // As it was when this opened: what somebody else writes meanwhile is not undone by this.
   const [known] = useState(() => knownOf(incident))
   const [people, setPeople] = useState(known)
   const { act, busy, isOver } = useWindow(onClose, alreadyOver(incident))
   if (isOver) return null
-  const isOther = !isSamePeople(people, known)
+  const changes = changesIn(people, known)
+  const isOther = Object.keys(changes).length > 0
   const isSame = !isOther && kind === incident.type && danger === incident.severity
   const missing = isSame
     ? 'Nothing is different yet.'
@@ -74,7 +76,7 @@ export function CorrectDialog({ incident, onClose }: { incident: Incident; onClo
           disabled={missing !== false}
           onClick={() => {
             const facts = { reportType: kind, severity: danger }
-            const who = isOther ? { people: toSend(people) } : {}
+            const who = isOther ? { people: changes } : {}
             void act(() => correctIncident(incident.id, { ...facts, ...who }), 'Corrected.')
           }}
         >
