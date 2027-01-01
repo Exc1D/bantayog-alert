@@ -320,7 +320,7 @@ function TownTabs({
 
 /** What staff say beats what a neighbor says. */
 function OfficialRow({
-  watch: { level, title },
+  watch: { level, title, place },
   town,
   isEmpty,
 }: {
@@ -332,7 +332,7 @@ function OfficialRow({
   if (!title) return null
   return (
     <div>
-      <AlertRow title={title} place={level === 'nearby' ? undefined : town} />
+      <AlertRow title={title} place={level === 'nearby' ? place : town} />
       {level === 'emergency' && !isEmpty ? (
         <p className="m-0 bg-[#FFE9E3] px-4 pb-3 text-[0.9375rem] leading-snug text-surface-900">
           {t('feed.followOfficial')}

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Bell, CloudOff, LoaderCircle, Map, Menu, Moon, Sun, User, Wifi } from 'lucide-react'
+import { Bell, CloudOff, House, LoaderCircle, Map, Menu, Moon, Sun, User, Wifi } from 'lucide-react'
 import { useJobs } from '../data/Jobs'
 import type { Line } from '../data/useOpenJobs'
 import { currentLook, setLook } from '../lib/look'
@@ -43,6 +43,7 @@ export function StatusBar({ menu = false }: { menu?: boolean }) {
 }
 
 const PAGES = [
+  { to: '/around#help', icon: House, words: 'Where to bring people, hospital' },
   { to: '/around', icon: Map, words: 'What happens around me' },
   { to: '/alerts', icon: Bell, words: 'Official warnings' },
   { to: '/me', icon: User, words: 'Me and my past jobs' },

@@ -1,6 +1,6 @@
 import { skyForHour, type Sky } from '@bantayog/shared-ui/sky'
 import { useEffect, useState, type ReactNode } from 'react'
-import { Building2, ChevronRight, MapPin } from 'lucide-react'
+import { Building2, ChevronRight, CircleCheck, MapPin } from 'lucide-react'
 import type { AlertDoc } from '@bantayog/shared-types'
 import { useAlertReadState } from '../hooks/useAlertReadState.js'
 import { useAlerts } from '../hooks/useAlerts.js'
@@ -12,46 +12,61 @@ import type { MessageKey } from '../utils/translations.js'
 import { AlertDetailSheet } from './AlertDetailSheet.js'
 import { EmergencyCalls } from './EmergencyCalls.js'
 import type { BantayMood } from '@bantayog/shared-ui/bantay'
-import { byUrgency, isCurrentAlert, isEmergencyAlert, isEvacuation } from './HomeTab/town-status.js'
+import {
+  byUrgency,
+  coversTown,
+  isCurrentAlert,
+  isEmergencyAlert,
+  townsOf,
+  wayOut,
+  type WayOut,
+} from './HomeTab/town-status.js'
+import { OverWords } from './OverWords.js'
 import { BackButton } from './BackButton.js'
 import { SceneHeader } from './SceneHeader.js'
 import { SignalGuide, SignalNote } from './SignalGuide.js'
-import { MoreNumbers, PlacesToGo } from './TownHelp.js'
+import { GoThere, MoreNumbers, PlacesToGo } from './TownHelp.js'
 import { signalOf } from '../lib/wind-signal.js'
 import { MUNICIPALITY_LABELS } from './SubmitReportForm/location-constants.js'
 
 type ListedAlert = AlertDoc & { issuedBy?: string }
 
-function townNames(alert: ListedAlert): string {
-  return (alert.municipalityIds ?? []).map((id) => MUNICIPALITY_LABELS[id] ?? id).join(', ')
-}
-
 /** Spans only, so it can sit inside a button. */
 function AlertFacts({
   alert,
   isUnread,
+  out,
   isWhole = false,
 }: {
   alert: ListedAlert
   isUnread: boolean
+  out: WayOut | null
   isWhole?: boolean
 }) {
   const { t } = useLanguage()
   const severity = getSeverityPresentation(alert.severity)
   const published = compactTimeKey(alert.publishedAt)
-  const towns = townNames(alert)
+  const towns = townsOf(alert)
+  const isOver = alert.overNote !== undefined
   return (
     <span className="block min-w-0 flex-1">
       <span className="flex flex-wrap items-center gap-2 text-[0.8125rem] text-surface-700">
-        <span
-          className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold"
-          style={{ backgroundColor: severity.bg, color: severity.fg }}
-        >
-          <severity.icon size={14} />
-          <span>{t(severity.labelKey)}</span>
-        </span>
+        {isOver ? (
+          <span className="inline-flex items-center gap-1 rounded-full bg-surface-200 px-2.5 py-1 text-xs font-bold text-surface-900">
+            <CircleCheck size={14} aria-hidden="true" />
+            <span>{t('alerts.overBadge')}</span>
+          </span>
+        ) : (
+          <span
+            className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold"
+            style={{ backgroundColor: severity.bg, color: severity.fg }}
+          >
+            <severity.icon size={14} />
+            <span>{t(severity.labelKey)}</span>
+          </span>
+        )}
         <span>{t(published.key, { count: published.count })}</span>
-        {isUnread ? (
+        {isUnread && !isOver ? (
           <span className="rounded-full bg-danger-600 px-2 py-0.5 text-xs font-bold text-white">
             {t('alerts.new')}
           </span>
@@ -62,11 +77,11 @@ function AlertFacts({
       >
         {alert.title}
       </span>
-      {alert.overNote === undefined ? null : (
+      {isOver ? (
         <span className="mt-1 block whitespace-pre-wrap text-[1.0625rem] font-bold leading-snug">
-          {t('alerts.over')} {alert.overNote}
+          <OverWords alert={alert} out={out} />
         </span>
-      )}
+      ) : null}
       <span
         className={
           isWhole
@@ -92,15 +107,29 @@ function AlertFacts({
   )
 }
 
+/** An order for the next town must never read as one for this town. */
+function NotHere({ alert }: { alert: AlertDoc }) {
+  const { t } = useLanguage()
+  const townId = useHomeTown()
+  if (!townId || coversTown(alert, townId)) return null
+  return (
+    <span className="mb-2 block text-[1.0625rem] font-bold leading-snug">
+      {t('alerts.notHere', { towns: townsOf(alert), town: MUNICIPALITY_LABELS[townId] ?? '' })}
+    </span>
+  )
+}
+
 function AlertCard({
   alert,
   isCurrent,
   isUnread,
+  out,
   onClick,
 }: {
   alert: ListedAlert
   isCurrent: boolean
   isUnread: boolean
+  out: WayOut | null
   onClick: () => void
 }) {
   return (
@@ -112,7 +141,10 @@ function AlertCard({
         isCurrent ? 'bg-[#FFE9E3]' : 'bg-surface-100'
       }`}
     >
-      <AlertFacts alert={alert} isUnread={isUnread} />
+      <span className="min-w-0 flex-1">
+        <NotHere alert={alert} />
+        <AlertFacts alert={alert} isUnread={isUnread} out={out} />
+      </span>
       <ChevronRight size={22} aria-hidden="true" className="shrink-0 text-surface-600" />
     </button>
   )
@@ -125,26 +157,24 @@ const STEPS = {
   other: ['alerts.do.listen'],
 } as const satisfies Record<string, readonly MessageKey[]>
 
-const HIGH_GROUND = ['tsunami', 'tsunami_warning', 'storm_surge', 'storm_surge_warning']
-
-/** The sea comes faster than any other danger, so it decides what to do first. */
-function stepsFor(alerts: ListedAlert[]): readonly MessageKey[] {
-  const urgent = alerts.filter(isEmergencyAlert)
-  if (urgent.some(({ kind = '' }) => HIGH_GROUND.includes(kind))) return STEPS.highGround
-  if (urgent.some(isEvacuation)) return STEPS.leave
-  return urgent.some((alert) => signalOf(alert) !== null) ? STEPS.storm : STEPS.other
+function stepsFor(alert: ListedAlert, out: WayOut | null): readonly MessageKey[] {
+  if (out) return out.to === 'high_ground' ? STEPS.highGround : STEPS.leave
+  return signalOf(alert) !== null ? STEPS.storm : STEPS.other
 }
 
 /** The alert says what is coming. This says what to do, in three lines. */
-function WhatToDo({ alerts }: { alerts: ListedAlert[] }) {
+function WhatToDo({ alert, out }: { alert: ListedAlert; out: WayOut | null }) {
   const { t } = useLanguage()
+  const townId = useHomeTown()
+  const isHere = coversTown(alert, townId)
+  const steps = isHere ? stepsFor(alert, out) : STEPS.other
   return (
     <section aria-labelledby="alert-do-title" className="mt-4 text-surface-900">
       <h3 id="alert-do-title" className="m-0 font-display text-xl font-extrabold leading-tight">
         {t('alerts.do.title')}
       </h3>
       <ol className="m-0 mt-2 grid list-none grid-cols-1 gap-2 p-0">
-        {stepsFor(alerts).map((step, index) => (
+        {steps.map((step, index) => (
           <li
             key={step}
             className="flex items-baseline gap-2.5 text-base font-semibold leading-snug"
@@ -159,12 +189,13 @@ function WhatToDo({ alerts }: { alerts: ListedAlert[] }) {
           </li>
         ))}
       </ol>
+      {isHere && out?.to === 'open_place' ? <GoThere townId={townId} /> : null}
     </section>
   )
 }
 
-/** With one alert in effect there is nothing to choose: show all of it, and who to call. */
-function OnlyAlert({ alert }: { alert: ListedAlert }) {
+/** The one that matters most here: all of it, whom to call, and what to do. */
+function LeadingAlert({ alert, out }: { alert: ListedAlert; out: WayOut | null }) {
   const { isUnread, markAsRead } = useAlertReadState()
   const isNew = isUnread(alert.id)
   useEffect(() => {
@@ -172,10 +203,11 @@ function OnlyAlert({ alert }: { alert: ListedAlert }) {
   }, [alert.id, isNew, markAsRead])
   return (
     <article className="rounded-3xl bg-[#FFE9E3] p-4 text-surface-900">
-      <AlertFacts alert={alert} isUnread={false} isWhole />
-      <SignalNote alert={alert} />
-      {isEmergencyAlert(alert) ? <WhatToDo alerts={[alert]} /> : null}
+      <NotHere alert={alert} />
+      <AlertFacts alert={alert} isUnread={false} out={out} isWhole />
       <EmergencyCalls />
+      <SignalNote alert={alert} />
+      {isEmergencyAlert(alert) ? <WhatToDo alert={alert} out={out} /> : null}
     </article>
   )
 }
@@ -236,7 +268,7 @@ function WatchMessage({
   }
   return (
     <div role="status">
-      {/* One alert is right below, under "In effect now". */}
+      {/* A single alert is right below. */}
       {currentCount > 1 ? (
         <p className="font-bold">{t('alerts.currentMany', { count: currentCount })}</p>
       ) : null}
@@ -264,13 +296,27 @@ export function AlertsTab() {
   const [openedAt] = useState(() => Date.now())
   const townId = useHomeTown()
 
-  const current = alerts.filter((alert) => isCurrentAlert(alert, openedAt)).sort(byUrgency)
+  const isHere = (alert: AlertDoc) => Number(coversTown(alert, townId))
+  const out = wayOut({ alerts, now: openedAt, townId })
+  const current = alerts
+    .filter((alert) => isCurrentAlert(alert, openedAt))
+    .sort(
+      (a, b) =>
+        Number(b === out?.alert) - Number(a === out?.alert) ||
+        isHere(b) - isHere(a) ||
+        byUrgency(a, b),
+    )
   const earlier = alerts
     .filter((alert) => !isCurrentAlert(alert, openedAt))
     .sort((a, b) => b.publishedAt - a.publishedAt)
   const watch = watchFor(current, loading, Boolean(error))
-  const onlyAlert = current.length === 1 ? current[0] : undefined
+  const [first] = current
+  const isLeading = first && (current.length === 1 || (isEmergencyAlert(first) && isHere(first)))
+  const leading = isLeading ? first : undefined
+  const others = current.filter((alert) => alert !== leading)
   const isQuiet = current.length === 0
+  const isEmergency = watch === 'emergency'
+  const isEmergencyHere = current.some((alert) => isEmergencyAlert(alert) && isHere(alert))
   const signal = current.map(signalOf).find((level) => level !== null) ?? null
   const card = (alert: ListedAlert, isCurrent: boolean) => (
     <AlertCard
@@ -278,10 +324,20 @@ export function AlertsTab() {
       alert={alert}
       isCurrent={isCurrent}
       isUnread={isUnread(alert.id)}
+      out={isHere(alert) ? out : null}
       onClick={() => {
         setSelectedAlert(alert)
         markAsRead(alert.id)
       }}
+    />
+  )
+
+  const words = (
+    <WatchMessage
+      watch={watch}
+      currentCount={current.length}
+      isStale={Boolean(error)}
+      checkedAt={checkedAt}
     />
   )
 
@@ -293,37 +349,36 @@ export function AlertsTab() {
           sky={skyFor(watch, openedAt)}
           mood={MOOD[watch]}
           // In an emergency the warning comes before the picture.
+          isSlim={isEmergency}
           isCompact={!isQuiet}
           isAlertNamed={isQuiet}
           controls={<BackButton />}
+          leading={isEmergency ? <BackButton /> : undefined}
         >
-          <WatchMessage
-            watch={watch}
-            currentCount={current.length}
-            isStale={Boolean(error)}
-            checkedAt={checkedAt}
-          />
+          {isEmergency ? null : words}
         </SceneHeader>
+        {isEmergency ? (
+          <div className="px-4 pt-3 text-base leading-snug text-surface-900 [&_p]:m-0">{words}</div>
+        ) : null}
 
-        {onlyAlert ? (
-          <AlertGroup title={t('alerts.currentTitle')}>
-            <OnlyAlert alert={onlyAlert} />
-          </AlertGroup>
-        ) : null}
-        {current.length > 1 ? (
-          <AlertGroup title={t('alerts.currentTitle')}>
-            {current.map((alert) => card(alert, true))}
-          </AlertGroup>
-        ) : null}
-        {watch === 'emergency' && !onlyAlert ? (
-          <div className="px-4 pt-3">
-            <WhatToDo alerts={current} />
-          </div>
+        {leading ? (
+          <section aria-label={t('alerts.currentTitle')} className="px-4 pt-2">
+            <LeadingAlert alert={leading} out={out} />
+          </section>
         ) : null}
         <div className="grid grid-cols-1 gap-7 px-4 pt-6 empty:hidden">
-          <PlacesToGo townId={townId} isEmergency={watch === 'emergency'} />
+          <PlacesToGo
+            townId={townId}
+            isEmergency={isEmergencyHere}
+            isHighGround={out?.to === 'high_ground'}
+          />
           <MoreNumbers townId={townId} />
         </div>
+        {others.length > 0 ? (
+          <AlertGroup title={t(leading ? 'alerts.alsoTitle' : 'alerts.currentTitle')}>
+            {others.map((alert) => card(alert, true))}
+          </AlertGroup>
+        ) : null}
         {earlier.length > 0 ? (
           <AlertGroup title={t('alerts.earlierTitle')}>
             {earlier.map((alert) => card(alert, false))}
@@ -335,7 +390,8 @@ export function AlertsTab() {
       <AlertDetailSheet
         alert={selectedAlert}
         open={selectedAlert !== null}
-        towns={selectedAlert ? townNames(selectedAlert) : ''}
+        towns={selectedAlert ? townsOf(selectedAlert) : ''}
+        out={selectedAlert && isHere(selectedAlert) ? out : null}
         isCurrent={selectedAlert !== null && isCurrentAlert(selectedAlert, openedAt)}
         onClose={() => {
           setSelectedAlert(null)

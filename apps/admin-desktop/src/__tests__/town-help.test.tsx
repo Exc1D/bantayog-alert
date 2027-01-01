@@ -112,3 +112,22 @@ it('takes only a full phone number', async () => {
     undefined,
   )
 })
+
+it('asks after some hours whether a place is still open, and says so again with one press', async () => {
+  const user = userEvent.setup()
+  const open: Shelter = { ...gym, state: 'open', updatedAt: Date.now() - 60_000 }
+  info = { ...info, shelters: [open] }
+  const { unmount } = render(page('shelters'))
+  expect(screen.queryByRole('button', { name: /still open/ })).toBeNull()
+  unmount()
+  const old = { ...open, updatedAt: Date.now() - 7 * 3_600_000 }
+  info = { ...info, shelters: [old] }
+  render(page('shelters'))
+  await user.click(button('It is still open: Daet Gym'))
+  const { id: _, updatedAt: __, ...rest } = old
+  expect(changeTownHelp).toHaveBeenCalledExactlyOnceWith(
+    expect.any(String),
+    { list: 'shelters', entry: rest },
+    old,
+  )
+})

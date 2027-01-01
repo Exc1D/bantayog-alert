@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest'
 import { expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 
@@ -135,11 +135,18 @@ it('never says that the office has a photo that is still on this phone', () => {
 })
 
 it('shows no warning that is over', () => {
-  const publishedAtMillis = Date.now() - 60_000
+  const sent = { publishedAtMillis: Date.now() - 60_000, affectedMunicipalityIds: ['labo'] }
   now.alerts = [
-    { id: 'b', message: 'The river is high', publishedAtMillis, overNote: 'Go home' },
-    { id: 'a', message: 'Strong wind', publishedAtMillis },
+    { id: 'b', message: 'The river is high', ...sent, overNote: 'Go home' },
+    { id: 'a', message: 'Strong wind', ...sent },
+    { id: 'c', message: 'Leave the shore', ...sent, affectedMunicipalityIds: ['daet'] },
   ]
+  show()
+  // Their own town comes first, and the town is always named.
+  expect(screen.getByText('Leave the shore')).toBeVisible()
+  expect(screen.getByText('For Daet')).toBeVisible()
+  now.alerts = now.alerts.slice(0, 2)
+  cleanup()
   show()
   expect(screen.queryByText('The river is high')).toBeNull()
   expect(screen.getByText('Strong wind')).toBeVisible()

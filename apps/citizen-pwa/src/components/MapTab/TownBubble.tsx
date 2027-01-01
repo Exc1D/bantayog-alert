@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage.js'
 import type { MessageKey } from '../../utils/translations.js'
-import { AlertRow } from '../HomeTab/AlertRow.js'
+import { AlertElsewhere } from '../HomeTab/AlertRow.js'
 import { Bantay } from '@bantayog/shared-ui/bantay'
 import { moodFor, statusMessage } from '../HomeTab/town-message.js'
 import type { TownStatus } from '../HomeTab/town-status.js'
@@ -95,7 +95,7 @@ export function TownBubble({
         ) : null}
         {'alertElsewhere' in status && status.alertElsewhere ? (
           <div className="mt-2 overflow-hidden rounded-2xl">
-            <AlertRow title={status.alertElsewhere.title} />
+            <AlertElsewhere alert={status.alertElsewhere} />
           </div>
         ) : null}
         {status.kind === 'alert' ? (

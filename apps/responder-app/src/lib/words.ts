@@ -1,4 +1,5 @@
 import {
+  CAMARINES_NORTE_MUNICIPALITIES,
   READY_ASKS,
   TEAM_WORDS,
   PEOPLE_POSITION_LABELS,
@@ -201,3 +202,12 @@ export function timeLeft(until: number, now: number): string {
   const seconds = Math.max(0, Math.ceil((until - now) / 1000))
   return `${String(Math.floor(seconds / 60))}:${String(seconds % 60).padStart(2, '0')}`
 }
+
+export const townName = (id: string) =>
+  CAMARINES_NORTE_MUNICIPALITIES.find((town) => town.id === id)?.label ?? id
+
+/** "Leave your homes near the river" is an order only for the towns it was given to. */
+export const townsText = (ids: string[]) =>
+  ids.length === 0
+    ? t('For the whole province')
+    : t('For {towns}', { towns: ids.map(townName).join(', ') })

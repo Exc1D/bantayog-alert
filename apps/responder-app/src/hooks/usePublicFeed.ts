@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
-import { collection, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore'
+import { collection, limit, orderBy, query, where } from 'firebase/firestore'
 import { db } from '../app/firebase'
+import { useLiveList } from '../lib/live-list'
 import { toMillis } from '../lib/to-millis'
 
 export interface PublicFeedItem {
@@ -72,49 +72,12 @@ function mapPublicFeedItem(id: string, data: Record<string, unknown>): PublicFee
   return item
 }
 
-export function usePublicFeed(): {
-  items: PublicFeedItem[]
-  loading: boolean
-  error: string | null
-  retry: () => void
-  lastUpdatedAt: number | null
-} {
-  const [items, setItems] = useState<PublicFeedItem[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null)
-  const [retryCount, setRetryCount] = useState(0)
+const toQuery = () =>
+  query(
+    collection(db, 'reports'),
+    where('visibilityClass', '==', 'public_alertable'),
+    orderBy('submittedAt', 'desc'),
+    limit(50),
+  )
 
-  const retry = () => {
-    setRetryCount((c) => c + 1)
-  }
-
-  useEffect(() => {
-    const publicReportsQuery = query(
-      collection(db, 'reports'),
-      where('visibilityClass', '==', 'public_alertable'),
-      orderBy('submittedAt', 'desc'),
-      limit(50),
-    )
-
-    return onSnapshot(
-      publicReportsQuery,
-      (snap) => {
-        setItems(
-          snap.docs.map((docSnap) =>
-            mapPublicFeedItem(docSnap.id, docSnap.data() as Record<string, unknown>),
-          ),
-        )
-        setLoading(false)
-        setError(null)
-        setLastUpdatedAt(Date.now())
-      },
-      (err) => {
-        setError(err instanceof Error ? err.message : 'Failed to load public feed')
-        setLoading(false)
-      },
-    )
-  }, [retryCount])
-
-  return { items, loading, error, retry, lastUpdatedAt }
-}
+export const usePublicFeed = () => useLiveList('public', toQuery, mapPublicFeedItem)

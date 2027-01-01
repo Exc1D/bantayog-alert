@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
-import { collection, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore'
+import { collection, limit, orderBy, query, where } from 'firebase/firestore'
 import { db } from '../app/firebase'
+import { useLiveList } from '../lib/live-list'
 import { toMillis } from '../lib/to-millis'
 
 export interface OfficialAlertItem {
@@ -17,7 +17,12 @@ export interface OfficialAlertItem {
   endsAtMillis?: number
 }
 
-/** Nobody has to act on it any more. */
+/** For everybody, or for this town. */
+export const isFor = (alert: OfficialAlertItem, townId: string | undefined) =>
+  alert.affectedMunicipalityIds.length === 0 ||
+  (townId !== undefined && alert.affectedMunicipalityIds.includes(townId))
+
+/** Said by the office, or only by the clock: with `overNote` it was the office. */
 export const isOver = ({ overNote, endsAtMillis }: OfficialAlertItem, now: number) =>
   overNote !== undefined || (endsAtMillis !== undefined && endsAtMillis <= now)
 
@@ -45,49 +50,15 @@ function mapOfficialAlert(id: string, data: Record<string, unknown>): OfficialAl
   }
 }
 
-export function useOfficialAlerts(): {
-  alerts: OfficialAlertItem[]
-  loading: boolean
-  error: string | null
-  retry: () => void
-  lastUpdatedAt: number
-} {
-  const [alerts, setAlerts] = useState<OfficialAlertItem[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [retryCount, setRetryCount] = useState(0)
-  const [lastUpdatedAt, setLastUpdatedAt] = useState<number>(0)
+const toQuery = () =>
+  query(
+    collection(db, 'alerts'),
+    where('visibility', '==', 'public'),
+    orderBy('publishedAt', 'desc'),
+    limit(20),
+  )
 
-  const retry = () => {
-    setRetryCount((c) => c + 1)
-  }
-
-  useEffect(() => {
-    const officialAlertsQuery = query(
-      collection(db, 'alerts'),
-      where('visibility', '==', 'public'),
-      orderBy('publishedAt', 'desc'),
-      limit(20),
-    )
-
-    return onSnapshot(
-      officialAlertsQuery,
-      (snap) => {
-        setAlerts(
-          snap.docs.map((docSnap) =>
-            mapOfficialAlert(docSnap.id, docSnap.data() as Record<string, unknown>),
-          ),
-        )
-        setLoading(false)
-        setError(null)
-        setLastUpdatedAt(Date.now())
-      },
-      (err) => {
-        setError(err instanceof Error ? err.message : 'Failed to load official alerts')
-        setLoading(false)
-      },
-    )
-  }, [retryCount])
-
-  return { alerts, loading, error, retry, lastUpdatedAt }
+export function useOfficialAlerts() {
+  const { items: alerts, ...rest } = useLiveList('warnings', toQuery, mapOfficialAlert)
+  return { alerts, ...rest }
 }

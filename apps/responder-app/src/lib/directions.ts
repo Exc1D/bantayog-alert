@@ -1,3 +1,4 @@
+import type { Shelter } from '@bantayog/shared-validators'
 import type { Incident } from '../data/incident'
 
 /** On Android the phone's own map app, which can work without signal. */
@@ -20,3 +21,10 @@ export function directionsUrl({
   if (hasGeoLinks()) return `geo:0,0?q=${place}`
   return `https://www.google.com/maps/dir/?api=1&destination=${place}`
 }
+
+export const wayTo = ({ name, barangay = '', landmark, location }: Shelter): string | null =>
+  directionsUrl({
+    ...{ pin: location ? 'exact' : 'town', town: '', barangay },
+    landmark: [name, landmark].filter(Boolean).join(', '),
+    ...(location && { location }),
+  })

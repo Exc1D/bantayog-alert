@@ -21,6 +21,8 @@ vi.mock('firebase/firestore', () => ({
   onSnapshot: mockOnSnapshot,
 }))
 
+const LIVE = { metadata: { fromCache: false } }
+
 import { isOver, useOfficialAlerts } from './useOfficialAlerts'
 
 it('knows that a warning is over when the office ended it or its time is up', () => {
@@ -37,8 +39,8 @@ it('knows that a warning is over when the office ended it or its time is up', ()
 describe('useOfficialAlerts', () => {
   it('keeps what the office said when it ended a warning', async () => {
     const ended = { message: 'Flood', endedAt: 5, endMessage: 'Go home', effectiveUntil: 9 }
-    mockOnSnapshot.mockImplementation((_q, onNext) => {
-      onNext({ docs: [{ id: 'a', data: () => ended }] })
+    mockOnSnapshot.mockImplementation((_q, _options, onNext) => {
+      onNext({ ...LIVE, docs: [{ id: 'a', data: () => ended }] })
       return vi.fn()
     })
     const { result } = renderHook(() => useOfficialAlerts())
@@ -49,6 +51,7 @@ describe('useOfficialAlerts', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    localStorage.clear()
     mockCollection.mockReturnValue({ _tag: 'collection' })
     mockWhere.mockImplementation((...args) => ({ _tag: 'where', args }))
     mockOrderBy.mockImplementation((...args) => ({ _tag: 'orderBy', args }))
@@ -74,8 +77,9 @@ describe('useOfficialAlerts', () => {
   })
 
   it('maps Firestore alert documents into official alert items', async () => {
-    mockOnSnapshot.mockImplementation((_q, onNext) => {
+    mockOnSnapshot.mockImplementation((_q, _options, onNext) => {
       onNext({
+        ...LIVE,
         docs: [
           {
             id: 'alert-1',
@@ -112,8 +116,9 @@ describe('useOfficialAlerts', () => {
   })
 
   it('keeps the last successful alerts visible when the listener errors', async () => {
-    mockOnSnapshot.mockImplementation((_q, onNext, onError) => {
+    mockOnSnapshot.mockImplementation((_q, _options, onNext, onError) => {
       onNext({
+        ...LIVE,
         docs: [
           {
             id: 'alert-1',

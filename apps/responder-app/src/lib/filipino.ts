@@ -309,13 +309,25 @@ export const FILIPINO = {
     'Walang inilistang evacuation center ang opisina. Magtanong.',
   'The office said so {ago}': 'Sinabi ng opisina {ago}',
   'Show the way': 'Ituro ang daan',
-  'Numbers in your town': 'Mga numero sa bayan mo',
+  'Numbers in {town}': 'Mga numero sa {town}',
+  'Where to bring people in {town}': 'Saan dadalhin ang mga tao sa {town}',
+  'Where to bring people, hospital': 'Saan dadalhin ang mga tao, ospital',
+  'Not loaded yet. Call the office.': 'Hindi pa nakukuha. Tawagan ang opisina.',
+  'Was open {ago}. Call first.': 'Bukas ito {ago}. Tumawag muna.',
+  'Not on the map.': 'Wala sa mapa.',
+  '{name} is full now.': 'Puno na ang {name}.',
+  '{name} is not open now.': 'Hindi na bukas ang {name}.',
+  'Go to {name}.': 'Pumunta sa {name}.',
+  'No other place is open. Call the office.': 'Wala nang ibang bukas. Tawagan ang opisina.',
+  'For {towns}': 'Para sa {towns}',
+  'For the whole province': 'Para sa buong probinsya',
+  'Saved {ago}. There may be newer ones.': 'Na-save {ago}. Baka may mas bago na.',
+  'Its end time has passed. The office has not said that it is over.':
+    'Lampas na sa oras ng pagtatapos. Hindi pa sinasabi ng opisina na tapos na ito.',
   'These could not be loaded.': 'Hindi makuha ang mga ito.',
   'The office has confirmed none in public. That does not mean that nothing is happening.':
     'Wala pang kinumpirma ang opisina sa publiko. Hindi ibig sabihin na walang nangyayari.',
   '{distance} from you': '{distance} mula sa iyo',
-  'These may be old. The newest could not be loaded.':
-    'Baka luma na ang mga ito. Hindi makuha ang pinakabago.',
   'The office has sent no warning in this app.':
     'Walang ipinadalang babala ang opisina sa app na ito.',
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { Bell, CloudOff } from 'lucide-react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
@@ -8,11 +8,11 @@ import { MAP_TILES } from '@bantayog/shared-ui/map-tiles'
 import { Button, Notice } from '../components/ui'
 import { useJobs } from '../data/Jobs'
 import { isWorking } from '../data/job'
-import { useMe } from '../data/useMe'
 import { useMyPlace, type Place } from '../hooks/useMyPlace'
 import { useNow } from '../hooks/useNow'
 import { usePublicFeed, type PublicFeedItem } from '../hooks/usePublicFeed'
 import { useTownHelp } from '../hooks/useTownHelp'
+import { useTownNow } from '../hooks/useTownNow'
 import { t } from '../lib/language'
 import { ago, distance, placeName, typeName } from '../lib/words'
 import { Frame } from './Frame'
@@ -30,9 +30,17 @@ interface Pin extends Place {
 /** What the province already made public, nearest first, and my own job. */
 export function AroundPage() {
   const navigate = useNavigate()
-  const { items, error, loading } = usePublicFeed()
-  const { open, uid } = useJobs()
-  const { shelters, numbers } = useTownHelp(useMe(uid).me?.townId)
+  const { items, error, loading, savedAt, isUnknown } = usePublicFeed()
+  const { open } = useJobs()
+  const townId = useTownNow()
+  const help = useTownHelp(townId)
+  const { shelters } = help
+  const helpAt = useRef<HTMLDivElement>(null)
+  const { hash } = useLocation()
+  // Again when the list is there: before that the page is too short to go so far.
+  useEffect(() => {
+    if (hash === '#help') helpAt.current?.scrollIntoView()
+  }, [hash, help.isKnown])
   const here = useMyPlace()
   const now = useNow()
 
@@ -74,13 +82,24 @@ export function AroundPage() {
       <Button start icon={Bell} onClick={() => void navigate('/alerts')}>
         {t('Official warnings')}
       </Button>
+      <div ref={helpAt} className={styles.part}>
+        <TownHelp townId={townId} help={help} here={here} />
+      </div>
       <h2>{t('Confirmed emergencies')}</h2>
+      {savedAt !== null && (
+        <p className={styles.soft}>
+          {t('Saved {ago}. There may be newer ones.', { ago: ago(savedAt, now) })}
+        </p>
+      )}
       {error !== null && (
         <Notice tone="warn" icon={CloudOff} role="alert">
           {t('These could not be loaded.')}
         </Notice>
       )}
-      {seen.length === 0 && error === null && (
+      {isUnknown && error === null && (
+        <p className={styles.text}>{t('Not loaded yet. Call the office.')}</p>
+      )}
+      {seen.length === 0 && !isUnknown && savedAt === null && (
         <p className={styles.text}>
           {loading
             ? t('Loading…')
@@ -106,7 +125,6 @@ export function AroundPage() {
           </li>
         ))}
       </ul>
-      <TownHelp shelters={shelters} numbers={numbers} />
     </Frame>
   )
 }

@@ -152,8 +152,39 @@ const inTown = (townId: string) => where(`municipalityScope.${townId}`, '==', tr
 const hasEnded = (warning: Warning, now: number) =>
   warning.shown && !warning.wasEnded && warning.endsAt > 0 && warning.endsAt < now
 
+/** People had to leave because of these. */
+const LEAVE: readonly string[] = [
+  'evacuation_order',
+  'preemptive_evacuation',
+  'tsunami',
+  'tsunami_warning',
+  'storm_surge',
+  'storm_surge_warning',
+]
+
+/** One danger is over, and another still keeps the same people away from home. */
+const stillAway = (over: Warning, all: Warning[], now: number) =>
+  all.find(
+    ({ id, hazard, shown, wasEnded, endsAt, townIds }) =>
+      id !== over.id &&
+      shown &&
+      !wasEnded &&
+      !(endsAt > 0 && endsAt < now) &&
+      LEAVE.includes(hazard) &&
+      townIds.some((town) => over.townIds.includes(town)),
+  )
+
 /** The danger has passed. People who left their home have to hear that too. */
-function EndDialog({ warning, onClose }: { warning: Warning; onClose: () => void }) {
+function EndDialog({
+  warning,
+  away,
+  onClose,
+}: {
+  warning: Warning
+  /** What still keeps the same people away from home. */
+  away: Warning | undefined
+  onClose: () => void
+}) {
   const over = warning.wasEnded ? 'It was already ended.' : null
   const { act, busy, isOver } = useWindow(onClose, over)
   const [message, setMessage] = useState('')
@@ -163,13 +194,23 @@ function EndDialog({ warning, onClose }: { warning: Warning; onClose: () => void
       <p className="mb-3 whitespace-pre-wrap text-soft">“{warning.message}”</p>
       <TextArea
         label="What must people know now?"
-        placeholder="The water has gone down. You can go home."
+        placeholder={away ? 'The rain has stopped.' : 'The water has gone down. You can go home.'}
         maxLength={500}
         value={message}
         onChange={(e) => {
           setMessage(e.target.value)
         }}
       />
+      {away && (
+        <p className="mt-3 rounded-lg bg-warn/15 p-3" role="note">
+          <strong>Do not send people home yet.</strong> “{typeName(away.hazard)}” is still on in{' '}
+          {away.townIds
+            .filter((id) => warning.townIds.includes(id))
+            .map(townName)
+            .join(', ')}
+          . Until you end it too, the app there keeps telling people not to go home.
+        </p>
+      )}
       <p className="mt-3 text-[14px] text-soft">
         The warning ends now, and phones with alerts turned on get this message.
       </p>
@@ -268,7 +309,11 @@ function Warnings({ items, ready }: { items: Warning[]; ready: boolean }) {
         ))}
       </ul>
       {ending && (
-        <EndDialog warning={items.find(({ id }) => id === ending.id) ?? ending} onClose={close} />
+        <EndDialog
+          warning={items.find(({ id }) => id === ending.id) ?? ending}
+          away={stillAway(ending, items, now)}
+          onClose={close}
+        />
       )}
     </>
   )

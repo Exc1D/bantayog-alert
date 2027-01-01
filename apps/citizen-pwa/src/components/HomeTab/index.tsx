@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { ChevronRight, Siren } from 'lucide-react'
+import { ChevronRight, CircleCheck, Siren } from 'lucide-react'
 import type { AlertDoc } from '@bantayog/shared-types'
 import { useHomeTown } from '../../hooks/useHomeTown.js'
 import { useNow } from '../../hooks/useNow.js'
@@ -21,9 +21,10 @@ import {
   earlierAlert,
   getTownStatus,
   hasSeriousTrouble,
-  isEvacuation,
   nearbyAlert,
+  wayOut,
   type TownStatus,
+  type WayOut,
 } from './town-status.js'
 import { TownStatusScene } from './TownStatusScene.js'
 import { YourReportCard } from './YourReportCard.js'
@@ -54,17 +55,26 @@ function useWatchedTown(): string | undefined {
 function EarlierAlertLink({ alert, now }: { alert: AlertDoc; now: number }) {
   const { t } = useLanguage()
   const ago = relativeTimeKey(alert.publishedAt, now)
+  const isOver = alert.overNote !== undefined
   return (
     <Link
       to="/alerts"
-      className="flex min-h-14 items-center gap-3 rounded-2xl bg-[#FFE9E3] px-4 py-2 text-surface-900 no-underline"
+      className={`flex min-h-14 items-center gap-3 rounded-2xl px-4 py-2 text-surface-900 no-underline ${
+        isOver ? 'bg-surface-100' : 'bg-[#FFE9E3]'
+      }`}
     >
-      <Siren size={22} aria-hidden="true" className="shrink-0 text-danger-600" />
+      {isOver ? (
+        <CircleCheck size={22} aria-hidden="true" className="shrink-0 text-surface-700" />
+      ) : (
+        <Siren size={22} aria-hidden="true" className="shrink-0 text-danger-600" />
+      )}
       <span className="min-w-0 flex-1">
         <span className="block text-[0.8125rem] text-surface-700">
           {t('home.now.earlierAlert', { time: t(ago.key, { count: ago.count }) })}
         </span>
-        <span className="block truncate text-[0.9375rem] font-bold">{alert.title}</span>
+        <span className="block truncate text-[0.9375rem] font-bold">
+          {isOver ? t('home.now.earlierOver', { title: alert.title }) : alert.title}
+        </span>
       </span>
       <ChevronRight size={20} aria-hidden="true" className="shrink-0" />
     </Link>
@@ -97,33 +107,19 @@ function EverydayCards({
   )
 }
 
-const mustLeave = (status: TownStatus) => status.kind === 'alert' && isEvacuation(status.alert)
-
 /** Told to leave, people need one thing before anything else: a place to go. */
-function LeaveFirst({ status, townId }: { status: TownStatus; townId: string | undefined }) {
-  if (!mustLeave(status)) return null
-  return (
-    <div className="px-4 pt-5">
-      <PlacesToGo townId={townId} isEmergency atFirst={1} />
-    </div>
-  )
-}
-
-function EmergencyCards({
-  status,
+function WhereToGo({
   townId,
-  bag,
+  out,
+  isFirst,
 }: {
-  status: TownStatus
   townId: string | undefined
-  bag: GoBag
+  out: WayOut | null
+  isFirst: boolean
 }) {
-  return (
-    <>
-      {mustLeave(status) ? null : <PlacesToGo townId={townId} isEmergency />}
-      <GoBagCard bag={bag} isEmergency />
-    </>
-  )
+  if (Boolean(out) !== isFirst) return null
+  const places = <PlacesToGo townId={townId} isEmergency isHighGround={out?.to === 'high_ground'} />
+  return isFirst ? <div className="px-4 pt-5">{places}</div> : places
 }
 
 function HomeScreen({
@@ -152,6 +148,7 @@ function HomeScreen({
   const bag = useGoBag()
   const daily = useDailyQuestion(now)
   const earlier = earlierAlert(alerts, townId, now)
+  const out = wayOut({ alerts, now, townId })
   const isEmergency = status.kind === 'alert' && status.isEmergency
   const isPlayful = !hasSeriousTrouble(status) && nearbyAlert({ alerts, now, townId }) === null
   const place = townLabel(townId)
@@ -167,21 +164,24 @@ function HomeScreen({
           status={status}
           townId={townId}
           unreadAlertCount={unreadAlertCount}
+          out={out}
         />
-        {earlier || reports.length > 0 ? (
+        <WhereToGo townId={townId} out={out} isFirst />
+        {(earlier && !out) || reports.length > 0 ? (
           <div className="grid grid-cols-1 gap-3 px-4 pt-4">
-            {earlier ? <EarlierAlertLink alert={earlier} now={now} /> : null}
+            {earlier && !out ? <EarlierAlertLink alert={earlier} now={now} /> : null}
             <YourReportCard reports={reports} />
           </div>
         ) : null}
-        <LeaveFirst status={status} townId={townId} />
         <QuickReport contact={contact} townId={townId} isEmergency={isEmergency}>
           <HappeningNow incidents={incidentResult.incidents} now={now} place={place} />
         </QuickReport>
         <div className="grid grid-cols-1 gap-5 px-4">
-          {isEmergency ? <EmergencyCards status={status} townId={townId} bag={bag} /> : null}
+          {isEmergency ? <WhereToGo townId={townId} out={out} isFirst={false} /> : null}
+          {isEmergency ? <GoBagCard bag={bag} isEmergency /> : null}
           <DoneThisWeek incidents={incidentResult.incidents} now={now} place={place} />
           {isEmergency ? null : <EverydayCards bag={bag} daily={daily} isPlayful={isPlayful} />}
+          {earlier && out ? <EarlierAlertLink alert={earlier} now={now} /> : null}
         </div>
       </div>
     </div>

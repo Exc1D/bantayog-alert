@@ -1,6 +1,8 @@
 import { Link } from 'react-router-dom'
 import { ChevronRight, Siren } from 'lucide-react'
+import type { AlertDoc } from '@bantayog/shared-types'
 import { useLanguage } from '../../hooks/useLanguage.js'
+import { titleElsewhere, townsOf } from './town-status.js'
 
 /** A red or amber sky always says why, and leads to the alert. A storm next door is news here too. */
 export function AlertRow({ title, place }: { title: string; place?: string | undefined }) {
@@ -21,3 +23,8 @@ export function AlertRow({ title, place }: { title: string; place?: string | und
     </Link>
   )
 }
+
+/** An emergency in another town, with its name: nobody here is told to leave because of it. */
+export const AlertElsewhere = ({ alert }: { alert: AlertDoc }) => (
+  <AlertRow title={titleElsewhere(alert)} place={townsOf(alert)} />
+)

@@ -115,10 +115,10 @@ describe('AlertsTab', () => {
       loading: false,
     })
     render(<AlertsTab />, { wrapper: MemoryRouter })
-    expect(screen.getByRole('heading', { name: 'In effect now' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'In effect now' })).toBeInTheDocument()
     const steps = screen.getByRole('heading', { name: 'What to do now' })
     const call = screen.getByRole('link', { name: 'Call 911' })
-    expect(steps.compareDocumentPosition(call)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(steps.compareDocumentPosition(call)).toBe(Node.DOCUMENT_POSITION_PRECEDING)
   })
 
   it('files an old critical alert under Earlier and calls nothing active', () => {
@@ -236,6 +236,42 @@ describe('AlertsTab', () => {
     expect(sheet.getByText('It is over. You can go home.')).toBeInTheDocument()
   })
 
+  const order = {
+    ...{ id: 'e', title: 'Evacuation order. Leave now', body: 'Go.', kind: 'evacuation_order' },
+    ...{ severity: 'critical', publishedAt: Date.now(), municipalityIds: ['daet'] },
+  }
+
+  it('sends nobody home because one warning is over while an order to leave still holds', () => {
+    const over = { ...surge, title: 'Flood', severity: 'high', overNote: 'You can go home.' }
+    mockAlerts.mockReturnValue({ alerts: [over, order], loading: false })
+    setHomeTown('daet')
+    render(<AlertsTab />, { wrapper: MemoryRouter })
+    expect(screen.queryByText(/You can go home/)).not.toBeInTheDocument()
+    expect(screen.getByText(/Do not go home yet/)).toHaveTextContent('Evacuation order')
+    fireEvent.click(screen.getByTestId('alert-card-unread-alert'))
+    expect(screen.getByRole('dialog')).not.toHaveTextContent('You can go home')
+    localStorage.clear()
+  })
+
+  it('tells nobody to leave because of an order for another town', () => {
+    mockAlerts.mockReturnValue({ alerts: [order], loading: false })
+    setHomeTown('basud')
+    render(<AlertsTab />, { wrapper: MemoryRouter })
+    expect(screen.getByText('For Daet, not Basud')).toBeInTheDocument()
+    expect(screen.queryByText(/^Leave now\./)).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /Where to go/ })).not.toBeInTheDocument()
+    localStorage.clear()
+  })
+
+  it('leads with the order to leave, also when a newer alert is as serious', () => {
+    const storm = { ...surge, id: 's', title: 'Signal', publishedAt: Date.now() + 1 }
+    mockAlerts.mockReturnValue({ alerts: [storm, order], loading: false })
+    setHomeTown('daet')
+    render(<AlertsTab />, { wrapper: MemoryRouter })
+    expect(screen.getByTestId('alert-card-s')).toBeInTheDocument()
+    expect(screen.getByText(/^Leave now\./)).toBeInTheDocument()
+  })
+
   it('names the towns an alert covers', () => {
     mockAlerts.mockReturnValue({
       alerts: [
@@ -291,7 +327,9 @@ describe('AlertsTab', () => {
     expect(screen.getByText('Low Alert')).toBeInTheDocument()
     expect(screen.getByText('High Alert')).toBeInTheDocument()
     expect(screen.getByTestId('alert-card-a1')).toBeInTheDocument()
-    expect(screen.getByTestId('alert-card-a2')).toBeInTheDocument()
+    // The serious one is shown whole, so it is no card to open.
+    expect(screen.queryByTestId('alert-card-a2')).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Also in effect' })).toBeInTheDocument()
   })
 })
 
@@ -316,17 +354,17 @@ describe('AlertsTab in Filipino', () => {
 
     expect(container.firstElementChild).toHaveAttribute('lang', 'fil')
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Mga Alerto')
-    expect(screen.getByRole('heading', { name: 'Umiiral ngayon' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'May bisa ngayon' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Ano ang gagawin ngayon' })).toBeInTheDocument()
     expect(screen.getByText('Kritikal ang panganib')).toBeInTheDocument()
     expect(screen.getByText('Inilabas ng: Daet MDRRMO')).toBeInTheDocument()
-    expect(screen.getByText('5 min na')).toBeInTheDocument()
+    expect(screen.getByText('5 min ang nakaraan')).toBeInTheDocument()
   })
 
   it('reads the alert detail sheet in Filipino', () => {
     setLanguage('fil')
     mockAlerts.mockReturnValue({
-      alerts: [critical, { ...critical, id: 'second', title: 'Bagyo' }],
+      alerts: [{ ...critical, id: 'second', title: 'Bagyo' }, critical],
       loading: false,
       error: null,
     })

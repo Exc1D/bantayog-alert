@@ -4,6 +4,8 @@ import type { AlertDoc } from '@bantayog/shared-types'
 import { useFocusTrap } from '../hooks/useFocusTrap.js'
 import { useLanguage } from '../hooks/useLanguage.js'
 import { EmergencyCalls } from './EmergencyCalls.js'
+import type { WayOut } from './HomeTab/town-status.js'
+import { OverWords } from './OverWords.js'
 import { SignalNote } from './SignalGuide.js'
 import { getSeverityPresentation } from '../utils/status-registry.js'
 import type { Language } from '../utils/translations.js'
@@ -14,6 +16,8 @@ interface AlertDetailSheetProps {
   towns: string
   /** Only an alert still in effect shows who to call. */
   isCurrent: boolean
+  /** What people here still have to do because of another alert. */
+  out: WayOut | null
   onClose: () => void
 }
 
@@ -30,6 +34,7 @@ export function AlertDetailSheet({
   open,
   towns,
   isCurrent,
+  out,
   onClose,
 }: AlertDetailSheetProps) {
   const sheetRef = useRef<HTMLDivElement>(null)
@@ -125,7 +130,7 @@ export function AlertDetailSheet({
           {/* Body */}
           {alert.overNote === undefined ? null : (
             <p className="m-0 mb-4 whitespace-pre-wrap rounded-2xl bg-surface-100 p-4 text-[1.0625rem] font-bold leading-relaxed text-surface-900">
-              {t('alerts.over')} {alert.overNote}
+              <OverWords alert={alert} out={out} />
             </p>
           )}
           <div>

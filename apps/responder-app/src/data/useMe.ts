@@ -47,7 +47,8 @@ export function useMe(uid: string) {
         doc(db, 'responders', uid),
         (snapshot) => {
           const data = snapshot.data()
-          if (!data) return
+          // Without a line there may be only what the tracking wrote a moment ago.
+          if (!data || (snapshot.metadata.fromCache && !data.municipalityId)) return
           const next = toMe(data)
           remember(storeOf(uid), next)
           setSaved(next)

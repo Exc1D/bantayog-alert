@@ -48,6 +48,12 @@ const NEXT: Record<ShelterState, { to: ShelterState; label: string; done: string
   ],
 }
 
+/** After a night, phones say "was open": somebody has to say again that it still is. */
+const ASK_AGAIN_MS = 6 * 3_600_000
+const STILL: (typeof NEXT)['open'] = [
+  { to: 'open', label: 'It is still open', done: 'Everybody sees that it is still open.' },
+]
+
 const inputOf = ({ id: _, updatedAt: __, ...input }: Shelter): ShelterInput => input
 
 interface Draft extends Omit<ShelterInput, 'location'> {
@@ -238,9 +244,10 @@ function ShelterRow({
 }) {
   const now = useNow(60_000)
   const [busy, run] = useAction()
-  // The same place on the screen may just have become another button.
-  const [paused, accept] = usePaused(shelter.state)
   const { name, state, barangay, landmark, note, location, updatedAt } = shelter
+  const isOld = state === 'open' && now - updatedAt > ASK_AGAIN_MS
+  // The same place on the screen may just have become another button.
+  const [paused, accept] = usePaused(isOld ? 'old' : state)
   return (
     <li className="rounded-xl border border-line bg-panel p-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -260,15 +267,15 @@ function ShelterRow({
         )}
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
-        {NEXT[state].map(({ to, label, done }, i) => (
+        {[...(isOld ? STILL : []), ...NEXT[state]].map(({ to, label, done }, i) => (
           <Button
             key={to}
-            look={state === 'ready' && i === 0 ? 'act' : 'plain'}
+            look={(state === 'ready' || isOld) && i === 0 ? 'act' : 'plain'}
             busy={busy}
             paused={paused}
             aria-label={`${label}: ${name}`}
             onClick={() => {
-              accept(to)
+              if (to !== state) accept(to)
               const entry = { ...inputOf(shelter), state: to }
               void run(() => changeTownHelp(townId, { list: 'shelters', entry }, shelter), done)
             }}

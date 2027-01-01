@@ -115,10 +115,15 @@ function CompactHeader({
 }
 
 /** One line and a small Bantay, for a page whose first screen belongs to its content. */
-function SlimHeader({ title, shown }: Pick<HeaderProps, 'title' | 'shown'>) {
+function SlimHeader({
+  title,
+  shown,
+  leading,
+}: Pick<HeaderProps, 'title' | 'shown'> & { leading: ReactNode }) {
   return (
     <Backdrop shown={shown} isWhole={false} isSlim>
       <div className="flex items-end justify-between gap-2">
+        {leading ? <div className="mb-3">{leading}</div> : null}
         <h1 className="m-0 mb-3 rounded-[20px] bg-white px-4 py-2 font-display text-[min(1.375rem,7vw)] font-extrabold leading-tight text-surface-900">
           {title}
         </h1>
@@ -180,7 +185,7 @@ function WhyTheSky({
     // Words under a compact header are a div, and need room below them.
     <div className="[div+&]:mt-4">
       {watch.title ? (
-        <AlertRow title={watch.title} place={watch.level === 'nearby' ? undefined : place} />
+        <AlertRow title={watch.title} place={watch.level === 'nearby' ? watch.place : place} />
       ) : (
         <LiveReportsRow count={liveCount} place={place ?? ''} />
       )}
@@ -239,7 +244,7 @@ export function SceneHeader({
 }) {
   usePageTitle(title)
   const { shown, watch, homeTown, liveCount } = useLook({ sky, mood, gifts })
-  if (isSlim) return <SlimHeader title={title} shown={shown} />
+  if (isSlim) return <SlimHeader title={title} shown={shown} leading={leading} />
   const props = { title, shown, hasBag, controls, children }
   return (
     <>

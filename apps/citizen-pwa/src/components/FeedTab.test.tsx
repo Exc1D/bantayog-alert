@@ -239,7 +239,7 @@ describe('FeedTab', () => {
     mockAlerts.mockReturnValue(EMERGENCY)
     setHomeTown('labo')
     renderFeed()
-    expect(screen.getByRole('link', { name: /^Official alert nearby/ })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: /^Official alert in Daet/ })).toHaveAttribute(
       'href',
       '/alerts',
     )

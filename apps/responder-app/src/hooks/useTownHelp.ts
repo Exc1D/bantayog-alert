@@ -9,17 +9,20 @@ import {
 import { db } from '../app/firebase'
 import { recall, remember } from '../lib/remember'
 
-interface TownHelp {
+export interface TownHelp {
   /** Where people can go, open ones first. */
   shelters: Shelter[]
   /** Police, fire, hospital. */
   numbers: TownNumber[]
+  /** False while nothing was ever loaded: then "none" would be a guess. */
+  isKnown: boolean
 }
 
 type Fields = Record<'shelters' | 'numbers', unknown>
 const read = (fields: Partial<Fields> | null): TownHelp => ({
   shelters: sheltersOf(fields ?? undefined),
   numbers: townNumbersOf(fields ?? undefined),
+  isKnown: fields !== null,
 })
 
 /** What the office tells everybody about help in its town. Kept on the phone for when there is no signal. */

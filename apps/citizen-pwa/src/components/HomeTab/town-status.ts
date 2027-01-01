@@ -2,6 +2,7 @@ import { type SignalLevel } from '@bantayog/shared-ui/sky'
 import { ACTIVE_REPORT_STATUSES, type AlertDoc } from '@bantayog/shared-types'
 import { signalOf } from '../../lib/wind-signal.js'
 import type { PublicIncident } from '../MapTab/types.js'
+import { MUNICIPALITY_LABELS } from '../SubmitReportForm/location-constants.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const EARLIER_ALERT_MS = 7 * DAY_MS
@@ -56,7 +57,7 @@ export function isCurrentAlert(alert: AlertDoc, now: number): boolean {
   return now < (alert.endsAt ?? alert.publishedAt + DAY_MS)
 }
 
-function coversTown(alert: AlertDoc, townId: string | undefined): boolean {
+export function coversTown(alert: AlertDoc, townId: string | undefined): boolean {
   return !townId || !alert.municipalityIds || alert.municipalityIds.includes(townId)
 }
 
@@ -65,8 +66,39 @@ export function isEmergencyAlert(alert: AlertDoc): boolean {
 }
 
 /** People have to leave their home, early or at once. */
-export const isEvacuation = ({ kind }: AlertDoc): boolean =>
+const isEvacuation = ({ kind }: AlertDoc): boolean =>
   kind === 'evacuation_order' || kind === 'preemptive_evacuation'
+
+/** The alerts people have to run from, not only hide from. */
+const HIGH_GROUND = ['tsunami', 'tsunami_warning', 'storm_surge', 'storm_surge_warning']
+
+/** What people have to do now, if anything: the sea comes faster than any other danger. */
+export interface WayOut {
+  to: 'high_ground' | 'open_place'
+  alert: AlertDoc
+}
+
+export function wayOut({
+  alerts,
+  now,
+  townId,
+}: Pick<TownStatusInput, 'alerts' | 'now' | 'townId'>): WayOut | null {
+  const urgent = alerts
+    .filter((one) => isEmergencyAlert(one) && isCurrentAlert(one, now) && coversTown(one, townId))
+    .sort(byUrgency)
+  const sea = urgent.find(({ kind = '' }) => HIGH_GROUND.includes(kind))
+  if (sea) return { to: 'high_ground', alert: sea }
+  const order = urgent.find(isEvacuation)
+  return order ? { to: 'open_place', alert: order } : null
+}
+
+/** "Basud", or "Basud, Labo". Nothing when it is for everybody. */
+export const townsOf = ({ municipalityIds = [] }: AlertDoc): string =>
+  municipalityIds.map((id) => MUNICIPALITY_LABELS[id] ?? id).join(', ')
+
+/** An order to leave is for the people it was given to. Everybody else only reads about it. */
+export const titleElsewhere = (alert: AlertDoc): string =>
+  isEvacuation(alert) ? (alert.title.split('. ')[0] ?? alert.title) : alert.title
 
 /** Most serious first, then newest. */
 export function byUrgency(a: AlertDoc, b: AlertDoc): number {
@@ -78,6 +110,9 @@ export function leadingAlert({
   now,
   townId,
 }: Pick<TownStatusInput, 'alerts' | 'now' | 'townId'>): AlertDoc | undefined {
+  // An order to leave comes before anything that is only said about the storm.
+  const out = wayOut({ alerts, now, townId })
+  if (out) return out.alert
   return alerts
     .filter((alert) => isCurrentAlert(alert, now) && coversTown(alert, townId))
     .sort(byUrgency)[0]
