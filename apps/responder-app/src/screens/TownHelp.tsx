@@ -14,7 +14,8 @@ import type { TownHelp as Help } from '../hooks/useTownHelp'
 import { wayTo } from '../lib/directions'
 import type { Words } from '../lib/filipino'
 import { t } from '../lib/language'
-import { ago, distance, townName } from '../lib/words'
+import { townName } from '../lib/towns'
+import { ago, distance } from '../lib/words'
 import styles from './Page.module.css'
 
 const STATE: Record<ShelterState, Words> = {
@@ -81,29 +82,38 @@ interface CardProps {
   now: number
 }
 
+/** How far it is, and how new the word of the office is. */
+function factsOf({
+  shelter: { state, location, updatedAt },
+  here,
+  now,
+  isOld,
+}: Omit<CardProps, 'townId'> & { isOld: boolean }): string[] {
+  const facts: string[] = []
+  if (here && location) {
+    facts.push(`${t('{distance} from you', { distance: distance(kmBetween(here, location)) })}.`)
+  }
+  if (state === 'open' && !location) facts.push(t('Not on the map.'))
+  if (!isOld) facts.push(t('The office said so {ago}', { ago: ago(updatedAt, now) }))
+  return facts
+}
+
 function ShelterCard({ townId, shelter, here, now }: CardProps) {
-  const { id, name, state, note, location, updatedAt } = shelter
+  const { id, name, state, note, updatedAt } = shelter
   const isOpen = state === 'open'
   const isOld = isOpen && now - updatedAt > OLD_MS
-  const said = ago(updatedAt, now)
   const url = isOpen && wayTo(shelter)
   return (
     <li className={styles.item} data-route={url ? '' : undefined}>
       <strong>{name}</strong>
       <span className={styles.shelter} data-state={isOld ? 'old' : state}>
-        {isOld ? t('Was open {ago}. Call first.', { ago: said }) : t(STATE[state])}
+        {isOld ? t('Was open {ago}. Call first.', { ago: ago(updatedAt, now) }) : t(STATE[state])}
       </span>
       <span className={styles.text}>
         {[shelter.landmark, shelter.barangay].filter(Boolean).join(', ')}
       </span>
       {note && <span className={styles.text}>{note}</span>}
-      <span className={styles.soft}>
-        {here && location && (
-          <>{t('{distance} from you', { distance: distance(kmBetween(here, location)) })}. </>
-        )}
-        {isOpen && !location && <>{t('Not on the map.')} </>}
-        {!isOld && t('The office said so {ago}', { ago: said })}
-      </span>
+      <span className={styles.soft}>{factsOf({ shelter, here, now, isOld }).join(' ')}</span>
       {url && (
         <ButtonLink
           look="call"

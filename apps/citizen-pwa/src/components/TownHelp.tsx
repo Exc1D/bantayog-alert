@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import {
   Ban,
   ChevronDown,
@@ -226,43 +226,48 @@ function moreWords(hidden: Shelter[], t: ReturnType<typeof useLanguage>['t']): s
   return count('open') > 0 ? more : `${more}: ${parts.join(', ')}`
 }
 
-/** Evacuation centers, as the town's office says it. On a calm day it is good to know them already. */
-export function PlacesToGo({
-  townId,
-  isEmergency,
-  isHighGround = false,
-}: {
+interface PlacesProps {
   townId: string | undefined
   isEmergency: boolean
-  /** From the sea only a high place helps, and the office does not say here which ones are. */
-  isHighGround?: boolean
+}
+
+function Places({
+  title,
+  advice,
+  children,
+}: {
+  title: string
+  advice: MessageKey | null
+  children?: ReactNode
 }) {
   const { t } = useLanguage()
-  const [isWhole, setIsWhole] = useState(false)
-  const shelters = sheltersOf(useTownRecord(townId))
-  const town = MUNICIPALITY_LABELS[townId ?? ''] ?? ''
-  const advice = isHighGround
-    ? 'help.askHighGround'
-    : isEmergency
-      ? adviceFor(shelters, townId)
-      : null
-  if (shelters.length === 0 && !isEmergency) return null
-  const shown = isHighGround ? [] : isWhole ? shelters : atFirst(shelters, isEmergency)
-  const hidden = isHighGround ? [] : shelters.filter((one) => !shown.includes(one))
   return (
     <section aria-labelledby={PLACES_ID}>
       <h2 id={PLACES_ID} className={`${TITLE_CLASS} scroll-mt-4`}>
-        {isHighGround
-          ? t('alerts.highGroundNow')
-          : town
-            ? t('help.goTitleTown', { town })
-            : t('help.goTitle')}
+        {title}
       </h2>
       {advice ? (
         <p className="m-0 mt-2 text-[1.0625rem] font-semibold leading-snug text-surface-900">
           {t(advice)}
         </p>
       ) : null}
+      {children}
+    </section>
+  )
+}
+
+/** Evacuation centers, as the town's office says it. On a calm day it is good to know them already. */
+function OpenPlaces({ townId, isEmergency }: PlacesProps) {
+  const { t } = useLanguage()
+  const [isWhole, setIsWhole] = useState(false)
+  const shelters = sheltersOf(useTownRecord(townId))
+  const town = MUNICIPALITY_LABELS[townId ?? ''] ?? ''
+  const advice = isEmergency ? adviceFor(shelters, townId) : null
+  if (shelters.length === 0 && !isEmergency) return null
+  const shown = isWhole ? shelters : atFirst(shelters, isEmergency)
+  const hidden = shelters.filter((one) => !shown.includes(one))
+  return (
+    <Places title={town ? t('help.goTitleTown', { town }) : t('help.goTitle')} advice={advice}>
       <ul className="m-0 mt-3 grid list-none grid-cols-1 gap-3 p-0 empty:hidden">
         {shown.map((place) => (
           <Place key={place.id} place={place} town={town} isEmergency={isEmergency} />
@@ -280,8 +285,18 @@ export function PlacesToGo({
           <ChevronDown size={20} aria-hidden="true" />
         </button>
       ) : null}
-    </section>
+    </Places>
   )
+}
+
+/** From the sea only a high place helps, and the office does not say here which ones are. */
+export function PlacesToGo({
+  isHighGround = false,
+  ...places
+}: PlacesProps & { isHighGround?: boolean }) {
+  const { t } = useLanguage()
+  if (!isHighGround) return <OpenPlaces {...places} />
+  return <Places title={t('alerts.highGroundNow')} advice="help.askHighGround" />
 }
 
 /** Police, fire, hospital. 911 and the hotline of the town stand with the alert. */

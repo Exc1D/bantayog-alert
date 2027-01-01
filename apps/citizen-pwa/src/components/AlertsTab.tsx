@@ -288,6 +288,79 @@ function AlertGroup({ title, children }: { title: string; children: ReactNode })
   )
 }
 
+/** What people here have to do comes first, then what is for this town, then the rest. */
+function arrange(alerts: ListedAlert[], now: number, townId: string | undefined) {
+  const isHere = (alert: AlertDoc) => coversTown(alert, townId)
+  const out = wayOut({ alerts, now, townId })
+  const rank = (alert: AlertDoc) => (alert === out?.alert ? 0 : isHere(alert) ? 1 : 2)
+  const current = alerts
+    .filter((alert) => isCurrentAlert(alert, now))
+    .sort((a, b) => rank(a) - rank(b) || byUrgency(a, b))
+  const earlier = alerts
+    .filter((alert) => !isCurrentAlert(alert, now))
+    .sort((a, b) => b.publishedAt - a.publishedAt)
+  const [first] = current
+  const isLeading = first && (current.length === 1 || (isEmergencyAlert(first) && isHere(first)))
+  const leading = isLeading ? first : undefined
+  return {
+    ...{ out, current, earlier, leading },
+    others: current.filter((alert) => alert !== leading),
+    isEmergencyHere: current.some((alert) => isEmergencyAlert(alert) && isHere(alert)),
+  }
+}
+
+/** In an emergency the warning comes before the picture. */
+function AlertsHeader({
+  watch,
+  isQuiet,
+  now,
+  children,
+}: {
+  watch: Watch
+  isQuiet: boolean
+  now: number
+  children: ReactNode
+}) {
+  const { t } = useLanguage()
+  const look = { title: t('alerts.title'), sky: skyFor(watch, now), mood: MOOD[watch] }
+  if (watch !== 'emergency') {
+    return (
+      <SceneHeader {...look} isCompact={!isQuiet} isAlertNamed={isQuiet} controls={<BackButton />}>
+        {children}
+      </SceneHeader>
+    )
+  }
+  return (
+    <>
+      <SceneHeader {...look} isSlim isAlertNamed={false} leading={<BackButton />} />
+      <div className="px-4 pt-3 text-base leading-snug text-surface-900 [&_p]:m-0">{children}</div>
+    </>
+  )
+}
+
+function OpenedAlert({
+  alert,
+  isCurrent,
+  out,
+  onClose,
+}: {
+  alert: ListedAlert | null
+  isCurrent: boolean
+  out: WayOut | null
+  onClose: () => void
+}) {
+  return (
+    <AlertDetailSheet
+      alert={alert}
+      open={alert !== null}
+      towns={alert ? townsOf(alert) : ''}
+      out={out}
+      isCurrent={isCurrent}
+      onClose={onClose}
+    />
+  )
+}
+
 export function AlertsTab() {
   const { alerts, loading, error, checkedAt } = useAlerts()
   const { language, t } = useLanguage()
@@ -296,27 +369,14 @@ export function AlertsTab() {
   const [openedAt] = useState(() => Date.now())
   const townId = useHomeTown()
 
-  const isHere = (alert: AlertDoc) => Number(coversTown(alert, townId))
-  const out = wayOut({ alerts, now: openedAt, townId })
-  const current = alerts
-    .filter((alert) => isCurrentAlert(alert, openedAt))
-    .sort(
-      (a, b) =>
-        Number(b === out?.alert) - Number(a === out?.alert) ||
-        isHere(b) - isHere(a) ||
-        byUrgency(a, b),
-    )
-  const earlier = alerts
-    .filter((alert) => !isCurrentAlert(alert, openedAt))
-    .sort((a, b) => b.publishedAt - a.publishedAt)
+  const { out, current, earlier, leading, others, isEmergencyHere } = arrange(
+    alerts,
+    openedAt,
+    townId,
+  )
   const watch = watchFor(current, loading, Boolean(error))
-  const [first] = current
-  const isLeading = first && (current.length === 1 || (isEmergencyAlert(first) && isHere(first)))
-  const leading = isLeading ? first : undefined
-  const others = current.filter((alert) => alert !== leading)
   const isQuiet = current.length === 0
-  const isEmergency = watch === 'emergency'
-  const isEmergencyHere = current.some((alert) => isEmergencyAlert(alert) && isHere(alert))
+  const outOf = (alert: AlertDoc) => (coversTown(alert, townId) ? out : null)
   const signal = current.map(signalOf).find((level) => level !== null) ?? null
   const card = (alert: ListedAlert, isCurrent: boolean) => (
     <AlertCard
@@ -324,7 +384,7 @@ export function AlertsTab() {
       alert={alert}
       isCurrent={isCurrent}
       isUnread={isUnread(alert.id)}
-      out={isHere(alert) ? out : null}
+      out={outOf(alert)}
       onClick={() => {
         setSelectedAlert(alert)
         markAsRead(alert.id)
@@ -332,34 +392,17 @@ export function AlertsTab() {
     />
   )
 
-  const words = (
-    <WatchMessage
-      watch={watch}
-      currentCount={current.length}
-      isStale={Boolean(error)}
-      checkedAt={checkedAt}
-    />
-  )
-
   return (
     <div lang={language} className="h-full overflow-y-auto bg-white">
       <div className="mx-auto w-full max-w-lg pb-10">
-        <SceneHeader
-          title={t('alerts.title')}
-          sky={skyFor(watch, openedAt)}
-          mood={MOOD[watch]}
-          // In an emergency the warning comes before the picture.
-          isSlim={isEmergency}
-          isCompact={!isQuiet}
-          isAlertNamed={isQuiet}
-          controls={<BackButton />}
-          leading={isEmergency ? <BackButton /> : undefined}
-        >
-          {isEmergency ? null : words}
-        </SceneHeader>
-        {isEmergency ? (
-          <div className="px-4 pt-3 text-base leading-snug text-surface-900 [&_p]:m-0">{words}</div>
-        ) : null}
+        <AlertsHeader watch={watch} isQuiet={isQuiet} now={openedAt}>
+          <WatchMessage
+            watch={watch}
+            currentCount={current.length}
+            isStale={Boolean(error)}
+            checkedAt={checkedAt}
+          />
+        </AlertsHeader>
 
         {leading ? (
           <section aria-label={t('alerts.currentTitle')} className="px-4 pt-2">
@@ -387,11 +430,9 @@ export function AlertsTab() {
         <SignalGuide inEffect={signal} />
       </div>
 
-      <AlertDetailSheet
+      <OpenedAlert
         alert={selectedAlert}
-        open={selectedAlert !== null}
-        towns={selectedAlert ? townsOf(selectedAlert) : ''}
-        out={selectedAlert && isHere(selectedAlert) ? out : null}
+        out={selectedAlert && outOf(selectedAlert)}
         isCurrent={selectedAlert !== null && isCurrentAlert(selectedAlert, openedAt)}
         onClose={() => {
           setSelectedAlert(null)

@@ -11,7 +11,8 @@ import {
 } from '../hooks/useOfficialAlerts'
 import { useTownNow } from '../hooks/useTownNow'
 import { currentLanguage, t } from '../lib/language'
-import { ago, townsText } from '../lib/words'
+import { townsText } from '../lib/towns'
+import { ago } from '../lib/words'
 import { Frame } from './Frame'
 import styles from './Page.module.css'
 

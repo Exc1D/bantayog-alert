@@ -1,5 +1,5 @@
 import { stormSky, skyForHour, type Sky } from '@bantayog/shared-ui/sky'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Bell } from 'lucide-react'
 import { setHomeTown, useHomeTown } from '../../hooks/useHomeTown.js'
@@ -164,6 +164,43 @@ function WayOutActions({ out }: { out: WayOut }) {
   )
 }
 
+function BubbleText({
+  status,
+  body,
+  warning,
+  out,
+}: {
+  status: TownStatus
+  body: string | undefined
+  warning: string | undefined
+  out: WayOut | null
+}) {
+  const { t } = useLanguage()
+  return (
+    <>
+      {out?.to === 'high_ground' ? (
+        <p className="m-0 mt-1.5 text-xl font-bold leading-tight text-surface-900">
+          {t('alerts.highGroundNow')}
+        </p>
+      ) : null}
+      {body ? (
+        <p
+          className={`mt-1.5 text-[0.9375rem] leading-snug text-surface-700 ${
+            body.length > WHOLE_BODY ? 'line-clamp-6' : ''
+          } ${status.kind === 'alert' && status.signal ? 'short:line-clamp-2' : ''}`}
+        >
+          {body}
+        </p>
+      ) : null}
+      {warning ? (
+        <p className="m-0 mt-1 text-[0.9375rem] font-bold leading-snug text-surface-900">
+          {warning}
+        </p>
+      ) : null}
+    </>
+  )
+}
+
 function StatusBubble({
   status,
   place,
@@ -191,25 +228,7 @@ function StatusBubble({
       <h1 className="m-0 font-display text-[min(1.6875rem,8vw)] font-extrabold leading-[1.08] text-surface-900 short:text-[min(1.5rem,8vw)]">
         {title}
       </h1>
-      {out?.to === 'high_ground' ? (
-        <p className="m-0 mt-1.5 text-xl font-bold leading-tight text-surface-900">
-          {t('alerts.highGroundNow')}
-        </p>
-      ) : null}
-      {body ? (
-        <p
-          className={`mt-1.5 text-[0.9375rem] leading-snug text-surface-700 ${
-            body.length > WHOLE_BODY ? 'line-clamp-6' : ''
-          } ${status.kind === 'alert' && status.signal ? 'short:line-clamp-2' : ''}`}
-        >
-          {body}
-        </p>
-      ) : null}
-      {warning ? (
-        <p className="m-0 mt-1 text-[0.9375rem] font-bold leading-snug text-surface-900">
-          {warning}
-        </p>
-      ) : null}
+      <BubbleText status={status} body={body} warning={warning} out={out} />
       {out ? (
         <WayOutActions out={out} />
       ) : (
@@ -232,22 +251,31 @@ function StatusBubble({
   )
 }
 
+const BANTAY = 'block h-[150px] w-auto'
+/** Under the bubble. The picture makes room for the way out. */
+const GROUND = 'mt-3 min-h-[190px] short:mt-1 short:min-h-[104px] large:min-h-0 large:pt-4'
+const LOW_GROUND = 'mt-1 min-h-[72px]'
+
 /** Tap Bantay and he hops. Only on calm days; otherwise he is on duty. */
 function PettableBantay({
   mood,
   isCalm,
+  isSmall,
   sky,
   hasBag,
 }: {
   mood: BantayMood
   isCalm: boolean
+  isSmall: boolean
   sky: Sky
   hasBag: boolean
 }) {
   const { t } = useLanguage()
   const haptics = useHaptics()
   const [pets, setPets] = useState(0)
-  const size = `block h-[150px] w-auto ${mood === 'alarm' ? 'short:h-24' : 'short:h-[120px]'}`
+  const size = isSmall
+    ? 'block h-16 w-auto'
+    : `${BANTAY} ${mood === 'alarm' ? 'short:h-24' : 'short:h-[120px]'}`
 
   if (!isCalm) {
     return <Bantay mood={mood} className={size} sky={sky} hasBag={hasBag} />
@@ -302,6 +330,23 @@ function BagOnTheHill({ packed }: { packed: GoBag['packed'] }) {
   )
 }
 
+function TopRow({ townId, children }: { townId: string | undefined; children: ReactNode }) {
+  const { t } = useLanguage()
+  return (
+    <div
+      className="flex items-center justify-between gap-2 px-4 large:flex-wrap"
+      style={{ paddingTop: 'max(12px, env(safe-area-inset-top, 0px))' }}
+    >
+      {townId ? (
+        <TownSelect townId={townId} onChange={setHomeTown} label={t('home.town.label')} />
+      ) : (
+        <span />
+      )}
+      <div className="flex shrink-0 gap-2">{children}</div>
+    </div>
+  )
+}
+
 export function TownStatusScene({
   now,
   checkedAt,
@@ -321,7 +366,6 @@ export function TownStatusScene({
   gifts: readonly TownGift[]
   out: WayOut | null
 }) {
-  const { t } = useLanguage()
   usePageTitle('')
   const isCalm = isCalmStatus(status)
   const sky = skyFor(status, now)
@@ -343,20 +387,10 @@ export function TownStatusScene({
             isFlooded={active.some(({ reportType }) => reportType === 'flood')}
           />
         </div>
-        <div
-          className="flex items-center justify-between gap-2 px-4 large:flex-wrap"
-          style={{ paddingTop: 'max(12px, env(safe-area-inset-top, 0px))' }}
-        >
-          {townId ? (
-            <TownSelect townId={townId} onChange={setHomeTown} label={t('home.town.label')} />
-          ) : (
-            <span />
-          )}
-          <div className="flex shrink-0 gap-2">
-            <ShareTown status={status} place={place} now={now} checkedAt={checkedAt} />
-            <AlertsBell unreadCount={unreadAlertCount} />
-          </div>
-        </div>
+        <TopRow townId={townId}>
+          <ShareTown status={status} place={place} now={now} checkedAt={checkedAt} />
+          <AlertsBell unreadCount={unreadAlertCount} />
+        </TopRow>
         <StatusBubble
           status={status}
           place={place}
@@ -365,22 +399,17 @@ export function TownStatusScene({
           hasBag={hasBag}
           out={out}
         />
-        <div
-          className={`flex items-end justify-end pr-4 ${
-            // The picture makes room for the way out.
-            out
-              ? 'mt-1 min-h-[72px]'
-              : 'mt-3 min-h-[190px] short:mt-1 short:min-h-[104px] large:min-h-0 large:pt-4'
-          }`}
-        >
+        <div className={`flex items-end justify-end pr-4 ${out ? LOW_GROUND : GROUND}`}>
           {active.length > 0 ? <LivePins incidents={active} place={place} /> : null}
           {isCalm && hasBag ? <BagOnTheHill packed={packed} /> : null}
           <div className="shrink-0 large:hidden">
-            {out ? (
-              <Bantay mood="alarm" className="block h-16 w-auto" sky={sky} hasBag={hasBag} />
-            ) : (
-              <PettableBantay mood={moodFor(status)} isCalm={isCalm} sky={sky} hasBag={hasBag} />
-            )}
+            <PettableBantay
+              mood={moodFor(status)}
+              isCalm={isCalm}
+              isSmall={out !== null}
+              sky={sky}
+              hasBag={hasBag}
+            />
           </div>
         </div>
       </header>

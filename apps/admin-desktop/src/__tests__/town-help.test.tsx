@@ -131,3 +131,21 @@ it('asks after some hours whether a place is still open, and says so again with 
     old,
   )
 })
+
+it('asks before the only open place closes, and keeps the list still', async () => {
+  const user = userEvent.setup()
+  const school: Shelter = { ...gym, id: 's', name: 'School', state: 'full' }
+  info = { ...info, shelters: [{ ...gym, state: 'open', updatedAt: Date.now() }, school] }
+  const { rerender } = render(page('shelters'))
+  await user.click(button('Close it: Daet Gym'))
+  expect(changeTownHelp).not.toHaveBeenCalled()
+  const dialog = within(screen.getByRole('dialog', { name: /only open place in Daet/ }))
+  await user.click(dialog.getByRole('button', { name: 'Yes, close it' }))
+  expect(changeTownHelp).toHaveBeenCalledOnce()
+  expect(await screen.findByText(/^Daet Gym: everybody sees that it is not open/)).toBeVisible()
+
+  info = { ...info, shelters: [{ ...school, state: 'open' }, gym] }
+  rerender(page('shelters'))
+  const names = screen.getAllByRole('listitem').map((item) => item.textContent)
+  expect(names[0]).toContain('Daet Gym')
+})

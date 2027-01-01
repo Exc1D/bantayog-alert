@@ -122,6 +122,42 @@ function WhereToGo({
   return isFirst ? <div className="px-4 pt-5">{places}</div> : places
 }
 
+function EmergencyCards({
+  townId,
+  out,
+  bag,
+}: {
+  townId: string | undefined
+  out: WayOut | null
+  bag: GoBag
+}) {
+  return (
+    <>
+      <WhereToGo townId={townId} out={out} isFirst={false} />
+      <GoBagCard bag={bag} isEmergency />
+    </>
+  )
+}
+
+/** What changed while the phone was in the pocket. */
+function SinceLastTime({
+  earlier,
+  reports,
+  now,
+}: {
+  earlier: AlertDoc | null
+  reports: ReturnType<typeof useHomeData>['reports']
+  now: number
+}) {
+  if (!earlier && reports.length === 0) return null
+  return (
+    <div className="grid grid-cols-1 gap-3 px-4 pt-4">
+      {earlier ? <EarlierAlertLink alert={earlier} now={now} /> : null}
+      <YourReportCard reports={reports} />
+    </div>
+  )
+}
+
 function HomeScreen({
   incidentResult,
   townId,
@@ -167,18 +203,12 @@ function HomeScreen({
           out={out}
         />
         <WhereToGo townId={townId} out={out} isFirst />
-        {(earlier && !out) || reports.length > 0 ? (
-          <div className="grid grid-cols-1 gap-3 px-4 pt-4">
-            {earlier && !out ? <EarlierAlertLink alert={earlier} now={now} /> : null}
-            <YourReportCard reports={reports} />
-          </div>
-        ) : null}
+        <SinceLastTime earlier={out ? null : earlier} reports={reports} now={now} />
         <QuickReport contact={contact} townId={townId} isEmergency={isEmergency}>
           <HappeningNow incidents={incidentResult.incidents} now={now} place={place} />
         </QuickReport>
         <div className="grid grid-cols-1 gap-5 px-4">
-          {isEmergency ? <WhereToGo townId={townId} out={out} isFirst={false} /> : null}
-          {isEmergency ? <GoBagCard bag={bag} isEmergency /> : null}
+          {isEmergency ? <EmergencyCards townId={townId} out={out} bag={bag} /> : null}
           <DoneThisWeek incidents={incidentResult.incidents} now={now} place={place} />
           {isEmergency ? null : <EverydayCards bag={bag} daily={daily} isPlayful={isPlayful} />}
           {earlier && out ? <EarlierAlertLink alert={earlier} now={now} /> : null}

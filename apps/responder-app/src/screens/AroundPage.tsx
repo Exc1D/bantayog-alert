@@ -30,7 +30,8 @@ interface Pin extends Place {
 /** What the province already made public, nearest first, and my own job. */
 export function AroundPage() {
   const navigate = useNavigate()
-  const { items, error, loading, savedAt, isUnknown } = usePublicFeed()
+  const feed = usePublicFeed()
+  const { items } = feed
   const { open } = useJobs()
   const townId = useTownNow()
   const help = useTownHelp(townId)
@@ -42,9 +43,8 @@ export function AroundPage() {
     if (hash === '#help') helpAt.current?.scrollIntoView()
   }, [hash, help.isKnown])
   const here = useMyPlace()
-  const now = useNow()
 
-  const seen = useMemo(() => {
+  const seen = useMemo<Seen[]>(() => {
     const far = (item: PublicFeedItem) =>
       here && item.publicLocation ? kmBetween(here, item.publicLocation) : null
     return items
@@ -85,6 +85,19 @@ export function AroundPage() {
       <div ref={helpAt} className={styles.part}>
         <TownHelp townId={townId} help={help} here={here} />
       </div>
+      <Confirmed feed={feed} seen={seen} />
+    </Frame>
+  )
+}
+
+type Seen = PublicFeedItem & { km: number | null }
+
+/** What the office said before, when there is no line now. Nothing heard is not "none". */
+function Confirmed({ feed, seen }: { feed: ReturnType<typeof usePublicFeed>; seen: Seen[] }) {
+  const { error, loading, savedAt, isUnknown } = feed
+  const now = useNow()
+  return (
+    <>
       <h2>{t('Confirmed emergencies')}</h2>
       {savedAt !== null && (
         <p className={styles.soft}>
@@ -125,7 +138,7 @@ export function AroundPage() {
           </li>
         ))}
       </ul>
-    </Frame>
+    </>
   )
 }
 

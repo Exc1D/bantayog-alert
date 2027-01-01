@@ -35,24 +35,74 @@ const STATE: Record<ShelterState, { label: string; tone: Tone; meaning: string }
 }
 const STATES: ShelterState[] = ['ready', 'open', 'full']
 
+const DONE: Record<ShelterState, string> = {
+  open: 'everybody sees that it is open.',
+  full: 'everybody sees that it is full.',
+  ready: 'everybody sees that it is not open.',
+}
+
+interface Next {
+  to: ShelterState
+  label: string
+}
+
 /** What an office presses next, in the middle of a storm. */
-const NEXT: Record<ShelterState, { to: ShelterState; label: string; done: string }[]> = {
-  ready: [{ to: 'open', label: 'Open it', done: 'Everybody sees that it is open.' }],
+const NEXT: Record<ShelterState, Next[]> = {
+  ready: [{ to: 'open', label: 'Open it' }],
   open: [
-    { to: 'full', label: 'It is full', done: 'Everybody sees that it is full.' },
-    { to: 'ready', label: 'Close it', done: 'Everybody sees that it is not open.' },
+    { to: 'full', label: 'It is full' },
+    { to: 'ready', label: 'Close it' },
   ],
   full: [
-    { to: 'open', label: 'There is room again', done: 'Everybody sees that it is open.' },
-    { to: 'ready', label: 'Close it', done: 'Everybody sees that it is not open.' },
+    { to: 'open', label: 'There is room again' },
+    { to: 'ready', label: 'Close it' },
   ],
 }
 
 /** After a night, phones say "was open": somebody has to say again that it still is. */
 const ASK_AGAIN_MS = 6 * 3_600_000
-const STILL: (typeof NEXT)['open'] = [
-  { to: 'open', label: 'It is still open', done: 'Everybody sees that it is still open.' },
-]
+const STILL: Next = { to: 'open', label: 'It is still open' }
+
+/** Nobody may press the button of another place because the list has just moved. */
+function useSameOrder(shelters: Shelter[]): Shelter[] {
+  const [order, setOrder] = useState(() => shelters.map(({ id }) => id))
+  const added = shelters.map(({ id }) => id).filter((id) => !order.includes(id))
+  if (added.length > 0) setOrder([...order, ...added])
+  return [...shelters].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id))
+}
+
+/** People on the road would find no open door in the whole town. */
+function LastOpenDialog({
+  shelter,
+  townId,
+  to,
+  onYes,
+  onClose,
+}: {
+  shelter: Shelter
+  townId: string
+  to: ShelterState
+  onYes: () => void
+  onClose: () => void
+}) {
+  return (
+    <Dialog
+      title={`${shelter.name} is the only open place in ${townName(townId)}`}
+      onClose={onClose}
+    >
+      <p className="text-soft">
+        After this, no place in {townName(townId)} is open. People who have to leave their home are
+        told to call the office. Open another place first, if you can.
+      </p>
+      <DialogButtons>
+        <Button onClick={onClose}>Keep it open</Button>
+        <Button look="stop" onClick={onYes}>
+          {to === 'full' ? 'Yes, it is full' : 'Yes, close it'}
+        </Button>
+      </DialogButtons>
+    </Dialog>
+  )
+}
 
 const inputOf = ({ id: _, updatedAt: __, ...input }: Shelter): ShelterInput => input
 
@@ -236,10 +286,12 @@ function ShelterDialog({ townId, shelters, editing, onClose }: EditingProps) {
 function ShelterRow({
   shelter,
   townId,
+  isLastOpen,
   onEdit,
 }: {
   shelter: Shelter
   townId: string
+  isLastOpen: boolean
   onEdit: () => void
 }) {
   const now = useNow(60_000)
@@ -248,6 +300,18 @@ function ShelterRow({
   const isOld = state === 'open' && now - updatedAt > ASK_AGAIN_MS
   // The same place on the screen may just have become another button.
   const [paused, accept] = usePaused(isOld ? 'old' : state)
+  const [asking, setAsking] = useState<ShelterState>()
+  const close = useCallback(() => {
+    setAsking(undefined)
+  }, [])
+  const change = (to: ShelterState) => {
+    if (to !== state) accept(to)
+    const entry = { ...inputOf(shelter), state: to }
+    void run(
+      () => changeTownHelp(townId, { list: 'shelters', entry }, shelter),
+      `${name}: ${DONE[to]}`,
+    )
+  }
   return (
     <li className="rounded-xl border border-line bg-panel p-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -267,7 +331,7 @@ function ShelterRow({
         )}
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
-        {[...(isOld ? STILL : []), ...NEXT[state]].map(({ to, label, done }, i) => (
+        {[...(isOld ? [STILL] : []), ...NEXT[state]].map(({ to, label }, i) => (
           <Button
             key={to}
             look={(state === 'ready' || isOld) && i === 0 ? 'act' : 'plain'}
@@ -275,9 +339,8 @@ function ShelterRow({
             paused={paused}
             aria-label={`${label}: ${name}`}
             onClick={() => {
-              if (to !== state) accept(to)
-              const entry = { ...inputOf(shelter), state: to }
-              void run(() => changeTownHelp(townId, { list: 'shelters', entry }, shelter), done)
+              if (isLastOpen && to !== 'open') setAsking(to)
+              else change(to)
             }}
           >
             {label}
@@ -287,6 +350,15 @@ function ShelterRow({
           Change
         </Button>
       </div>
+      {asking && isLastOpen && (
+        <LastOpenDialog
+          {...{ shelter, townId, to: asking, onClose: close }}
+          onYes={() => {
+            close()
+            change(asking)
+          }}
+        />
+      )}
     </li>
   )
 }
@@ -313,11 +385,14 @@ function ShelterList({
   townId: string
   onEdit: (shelter: Shelter) => void
 }) {
+  const sorted = useSameOrder(shelters)
+  const open = shelters.filter(({ state }) => state === 'open')
   if (shelters.length === 0) return <NoShelters />
   return (
     <ul className="space-y-3">
-      {shelters.map((shelter) => (
+      {sorted.map((shelter) => (
         <ShelterRow
+          isLastOpen={open.length === 1 && open[0] === shelter}
           key={shelter.id}
           shelter={shelter}
           townId={townId}
