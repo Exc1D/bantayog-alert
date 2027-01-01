@@ -133,6 +133,11 @@ Three levels, each with everything its job needs and nothing it cannot use:
   `markHandled`, `separateReport`, `createUser`, `updateAccount`, `saveAgency`, `reinstateUser`, `logCall`,
   `correctIncident`, `updateTeam`, `endAlert`, `incidentHistory`, `setIncidentPlace` and
   `officeSeen`.
+- A paused admin is refused by the Firestore rules at once: `isMuniAdmin`,
+  `isAgencyAdmin` and `isSuperadmin` look at `active_accounts`. An admin without
+  that record sees nothing, so check that every admin has one before these rules go
+  out. Live locations (Realtime Database) and photos (Storage) still trust the
+  sign-in, which lasts up to an hour.
 - The responder app must go out first: it says "Someone else is going" to a person
   who was replaced. The old one does not know `superseded` and would not tell
   them to stop.

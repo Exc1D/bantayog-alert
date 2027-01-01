@@ -24,9 +24,9 @@ service cloud.firestore {
         ? request.auth.token.permittedMunicipalityIds : [];
     }
     function isResponder()  { return isAuthed() && role() == 'responder'; }
-    function isMuniAdmin()  { return isAuthed() && role() == 'municipal_admin'; }
-    function isAgencyAdmin(){ return isAuthed() && role() == 'agency_admin'; }
-    function isSuperadmin() { return isAuthed() && role() == 'provincial_superadmin'; }
+    function isMuniAdmin()  { return isAuthed() && role() == 'municipal_admin' && isActivePrivileged(); }
+    function isAgencyAdmin(){ return isAuthed() && role() == 'agency_admin' && isActivePrivileged(); }
+    function isSuperadmin() { return isAuthed() && role() == 'provincial_superadmin' && isActivePrivileged(); }
     function isActivePrivileged() {
       return exists(/databases/$(database)/documents/active_accounts/$(uid()))
           && get(/databases/$(database)/documents/active_accounts/$(uid()))
