@@ -125,6 +125,9 @@ function Who({ responder, place }: { responder: Responder; place: Place }) {
       <p className="text-[14px] text-soft">
         {[code, town, ...responder.skills].filter(Boolean).join(' · ')}
       </p>
+      {responder.isNew && place === 'off' && (
+        <p className="mt-0.5 text-[14px] text-warn">Has not used the app yet.</p>
+      )}
       {place === 'ready' && !responder.canReceiveAlerts && (
         <p className="mt-0.5 text-[14px] text-warn">
           Their phone has no alerts turned on. Call them when you send them.

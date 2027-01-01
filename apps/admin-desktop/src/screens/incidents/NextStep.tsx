@@ -41,6 +41,7 @@ import {
 } from '../../lib/words'
 import { Button, Tag, TextArea, Tick, type Tone } from '../../ui/ui'
 import { useAction } from '../../ui/Notices'
+import { NobodyThere } from './AgencyLine'
 import { CallResponder, CallSilent } from './CallResponder'
 import { ChooseTeam, useChoices } from './ChooseTeam'
 import type { Ask } from './IncidentWindow'
@@ -136,6 +137,9 @@ function AskedAgencies({ incidentId, teams }: { incidentId: string; teams: Team[
             )}
             {request.declinedReason && (
               <span className="text-soft">“{request.declinedReason}”</span>
+            )}
+            {requestState(request, now) === 'pending' && (
+              <NobodyThere agencyId={request.agencyId} />
             )}
           </li>
         )

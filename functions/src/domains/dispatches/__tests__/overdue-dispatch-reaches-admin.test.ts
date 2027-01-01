@@ -82,6 +82,7 @@ async function createResponder(db: any, uid: string, phone: string, agencyId = '
     },
     now: at(start),
   })
+  await goOnDuty(db, uid)
 }
 
 // What the responder app saves once the responder allows notifications.
@@ -90,6 +91,11 @@ async function allowAlerts(db: any, uid: string) {
     .collection('responders')
     .doc(uid)
     .update({ fcmTokens: [`phone-${uid}`], hasFcmToken: true })
+}
+
+// A new account is off duty until somebody says that they can be sent.
+async function goOnDuty(db: any, uid: string) {
+  await db.collection('responders').doc(uid).update({ availabilityStatus: 'available' })
 }
 
 async function dispatchNewReport(db: any, responderUid: string): Promise<string> {

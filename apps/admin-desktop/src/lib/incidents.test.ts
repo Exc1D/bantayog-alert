@@ -329,6 +329,14 @@ describe('reading what the server stored', () => {
     expect(toResponder('x', {}).name).toBe('Unnamed responder')
   })
 
+  it('knows an account that nobody has used yet', () => {
+    const made = { createdAt: NOW, updatedAt: NOW }
+    expect(toResponder('x', made).isNew).toBe(true)
+    expect(toResponder('x', { ...made, updatedAt: NOW + 1 }).isNew).toBeUndefined()
+    expect(toResponder('x', { ...made, hasFcmToken: true }).isNew).toBeUndefined()
+    expect(toResponder('x', {}).isNew).toBeUndefined()
+  })
+
   it('calls a request nobody answered in time expired', () => {
     const request = {
       id: 'q',

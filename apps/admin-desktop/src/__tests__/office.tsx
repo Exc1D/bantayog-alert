@@ -101,6 +101,8 @@ export function live(
       | 'sos'
       | 'stale'
       | 'townsSeen'
+      | 'agenciesSeen'
+      | 'agencies'
       | 'ready'
       | 'line'
     >
@@ -116,6 +118,8 @@ export function live(
     ready: true,
     line: { heardAt: Date.now(), down: false },
     townsSeen: { daet: Date.now(), labo: Date.now() },
+    agenciesSeen: { bfp: Date.now(), pnp: Date.now() },
+    agencies: AGENCIES,
     ...data,
     teams,
     responders,
@@ -128,7 +132,6 @@ export function live(
     }),
     teamsOn: (id) => teams.filter((one) => one.incidentId === id),
     responder: (uid) => responders.find((one) => one.uid === uid),
-    agencies: AGENCIES,
   }
 }
 

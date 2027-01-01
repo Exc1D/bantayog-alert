@@ -357,4 +357,18 @@ describe('agencies', () => {
     await save({ agencyId: 'bfp-daet', displayName: 'Daet Fire Station', shortCode: 'BFP' })
     expect(await read('agencies/bfp-daet')).toMatchObject({ displayName: 'Daet Fire Station' })
   })
+
+  test('keeps the number of the office until somebody empties it', async () => {
+    const what = { agencyId: 'bfp-daet', displayName: 'BFP Daet', shortCode: 'BFP' as const }
+    const phone = async (contactPhone?: string) => {
+      await saveAgencyCore(db, {
+        ...{ ...what, actor: province, ...key() },
+        ...(contactPhone !== undefined && { contactPhone }),
+      })
+      return (await read('agencies/bfp-daet'))?.contactPhone as unknown
+    }
+    expect(await phone('(054) 721-0911')).toBe('(054) 721-0911')
+    expect(await phone()).toBe('(054) 721-0911')
+    expect(await phone('')).toBeUndefined()
+  })
 })

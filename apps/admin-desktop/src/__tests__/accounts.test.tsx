@@ -211,12 +211,16 @@ describe('the offices, for the province', () => {
     await user.selectOptions(screen.getByLabelText('Kind of agency'), 'BFP')
     await user.selectOptions(screen.getByLabelText('Where it works'), 'labo')
     await user.type(screen.getByLabelText(/^Name/), 'BFP Labo')
+    await user.type(screen.getByLabelText(/^Phone number/), '721')
+    expect(screen.getByText(/Write the full phone number/)).toBeVisible()
+    await user.type(screen.getByLabelText(/^Phone number/), ' 0911 054')
     await user.click(await button('Save'))
     await waitFor(() => {
       expect(sent('saveAgency')).toMatchObject({
         displayName: 'BFP Labo',
         shortCode: 'BFP',
         municipalityId: 'labo',
+        contactPhone: '721 0911 054',
       })
     })
   })

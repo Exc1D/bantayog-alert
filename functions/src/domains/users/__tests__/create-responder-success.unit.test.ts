@@ -89,7 +89,7 @@ describe('createResponderCore jurisdiction guard success paths', () => {
     await expect(createResponderCore(db, baseDeps({ municipalityId: 'daet' }))).resolves.toEqual({
       uid: 'responder-uid',
       agencyId: 'bfp-daet',
-      availabilityStatus: 'available',
+      availabilityStatus: 'off_duty',
     })
 
     expect(mocks.adminAuth.setCustomUserClaims).toHaveBeenCalledWith(
@@ -120,7 +120,7 @@ describe('createResponderCore jurisdiction guard success paths', () => {
     ).resolves.toEqual({
       uid: 'responder-uid',
       agencyId: 'bfp-daet',
-      availabilityStatus: 'available',
+      availabilityStatus: 'off_duty',
     })
 
     expect(mocks.adminAuth.setCustomUserClaims).toHaveBeenCalledWith(

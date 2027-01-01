@@ -125,6 +125,8 @@ export interface Responder {
   /** Switched off by an admin, who can switch it on again. */
   paused: boolean
   canReceiveAlerts: boolean
+  /** The account was made, and nobody has used the app with it. */
+  isNew?: true
   lastSeenAt: number
   phone?: string
   /** They sign in with it. */
@@ -141,6 +143,8 @@ export interface Agency {
   id: string
   name: string
   code: string
+  /** The office's own number. Everybody who signed in can read it. */
+  phone?: string
 }
 
 export interface HelpRequest {
@@ -382,9 +386,17 @@ export function toTeam(dispatchId: string, doc: Record<string, unknown>): Team {
   }
 }
 
+/** Nothing was ever changed in it, and no phone is connected. */
+const isUnused = (doc: Record<string, unknown>, hasPhone: boolean) =>
+  !hasPhone &&
+  toMillis(doc.createdAt) > 0 &&
+  toMillis(doc.updatedAt) <= toMillis(doc.createdAt) &&
+  Math.max(toMillis(doc.lastSeenAt), toMillis(doc.lastTelemetryAt)) === 0
+
 export function toResponder(uid: string, doc: Record<string, unknown>): Responder {
   const status = text(doc.availabilityStatus)
   const tokens = doc.fcmTokens
+  const canReceiveAlerts = doc.hasFcmToken === true || (Array.isArray(tokens) && tokens.length > 0)
   const phone = text(doc.phone)
   const email = text(doc.email)
   const ask = toAsk(doc.ask)
@@ -398,7 +410,8 @@ export function toResponder(uid: string, doc: Record<string, unknown>): Responde
       status === 'available' ? 'available' : status === 'off_duty' ? 'off_duty' : 'busy',
     active: text(doc.accountStatus) === 'active',
     paused: text(doc.accountStatus) === 'suspended',
-    canReceiveAlerts: doc.hasFcmToken === true || (Array.isArray(tokens) && tokens.length > 0),
+    canReceiveAlerts,
+    ...(isUnused(doc, canReceiveAlerts) && { isNew: true as const }),
     lastSeenAt: Math.max(
       toMillis(doc.lastSeenAt),
       toMillis(doc.lastTelemetryAt),

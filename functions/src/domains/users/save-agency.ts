@@ -1,6 +1,11 @@
-import type { Firestore } from 'firebase-admin/firestore'
+import { FieldValue, type Firestore } from 'firebase-admin/firestore'
 import { z } from 'zod'
-import { BantayogError, BantayogErrorCode, agencyDocSchema } from '@bantayog/shared-validators'
+import {
+  BantayogError,
+  BantayogErrorCode,
+  agencyDocSchema,
+  mdrrmoHotlineSchema,
+} from '@bantayog/shared-validators'
 import { adminCallable, onceForAdmin, type AdminDeps } from '../shared/admin-callable.js'
 
 const schema = z
@@ -11,6 +16,8 @@ const schema = z
     shortCode: agencyDocSchema.shape.shortCode,
     /** Left out when it works in the whole province. */
     municipalityId: z.string().min(1).max(128).optional(),
+    /** The office's own number. Empty takes it away, left out keeps what is there. */
+    contactPhone: z.union([z.literal(''), mdrrmoHotlineSchema]).optional(),
     idempotencyKey: z.uuid(),
   })
   .strict()
@@ -36,7 +43,7 @@ export async function saveAgencyCore(
   deps: AdminDeps<z.infer<typeof schema>>,
 ): Promise<{ agencyId: string }> {
   return onceForAdmin(db, 'saveAgency', deps, async () => {
-    const { displayName, shortCode, municipalityId } = deps
+    const { displayName, shortCode, municipalityId, contactPhone } = deps
     const agencyId = deps.agencyId ?? newId(deps)
     const at = deps.now.toMillis()
     const ref = db.collection('agencies').doc(agencyId)
@@ -44,7 +51,10 @@ export async function saveAgencyCore(
       const { exists } = await tx.get(ref)
       if (deps.agencyId !== undefined) {
         if (!exists) throw new BantayogError(BantayogErrorCode.NOT_FOUND, 'Agency not found')
-        tx.update(ref, { displayName, shortCode, updatedAt: at })
+        tx.update(ref, {
+          ...{ displayName, shortCode, updatedAt: at },
+          ...(contactPhone !== undefined && { contactPhone: contactPhone || FieldValue.delete() }),
+        })
         return
       }
       if (exists) {
@@ -52,6 +62,7 @@ export async function saveAgencyCore(
       }
       tx.set(ref, {
         ...{ agencyId, displayName, shortCode },
+        ...(contactPhone && { contactPhone }),
         jurisdiction: municipalityId ? 'municipal' : 'provincial',
         schemaVersion: 1,
         createdAt: at,

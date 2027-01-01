@@ -1,22 +1,25 @@
 import { useEffect, useState } from 'react'
 import { callables } from '../services/callables'
-import type { Scope } from '../lib/scope'
 
 // Shorter than AT_DESK_MS, so an open app never looks like an empty desk.
 const EVERY_MS = 10 * 60_000
 
+export interface OfficesSeen {
+  /** Only the province gets these. */
+  towns: Record<string, number>
+  /** Only those who ask agencies for help get these. */
+  agencies: Record<string, number>
+}
+
 /**
- * Tells the server that someone is at this desk, and tells the province when
- * each town was last seen. Undefined until the answer is known, and while the
- * line is down: an old answer makes every office look empty.
+ * Tells the server that someone is at this desk, and hears when the others were
+ * last seen. Undefined until the answer is known, and while the line is down: an
+ * old answer makes every office look empty.
  */
-export function useOfficeSeen(
-  level: Scope['level'],
-  down: boolean,
-): Record<string, number> | undefined {
-  const [towns, setTowns] = useState<Record<string, number>>()
+export function useOfficeSeen(down: boolean): OfficesSeen | undefined {
+  const [seen, setSeen] = useState<OfficesSeen>()
   useEffect(() => {
-    if (level === 'agency' || down) return
+    if (down) return
     let last = 0
     let current = true
     const report = () => {
@@ -24,7 +27,7 @@ export function useOfficeSeen(
       last = Date.now()
       callables.officeSeen({}).then(
         (answer) => {
-          if (current) setTowns(answer.towns)
+          if (current) setSeen(answer)
         },
         (err: unknown) => {
           // Nothing depends on it. The next try is a minute away.
@@ -39,11 +42,11 @@ export function useOfficeSeen(
     document.addEventListener('visibilitychange', report)
     return () => {
       current = false
-      setTowns(undefined)
+      setSeen(undefined)
       clearTimeout(first)
       clearInterval(timer)
       document.removeEventListener('visibilitychange', report)
     }
-  }, [level, down])
-  return towns
+  }, [down])
+  return seen
 }
