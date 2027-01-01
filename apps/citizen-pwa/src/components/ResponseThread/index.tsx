@@ -7,7 +7,7 @@ import { useLanguage } from '../../hooks/useLanguage.js'
 import { useOnlineStatus } from '../../hooks/useOnlineStatus.js'
 import { useMyActiveReports } from '../../hooks/useMyActiveReports.js'
 import { markOfficeWordsSeen } from '../../lib/notice-seen.js'
-import { useReportHistory } from '../../hooks/useReportHistory.js'
+import { useReportHistory, type ReportStory } from '../../hooks/useReportHistory.js'
 import {
   getHazardTypePresentation,
   getOperationalStagePresentation,
@@ -291,6 +291,27 @@ function useMarkRead(report: MyReport) {
   }, [report])
 }
 
+/** What the office asks comes first. Else people come here to see how far it is. */
+function TalkAndProgress({
+  report,
+  story,
+  stages,
+}: {
+  report: MyReport
+  story: ReportStory
+  stages: TrackingStage[]
+}) {
+  const talk = canTalk(report) ? <Talk report={report} story={story} /> : null
+  const isAsked = asksIfSolved(report) || story.talk.some(({ from }) => from === 'office')
+  return (
+    <>
+      {isAsked ? talk : null}
+      <Progress stages={stages} since={report.lastStatusAt ?? report.submittedAt} />
+      {isAsked ? null : talk}
+    </>
+  )
+}
+
 function Followed({ report }: { report: MyReport }) {
   const { language, t } = useLanguage()
   const navigate = useNavigate()
@@ -306,9 +327,6 @@ function Followed({ report }: { report: MyReport }) {
   })
 
   const isOver = ADVICE_ENDS.has(report.status)
-  const talk = canTalk(report) ? <Talk report={report} story={story} /> : null
-  // Nobody came here to write, unless somebody asked.
-  const isTalking = story.talk.length > 0 || asksIfSolved(report)
   const timeline = buildTrackingTimeline(report, story.history)
   const hazard = t(getHazardTypePresentation(report.reportType).labelKey)
 
@@ -340,9 +358,7 @@ function Followed({ report }: { report: MyReport }) {
         </SceneHeader>
         <div className="grid grid-cols-1 gap-7 px-4 pt-5">
           {isOver ? null : <CallForHelp />}
-          {isTalking ? talk : null}
-          <Progress stages={timeline.stages} since={report.lastStatusAt ?? report.submittedAt} />
-          {isTalking ? null : talk}
+          <TalkAndProgress report={report} story={story} stages={timeline.stages} />
           {isOver ? null : <WhileYouWait reportType={report.reportType} />}
           <DatedUpdates events={timeline.events} />
           {canWithdraw(report) ? (
