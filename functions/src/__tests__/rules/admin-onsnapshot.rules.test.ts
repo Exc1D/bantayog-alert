@@ -9,6 +9,7 @@ import {
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { setDoc, doc } from 'firebase/firestore'
+import { seedActiveAccount } from '../helpers/seed-factories.js'
 import type { Firestore } from 'firebase-admin/firestore'
 
 const FIRESTORE_RULES_PATH = resolve(process.cwd(), '../infra/firebase/firestore.rules')
@@ -81,6 +82,7 @@ describe('admin muni-scoped onSnapshot queue', () => {
           schemaVersion: 1,
         })
       })
+      await seedActiveAccount(testEnv!, { uid: 'admin-1', role: 'municipal_admin' })
 
       const adminDb = testEnv!
         .authenticatedContext('admin-1', {

@@ -92,6 +92,8 @@ describe('subscribeAlerts', () => {
               publishedAt: 1,
               affectedMunicipalityIds: ['daet'],
               effectiveUntil: 99,
+              endedAt: 99,
+              endMessage: 'You can go home.',
             }),
           },
         ],
@@ -112,6 +114,7 @@ describe('subscribeAlerts', () => {
         publishedBy: 'admin-1',
         municipalityIds: ['daet'],
         endsAt: 99,
+        overNote: 'You can go home.',
       },
     ])
   })

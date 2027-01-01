@@ -3,7 +3,6 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
   adminAuth: {
-    getUserByPhoneNumber: vi.fn(),
     createUser: vi.fn(),
     setCustomUserClaims: vi.fn(),
     deleteUser: vi.fn(),
@@ -43,6 +42,7 @@ import { createResponderCore } from '../create-responder.js'
 function baseDeps(overrides: Partial<Parameters<typeof createResponderCore>[1]> = {}) {
   return {
     displayName: 'Test Responder',
+    email: 'responder@example.com',
     phone: '+639171234567',
     agencyId: 'bfp-daet',
     idempotencyKey: crypto.randomUUID(),
@@ -67,6 +67,7 @@ function makeDb() {
       doc: vi.fn((id?: string) => ({
         id: id ?? collectionName + '-auto-id',
         path: collectionName + '/' + (id ?? 'auto-id'),
+        get: () => Promise.resolve({ exists: true }),
       })),
     })),
     runTransaction: vi.fn(async (op: (txArg: typeof tx) => unknown) => await op(tx)),
@@ -77,7 +78,6 @@ function makeDb() {
 describe('createResponderCore jurisdiction guard success paths', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mocks.adminAuth.getUserByPhoneNumber.mockRejectedValue({ code: 'auth/user-not-found' })
     mocks.adminAuth.createUser.mockResolvedValue({ uid: 'responder-uid' })
     mocks.adminAuth.setCustomUserClaims.mockResolvedValue(undefined)
     mocks.adminAuth.deleteUser.mockResolvedValue(undefined)

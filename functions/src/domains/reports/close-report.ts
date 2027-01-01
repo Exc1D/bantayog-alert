@@ -9,6 +9,7 @@ import {
   type ReportStatus,
 } from '@bantayog/shared-validators'
 import { adminDb } from '../../admin-init.js'
+import { requireActiveAccount } from '../shared/active-account.js'
 import { withIdempotency } from '../../idempotency/guard.js'
 import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
 import { bantayogErrorToHttps } from '../shared/https-error.js'
@@ -229,6 +230,7 @@ export const closeReport = onCall(
       throw new HttpsError('permission-denied', 'municipalityId missing from token claims')
     }
 
+    await requireActiveAccount(adminDb, req.auth.uid)
     const parsed = closeReportRequestSchema.safeParse(req.data)
     if (!parsed.success) throw new HttpsError('invalid-argument', 'malformed payload')
 

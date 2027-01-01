@@ -1,8 +1,24 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 
 // fallow-ignore-next-line code-duplication
-const { adminDbMock, setCustomUserClaimsMock, revokeRefreshTokensMock } = vi.hoisted(() => ({
-  adminDbMock: { collection: vi.fn(), runTransaction: vi.fn() },
+const {
+  adminDbMock,
+  getUserMock,
+  updateUserMock,
+  setCustomUserClaimsMock,
+  revokeRefreshTokensMock,
+} = vi.hoisted(() => ({
+  adminDbMock: {
+    collection: vi.fn(),
+    runTransaction: vi.fn(),
+    batch: () => ({ set: vi.fn(), commit: () => Promise.resolve() }),
+  },
+  getUserMock: vi.fn(() =>
+    Promise.resolve({
+      customClaims: { role: 'responder', agencyId: 'bfp-daet', municipalityId: 'daet' },
+    }),
+  ),
+  updateUserMock: vi.fn(() => Promise.resolve()),
   setCustomUserClaimsMock: vi.fn(),
   revokeRefreshTokensMock: vi.fn(),
 }))
@@ -11,6 +27,8 @@ const { adminDbMock, setCustomUserClaimsMock, revokeRefreshTokensMock } = vi.hoi
 vi.mock('../../../admin-init.js', () => ({
   // fallow-ignore-next-line code-duplication
   adminAuth: {
+    getUser: getUserMock,
+    updateUser: updateUserMock,
     setCustomUserClaims: setCustomUserClaimsMock,
     revokeRefreshTokens: revokeRefreshTokensMock,
   },
@@ -66,7 +84,6 @@ interface ResponderDoc {
   agencyId?: string
   accountStatus?: string
   municipalityId?: string | null
-  mfaEnrolled?: unknown
 }
 
 function mockDb(responder: ResponderDoc | undefined) {
@@ -92,7 +109,12 @@ function mockDb(responder: ResponderDoc | undefined) {
   const db = {
     collection: vi.fn((name: string) => ({
       doc: vi.fn((id: string) =>
-        name === 'responders' && id === 'responder-1' ? responderDoc : { path: `${name}/${id}` },
+        name === 'responders' && id === 'responder-1'
+          ? responderDoc
+          : {
+              path: `${name}/${id}`,
+              get: () => Promise.resolve({ data: () => ({ accountStatus: 'active' }) }),
+            },
       ),
     })),
     runTransaction: vi.fn(async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx)),
@@ -113,7 +135,6 @@ describe('suspendResponder Auth propagation', () => {
       agencyId: 'bfp-daet',
       municipalityId: 'daet',
       accountStatus: 'active',
-      mfaEnrolled: true,
     })
     adminDbMock.collection.mockImplementation(db.collection)
     adminDbMock.runTransaction.mockImplementation(db.runTransaction)
@@ -149,45 +170,10 @@ describe('suspendResponder Auth propagation', () => {
       accountStatus: 'suspended',
       agencyId: 'bfp-daet',
       municipalityId: 'daet',
-      permittedMunicipalityIds: ['daet'],
-      mfaEnrolled: true,
       lastClaimIssuedAt: 1765000000000,
     })
+    expect(updateUserMock).toHaveBeenCalledWith('responder-1', { disabled: true })
     expect(revokeRefreshTokensMock).toHaveBeenCalledWith('responder-1')
-  })
-
-  it('coerces malformed MFA enrollment values to false in Auth claims', async () => {
-    const { db } = mockDb({
-      agencyId: 'bfp-daet',
-      municipalityId: 'daet',
-      accountStatus: 'active',
-      mfaEnrolled: 'false',
-    })
-    adminDbMock.collection.mockImplementation(db.collection)
-    adminDbMock.runTransaction.mockImplementation(db.runTransaction)
-
-    await suspendResponder(
-      {
-        auth: {
-          uid: 'admin-1',
-          token: {
-            role: 'agency_admin',
-            agencyId: 'bfp-daet',
-            accountStatus: 'active',
-          },
-        },
-        data: {
-          uid: 'responder-1',
-          idempotencyKey: '550e8400-e29b-41d4-a716-446655440001',
-        },
-      } as never,
-      {} as never,
-    )
-
-    expect(setCustomUserClaimsMock).toHaveBeenCalledWith(
-      'responder-1',
-      expect.objectContaining({ mfaEnrolled: false }),
-    )
   })
 })
 

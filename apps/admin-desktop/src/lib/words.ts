@@ -223,7 +223,7 @@ export const whereLine = (place: Parameters<typeof placeLine>[0]) =>
 /** Why the pin cannot be trusted, in the words of whoever has to decide. */
 export const PLACE_DOUBT = {
   caller: 'The caller is not with them. The pin shows where the caller is.',
-  town: 'The caller is not there. The pin is only the middle of the town.',
+  town: 'Nobody showed the place on the map. The pin is only the middle of the town.',
   disputed: 'The callers mean different places, and we do not know yet who is right.',
 }
 
@@ -315,7 +315,12 @@ const FAILURES: [RegExp, string][] = [
   [/already withdrawn|request is withdrawn/i, 'The town took this request back.'],
   [/ran out of time|expired/i, 'This request ran out of time. The town has to ask again.'],
   [/not one of yours|not your|not in your|not for your/i, 'This is outside your area.'],
-  [/already exists|phone/i, 'This phone number already belongs to an account.'],
+  [/email already has/i, 'This email already belongs to an account. Use another one.'],
+  [/invalid email/i, 'This is not a whole email address.'],
+  [/agency is already there/i, 'This agency is already there. Look in the list.'],
+  [/agency not found/i, 'This agency is not in the list any more.'],
+  [/your own account/i, 'You cannot do this to your own account. Ask another provincial admin.'],
+  [/mfa_required/i, 'This needs a sign-in code. Press “Set it up” at the top of the page.'],
   [/cannot (advance|dispatch|cancel|escalate)|only valid|is already/i, CHANGED],
   [/rate|resource.?exhausted/i, 'Too many at once. Wait a minute and try again.'],
 ]

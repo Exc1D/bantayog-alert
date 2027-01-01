@@ -92,6 +92,35 @@ Three levels, each with everything its job needs and nothing it cannot use:
 - A report whose `report_ops` record has not arrived has no danger level, no pin and
   cannot be joined. It can be sent to.
 
+### Accounts
+
+- Everyone an office adds signs in with an email. Firebase sends them a link to
+  choose their own password, so no admin ever knows one, and it costs nothing. The
+  phone number is only for calling: the same person may use it for the citizen app,
+  and Firebase allows a number on one sign-in only.
+- A town and an agency manage their own responders. The province manages everybody,
+  adds office accounts and agencies, and is the only one who moves people to another
+  town (`updateAccount`, `saveAgency`, the Offices page).
+- Nobody can pause, remove or reset their own account.
+- `active_accounts` decides who has access now. A token that was given out before a
+  pause stays good for up to an hour, so `adminCallable` reads this record too.
+- Warning the public needs a sign-in with a code (TOTP). The app keeps asking an
+  admin to set it up and never blocks: in an emergency they must still send help.
+  It is set up by scanning, and "They lost their phone" takes it off.
+
+### What the office can do for others
+
+- Whoever calls, walks in or speaks on the radio gets the same incident as the
+  citizen app makes (`logCall`), and a team without signal is moved along by the
+  office (`updateTeam`). The history says who wrote it down.
+- A town or the province corrects what an incident is (`correctIncident`). Every
+  copy changes, and whoever is going gets a message.
+- A warning can be ended (`endAlert`). Phones ring once more with what to do now. A
+  warning for several towns is ended by the province.
+- Every warning still rings every phone that has alerts on, and names its towns in
+  the title. Ringing only the towns it is for means that the phone tells us its
+  town, and the citizen app says that it never does.
+
 ## Consequences
 
 - One rule on the server (`functions/src/domains/dispatches/dispatch-scope.ts`)
@@ -101,8 +130,14 @@ Three levels, each with everything its job needs and nothing it cannot use:
   `apps/admin-desktop/src/lib/troubles.ts` what counts as a problem and what rings.
 - Functions must be deployed before the admin app: the app calls
   `requestAgencyHelp`, `declineAgencyHelp`, `withdrawAgencyHelp`, `reinstateResponder`, `answerSos`,
-  `markHandled`, `separateReport`, `incidentHistory`, `setIncidentPlace` and
+  `markHandled`, `separateReport`, `createUser`, `updateAccount`, `saveAgency`, `reinstateUser`, `logCall`,
+  `correctIncident`, `updateTeam`, `endAlert`, `incidentHistory`, `setIncidentPlace` and
   `officeSeen`.
+- A paused admin is refused by the Firestore rules at once: `isMuniAdmin`,
+  `isAgencyAdmin` and `isSuperadmin` look at `active_accounts`. An admin without
+  that record sees nothing, so check that every admin has one before these rules go
+  out. Live locations (Realtime Database) and photos (Storage) still trust the
+  sign-in, which lasts up to an hour.
 - The responder app must go out first: it says "Someone else is going" to a person
   who was replaced. The old one does not know `superseded` and would not tell
   them to stop.

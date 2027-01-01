@@ -230,7 +230,7 @@ describe('declareAlertCore', () => {
       expect.objectContaining({
         topic: 'alerts',
         notification: expect.objectContaining({
-          title: 'Alert Issued',
+          title: 'Typhoon: Daet, San Vicente',
           body: validInput.message,
         }),
         data: expect.objectContaining({

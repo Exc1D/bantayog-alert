@@ -11,6 +11,8 @@ export default defineConfig({
   },
   test: {
     globals: true,
+    // Longer than the five seconds a test waits for a screen, so the reason shows.
+    testTimeout: 15_000,
     environment: 'happy-dom',
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
     setupFiles: ['@testing-library/jest-dom/vitest', './src/test-setup.ts'],

@@ -76,6 +76,30 @@ async function createAccount(uid: string, email: string, password: string, claim
   }
 }
 
+const AGENCIES = [
+  { agencyId: 'bfp-daet', displayName: 'BFP Daet', shortCode: 'BFP' },
+  { agencyId: 'pnp-daet', displayName: 'PNP Daet', shortCode: 'PNP' },
+  { agencyId: 'mdrrmo-daet', displayName: 'Daet MDRRMO', shortCode: 'OTHER' },
+]
+
+/** Who shows in the province's list of offices. */
+const OFFICES = [
+  { uid: 'superadmin-test-01', role: 'provincial_superadmin', displayName: 'Province Test Admin' },
+  {
+    uid: 'daet-admin-test-01',
+    role: 'municipal_admin',
+    displayName: 'Daet Test Admin',
+    municipalityId: 'daet',
+  },
+  {
+    uid: 'bfp-admin-test-01',
+    role: 'agency_admin',
+    displayName: 'BFP Daet Test Admin',
+    municipalityId: 'daet',
+    agencyId: 'bfp-daet',
+  },
+]
+
 async function main() {
   console.log('Creating test accounts...\n')
 
@@ -101,6 +125,22 @@ async function main() {
     },
   )
   if (!createdAdmin) throw new Error('Failed to provision daet-admin-test-01')
+
+  // Agency admin account
+  const createdAgencyAdmin = await createAccount(
+    'bfp-admin-test-01',
+    'bfp-admin-test-01@test.local',
+    'test123456',
+    {
+      role: 'agency_admin',
+      municipalityId: 'daet',
+      agencyId: 'bfp-daet',
+      accountStatus: 'active',
+      active: true,
+      permittedMunicipalityIds: ['daet'],
+    },
+  )
+  if (!createdAgencyAdmin) throw new Error('Failed to provision bfp-admin-test-01')
 
   // Provincial superadmin account
   const createdSuperadmin = await createAccount(
@@ -156,6 +196,17 @@ async function seedActiveAccounts(db: ReturnType<typeof getFirestore>) {
       updatedAt: ts,
     },
     {
+      uid: 'bfp-admin-test-01',
+      role: 'agency_admin',
+      accountStatus: 'active',
+      municipalityId: 'daet',
+      agencyId: 'bfp-daet',
+      permittedMunicipalityIds: ['daet'],
+      mfaEnrolled: false,
+      lastClaimIssuedAt: ts,
+      updatedAt: ts,
+    },
+    {
       uid: 'superadmin-test-01',
       role: 'provincial_superadmin',
       accountStatus: 'active',
@@ -185,6 +236,30 @@ async function seedActiveAccounts(db: ReturnType<typeof getFirestore>) {
   }
 }
 
+async function seedOffices(db: ReturnType<typeof getFirestore>) {
+  const now = Date.now()
+  for (const agency of AGENCIES) {
+    await db
+      .collection('agencies')
+      .doc(agency.agencyId)
+      .set({
+        ...agency,
+        jurisdiction: 'municipal',
+        schemaVersion: 1,
+        createdAt: now,
+        updatedAt: now,
+      })
+  }
+  for (const office of OFFICES) {
+    const email = (await auth.getUser(office.uid)).email
+    await db
+      .collection('users')
+      .doc(office.uid)
+      .set({ ...office, email, status: 'active', createdAt: now, updatedAt: now })
+  }
+  console.log('✓ agencies and office accounts')
+}
+
 async function seedMunicipality(db: ReturnType<typeof getFirestore>) {
   await db
     .collection('municipalities')
@@ -211,6 +286,8 @@ async function seedResponderRoster(
   await db.collection('responders').doc(uid).set({
     uid,
     displayName: 'BFP Daet Test Responder',
+    email: 'bfp-responder-test-01@test.local',
+    phone: '+639170000001',
     agency: 'BFP',
     agencyId: 'bfp-daet',
     municipalityId: 'daet',
@@ -240,6 +317,7 @@ main()
     const rtdb = getDatabase()
     try {
       await seedMunicipality(db)
+      await seedOffices(db)
       await seedActiveAccounts(db)
       await seedResponderRoster(db, rtdb)
     } finally {

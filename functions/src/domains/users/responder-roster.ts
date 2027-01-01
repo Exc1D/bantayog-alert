@@ -6,7 +6,8 @@ import { z } from 'zod'
 // fallow-ignore-next-line code-duplication
 import { BantayogError, BantayogErrorCode, logDimension } from '@bantayog/shared-validators'
 // fallow-ignore-next-line code-duplication
-import { adminAuth, adminDb } from '../../admin-init.js'
+import { adminDb } from '../../admin-init.js'
+import { requireActiveAccount } from '../shared/active-account.js'
 // fallow-ignore-next-line code-duplication
 import { withIdempotency } from '../../idempotency/guard.js'
 // fallow-ignore-next-line code-duplication
@@ -21,6 +22,7 @@ import {
   toAdminClaims,
   type AdminClaims,
 } from '../dispatches/dispatch-scope.js'
+import { applyStatus, type AccountStatus } from './manage-account.js'
 
 const log = logDimension('responderRoster')
 
@@ -41,65 +43,18 @@ const bulkAvailabilityOverrideSchema = z
   })
   .strict()
 
-type ResponderAccountStatus = 'active' | 'suspended' | 'revoked'
-
 interface AccountStatusDeps {
   uid: string
   idempotencyKey: string
   actor: { uid: string; claims: AdminClaims }
   now: Timestamp
-  targetStatus: ResponderAccountStatus
+  targetStatus: AccountStatus
 }
 
-interface ResponderStatusDoc {
-  agencyId?: string
-  municipalityId?: string | null
-  mfaEnrolled?: unknown
-}
-
-function buildResponderStatusClaims(
-  responder: ResponderStatusDoc,
-  targetStatus: ResponderAccountStatus,
-  nowMillis: number,
-) {
-  const municipalityId =
-    typeof responder.municipalityId === 'string' && responder.municipalityId.length > 0
-      ? responder.municipalityId
-      : null
-
-  return {
-    role: 'responder' as const,
-    accountStatus: targetStatus,
-    ...(typeof responder.agencyId === 'string' && { agencyId: responder.agencyId }),
-    ...(municipalityId && { municipalityId }),
-    ...(municipalityId && { permittedMunicipalityIds: [municipalityId] }),
-    mfaEnrolled: typeof responder.mfaEnrolled === 'boolean' ? responder.mfaEnrolled : false,
-    lastClaimIssuedAt: nowMillis,
-  }
-}
-
-async function syncResponderAuthStatus(
-  db: Firestore,
-  uid: string,
-  targetStatus: ResponderAccountStatus,
-  nowMillis: number,
-) {
-  const responderSnap = await db.collection('responders').doc(uid).get()
-  if (!responderSnap.exists) {
-    throw new BantayogError(BantayogErrorCode.NOT_FOUND, `Responder '${uid}' not found`)
-  }
-
-  await adminAuth.setCustomUserClaims(
-    uid,
-    buildResponderStatusClaims(responderSnap.data() as ResponderStatusDoc, targetStatus, nowMillis),
-  )
-  await adminAuth.revokeRefreshTokens(uid)
-}
-
-async function setResponderAccountStatusCore(
+export async function setResponderAccountStatusCore(
   db: Firestore,
   deps: AccountStatusDeps,
-): Promise<{ uid: string; status: ResponderAccountStatus }> {
+): Promise<{ uid: string; status: AccountStatus }> {
   const { uid, idempotencyKey, actor, now, targetStatus } = deps
 
   const { now: _now, targetStatus: _targetStatus, ...idempotentPayload } = deps
@@ -172,12 +127,13 @@ async function setResponderAccountStatusCore(
     },
   )
 
-  await syncResponderAuthStatus(db, uid, targetStatus, nowMillis)
+  // Also after a retry: the last try may have stopped halfway.
+  await applyStatus(db, uid, targetStatus, nowMillis)
 
   return result
 }
 
-function createResponderStatusCallable(targetStatus: ResponderAccountStatus) {
+function createResponderStatusCallable(targetStatus: AccountStatus) {
   return onCall(
     {
       region: 'asia-southeast1',
@@ -188,6 +144,7 @@ function createResponderStatusCallable(targetStatus: ResponderAccountStatus) {
     async (request: CallableRequest<unknown>) => {
       const actor = requireAuth(request, ADMIN_ROLES)
 
+      await requireActiveAccount(adminDb, actor.uid)
       const parsed = responderStatusSchema.safeParse(request.data)
       if (!parsed.success) throw new HttpsError('invalid-argument', 'malformed payload')
 
@@ -325,6 +282,7 @@ export const bulkAvailabilityOverride = onCall(
   async (request: CallableRequest<unknown>) => {
     const actor = requireAuth(request, ADMIN_ROLES)
 
+    await requireActiveAccount(adminDb, actor.uid)
     const parsed = bulkAvailabilityOverrideSchema.safeParse(request.data)
     if (!parsed.success) throw new HttpsError('invalid-argument', 'malformed payload')
 

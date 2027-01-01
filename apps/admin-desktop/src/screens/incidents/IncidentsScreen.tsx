@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { collection, limit, orderBy, query, where } from 'firebase/firestore'
-import { Download, List, Map as MapIcon } from 'lucide-react'
+import { Download, List, Map as MapIcon, PhoneIncoming } from 'lucide-react'
 import { db } from '../../app/firebase'
 import { useLive } from '../../data/LiveData'
 import { useLiveQuery } from '../../data/useLiveQuery'
@@ -29,6 +29,7 @@ import { Nothing } from '../Nothing'
 import { useOffice } from '../office'
 import IncidentMap from './IncidentMap'
 import { AgencyCases } from './AgencyCases'
+import { CallDialog } from './CallDialog'
 import { Detail } from './Detail'
 import { ListLayout } from './ListLayout'
 import { Alike, QueueGroup, QueueItem } from './Queue'
@@ -332,22 +333,40 @@ function StaffIncidents() {
   const { scope } = useLive()
   const [townId, setTownId] = useTownFilter()
   const [mapOnly, setMapOnly] = useState(false)
+  const [isCalling, setCalling] = useState(false)
   const room = useRoom(id !== undefined, mapOnly)
   const shown = { townId, ...(id && { selectedId: id }) }
   return (
-    <ListLayout
-      top={room.choose && <ListOrMap mapOnly={mapOnly} onChange={setMapOnly} />}
-      list={
-        room.list && (
-          <>
-            {scope.level === 'province' && <TownFilter townId={townId} onChange={setTownId} />}
-            <Lists {...shown} />
-          </>
-        )
-      }
-      map={room.map && <OverviewMap {...shown} />}
-      detail={id && <Detail key={id} id={id} />}
-    />
+    <>
+      <ListLayout
+        top={room.choose && <ListOrMap mapOnly={mapOnly} onChange={setMapOnly} />}
+        list={
+          room.list && (
+            <>
+              {scope.level === 'province' && <TownFilter townId={townId} onChange={setTownId} />}
+              <Button
+                className="mb-4 w-full"
+                onClick={() => {
+                  setCalling(true)
+                }}
+              >
+                <PhoneIncoming size={18} aria-hidden="true" /> Write down a call
+              </Button>
+              <Lists {...shown} />
+            </>
+          )
+        }
+        map={room.map && <OverviewMap {...shown} />}
+        detail={id && <Detail key={id} id={id} />}
+      />
+      {isCalling && (
+        <CallDialog
+          onClose={() => {
+            setCalling(false)
+          }}
+        />
+      )}
+    </>
   )
 }
 

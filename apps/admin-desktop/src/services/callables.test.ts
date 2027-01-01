@@ -61,12 +61,6 @@ describe('retired admin callable wrappers', () => {
   const retiredCallableNames = [
     // Backend-only operations; see docs/runbooks/pilot-demo.md#backend-only-operations.
     'setRetentionExempt',
-    'setErasureLegalHold',
-    'approveErasureRequest',
-    'suspendUser',
-    'revokeUser',
-    'resetUserTotp',
-    'createUser',
     // Retired features.
     'addCommandChannelMessage',
     'enterFieldMode',

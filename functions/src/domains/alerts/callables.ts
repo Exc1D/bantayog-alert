@@ -1,9 +1,11 @@
 import { HttpsError, onCall } from 'firebase-functions/v2/https'
-import { getFirestore, type Firestore } from 'firebase-admin/firestore'
+import { getFirestore, type DocumentData, type Firestore } from 'firebase-admin/firestore'
 import { getMessaging } from 'firebase-admin/messaging'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
+import { CAMARINES_NORTE_MUNICIPALITIES } from '@bantayog/shared-validators'
 import { requireAuth, requireMfaAuth } from '../shared/https-error.js'
+import { requireActiveAccount } from '../shared/active-account.js'
 import { PDRRMO, PROVINCIAL_SUPERADMIN } from '../../constants/roles.js'
 import { streamAuditEvent } from '../ops/audit-stream.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
@@ -78,6 +80,28 @@ const declareAlertInputSchema = z.object({
   roadName: z.string().trim().min(1).max(200).optional(),
 })
 
+/** "Flood warning: Daet, Labo". Every phone rings, so it must say at once who it is for. */
+function warningTitle(hazardType: string, townIds: string[]): string {
+  const words = hazardType.replaceAll('_', ' ')
+  const towns = CAMARINES_NORTE_MUNICIPALITIES.filter(({ id }) => townIds.includes(id))
+  const isEverywhere = towns.length === CAMARINES_NORTE_MUNICIPALITIES.length
+  const where = isEverywhere ? 'Camarines Norte' : towns.map(({ label }) => label).join(', ')
+  return `${words.charAt(0).toUpperCase()}${words.slice(1)}: ${where || townIds.join(', ')}`
+}
+
+/** Best effort: the warning is in the app already, also when no phone rings. */
+async function ring(
+  notification: { title: string; body: string },
+  data: Record<string, string>,
+): Promise<void> {
+  if (process.env.FUNCTIONS_EMULATOR === 'true') return
+  try {
+    await getMessaging().send({ topic: 'alerts', notification, data })
+  } catch (err: unknown) {
+    console.error('FCM push failed:', err)
+  }
+}
+
 export async function declareAlertCore(
   db: Firestore,
   input: unknown,
@@ -119,24 +143,11 @@ export async function declareAlertCore(
 
   await db.collection('alerts').doc(alertId).set(alertDoc)
 
-  if (process.env.FUNCTIONS_EMULATOR !== 'true') {
-    // Best-effort FCM push — don't fail alert creation if push fails
-    try {
-      await getMessaging().send({
-        topic: 'alerts',
-        notification: {
-          title: 'Alert Issued',
-          body: validated.message,
-        },
-        data: {
-          alertId,
-          hazardType: validated.hazardType,
-        },
-      })
-    } catch (err: unknown) {
-      console.error('FCM push failed:', err)
-    }
-  }
+  const about = warningTitle(validated.hazardType, affectedMunicipalityIds)
+  await ring(
+    { title: about, body: validated.message },
+    { alertId, hazardType: validated.hazardType },
+  )
 
   void streamAuditEvent({
     eventType: 'alert_declared',
@@ -160,6 +171,7 @@ export const declareAlert = onCall(
   async (request) => {
     const { uid, claims } = requireAuth(request, [PROVINCIAL_SUPERADMIN, PDRRMO, 'municipal_admin'])
     requireMfaAuth(request)
+    await requireActiveAccount(getFirestore(), uid)
 
     await enforceRateLimit(getFirestore(), {
       key: `declareAlert:${uid}`,
@@ -169,5 +181,87 @@ export const declareAlert = onCall(
     })
 
     return declareAlertCore(getFirestore(), request.data, { uid, claims })
+  },
+)
+
+const endAlertInputSchema = z
+  .object({
+    alertId: z.string().min(1).max(128),
+    /** What people need to know now, such as "You can go home". */
+    message: z.string().trim().min(1).max(500).optional(),
+  })
+  .strict()
+
+const townsOf = ({ affectedMunicipalityIds: towns }: DocumentData): string[] =>
+  Array.isArray(towns) ? towns.filter((id): id is string => typeof id === 'string') : []
+
+/**
+ * The danger has passed. The warning stays readable and says that it ended, and
+ * the phones that rang for it ring once more: nobody stays away from home because
+ * only the start was told.
+ */
+export async function endAlertCore(
+  db: Firestore,
+  input: unknown,
+  actor: { uid: string; claims: Record<string, unknown> },
+): Promise<{ alertId: string }> {
+  const { alertId, message } = endAlertInputSchema.parse(input)
+  const now = Date.now()
+  const warning = await db.runTransaction(async (tx) => {
+    const ref = db.collection('alerts').doc(alertId)
+    const data = (await tx.get(ref)).data()
+    if (!data) throw new HttpsError('not-found', 'alert not found')
+    // A warning for several towns belongs to the province.
+    const { role, municipalityId } = actor.claims
+    if (role === 'municipal_admin' && townsOf(data).some((id) => id !== municipalityId)) {
+      throw new HttpsError('permission-denied', 'alert not only for your municipality')
+    }
+    // Sent again after a lost answer: no phone rings twice.
+    if (typeof data.endedAt === 'number') return null
+    tx.update(ref, {
+      ...{ effectiveUntil: now, endedAt: now, endedBy: actor.uid, updatedAt: now },
+      // Most people read it in the app, because their phone never rang.
+      ...(message && { endMessage: message }),
+    })
+    return data
+  })
+  if (!warning) return { alertId }
+
+  const title = warningTitle(String(warning.hazardType), townsOf(warning))
+  // It was hidden: nobody can still be waiting for its end.
+  if (warning.visibility === 'public') {
+    await ring(
+      { title: `It is over. ${title}`, body: message ?? 'The warning has ended.' },
+      { alertId, hazardType: String(warning.hazardType) },
+    )
+  }
+  void streamAuditEvent({
+    eventType: 'alert_ended',
+    actorUid: actor.uid,
+    targetDocumentId: alertId,
+    metadata: { hazardType: warning.hazardType },
+    occurredAt: now,
+  })
+  return { alertId }
+}
+
+export const endAlert = onCall(
+  {
+    region: 'asia-southeast1',
+    cors: getAdminCallableCorsOrigins(),
+    enforceAppCheck: shouldEnforceAppCheck(),
+    maxInstances: 10,
+  },
+  async (request) => {
+    const { uid, claims } = requireAuth(request, [PROVINCIAL_SUPERADMIN, 'municipal_admin'])
+    requireMfaAuth(request)
+    await requireActiveAccount(getFirestore(), uid)
+    await enforceRateLimit(getFirestore(), {
+      key: `endAlert:${uid}`,
+      limit: 10,
+      windowSeconds: 300,
+      now: Timestamp.now(),
+    })
+    return endAlertCore(getFirestore(), request.data, { uid, claims })
   },
 )

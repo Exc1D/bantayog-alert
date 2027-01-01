@@ -1,0 +1,204 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { Timestamp } from 'firebase-admin/firestore'
+
+vi.mock('firebase-admin/database', () => ({ getDatabase: vi.fn(() => ({})) }))
+vi.mock('../../ops/fcm-send.js', () => ({
+  sendFcmToResponder: vi.fn(() => Promise.resolve({ warnings: [] })),
+  sendFcmToCitizen: vi.fn(() => Promise.resolve({ warnings: [] })),
+}))
+
+import { placeFromOps } from '@bantayog/shared-validators'
+import { adminTestDb } from '../../../__tests__/helpers/admin-test-db.js'
+import { dispatchResponderCore } from '../../dispatches/dispatch-responder.js'
+import { updateTeamCore } from '../../dispatches/update-team.js'
+import { sendFcmToResponder } from '../../ops/fcm-send.js'
+import { correctIncidentCore } from '../correct-incident.js'
+import { incidentHistoryCore } from '../incident-history.js'
+import { logCallCore } from '../log-call.js'
+
+const db = adminTestDb('office-actions-test')
+let tick = 0
+const key = () => ({
+  idempotencyKey: crypto.randomUUID(),
+  now: Timestamp.fromMillis(1_800_000_000_000 + ++tick * 1000),
+})
+const daet = { uid: 'dina', claims: { role: 'municipal_admin', municipalityId: 'daet' } }
+const labo = { uid: 'lito', claims: { role: 'municipal_admin', municipalityId: 'labo' } }
+const police = { uid: 'pol', claims: { role: 'agency_admin', agencyId: 'pnp' } }
+const read = async (path: string) => (await db.doc(path).get()).data()
+
+const CALL = {
+  municipalityId: 'daet',
+  reportType: 'flood' as const,
+  severity: 'high' as const,
+  description: 'Water is up to the roof.',
+  landmark: 'Behind the market',
+  barangayId: 'Bagasbas',
+  callerPhone: '+639171234567',
+  trapped: true,
+  hurt: false,
+  people: 4,
+}
+const logCall = (
+  change: Partial<typeof CALL> & { location?: { lat: number; lng: number } } = {},
+  actor = daet,
+) => logCallCore(db, { ...CALL, ...change, actor, ...key() })
+
+beforeEach(async () => {
+  vi.mocked(sendFcmToResponder).mockClear()
+  await db.doc('municipalities/daet').set({ id: 'daet', label: 'Daet' })
+  await db.doc('users/dina').set({ displayName: 'Dina Cruz', role: 'municipal_admin' })
+  await db.doc('responders/carlo').set({
+    displayName: 'Carlo Nieva',
+    agencyId: 'mdrrmo-daet',
+    municipalityId: 'daet',
+    isActive: true,
+    accountStatus: 'active',
+    availabilityStatus: 'available',
+  })
+})
+
+describe('writing down a call', () => {
+  it('makes an incident like any other, with the number to call back', async () => {
+    const { reportId } = await logCall()
+
+    expect(await read(`reports/${reportId}`)).toMatchObject({
+      municipalityId: 'daet',
+      municipalityLabel: 'Daet',
+      barangayId: 'Bagasbas',
+      status: 'new',
+      reportType: 'flood',
+      severity: 'high',
+      visibilityClass: 'internal',
+    })
+    expect(await read(`report_ops/${reportId}`)).toMatchObject({
+      nearestLandmark: 'Behind the market',
+      requiresLocationFollowUp: true,
+      triage: { peopleTrapped: true, peopleInjured: false, peopleNeedingHelp: 4 },
+    })
+    expect((await read(`report_private/${reportId}`))?.contactPhone).toBe('+639171234567')
+  })
+
+  it('never says that the pin is where the caller is', async () => {
+    const placeOf = async (location?: { lat: number; lng: number }) => {
+      const { reportId } = await logCall(location && { location })
+      return placeFromOps(await read(`report_ops/${reportId}`)).pin
+    }
+    expect(await placeOf()).toBe('town')
+    expect(await placeOf({ lat: 14.11, lng: 122.95 })).toBe('exact')
+  })
+
+  it('says in the history who wrote it down', async () => {
+    const { reportId } = await logCall()
+    const { lines } = await incidentHistoryCore(db, { reportId, actor: daet, ...key() })
+    expect(lines).toMatchObject([{ what: 'report_submitted', who: 'Dina Cruz' }])
+  })
+
+  it('makes one incident when the same call is sent twice', async () => {
+    const once = { ...CALL, actor: daet, ...key() }
+    const first = await logCallCore(db, once)
+    expect(await logCallCore(db, once)).toEqual(first)
+  })
+
+  it('refuses a town that is not theirs', async () => {
+    await expect(logCall({}, labo)).rejects.toMatchObject({ code: 'FORBIDDEN' })
+  })
+})
+
+async function sendCarlo() {
+  const { reportId } = await logCall()
+  await db.collection('reports').doc(reportId).update({ status: 'verified' })
+  const { dispatchId } = await dispatchResponderCore(db, {
+    ...{ reportId, responderUid: 'carlo', actor: daet },
+    ...key(),
+  })
+  vi.mocked(sendFcmToResponder).mockClear()
+  return { reportId, dispatchId }
+}
+
+describe('correcting what it is', () => {
+  it('changes every copy and tells whoever is going', async () => {
+    const { reportId, dispatchId } = await sendCarlo()
+    await correctIncidentCore(db, {
+      ...{ reportId, reportType: 'fire', severity: 'medium', actor: daet },
+      ...key(),
+    })
+
+    expect(await read(`reports/${reportId}`)).toMatchObject({
+      reportType: 'fire',
+      severity: 'medium',
+      opsChangedAt: expect.any(Number),
+    })
+    expect(await read(`report_ops/${reportId}`)).toMatchObject({
+      reportType: 'fire',
+      severity: 'medium',
+    })
+    expect((await read(`dispatches/${dispatchId}`))?.incident).toMatchObject({
+      reportType: 'fire',
+      severity: 'medium',
+      landmark: 'Behind the market',
+    })
+    expect(sendFcmToResponder).toHaveBeenCalledWith(
+      expect.objectContaining({ uid: 'carlo', body: expect.stringContaining('Fire in Bagasbas') }),
+    )
+    const { lines } = await incidentHistoryCore(db, { reportId, actor: daet, ...key() })
+    expect(lines).toContainEqual(
+      expect.objectContaining({ what: 'facts_corrected', who: 'Dina Cruz' }),
+    )
+  })
+
+  it('refuses another town, and an incident that is over', async () => {
+    const { reportId } = await logCall()
+    const fix = (actor: typeof daet) =>
+      correctIncidentCore(db, { reportId, reportType: 'fire', severity: 'low', actor, ...key() })
+    await expect(fix(labo)).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    await db.collection('reports').doc(reportId).update({ status: 'closed' })
+    await expect(fix(daet)).rejects.toMatchObject({ code: 'FAILED_PRECONDITION' })
+  })
+})
+
+describe('a team that answers on the radio', () => {
+  it('goes through every step in between, in the name of whoever wrote it down', async () => {
+    const { reportId, dispatchId } = await sendCarlo()
+    await updateTeamCore(db, { dispatchId, to: 'on_scene', actor: daet, ...key() })
+
+    expect(await read(`dispatches/${dispatchId}`)).toMatchObject({
+      status: 'on_scene',
+      acceptedAt: expect.any(Number),
+      enRouteAt: expect.any(Number),
+    })
+    expect((await read(`reports/${reportId}`))?.status).toBe('on_scene')
+    const { lines } = await incidentHistoryCore(db, { reportId, actor: daet, ...key() })
+    expect(lines.find((line) => line.what === 'on_scene')).toMatchObject({
+      who: 'Dina Cruz',
+      team: 'Carlo Nieva',
+    })
+  })
+
+  it('needs a word on how it ended, and then finishes the incident', async () => {
+    const { reportId, dispatchId } = await sendCarlo()
+    const end = (summary?: string) =>
+      updateTeamCore(db, {
+        ...{ dispatchId, to: 'resolved', actor: daet },
+        ...(summary && { summary }),
+        ...key(),
+      })
+    await expect(end()).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' })
+    expect((await read(`dispatches/${dispatchId}`))?.status).toBe('pending')
+    await end('Everyone is out.')
+    expect(await read(`dispatches/${dispatchId}`)).toMatchObject({
+      status: 'resolved',
+      resolutionSummary: 'Everyone is out.',
+    })
+    expect((await read(`reports/${reportId}`))?.status).toBe('resolved')
+  })
+
+  it('refuses whoever neither runs the incident nor the team', async () => {
+    const { dispatchId } = await sendCarlo()
+    for (const actor of [labo, police]) {
+      await expect(
+        updateTeamCore(db, { dispatchId, to: 'en_route', actor, ...key() }),
+      ).rejects.toMatchObject({ code: 'FORBIDDEN' })
+    }
+  })
+})

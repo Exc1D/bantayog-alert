@@ -5,8 +5,8 @@ const mockCheckRateLimit = vi.hoisted(() => vi.fn())
 const mockAdminDb = vi.hoisted(() => {
   const update = vi.fn()
   const set = vi.fn()
-  const get = vi.fn().mockResolvedValue({ exists: true, data: () => ({}) })
-  const ref = {}
+  const get = vi.fn().mockResolvedValue({ exists: true, data: () => ({ accountStatus: 'active' }) })
+  const ref = { get }
   const doc = vi.fn(() => ref)
   const collection = vi.fn(() => ({ doc }))
   const runTransaction = vi.fn((run: (tx: unknown) => unknown) => run({ get, update, set }))

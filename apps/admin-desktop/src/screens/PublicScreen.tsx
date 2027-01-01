@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { collection, or, query, where } from 'firebase/firestore'
 import { Eye, EyeOff, Megaphone, Phone } from 'lucide-react'
 import { db } from '../app/firebase'
-import { showToCitizens } from '../data/actions'
+import { endWarning, showToCitizens } from '../data/actions'
 import { useLive } from '../data/LiveData'
 import { useLiveQuery } from '../data/useLiveQuery'
 import { useNow } from '../data/useNow'
@@ -13,7 +13,7 @@ import { callables } from '../services/callables'
 import { toMillis, type Incident } from '../lib/incidents'
 import { TOWNS, townName } from '../lib/scope'
 import { ago, count, placeLine, typeName } from '../lib/words'
-import { Button, Dialog, DialogButtons, Field, Page, Tag } from '../ui/ui'
+import { Button, Dialog, DialogButtons, Field, Page, Tag, TextArea } from '../ui/ui'
 import { Nothing } from './Nothing'
 import { useAction } from '../ui/Notices'
 import { usePaused } from '../ui/usePaused'
@@ -35,6 +35,8 @@ interface Warning {
   townIds: string[]
   sentAt: number
   endsAt: number
+  /** Somebody said that it is over. */
+  wasEnded: boolean
   shown: boolean
 }
 
@@ -60,6 +62,7 @@ function toWarning(id: string, data: Record<string, unknown>): Warning {
     townIds: Array.isArray(towns) ? towns.map(words) : [],
     sentAt: toMillis(data.publishedAt ?? data.declaredAt),
     endsAt: toMillis(data.effectiveUntil),
+    wasEnded: typeof data.endedAt === 'number',
     shown: data.visibility === 'public',
   }
 }
@@ -152,7 +155,49 @@ function useMyTowns(): string[] {
 const inTown = (townId: string) => where(`municipalityScope.${townId}`, '==', true)
 
 const hasEnded = (warning: Warning, now: number) =>
-  warning.shown && warning.endsAt > 0 && warning.endsAt < now
+  warning.shown && !warning.wasEnded && warning.endsAt > 0 && warning.endsAt < now
+
+/** The danger has passed. People who left their home have to hear that too. */
+function EndDialog({ warning, onClose }: { warning: Warning; onClose: () => void }) {
+  const over = warning.wasEnded ? 'It was already ended.' : null
+  const { act, busy, isOver } = useWindow(onClose, over)
+  const [message, setMessage] = useState('')
+  if (isOver) return null
+  return (
+    <Dialog title="Is the danger over?" onClose={onClose}>
+      <p className="mb-3 whitespace-pre-wrap text-soft">“{warning.message}”</p>
+      <TextArea
+        label="What must people know now?"
+        placeholder="The water has gone down. You can go home."
+        maxLength={500}
+        value={message}
+        onChange={(e) => {
+          setMessage(e.target.value)
+        }}
+      />
+      <p className="mt-3 text-[14px] text-soft">
+        The warning ends now, and phones with alerts turned on get this message.
+      </p>
+      <DialogButtons missing={message.trim() === '' && 'Write what people must know.'}>
+        <Button onClick={onClose}>Go back</Button>
+        <Button
+          look="act"
+          busy={busy}
+          disabled={message.trim() === ''}
+          onClick={() => {
+            void act(
+              () => endWarning(warning.id, message),
+              'People were told that it is over.',
+              'It was already ended.',
+            )
+          }}
+        >
+          Tell people it is over
+        </Button>
+      </DialogButtons>
+    </Dialog>
+  )
+}
 
 function useWarnings() {
   const towns = useMyTowns()
@@ -167,6 +212,14 @@ function useWarnings() {
 function Warnings({ items, ready }: { items: Warning[]; ready: boolean }) {
   const { warnPublic } = useOffice()
   const now = useNow(60_000)
+  const towns = useMyTowns()
+  const [ending, setEnding] = useState<Warning>()
+  const close = useCallback(() => {
+    setEnding(undefined)
+  }, [])
+  // A warning that also covers another town is for the province to end.
+  const canEnd = ({ shown, wasEnded, townIds }: Warning) =>
+    shown && !wasEnded && townIds.every((id) => towns.includes(id))
   // Still on every phone after it ended: those need a decision first.
   const sorted = [...items].sort(
     (a, b) => Number(hasEnded(b, now)) - Number(hasEnded(a, now)) || b.sentAt - a.sentAt,
@@ -192,11 +245,24 @@ function Warnings({ items, ready }: { items: Warning[]; ready: boolean }) {
             body={warning.message}
             shown={warning.shown}
             tag={
-              hasEnded(warning, now) ? (
-                <Tag tone="warn">Its end time has passed. Hide it?</Tag>
+              warning.wasEnded ? (
+                <Tag>It is over</Tag>
+              ) : hasEnded(warning, now) ? (
+                <Tag tone="warn">Its end time has passed. Is it over?</Tag>
               ) : null
             }
           >
+            {canEnd(warning) && (
+              <Button
+                look={hasEnded(warning, now) ? 'act' : 'plain'}
+                aria-label={`It is over: ${warning.message}`}
+                onClick={() => {
+                  setEnding(warning)
+                }}
+              >
+                It is over
+              </Button>
+            )}
             <ShowHide
               surface="alerts"
               id={warning.id}
@@ -206,6 +272,9 @@ function Warnings({ items, ready }: { items: Warning[]; ready: boolean }) {
           </Item>
         ))}
       </ul>
+      {ending && (
+        <EndDialog warning={items.find(({ id }) => id === ending.id) ?? ending} onClose={close} />
+      )}
     </>
   )
 }

@@ -31,6 +31,8 @@ beforeAll(async () => {
     role: 'municipal_admin',
     municipalityId: 'daet',
   })
+  await seedActiveAccount(env, { uid: 'bfp-admin', role: 'agency_admin', agencyId: 'bfp' })
+  await seedActiveAccount(env, { uid: 'pnp-admin', role: 'agency_admin', agencyId: 'pnp' })
   await seedActiveAccount(env, {
     uid: 'resp-1',
     role: 'responder',

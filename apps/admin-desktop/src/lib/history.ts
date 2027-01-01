@@ -34,8 +34,16 @@ type Words = (line: {
   moved: string
 }) => string
 
+const SYSTEM = 'The system'
+
+/** A team without signal told the office, and somebody there wrote it down. */
+const byRadio = ({ who, team }: { who: string; team: string }) =>
+  who === SYSTEM || who === team ? '' : ` (written down by ${who})`
+
 const LINES: Record<string, Words> = {
-  report_submitted: () => 'The report came in',
+  // Without a name, it came from the citizen's own phone.
+  report_submitted: ({ who }) =>
+    who === SYSTEM ? 'The report came in' : `${who} wrote down a call`,
   awaiting_verify: ({ who }) => `${who} started checking it`,
   verified: ({ who }) => `${who} confirmed it is real`,
   cancelled_false_report: ({ who }) => `${who} marked it not real`,
@@ -53,6 +61,7 @@ const LINES: Record<string, Words> = {
   place_kept: ({ who }) => `${who} said that everyone is at the place we had`,
   place_set: ({ who, moved }) => `${who} set the place on the map${moved}`,
   place_put_back: ({ who, moved }) => `${who} put the old place back${moved}`,
+  facts_corrected: ({ who }) => `${who} corrected what it is`,
   landmark_set: ({ who }) => `${who} wrote down the place`,
   agency_asked: ({ who, agency }) => `${who} asked ${agency} for a team`,
   agency_declined: ({ who, agency }) => `${agency} said no (${who})`,
@@ -61,11 +70,11 @@ const LINES: Record<string, Words> = {
   pending: ({ who, team, agency }) => `${who} sent ${team} (${agency})`,
   handed_over: ({ who, team, agency, insteadOf }) =>
     `${who} sent ${team} (${agency}) in place of ${insteadOf}`,
-  accepted: ({ team }) => `${team} said yes`,
+  accepted: (line) => `${line.team} said yes${byRadio(line)}`,
   acknowledged: ({ team }) => `${team} is getting ready`,
-  en_route: ({ team }) => `${team} is on the way`,
-  on_scene: ({ team }) => `${team} reached the scene`,
-  resolved: ({ team }) => `${team} finished`,
+  en_route: (line) => `${line.team} is on the way${byRadio(line)}`,
+  on_scene: (line) => `${line.team} reached the scene${byRadio(line)}`,
+  resolved: (line) => `${line.team} finished${byRadio(line)}`,
   declined: ({ team }) => `${team} said no`,
   deadline_exceeded: ({ team }) => `${team} did not answer in time`,
   needs_admin: ({ team }) => `${team} did not answer in time`,
@@ -102,7 +111,7 @@ export function historyWords(line: HistoryLine, agencyName: (id: string) => stri
   // A cancelled report and a stopped team share one status.
   const what = line.what === 'cancelled' && line.team ? 'cancelled_team' : line.what
   const words = LINES[what]?.({
-    who: line.who ?? 'The system',
+    who: line.who ?? SYSTEM,
     team: line.team ?? 'The responder',
     agency: line.agencyId ? agencyName(line.agencyId) : 'agency not known',
     reason: line.reason ?? '',

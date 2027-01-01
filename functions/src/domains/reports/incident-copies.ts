@@ -144,6 +144,7 @@ export function writeCopies(
     tx.update(doc.ref, {
       incident: {
         ...copy,
+        reportType: incident.reportType,
         severity: incident.severity,
         barangayId: incident.barangayId,
         ...place,

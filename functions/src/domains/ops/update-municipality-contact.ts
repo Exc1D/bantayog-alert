@@ -6,6 +6,7 @@ import {
   updateMunicipalityContactInputSchema,
 } from '@bantayog/shared-validators'
 import { adminDb } from '../../admin-init.js'
+import { requireActiveAccount } from '../shared/active-account.js'
 import { PROVINCIAL_SUPERADMIN } from '../../constants/roles.js'
 import { requireAuth } from '../shared/https-error.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
@@ -120,6 +121,7 @@ export const updateMunicipalityContact = onCall(
   async (request: CallableRequest<unknown>) => {
     const { uid, claims } = requireAuth(request, [PROVINCIAL_SUPERADMIN, 'municipal_admin'])
 
+    await requireActiveAccount(adminDb, uid)
     const parsed = updateMunicipalityContactInputSchema.safeParse(request.data)
     if (!parsed.success) {
       console.error('updateMunicipalityContact validation failed:', z.treeifyError(parsed.error))

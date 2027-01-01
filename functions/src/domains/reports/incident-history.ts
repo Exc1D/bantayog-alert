@@ -249,6 +249,10 @@ export async function incidentHistoryCore(
     { report: data, ops: ops.data() ?? {} },
   )
   const cameIn = ways.get(CAME_IN)
+  const takenBy = text(
+    reportEvents.docs.map((d) => d.data()).find((one) => one.eventType === 'report_submitted')
+      ?.actor,
+  )
   const all = [
     ...reportEvents.docs.flatMap((d) => reportEntry(d.data(), ways.get(d.id)) ?? []),
     ...teamEntries(reportId, teamEvents),
@@ -262,7 +266,12 @@ export async function incidentHistoryCore(
     role === 'agency_admin'
       ? all.filter((line) => line.agencyId === agencyId).map(hideOthers)
       : [
-          { at: reportedAt(data), what: 'report_submitted', ...(cameIn && { putBack: cameIn }) },
+          {
+            at: reportedAt(data),
+            what: 'report_submitted',
+            ...(takenBy && takenBy !== 'system' && { whoUid: takenBy }),
+            ...(cameIn && { putBack: cameIn }),
+          },
           ...all,
         ]
   const names = await namesOf(db, [

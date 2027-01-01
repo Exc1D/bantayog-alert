@@ -5,6 +5,7 @@ import type { useLive } from '../data/LiveData'
 import type { Agency, HelpRequest, Incident, Responder, Team } from '../lib/incidents'
 import type { Scope } from '../lib/scope'
 import IncidentsScreen from '../screens/incidents/IncidentsScreen'
+import OfficesScreen from '../screens/OfficesScreen'
 import PublicScreen from '../screens/PublicScreen'
 import RespondersScreen from '../screens/RespondersScreen'
 import { Shell } from '../screens/Shell'
@@ -150,6 +151,7 @@ export function open(path: string) {
           { path: '/responders', element: <RespondersScreen /> },
           { path: '/public', element: <PublicScreen /> },
           { path: '/towns', element: <TownsScreen /> },
+          { path: '/offices', element: <OfficesScreen /> },
           { path: '*', element: <Navigate to="/incidents" replace /> },
         ],
       },

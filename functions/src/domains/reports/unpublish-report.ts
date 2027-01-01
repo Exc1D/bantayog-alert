@@ -3,6 +3,7 @@ import { Firestore, Timestamp } from 'firebase-admin/firestore'
 import { z } from 'zod'
 import { BantayogError, BantayogErrorCode, logDimension } from '@bantayog/shared-validators'
 import { adminDb } from '../../admin-init.js'
+import { requireActiveAccount } from '../shared/active-account.js'
 import { withIdempotency } from '../../idempotency/guard.js'
 import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
 import { bantayogErrorToHttps } from '../shared/https-error.js'
@@ -169,6 +170,7 @@ export const unpublishReport = onCall(
     }
     if (!isAccountActive(claims)) throw new HttpsError('permission-denied', 'account is not active')
 
+    await requireActiveAccount(adminDb, req.auth.uid)
     const parsed = InputSchema.safeParse(req.data)
     if (!parsed.success) {
       console.error('unpublishReport validation failed:', z.treeifyError(parsed.error))

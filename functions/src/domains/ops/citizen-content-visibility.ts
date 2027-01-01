@@ -2,6 +2,7 @@ import { getFirestore, Timestamp, type Firestore } from 'firebase-admin/firestor
 import { HttpsError, onCall, type CallableRequest } from 'firebase-functions/v2/https'
 import { z } from 'zod'
 import { adminDb } from '../../admin-init.js'
+import { requireActiveAccount } from '../shared/active-account.js'
 import { PROVINCIAL_SUPERADMIN } from '../../constants/roles.js'
 import { requireAuth } from '../shared/https-error.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
@@ -141,6 +142,7 @@ export const setCitizenContentVisibility = onCall(
   async (request: CallableRequest<unknown>) => {
     const { uid, claims } = requireAuth(request, [PROVINCIAL_SUPERADMIN, 'municipal_admin'])
 
+    await requireActiveAccount(adminDb, uid)
     const parsed = InputSchema.safeParse(request.data)
     if (!parsed.success) {
       console.error('setCitizenContentVisibility validation failed:', z.treeifyError(parsed.error))

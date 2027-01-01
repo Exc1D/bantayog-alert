@@ -7,6 +7,7 @@ const mockNavigate = vi.hoisted(() => vi.fn())
 const mockSignOut = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
 const mockSignInWithEmailAndPassword = vi.hoisted(() => vi.fn())
 const mockSendPasswordResetEmail = vi.hoisted(() => vi.fn())
+const mockResolveSignIn = vi.hoisted(() => vi.fn())
 const mockAnnounce = vi.hoisted(() => vi.fn())
 
 // Mutable state to simulate useAuth transitions after sign-in
@@ -25,6 +26,13 @@ vi.mock('firebase/auth', () => ({
   signInWithEmailAndPassword: mockSignInWithEmailAndPassword,
   signOut: mockSignOut,
   sendPasswordResetEmail: mockSendPasswordResetEmail,
+  getMultiFactorResolver: () => ({
+    hints: [{ uid: 'f1', factorId: 'totp' }],
+    resolveSignIn: mockResolveSignIn,
+  }),
+  TotpMultiFactorGenerator: {
+    assertionForSignIn: (uid: string, code: string) => ({ uid, code }),
+  },
 }))
 
 vi.mock('../app/firebase', () => ({
@@ -321,5 +329,36 @@ describe('LoginPage', () => {
       'Invalid email or password. Please try again.',
     )
     expect(mockAnnounce).toHaveBeenCalledWith('Error: Invalid email or password. Please try again.')
+  })
+
+  it('asks for the 6 numbers when the account has a second step', async () => {
+    const user = userEvent.setup()
+    mockSignInWithEmailAndPassword.mockRejectedValue({ code: 'auth/multi-factor-auth-required' })
+    mockResolveSignIn
+      .mockRejectedValueOnce(
+        Object.assign(new Error('x'), { code: 'auth/invalid-verification-code' }),
+      )
+      .mockResolvedValueOnce(mockUserWithRole('municipal_admin'))
+    render(
+      <MemoryRouter>
+        <LoginPage />
+      </MemoryRouter>,
+    )
+    await user.type(screen.getByLabelText(/email/i), 'daet@test.local')
+    await user.type(screen.getByLabelText(/^password/i), 'test123456')
+    await user.click(screen.getByRole('button', { name: /sign in/i }))
+
+    const code = await screen.findByLabelText(/The 6 numbers/)
+    expect(code).toHaveFocus()
+    await user.type(code, '111111')
+    await user.click(screen.getByRole('button', { name: /sign in/i }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('The code is wrong or too old.')
+
+    await user.type(screen.getByLabelText(/The 6 numbers/), '222222')
+    await user.click(screen.getByRole('button', { name: /sign in/i }))
+    await waitFor(() => {
+      expect(mockResolveSignIn).toHaveBeenLastCalledWith({ uid: 'f1', code: '222222' })
+    })
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 })

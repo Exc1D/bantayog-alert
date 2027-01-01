@@ -14,7 +14,6 @@ import {
 const state = vi.hoisted((): { db: unknown } => ({ db: null }))
 const mocks = vi.hoisted(() => ({
   adminAuth: {
-    getUserByPhoneNumber: vi.fn(),
     createUser: vi.fn(),
     setCustomUserClaims: vi.fn(),
     deleteUser: vi.fn(),
@@ -66,8 +65,10 @@ const admin = {
 
 async function createResponder(db: any, uid: string, phone: string, agencyId = 'bfp-daet') {
   mocks.adminAuth.createUser.mockResolvedValueOnce({ uid })
+  await db.collection('agencies').doc(agencyId).set({ displayName: agencyId, shortCode: 'BFP' })
   await createResponderCore(db, {
     displayName: `Responder ${uid}`,
+    email: `${uid}@example.com`,
     phone,
     agencyId,
     idempotencyKey: crypto.randomUUID(),
@@ -110,7 +111,6 @@ async function readDispatch(db: any, id: string): Promise<Record<string, any>> {
 beforeEach(async () => {
   if (!available || !env) return
   await env.clearFirestore()
-  mocks.adminAuth.getUserByPhoneNumber.mockRejectedValue({ code: 'auth/user-not-found' })
   mocks.adminAuth.setCustomUserClaims.mockResolvedValue(undefined)
   mocks.sendFcmToResponder.mockReset().mockResolvedValue({ warnings: [] })
 })

@@ -2,6 +2,7 @@ import { useState, type SyntheticEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   getMultiFactorResolver,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut,
   TotpMultiFactorGenerator,
@@ -9,7 +10,7 @@ import {
   type MultiFactorResolver,
   type UserCredential,
 } from 'firebase/auth'
-import { ArrowLeft, CircleAlert, LogIn } from 'lucide-react'
+import { ArrowLeft, CircleAlert, KeyRound, LogIn, MailCheck } from 'lucide-react'
 import { auth } from '../app/firebase'
 import { LanguageButton } from '../components/LanguageButton'
 import { Button, Notice } from '../components/ui'
@@ -41,6 +42,7 @@ export function LoginPage() {
   const [second, setSecond] = useState<MultiFactorResolver | null>(null)
   const [error, setError] = useState<Words | null>(null)
   const [isBusy, setIsBusy] = useState(false)
+  const [isLinkSent, setIsLinkSent] = useState(false)
 
   async function open({ user }: UserCredential) {
     // Accounts on this computer's test server have no role.
@@ -91,6 +93,27 @@ export function LoginPage() {
       })
   }
 
+  function sendLink() {
+    setError(null)
+    setIsLinkSent(false)
+    if (!email.trim()) {
+      setError('Type your email above first.')
+      return
+    }
+    setIsBusy(true)
+    sendPasswordResetEmail(auth, email.trim())
+      .then(() => {
+        setIsLinkSent(true)
+      })
+      .catch((err: unknown) => {
+        console.error('[sign-in] no password link', err)
+        setError(WORDS[codeOf(err)] ?? 'That did not work. Try again.')
+      })
+      .finally(() => {
+        setIsBusy(false)
+      })
+  }
+
   return (
     <main className={styles.page}>
       <img src="/icons/icon-192.png" width={72} height={72} alt="" />
@@ -98,6 +121,11 @@ export function LoginPage() {
       {error !== null && (
         <Notice tone="risk" icon={CircleAlert} role="alert">
           {t(error)}
+        </Notice>
+      )}
+      {isLinkSent && (
+        <Notice tone="good" icon={MailCheck} role="status">
+          {t('Look in your email. Open the link there to choose a password, then sign in here.')}
         </Notice>
       )}
       <form className={styles.list} onSubmit={submit}>
@@ -146,6 +174,11 @@ export function LoginPage() {
         <Button type="submit" look="go" icon={LogIn} disabled={isBusy}>
           {isBusy ? t('One moment…') : t('Sign in')}
         </Button>
+        {!second && (
+          <Button icon={KeyRound} onClick={sendLink} disabled={isBusy}>
+            {t('Forgot your password?')}
+          </Button>
+        )}
         {second && (
           <Button
             icon={ArrowLeft}
@@ -159,7 +192,11 @@ export function LoginPage() {
           </Button>
         )}
       </form>
-      <p className={styles.soft}>{t('Forgot your password? Ask your agency for a new one.')}</p>
+      <p className={styles.soft}>
+        {second
+          ? t('Lost the phone with the numbers? Ask your agency.')
+          : t('Your agency makes your account. They can also send the link again.')}
+      </p>
       <LanguageButton />
     </main>
   )

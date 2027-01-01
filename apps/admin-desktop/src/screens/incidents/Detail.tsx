@@ -7,7 +7,7 @@ import {
   type ReactNode,
 } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, Eye, MapPin, Megaphone } from 'lucide-react'
+import { ArrowLeft, Eye, MapPin, Megaphone, PencilLine } from 'lucide-react'
 import { useLive } from '../../data/LiveData'
 import { useNow } from '../../data/useNow'
 import { useIncident, usePhotos, useTeamsSentTo } from '../../data/useIncident'
@@ -278,6 +278,11 @@ function MoreActions({ incident, teams, ask }: { incident: Incident; teams: Team
       {!incident.doubt && !incident.partial && (
         <Button onClick={ask('place')}>
           <MapPin size={18} aria-hidden="true" /> Move the pin
+        </Button>
+      )}
+      {!incident.partial && (
+        <Button onClick={ask('facts')}>
+          <PencilLine size={18} aria-hidden="true" /> Correct what it is
         </Button>
       )}
       {incident.isPublic && (

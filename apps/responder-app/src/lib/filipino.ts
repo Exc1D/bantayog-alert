@@ -344,8 +344,14 @@ export const FILIPINO = {
   'Sign in': 'Mag-sign in',
   'One moment…': 'Sandali lang…',
   'The 6 numbers from your authenticator app': 'Ang 6 na numero mula sa authenticator app mo',
-  'Forgot your password? Ask your agency for a new one.':
-    'Nakalimutan ang password? Humingi ng bago sa ahensya mo.',
+  'Forgot your password?': 'Nakalimutan ang password?',
+  'Type your email above first.': 'I-type muna ang email mo sa itaas.',
+  'Look in your email. Open the link there to choose a password, then sign in here.':
+    'Tingnan ang email mo. Buksan ang link doon para pumili ng password, tapos mag-sign in dito.',
+  'Your agency makes your account. They can also send the link again.':
+    'Ang ahensya mo ang gumagawa ng account mo. Maaari rin nilang ipadala ulit ang link.',
+  'Lost the phone with the numbers? Ask your agency.':
+    'Nawala ang phone na may mga numero? Sabihin sa ahensya mo.',
   'The email or the password is wrong.': 'Mali ang email o ang password.',
   'This is not a whole email address.': 'Hindi kumpleto ang email address.',
   'The code is wrong or too old. Type the newest one.':

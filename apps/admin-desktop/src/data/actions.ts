@@ -1,6 +1,8 @@
 import { collection, getDocsFromServer, query, where } from 'firebase/firestore'
-import { db } from '../app/firebase'
+import { sendPasswordResetEmail } from 'firebase/auth'
+import { auth, db } from '../app/firebase'
 import { callables, type CancelDispatchReason } from '../services/callables'
+import type { Kind } from '../lib/kinds'
 import type { Incident, Place, Team } from '../lib/incidents'
 import type { Scope } from '../lib/scope'
 import { isUnknown } from '../lib/words'
@@ -193,6 +195,41 @@ export const setPlace = (reportId: string, landmark: string, place?: Place) =>
 export const putPlaceBack = (reportId: string, change: string, seen = change) =>
   once((key) => callables.setIncidentPlace({ reportId, putBack: change, seen, ...key }))
 
+/** Somebody called the office. Gives back the incident it became. */
+export const logCall = (call: Omit<Parameters<typeof callables.logCall>[0], 'idempotencyKey'>) =>
+  once((key) => callables.logCall({ ...call, ...key }))
+
+export const correctIncident = (
+  reportId: string,
+  reportType: Kind,
+  severity: Incident['severity'],
+) => once((key) => callables.correctIncident({ reportId, reportType, severity, ...key }))
+
+export type TeamStep = Parameters<typeof callables.updateTeam>[0]['to']
+
+/** What a team said on the radio. `summary` only counts when they are finished. */
+export const updateTeam = (dispatchId: string, to: TeamStep, summary: string) =>
+  once((key) =>
+    callables.updateTeam({
+      dispatchId,
+      to,
+      ...(to === 'resolved' && { summary: summary.trim() }),
+      ...key,
+    }),
+  )
+
+/** Sent twice, it still ends once and the phones ring once. */
+export const endWarning = (alertId: string, message: string) =>
+  once(() => callables.endAlert({ alertId, ...(message.trim() && { message: message.trim() }) }))
+
+/** Yes deletes it all. No gives them their account back. */
+export const answerDeletion = (erasureRequestId: string, approved: boolean) =>
+  callables.approveErasureRequest({ erasureRequestId, approved })
+
+/** Kept, nothing is deleted, also after a yes. Saying it twice changes nothing. */
+export const keepForCase = (erasureRequestId: string, hold: boolean, reason: string) =>
+  once(() => callables.setErasureLegalHold({ erasureRequestId, hold, reason: reason.trim() }))
+
 export const loadHistory = async (reportId: string) =>
   (await callables.incidentHistory({ reportId })).lines
 
@@ -295,7 +332,33 @@ export const removeAccount = (uid: string) =>
 
 export const addResponder = (person: {
   displayName: string
+  email: string
   phone: string
   agencyId: string
   municipalityId: string
 }) => once((key) => callables.createResponder({ ...person, ...key }))
+
+export const addOfficeAccount = (
+  person: Omit<Parameters<typeof callables.createUser>[0], 'idempotencyKey'>,
+) => once((key) => callables.createUser({ ...person, ...key }))
+
+export const updateAccount = (
+  uid: string,
+  changed: Omit<Parameters<typeof callables.updateAccount>[0], 'uid' | 'idempotencyKey'>,
+) => once((key) => callables.updateAccount({ uid, ...changed, ...key }))
+
+/** Firebase sends it. The link lets them choose a password that no admin ever sees. */
+export const sendPasswordLink = (email: string) => sendPasswordResetEmail(auth, email)
+
+export const resetSecondStep = (uid: string) =>
+  once((key) => callables.resetUserTotp({ uid, ...key }))
+
+export const officeAccount = {
+  pause: (uid: string) => once((key) => callables.suspendUser({ uid, ...key })),
+  resume: (uid: string) => once((key) => callables.reinstateUser({ uid, ...key })),
+  remove: (uid: string) => once((key) => callables.revokeUser({ uid, ...key })),
+}
+
+export const saveAgency = (
+  agency: Omit<Parameters<typeof callables.saveAgency>[0], 'idempotencyKey'>,
+) => once((key) => callables.saveAgency({ ...agency, ...key }))

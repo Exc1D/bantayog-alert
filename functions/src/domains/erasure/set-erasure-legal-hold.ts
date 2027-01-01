@@ -2,6 +2,7 @@ import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { getFirestore, type Firestore } from 'firebase-admin/firestore'
 import { z } from 'zod'
 import { requireAuth, requireMfaAuth } from '../shared/https-error.js'
+import { requireActiveAccount } from '../shared/active-account.js'
 import { PRIVILEGED_ROLES } from '../../constants/roles.js'
 import { streamAuditEvent } from '../ops/audit-stream.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
@@ -57,6 +58,7 @@ export const setErasureLegalHold = onCall(
   async (request) => {
     const { uid } = requireAuth(request, PRIVILEGED_ROLES)
     requireMfaAuth(request)
+    await requireActiveAccount(getFirestore(), uid)
     await setErasureLegalHoldCore(getFirestore(), request.data, { uid })
   },
 )

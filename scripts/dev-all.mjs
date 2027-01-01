@@ -216,7 +216,9 @@ setTimeout(() => {
     }
 
     console.log(`\n${colors.bold}${colors.seed}Demo accounts ready:${colors.reset}`)
-    console.log(`  Admin     daet-admin-test-01@test.local / test123456`)
+    console.log(`  Province  superadmin@test.local / test123456`)
+    console.log(`  Town      daet-admin-test-01@test.local / test123456`)
+    console.log(`  Agency    bfp-admin-test-01@test.local / test123456`)
     console.log(`  Responder bfp-responder-test-01@test.local / test123456\n`)
   })
 }, 15000)

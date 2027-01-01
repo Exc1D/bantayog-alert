@@ -66,10 +66,13 @@ export const advanceDispatchCore = async (
   db: FirebaseFirestore.Firestore,
   req: AdvanceDispatchRequest & {
     actor: { uid: string; claims: { role: string; municipalityId?: string } }
+    /** The admin who heard it on the radio, when they did not tap it themselves. */
+    toldBy?: { uid: string; role: string }
     now: Timestamp
   },
 ) => {
   const { dispatchId, to, resolutionSummary, idempotencyKey, actor, now } = req
+  const by = req.toldBy ?? { uid: actor.uid, role: 'responder' }
 
   const { now: _now, ...idempotentPayload } = req
   const { result } = await withIdempotency(
@@ -163,8 +166,8 @@ export const advanceDispatchCore = async (
           dispatchId,
           reportId: dispatch.reportId,
           afterStatus: to,
-          actorUid: actor.uid,
-          actorRole: 'responder',
+          actorUid: by.uid,
+          actorRole: by.role,
           nowMillis,
           correlationId,
         })
@@ -177,8 +180,8 @@ export const advanceDispatchCore = async (
           assignedTo: dispatch.assignedTo,
           from,
           to,
-          actorUid: actor.uid,
-          actorRole: actor.claims.role,
+          actorUid: by.uid,
+          actorRole: by.role,
           at: nowMillis,
           correlationId,
         })

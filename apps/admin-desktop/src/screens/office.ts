@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef } from 'react'
-import { Building2, Megaphone, Siren, Users, type LucideIcon } from 'lucide-react'
+import { Building2, KeyRound, Megaphone, Siren, Users, type LucideIcon } from 'lucide-react'
 import { useLive } from '../data/LiveData'
 import type { Team } from '../lib/incidents'
 import type { Scope } from '../lib/scope'
@@ -44,9 +44,10 @@ const INCIDENTS: NavItem = { to: '/incidents', label: 'Incidents', Icon: Siren }
 const RESPONDERS: NavItem = { to: '/responders', label: 'Responders', Icon: Users }
 const PUBLIC: NavItem = { to: '/public', label: 'Public info', Icon: Megaphone }
 const TOWNS: NavItem = { to: '/towns', label: 'Towns', Icon: Building2 }
+const OFFICES: NavItem = { to: '/offices', label: 'Offices', Icon: KeyRound }
 
 export const NAV: Record<Scope['level'], NavItem[]> = {
   agency: [INCIDENTS, RESPONDERS],
   town: [INCIDENTS, RESPONDERS, PUBLIC],
-  province: [TOWNS, INCIDENTS, RESPONDERS, PUBLIC],
+  province: [TOWNS, INCIDENTS, RESPONDERS, PUBLIC, OFFICES],
 }

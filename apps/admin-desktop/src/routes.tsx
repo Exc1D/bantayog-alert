@@ -11,6 +11,7 @@ import { scopeFrom } from './lib/scope'
 import IncidentsScreen from './screens/incidents/IncidentsScreen'
 import { NAV } from './screens/office'
 import { NotLoaded } from './screens/NotLoaded'
+import OfficesScreen from './screens/OfficesScreen'
 import PublicScreen from './screens/PublicScreen'
 import RespondersScreen from './screens/RespondersScreen'
 import { Shell } from './screens/Shell'
@@ -117,6 +118,7 @@ export const router = createBrowserRouter([
           { path: '/responders', element: <RespondersScreen /> },
           { path: '/public', element: <PublicScreen /> },
           { path: '/towns', element: <TownsScreen /> },
+          { path: '/offices', element: <OfficesScreen /> },
           { path: '*', element: <Navigate to="/" replace /> },
         ],
       },

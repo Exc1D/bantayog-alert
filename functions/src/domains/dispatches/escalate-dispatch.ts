@@ -3,6 +3,7 @@ import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { z } from 'zod'
 import { BantayogError, BantayogErrorCode, canonicalPayloadHash } from '@bantayog/shared-validators'
 import { adminDb } from '../../admin-init.js'
+import { requireActiveAccount } from '../shared/active-account.js'
 import { withIdempotency } from '../../idempotency/guard.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
 import { notifyReassignedResponder } from './notify-reassigned-responder.js'
@@ -194,6 +195,7 @@ export const escalateDispatch = onCall(
     if (claims.accountStatus !== 'active') {
       throw new HttpsError('permission-denied', 'account not active')
     }
+    await requireActiveAccount(adminDb, req.auth.uid)
     const parsed = InputSchema.safeParse(req.data)
     if (!parsed.success) throw new HttpsError('invalid-argument', 'malformed payload')
 

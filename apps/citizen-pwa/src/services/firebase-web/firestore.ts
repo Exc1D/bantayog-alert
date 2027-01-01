@@ -61,6 +61,7 @@ function mapAlertDoc(id: string, data: Record<string, unknown>): AlertDoc {
   const hazardType = stringField(data, 'hazardType') ?? 'alert'
   const municipalityIds = stringListField(data, 'affectedMunicipalityIds')
   const endsAt = numberField(data, 'effectiveUntil')
+  const isOver = numberField(data, 'endedAt') !== undefined
   return {
     id: stringField(data, 'id') ?? stringField(data, 'alertId') ?? id,
     title: stringField(data, 'title') ?? HAZARD_TITLE[hazardType] ?? 'Alert',
@@ -70,6 +71,7 @@ function mapAlertDoc(id: string, data: Record<string, unknown>): AlertDoc {
     publishedBy: stringField(data, 'publishedBy') ?? stringField(data, 'declaredBy') ?? '',
     ...(municipalityIds ? { municipalityIds } : {}),
     ...(endsAt === undefined ? {} : { endsAt }),
+    ...(isOver ? { overNote: stringField(data, 'endMessage') ?? '' } : {}),
   }
 }
 

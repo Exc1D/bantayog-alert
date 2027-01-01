@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { seedActiveAccount } from './helpers/seed-factories.js'
 import { resolve } from 'node:path'
 import {
   assertFails,
@@ -226,6 +227,7 @@ describe('phase 1 firestore rules', () => {
   itif(emulatorAvailable)(
     'superadmin with empty permittedMunicipalityIds can read non-public reports',
     async () => {
+      await seedActiveAccount(testEnv!, { uid: 'super-empty-muni', role: 'provincial_superadmin' })
       const db = testEnv!
         .authenticatedContext('super-empty-muni', {
           role: 'provincial_superadmin',
