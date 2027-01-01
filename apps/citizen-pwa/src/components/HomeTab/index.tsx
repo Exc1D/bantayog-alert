@@ -204,7 +204,12 @@ function HomeScreen({
         />
         <WhereToGo townId={townId} out={out} isFirst />
         <SinceLastTime earlier={out ? null : earlier} reports={reports} now={now} />
-        <QuickReport contact={contact} townId={townId} isEmergency={isEmergency}>
+        <QuickReport
+          contact={contact}
+          townId={townId}
+          isEmergency={isEmergency}
+          hasCallsAbove={out !== null}
+        >
           <HappeningNow incidents={incidentResult.incidents} now={now} place={place} />
         </QuickReport>
         <div className="grid grid-cols-1 gap-5 px-4">

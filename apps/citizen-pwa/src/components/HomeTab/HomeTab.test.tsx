@@ -196,6 +196,7 @@ describe('Home', () => {
       expect.stringContaining('google.com/maps'),
     )
     expect(scene.getByRole('link', { name: 'Call 911' })).toBeInTheDocument()
+    expect(screen.getAllByRole('link', { name: /911/ })).toHaveLength(1)
   })
 
   it('sends people to high ground, and to no ordinary shelter, when the sea comes', () => {
