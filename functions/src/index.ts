@@ -52,6 +52,9 @@ export { duplicateClusterTrigger } from './domains/reports/duplicate-cluster-tri
 export { mergeDuplicates } from './domains/reports/merge-duplicates.js'
 export { separateReport } from './domains/reports/separate-report.js'
 export { setIncidentPlace } from './domains/reports/set-incident-place.js'
+export { logCall } from './domains/reports/log-call.js'
+export { correctIncident } from './domains/reports/correct-incident.js'
+export { updateTeam } from './domains/dispatches/update-team.js'
 export { incidentHistory } from './domains/reports/incident-history.js'
 export { officeSeen } from './domains/ops/office-seen.js'
 
@@ -162,7 +165,7 @@ export { dispatchMirrorToReport } from './domains/reports/dispatch-mirror-to-rep
 export { everyMinuteJobs, everyFiveMinutesJobs, dailyJobs } from './scheduled.js'
 export { situationFlagCounter } from './domains/ops/situation-flag-counter.js'
 export { createSituationUpdate } from './domains/ops/create-situation-update.js'
-export { declareAlert } from './domains/alerts/callables.js'
+export { declareAlert, endAlert } from './domains/alerts/callables.js'
 export { setRetentionExempt } from './domains/erasure/set-retention-exempt.js'
 export { approveErasureRequest } from './domains/erasure/approve-erasure-request.js'
 export { requestDataErasure } from './domains/erasure/request-data-erasure.js'

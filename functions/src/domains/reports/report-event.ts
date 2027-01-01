@@ -20,6 +20,7 @@ export function writeReportEvent(
       | 'place_set'
       | 'landmark_set'
       | 'place_put_back'
+      | 'facts_corrected'
       | 'near_asked'
       | 'near_answered'
     reportId: string

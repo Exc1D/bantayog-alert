@@ -57,7 +57,7 @@ export interface SubmitResponderWitnessedReportCoreDeps {
   now: Timestamp
 }
 
-function generatePublicRef(): string {
+export function generatePublicRef(): string {
   const chars = 'abcdefghijklmnopqrstuvwxyz0123456789'
   return Array.from({ length: 8 }, () => chars[randomInt(chars.length)]).join('')
 }

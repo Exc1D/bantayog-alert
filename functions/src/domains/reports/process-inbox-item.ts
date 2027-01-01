@@ -39,6 +39,8 @@ export interface CitizenReportMaterializationInput {
   municipalityId: string
   municipalityLabel: string
   barangayId: string
+  /** The admin who wrote it down for somebody who called. */
+  takenBy?: string
   now?: () => number
 }
 
@@ -241,7 +243,7 @@ export async function materializeCitizenReportCore(
       correlationId: input.correlationId,
       eventType: 'report_submitted',
       municipalityId: input.municipalityId,
-      actor: 'system',
+      actor: input.takenBy ?? 'system',
       at: createdAt,
       schemaVersion: 1,
     })

@@ -29,6 +29,8 @@ export interface AcceptDispatchCoreDeps {
   dispatchId: string
   idempotencyKey: string
   actor: { uid: string }
+  /** The admin who heard it on the radio, when they did not tap it themselves. */
+  toldBy?: { uid: string; role: string }
   now: Timestamp
 }
 
@@ -41,6 +43,7 @@ export async function acceptDispatchCore(
   deps: AcceptDispatchCoreDeps,
 ): Promise<{ status: 'accepted'; dispatchId: string; fromCache: boolean }> {
   const correlationId = crypto.randomUUID()
+  const by = deps.toldBy ?? { uid: deps.actor.uid, role: 'responder' }
 
   const { now: _now, ...idempotentPayload } = deps
   const { result, fromCache } = await withIdempotency(
@@ -108,8 +111,8 @@ export async function acceptDispatchCore(
           dispatchId: deps.dispatchId,
           reportId: d.reportId,
           afterStatus: 'accepted',
-          actorUid: deps.actor.uid,
-          actorRole: 'responder',
+          actorUid: by.uid,
+          actorRole: by.role,
           nowMillis,
           correlationId,
         })
@@ -132,8 +135,8 @@ export async function acceptDispatchCore(
           from: 'pending',
           to: 'accepted',
           responderUid: deps.actor.uid,
-          actorUid: deps.actor.uid,
-          actorRole: 'responder',
+          actorUid: by.uid,
+          actorRole: by.role,
           agencyId,
           municipalityId,
           at: nowMillis,
@@ -141,18 +144,21 @@ export async function acceptDispatchCore(
           schemaVersion: 1,
         })
 
-        const deliveredRef = db.collection('dispatch_events').doc()
-        tx.set(deliveredRef, {
-          type: 'notification_delivered',
-          dispatchId: deps.dispatchId,
-          responderUid: deps.actor.uid,
-          agencyId,
-          municipalityId,
-          action: 'accepted',
-          at: nowMillis,
-          correlationId,
-          schemaVersion: 1,
-        })
+        // Heard on the radio, so nothing says that the alert reached their phone.
+        if (!deps.toldBy) {
+          const deliveredRef = db.collection('dispatch_events').doc()
+          tx.set(deliveredRef, {
+            type: 'notification_delivered',
+            dispatchId: deps.dispatchId,
+            responderUid: deps.actor.uid,
+            agencyId,
+            municipalityId,
+            action: 'accepted',
+            at: nowMillis,
+            correlationId,
+            schemaVersion: 1,
+          })
+        }
 
         return { status: 'accepted' as const, dispatchId: deps.dispatchId }
       })

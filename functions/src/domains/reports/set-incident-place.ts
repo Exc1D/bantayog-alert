@@ -112,7 +112,14 @@ function kindOf({ putBack, location }: z.infer<typeof schema>) {
   return location ? 'place_set' : 'landmark_set'
 }
 
-const OVER = ['closed', 'rejected', 'cancelled', 'cancelled_false_report', 'merged_as_duplicate']
+/** Nothing about these can be changed any more. */
+export const OVER = [
+  'closed',
+  'rejected',
+  'cancelled',
+  'cancelled_false_report',
+  'merged_as_duplicate',
+]
 
 /**
  * The office has found out where the people are. Moves the pin everywhere it was
