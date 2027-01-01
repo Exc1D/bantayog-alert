@@ -238,15 +238,14 @@ describe('the office and the person who reported', () => {
     mockReports.current = [heard]
     mockWrite.mockRejectedValueOnce(new Error('offline'))
     renderThread()
+    tap('Tell the office something')
     const box = screen.getByLabelText('Tell the office something')
     fireEvent.change(box, { target: { value: 'The water is rising' } })
     tap('Send')
     expect(await screen.findByRole('alert')).toHaveTextContent('It was not sent')
     expect(box).toHaveValue('The water is rising')
     tap('Send')
-    await waitFor(() => {
-      expect(box).toHaveValue('')
-    })
+    await screen.findByRole('button', { name: 'Tell the office something' })
     expect(new Set(written().map(({ id }) => id)).size).toBe(1)
   })
 
@@ -270,6 +269,6 @@ describe('the office and the person who reported', () => {
   it('cannot write about a report that was taken back', () => {
     mockReports.current = [{ ...heard, status: 'cancelled' }]
     renderThread()
-    expect(screen.queryByLabelText('Tell the office something')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Tell the office something' })).toBeNull()
   })
 })

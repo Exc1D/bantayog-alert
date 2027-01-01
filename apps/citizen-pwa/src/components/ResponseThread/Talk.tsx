@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CheckCheck, CircleCheck, Send } from 'lucide-react'
+import { CheckCheck, CircleCheck, PencilLine, Send } from 'lucide-react'
 import {
   CITIZEN_ASKS,
   MAX_TALK_WORDS,
@@ -17,7 +17,6 @@ import type { MyReport } from '../MapTab/types.js'
 
 const CLOCK = new Intl.DateTimeFormat('en-PH', {
   ...{ month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' },
-  timeZone: 'Asia/Manila',
 })
 
 /** One tap is a whole answer. The office gets the English words. */
@@ -104,16 +103,36 @@ function AnswerCard({ question, answers, isSending, onAnswer }: AskProps) {
 function WriteBox({
   isSending,
   isAnswer,
+  isWanted,
   onSend,
 }: {
   isSending: boolean
   isAnswer: boolean
+  /** The next thing to do is to write. Else it is one quiet button. */
+  isWanted: boolean
   onSend: (words: string) => Promise<boolean>
 }) {
   const { t } = useLanguage()
   const [words, setWords] = useState('')
+  const [isOpen, setOpen] = useState(false)
+  const label = t(isAnswer ? 'talk.answer' : 'talk.write')
   const send = async () => {
-    if (await onSend(words.trim())) setWords('')
+    if (!(await onSend(words.trim()))) return
+    setWords('')
+    setOpen(false)
+  }
+  if (!isOpen && !isWanted && words === '') {
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          setOpen(true)
+        }}
+        className="btn btn--secondary btn--full"
+      >
+        <PencilLine size={20} aria-hidden="true" /> {label}
+      </button>
+    )
   }
   return (
     <form
@@ -123,7 +142,7 @@ function WriteBox({
       }}
     >
       <label className="block text-base font-bold">
-        {t(isAnswer ? 'talk.answer' : 'talk.write')}
+        {label}
         <textarea
           rows={2}
           maxLength={MAX_TALK_WORDS}
@@ -147,6 +166,7 @@ function WriteBox({
 }
 
 const OVER: readonly string[] = ['resolved', 'closed']
+export const asksIfSolved = ({ status }: MyReport) => OVER.includes(status)
 
 /** They say how it ended. Only the newest answer counts, and a new ending asks again. */
 function solvedAnswer(talk: TalkMessage[], report: MyReport): boolean | undefined {
@@ -162,7 +182,7 @@ export function Talk({ report, story }: { report: MyReport; story: ReportStory }
   const known = new Set(story.talk.map(({ id }) => id))
   const talk = [...story.talk, ...sent.filter(({ id }) => !known.has(id))]
   const question = openQuestion(talk)
-  const isOver = OVER.includes(report.status)
+  const isOver = asksIfSolved(report)
   const solved = isOver ? solvedAnswer(talk, report) : undefined
   const seenAt = story.officeSeenAt ?? 0
   const lastMine = talk.filter(({ from }) => from === 'citizen').pop()
@@ -214,6 +234,7 @@ export function Talk({ report, story }: { report: MyReport; story: ReportStory }
       <WriteBox
         isSending={isSending}
         isAnswer={question !== undefined}
+        isWanted={question?.kind === 'words' || solved === false}
         onSend={(words) => write({ words })}
       />
     </section>

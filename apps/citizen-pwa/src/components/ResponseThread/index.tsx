@@ -25,7 +25,7 @@ import { BackButton } from '../BackButton.js'
 import type { BantayMood } from '@bantayog/shared-ui/bantay'
 import type { MyReport } from '../MapTab/types.js'
 import { SceneHeader } from '../SceneHeader.js'
-import { Talk } from './Talk.js'
+import { asksIfSolved, Talk } from './Talk.js'
 
 // Safety advice stays until the danger is over or the reporter withdrew. A
 // merged or rejected report can still describe a live hazard, so keep it there.
@@ -306,6 +306,9 @@ function Followed({ report }: { report: MyReport }) {
   })
 
   const isOver = ADVICE_ENDS.has(report.status)
+  const talk = canTalk(report) ? <Talk report={report} story={story} /> : null
+  // Nobody came here to write, unless somebody asked.
+  const isTalking = story.talk.length > 0 || asksIfSolved(report)
   const timeline = buildTrackingTimeline(report, story.history)
   const hazard = t(getHazardTypePresentation(report.reportType).labelKey)
 
@@ -337,8 +340,9 @@ function Followed({ report }: { report: MyReport }) {
         </SceneHeader>
         <div className="grid grid-cols-1 gap-7 px-4 pt-5">
           {isOver ? null : <CallForHelp />}
-          {canTalk(report) ? <Talk report={report} story={story} /> : null}
+          {isTalking ? talk : null}
           <Progress stages={timeline.stages} since={report.lastStatusAt ?? report.submittedAt} />
+          {isTalking ? null : talk}
           {isOver ? null : <WhileYouWait reportType={report.reportType} />}
           <DatedUpdates events={timeline.events} />
           {canWithdraw(report) ? (

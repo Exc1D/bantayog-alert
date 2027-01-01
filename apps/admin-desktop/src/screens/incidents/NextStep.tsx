@@ -455,7 +455,8 @@ function DoneCard({ incident, onReopen }: { incident: Incident; onReopen: () => 
   if (incident.status === 'closed' || incident.status === 'cancelled_false_report') {
     return (
       <Card title={title}>
-        <Button onClick={onReopen}>Open it again</Button>
+        {/* Then that button stands with what the citizen wrote. */}
+        {!incident.citizen?.isNotSolved && <Button onClick={onReopen}>Open it again</Button>}
       </Card>
     )
   }
