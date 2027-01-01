@@ -837,7 +837,9 @@ describe('a team that needs more help', () => {
         agenciesSeen: {},
       })
       open('/incidents/i1')
-      expect(await screen.findByText(/Nobody at BFP has opened this app yet\./)).toBeVisible()
+      expect(
+        await screen.findByText(/We have not seen anyone at BFP open this app\./),
+      ).toBeVisible()
       expect(screen.getByText(/No number is saved for them/)).toBeVisible()
     })
 

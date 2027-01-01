@@ -27,6 +27,8 @@ export interface DeclineDispatchCoreDeps {
   declineReason: string
   idempotencyKey: string
   actor: { uid: string; claims: { role: string; municipalityId?: string } }
+  /** The admin who heard it on the radio, when they did not tap it themselves. */
+  toldBy?: { uid: string; role: string }
   now: Timestamp
 }
 
@@ -58,6 +60,7 @@ export async function declineDispatchCore(
   deps: DeclineDispatchCoreDeps,
 ): Promise<{ status: 'declined' }> {
   const { dispatchId, declineReason, idempotencyKey, actor, now } = deps
+  const by = deps.toldBy ?? { uid: actor.uid, role: actor.claims.role }
   const normalizedDeclineReason = declineReason.trim()
   if (!normalizedDeclineReason) {
     throw new BantayogError(BantayogErrorCode.INVALID_ARGUMENT, 'declineReason required')
@@ -128,8 +131,8 @@ export async function declineDispatchCore(
           from: dispatch.status,
           to: 'declined',
           responderUid: actor.uid,
-          actorUid: actor.uid,
-          actorRole: actor.claims.role,
+          actorUid: by.uid,
+          actorRole: by.role,
           agencyId: assignedTo.agencyId,
           municipalityId: assignedTo.municipalityId,
           reason: normalizedDeclineReason,

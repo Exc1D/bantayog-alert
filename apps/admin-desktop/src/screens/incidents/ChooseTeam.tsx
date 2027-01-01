@@ -93,6 +93,7 @@ function ChoiceRow({
   one,
   gone,
   located,
+  allFar,
   onToggle,
 }: {
   choice: Choice
@@ -101,12 +102,18 @@ function ChoiceRow({
   one: boolean
   gone: boolean
   located: boolean
+  /** Nobody's distance is known. It is said once, above the list. */
+  allFar: boolean
   onToggle: () => void
 }) {
   const id = useId()
   const { responder, code, km, local } = choice
   const missing = located ? 'distance not known' : 'Getting the distance…'
-  const where = local ? missing : `from ${townName(responder.townId)}, ${missing}`
+  const where = [
+    code,
+    km === undefined && !local && `from ${townName(responder.townId)}`,
+    km === undefined ? !allFar && missing : `${distance(km)} away`,
+  ]
   return (
     <label
       htmlFor={id}
@@ -121,9 +128,7 @@ function ChoiceRow({
       />
       <span className="min-w-0 flex-1">
         <span className="block truncate font-semibold">{responder.name}</span>
-        <span className="block text-[14px] text-soft">
-          {code} · {km === undefined ? where : `${distance(km)} away`}
-        </span>
+        <span className="block text-[14px] text-soft">{where.filter(Boolean).join(' · ')}</span>
       </span>
       <ChoiceTags choice={choice} reason={reason} gone={gone} />
     </label>
@@ -206,6 +211,7 @@ export function ChooseTeam({
   const shown = steady.filter(
     ({ responder }, i) => all || i < SHOWN || picked.includes(responder.uid),
   )
+  const allFar = located && shown.length > 1 && shown.every(({ km }) => km === undefined)
   const toggle = (uid: string) => {
     if (hasMoved) return
     if (one) onPick([uid])
@@ -214,6 +220,9 @@ export function ChooseTeam({
   return (
     <fieldset {...handlers}>
       <legend className="sr-only">{one ? 'Choose one person' : 'Choose who goes'}</legend>
+      {allFar && (
+        <p className="mb-2 text-[14px] text-soft">We do not know how far away they are.</p>
+      )}
       <div className="space-y-2">
         {shown.map((choice) => (
           <ChoiceRow
@@ -222,6 +231,7 @@ export function ChooseTeam({
             one={one}
             gone={!choices.includes(choice)}
             located={located}
+            allFar={allFar}
             reason={choice === choices[0] ? reasonFor(choice, scope.level) : null}
             picked={picked.includes(choice.responder.uid)}
             onToggle={() => {

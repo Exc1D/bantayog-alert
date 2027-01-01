@@ -65,6 +65,8 @@ export const HAZARD_TYPE_LABELS: Record<string, string> = {
 }
 
 export const HAZARD_GROUPS = [
+  // Nobody may have to look for this one.
+  { label: 'People must leave', types: ['evacuation_order', 'preemptive_evacuation'] },
   {
     label: 'Weather & Flood',
     types: [
@@ -102,8 +104,6 @@ export const HAZARD_GROUPS = [
       'transport_suspension',
       'curfew',
       'state_of_calamity',
-      'preemptive_evacuation',
-      'evacuation_order',
     ],
   },
   {

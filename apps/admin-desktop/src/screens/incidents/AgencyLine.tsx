@@ -11,7 +11,7 @@ function useNobodyThere(agencyId: string, short: string): string | null {
   const now = useNow(60_000)
   if (!agenciesSeen) return null
   const seen = agenciesSeen[agencyId]
-  if (seen === undefined) return `Nobody at ${short} has opened this app yet.`
+  if (seen === undefined) return `We have not seen anyone at ${short} open this app.`
   return now - seen < AT_DESK_MS
     ? null
     : `Nobody at ${short} has this app open. Last seen ${ago(seen, now)}.`

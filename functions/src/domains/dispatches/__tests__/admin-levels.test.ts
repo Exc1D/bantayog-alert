@@ -337,7 +337,7 @@ describe('several teams on one incident', () => {
     await markDispatchUnableToCompleteCore(db, {
       dispatchId: 'r1_pnp1',
       reason: 'Road blocked',
-      actor: { uid: 'pnp1', claims: { role: 'responder' } },
+      actor: { uid: 'pnp1' },
       ...key(),
     })
     expect(await lead()).toMatchObject({ status: 'on_scene', currentDispatchId: 'r1_bfp1' })

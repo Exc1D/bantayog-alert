@@ -464,7 +464,7 @@ export default function PublicScreen() {
       <div
         role="tablist"
         aria-label="Public info"
-        className="mb-5 flex overflow-x-auto border-b border-line"
+        className="mb-5 flex flex-wrap border-b border-line"
       >
         {TABS.map(({ id, label }) => (
           <button

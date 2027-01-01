@@ -12,6 +12,15 @@ import { bantayogErrorToHttps, requireAuth } from './https-error.js'
 /** What every action of a responder gets on top of what their phone sent. */
 export type ResponderDeps<T> = T & { actor: { uid: string }; now: Timestamp }
 
+/** The admin who heard it on the radio, when the responder did not tap it themselves. */
+export interface HeardByRadio {
+  toldBy?: { uid: string; role: string }
+}
+
+/** In whose name it goes in the history. */
+export const whoSaid = ({ actor, toldBy }: HeardByRadio & { actor: { uid: string } }) =>
+  toldBy ?? { uid: actor.uid, role: 'responder' }
+
 /** The checks these actions share: role, active account, payload. */
 export function responderCallable<T, R>(options: {
   schema: z.ZodType<T>

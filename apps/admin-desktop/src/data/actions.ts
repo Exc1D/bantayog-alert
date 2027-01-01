@@ -2,7 +2,6 @@ import { collection, getDocsFromServer, query, where } from 'firebase/firestore'
 import { sendPasswordResetEmail } from 'firebase/auth'
 import { auth, db } from '../app/firebase'
 import { callables, type CancelDispatchReason, type IdempotencyKey } from '../services/callables'
-import type { Kind } from '../lib/kinds'
 import type { Incident, Place, Team } from '../lib/incidents'
 import type { Scope } from '../lib/scope'
 import { isUnknown } from '../lib/words'
@@ -204,22 +203,16 @@ export const logCall = (
 
 export const correctIncident = (
   reportId: string,
-  reportType: Kind,
-  severity: Incident['severity'],
-) => once((key) => callables.correctIncident({ reportId, reportType, severity, ...key }))
+  facts: Omit<Parameters<typeof callables.correctIncident>[0], 'reportId' | 'idempotencyKey'>,
+) => once((key) => callables.correctIncident({ reportId, ...facts, ...key }))
 
 export type TeamStep = Parameters<typeof callables.updateTeam>[0]['to']
 
-/** What a team said on the radio. `summary` only counts when they are finished. */
-export const updateTeam = (dispatchId: string, to: TeamStep, summary: string) =>
-  once((key) =>
-    callables.updateTeam({
-      dispatchId,
-      to,
-      ...(to === 'resolved' && { summary: summary.trim() }),
-      ...key,
-    }),
-  )
+/** What a team said on the radio: how it ended, what they need, or why they cannot. */
+export const updateTeam = (
+  dispatchId: string,
+  told: Pick<Parameters<typeof callables.updateTeam>[0], 'to' | 'summary' | 'reason'>,
+) => once((key) => callables.updateTeam({ dispatchId, ...told, ...key }))
 
 /** Sent twice, it still ends once and the phones ring once. */
 export const endWarning = (alertId: string, message: string) =>

@@ -142,7 +142,7 @@ describe('markDispatchUnableToCompleteCore', () => {
           dispatchId: 'dispatch-1',
           reason: 'Equipment failure',
           idempotencyKey: crypto.randomUUID(),
-          actor: { uid: 'r1', claims: { role: 'responder', municipalityId: 'daet' } },
+          actor: { uid: 'r1' },
           now: Timestamp.now(),
         })
 
@@ -181,7 +181,7 @@ describe('markDispatchUnableToCompleteCore', () => {
           dispatchId: 'dispatch-2',
           reason: 'Cannot reach',
           idempotencyKey: crypto.randomUUID(),
-          actor: { uid: 'r1', claims: { role: 'responder', municipalityId: 'daet' } },
+          actor: { uid: 'r1' },
           now: Timestamp.now(),
         }),
       ).rejects.toMatchObject({ code: 'FAILED_PRECONDITION' })
@@ -210,14 +210,14 @@ describe('markDispatchUnableToCompleteCore', () => {
         dispatchId: 'dispatch-3',
         reason: 'Road blocked',
         idempotencyKey: key,
-        actor: { uid: 'r1', claims: { role: 'responder', municipalityId: 'daet' } },
+        actor: { uid: 'r1' },
         now: Timestamp.now(),
       })
       const second = await markDispatchUnableToCompleteCore(db, {
         dispatchId: 'dispatch-3',
         reason: 'Road blocked',
         idempotencyKey: key,
-        actor: { uid: 'r1', claims: { role: 'responder', municipalityId: 'daet' } },
+        actor: { uid: 'r1' },
         now: Timestamp.now(),
       })
 
@@ -262,7 +262,7 @@ describe('markDispatchUnableToCompleteCore', () => {
           dispatchId: 'dispatch-4',
           reason: 'Not mine',
           idempotencyKey: crypto.randomUUID(),
-          actor: { uid: 'r2', claims: { role: 'responder', municipalityId: 'daet' } },
+          actor: { uid: 'r2' },
           now: Timestamp.now(),
         }),
       ).rejects.toMatchObject({ code: 'FORBIDDEN' })
@@ -292,7 +292,7 @@ describe('markDispatchUnableToCompleteCore', () => {
           dispatchId: 'dispatch-5',
           reason: 'Equipment failure',
           idempotencyKey: crypto.randomUUID(),
-          actor: { uid: 'r1', claims: { role: 'responder', municipalityId: 'daet' } },
+          actor: { uid: 'r1' },
           now: Timestamp.now(),
         })
 

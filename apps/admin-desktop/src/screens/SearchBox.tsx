@@ -18,13 +18,13 @@ import { matches } from '../lib/find'
 import { agencyCode, byDanger, hasCamera } from '../lib/incidents'
 import { TOWNS, townName } from '../lib/scope'
 import { GROUPS } from '../lib/troubles'
-import { DANGER, ago, placeLine, typeName } from '../lib/words'
+import { DANGER, ago, phoneNumber, placeLine, typeName } from '../lib/words'
 import { TypeIcon } from '../ui/ui'
 import { NAV, useOffice } from './office'
 
 interface Found {
   key: string
-  kind: 'Go to' | 'Incidents' | 'Responders' | 'Towns' | 'Cameras' | 'Photos'
+  kind: 'Go to' | 'Incidents' | 'Responders' | 'Agencies' | 'Towns' | 'Cameras' | 'Photos'
   title: string
   detail: string
   /** Everything it can be found by. */
@@ -34,6 +34,9 @@ interface Found {
 }
 
 const SHOWN = 9
+
+/** Both ways to type a number: 0917… and +63917… */
+const digits = (phone = '') => `${phone} ${phoneNumber(phone).replaceAll(' ', '')}`
 
 const NO_CAMERA: Omit<Found, 'open'> = {
   ...{ key: 'cameras', kind: 'Cameras', icon: Video, title: 'No camera is on now' },
@@ -139,6 +142,12 @@ function useEverything(onSignOut: () => void): Found[] {
       }
     }
     pages.push({
+      ...{ key: 'pause', kind: 'Go to', icon: User, title: 'Pause or remove a responder' },
+      detail: 'Open the person, then “Account”',
+      words: 'pause stop remove block account responder password',
+      open: go('/responders'),
+    })
+    pages.push({
       key: 'out',
       kind: 'Go to',
       title: 'Sign out',
@@ -188,11 +197,25 @@ function useEverything(onSignOut: () => void): Found[] {
         kind: 'Responders',
         title: responder.name,
         detail: `${code} · ${townName(responder.townId)}`,
-        words: `${responder.name} ${code} ${townName(responder.townId)} ${responder.phone ?? ''}`,
+        words: `${responder.name} ${code} ${townName(responder.townId)} ${digits(responder.phone)}`,
         icon: User,
         open: go(`/responders?find=${encodeURIComponent(responder.name)}`),
       }
     })
+    const canAdd = scope.level === 'province'
+    const offices = [...agencies.values()]
+      .filter(({ phone }) => phone ?? canAdd)
+      .map(
+        (agency): Found => ({
+          ...{ key: agency.id, kind: 'Agencies', icon: Building2, title: agency.name },
+          detail: agency.phone ? `Call ${phoneNumber(agency.phone)}` : 'No phone number here yet',
+          words: `${agency.name} ${agencyCode(agency, agency.id)} ${digits(agency.phone)} agency phone number call`,
+          open: () => {
+            if (agency.phone) window.location.href = `tel:${agency.phone}`
+            else void navigate('/offices')
+          },
+        }),
+      )
     const towns: Found[] =
       scope.level === 'province'
         ? TOWNS.map((town) => ({
@@ -205,7 +228,7 @@ function useEverything(onSignOut: () => void): Found[] {
             open: go(`/incidents?town=${town.id}`),
           }))
         : []
-    return [...open, ...asked, ...people, ...towns, ...pages]
+    return [...open, ...asked, ...people, ...towns, ...pages, ...offices]
   }, [scope, incidents, look, responders, agencies, requests, now, navigate, warnPublic, onSignOut])
 }
 

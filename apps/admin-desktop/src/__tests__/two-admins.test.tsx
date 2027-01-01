@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
@@ -102,6 +102,29 @@ it('keeps every tick when the connection was lost while sending', async () => {
   expect(
     await screen.findByRole('button', { name: 'Send Responder ben and Responder cel' }),
   ).toBeEnabled()
+})
+
+it('keeps the phone numbers in sight until it is known who was reached', async () => {
+  const user = userEvent.setup()
+  const lost = { uid: 'ana', incidentId: 'i1', idempotencyKey: 'k' }
+  vi.mocked(sendTeams).mockResolvedValue({ sent: [], failed: [], unknown: [lost] })
+  let answer: (id: string | null) => void = () => undefined
+  vi.mocked(wasSent).mockReturnValueOnce(
+    new Promise((resolve) => {
+      answer = resolve
+    }),
+  )
+  render(
+    page(<NextStep incident={incident({ status: 'verified' })} teams={[]} ask={() => vi.fn()} />),
+  )
+  await user.click(screen.getByRole('button', { name: 'Send Responder ana' }))
+  const unsure = await screen.findByText('We do not know if this went out. Call Responder ana.')
+  expect(unsure).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Send Responder ana' })).toBeNull()
+  act(() => {
+    answer(null)
+  })
+  expect(await screen.findByRole('button', { name: 'Send Responder ana' })).toBeEnabled()
 })
 
 /** One window stays open while someone else changes the incident. */

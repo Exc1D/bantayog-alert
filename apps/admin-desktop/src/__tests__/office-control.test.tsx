@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { historyWords } from '../lib/history'
 import { AGENCY, incident, live, open, PROVINCE, team, TOWN } from './office'
@@ -147,7 +147,26 @@ describe('writing down a call', () => {
       expect(router.state.location.pathname).toBe('/incidents/i1')
     })
     const keys = sent('logCall').map((one) => (one as { idempotencyKey: string }).idempotencyKey)
+    expect(keys[0]).toEqual(expect.any(String))
     expect(new Set(keys).size).toBe(1)
+  })
+
+  it('asks before the Back button takes what was written along', async () => {
+    const { user, router } = await writeDown()
+    await user.type(screen.getByLabelText('What did they say?'), 'Water')
+    act(() => {
+      void router.navigate('/responders')
+    })
+    await user.click(await button('Keep writing'))
+    expect(screen.getByLabelText('What did they say?')).toHaveValue('Water')
+    expect(router.state.location.pathname).toBe('/incidents')
+    act(() => {
+      void router.navigate('/responders')
+    })
+    await user.click(await button('Throw it away'))
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/responders')
+    })
   })
 
   it('sends the place once somebody showed it on the map', async () => {
@@ -197,6 +216,46 @@ it('corrects what an incident is', async () => {
   })
 })
 
+it('corrects who is in danger, and sends that only when it was changed', async () => {
+  const lifeSafety = { trapped: false, injured: true }
+  data.live = live(TOWN, { incidents: [incident({ type: 'flood', lifeSafety })] })
+  const { user } = open('/incidents/i1')
+  await user.click(await button('Correct what it is'))
+  const dialog = within(await screen.findByRole('dialog'))
+  expect(dialog.getByLabelText('People are hurt')).toBeChecked()
+  await user.click(dialog.getByLabelText('People are trapped'))
+  await user.type(dialog.getByLabelText(/How many people/), 'two')
+  expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled()
+  await user.clear(dialog.getByLabelText(/How many people/))
+  await user.type(dialog.getByLabelText(/How many people/), '2')
+  await user.click(dialog.getByRole('button', { name: 'Save' }))
+  await waitFor(() => {
+    expect(sent('correctIncident')).toEqual([
+      expect.objectContaining({ people: { trapped: true, hurt: true, count: 2 } }),
+    ])
+  })
+})
+
+it.each([
+  ['They need more help', 'What do they need?', 'Ambulance', 'needs_help'],
+  ['They cannot finish it', 'Why not?', 'The road is blocked', 'cannot'],
+])('writes down by radio: %s', async (label, ask, reason, to) => {
+  data.live = live(TOWN, {
+    incidents: [incident({ status: 'en_route' })],
+    teams: [team({ status: 'en_route' })],
+  })
+  const { user } = open('/incidents/i1')
+  await user.click(await button('They told us by radio'))
+  const dialog = within(await screen.findByRole('dialog'))
+  await user.click(dialog.getByLabelText(label))
+  expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled()
+  await user.selectOptions(dialog.getByLabelText(ask), reason)
+  await user.click(dialog.getByRole('button', { name: 'Save' }))
+  await waitFor(() => {
+    expect(sent('updateTeam')).toEqual([expect.objectContaining({ dispatchId: 'd1', to, reason })])
+  })
+})
+
 it('writes down what a team says on the radio, and asks how it ended', async () => {
   data.live = live(TOWN, {
     incidents: [incident({ status: 'en_route' })],
@@ -206,7 +265,8 @@ it('writes down what a team says on the radio, and asks how it ended', async () 
   await user.click(await button('They told us by radio'))
   const dialog = within(await screen.findByRole('dialog'))
   // Never back to a step that they have passed.
-  expect(dialog.getAllByRole('radio')).toHaveLength(2)
+  expect(dialog.queryByLabelText('They are on the way')).toBeNull()
+  expect(dialog.queryByLabelText('They cannot go')).toBeNull()
   await user.click(dialog.getByLabelText('They are finished'))
   expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled()
   await user.type(dialog.getByLabelText('How did it end?'), 'Everyone is out.')

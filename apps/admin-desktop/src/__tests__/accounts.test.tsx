@@ -213,6 +213,7 @@ describe('the offices, for the province', () => {
     await user.type(screen.getByLabelText(/^Name/), 'BFP Labo')
     await user.type(screen.getByLabelText(/^Phone number/), '721')
     expect(screen.getByText(/Write the full phone number/)).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
     await user.type(screen.getByLabelText(/^Phone number/), ' 0911 054')
     await user.click(await button('Save'))
     await waitFor(() => {

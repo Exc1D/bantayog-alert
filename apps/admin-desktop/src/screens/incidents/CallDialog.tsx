@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { MAX_LANDMARK, MAX_PEOPLE_NEEDING_HELP } from '@bantayog/shared-validators'
+import { useBlocker, useNavigate } from 'react-router-dom'
+import { MAX_LANDMARK } from '@bantayog/shared-validators'
 import { logCall } from '../../data/actions'
 import type { IdempotencyKey } from '../../services/callables'
 import { useLive } from '../../data/LiveData'
@@ -12,17 +12,15 @@ import { isUnknown } from '../../lib/words'
 import { useAction } from '../../ui/Notices'
 import { Button, Dialog, DialogButtons, Field, Select, TextArea, TickRow } from '../../ui/ui'
 import { toMobile } from '../people/person'
+import { countOf, HOW_MANY_MISSING, InDanger, isCount, type PeopleThere } from './InDanger'
 import { PickPlace } from './PickPlace'
 
 const CHOOSE = { value: '', label: 'Choose…' }
 
-interface Call {
+interface Call extends PeopleThere {
   kind: Kind | undefined
   danger: Severity | undefined
   said: string
-  trapped: boolean
-  hurt: boolean
-  people: string
   townId: string
   barangay: string
   landmark: string
@@ -31,11 +29,6 @@ interface Call {
   place: Place | undefined
   mobile: string
 }
-
-const peopleIn = ({ people }: Call) => (people.trim() === '' ? undefined : Number(people))
-const isCount = (people: number | undefined) =>
-  people === undefined ||
-  (Number.isInteger(people) && people > 0 && people <= MAX_PEOPLE_NEEDING_HELP)
 
 /** In the order of the form, so the first gap is the next thing to ask the caller. */
 function whatIsMissing(call: Call): string | undefined {
@@ -52,7 +45,7 @@ function whatIsMissing(call: Call): string | undefined {
     [call.isPlaceKnown && !call.place, 'Move the map until the pin stands on the place.'],
     [!call.kind, 'Choose what happened.'],
     [!call.danger, 'Choose how bad it is.'],
-    [!isCount(peopleIn(call)), 'Write how many people as a number, or leave it empty.'],
+    [!isCount(countOf(call)), HOW_MANY_MISSING],
     [call.said.trim() === '', 'Write what they said.'],
   ]
   return gaps.find(([isGap]) => isGap)?.[1]
@@ -84,33 +77,7 @@ function What({ call, set }: PartProps) {
           options={[CHOOSE, ...DANGER_OPTIONS]}
         />
       </div>
-      <div className="grid grid-cols-2 gap-x-3">
-        <TickRow
-          label="People are trapped"
-          checked={call.trapped}
-          onChange={() => {
-            set({ trapped: !call.trapped })
-          }}
-        />
-        <TickRow
-          label="People are hurt"
-          checked={call.hurt}
-          onChange={() => {
-            set({ hurt: !call.hurt })
-          }}
-        />
-      </div>
-      {(call.trapped || call.hurt) && (
-        <Field
-          label="How many people? (if they know)"
-          inputMode="numeric"
-          autoComplete="off"
-          value={call.people}
-          onChange={(e) => {
-            set({ people: e.target.value })
-          }}
-        />
-      )}
+      <InDanger value={call} set={set} />
       <TextArea
         label="What did they say?"
         placeholder="Water is up to the second floor. Two children are with them."
@@ -195,7 +162,7 @@ const isSame = (a: Call, b: Call) => JSON.stringify(a) === JSON.stringify(b)
 
 /** A complete call, in the words of the server. */
 function toSend(call: Call & { kind: Kind; danger: Severity }) {
-  const people = call.trapped || call.hurt ? peopleIn(call) : undefined
+  const people = countOf(call)
   const phone = toMobile(call.mobile)
   return {
     ...{ municipalityId: call.townId, reportType: call.kind, severity: call.danger },
@@ -264,6 +231,9 @@ export function CallDialog({ onClose }: { onClose: () => void }) {
   const [isLeaving, setLeaving] = useState(false)
   const isWritten = !isSame(call, empty)
   useAskBeforeLeaving(isWritten)
+  const isSaved = useRef(false)
+  // The Back button of a phone would take the form and every word in it along.
+  const way = useBlocker(() => isWritten && !isSaved.current)
   const saveCall = useSaveCall()
   const set = (change: Partial<Call>) => {
     setCall({ ...call, ...change })
@@ -282,15 +252,20 @@ export function CallDialog({ onClose }: { onClose: () => void }) {
       reportId = await saveCall({ ...call, kind, danger })
     }, 'Written down.')
     if (!ok) return
+    isSaved.current = true
     onClose()
     void navigate(`/incidents/${reportId}`)
   }
 
-  if (isLeaving) {
+  if (isLeaving || way.state === 'blocked') {
     return (
       <ThrowAway
-        onThrow={onClose}
+        onThrow={() => {
+          onClose()
+          way.proceed?.()
+        }}
         onKeep={() => {
+          way.reset?.()
           setLeaving(false)
         }}
       />

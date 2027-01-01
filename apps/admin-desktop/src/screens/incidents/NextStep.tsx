@@ -237,10 +237,10 @@ interface SendCardProps {
   sending: Sending
 }
 
-function SendingCard({ going, stale }: { going: Going; stale: boolean }) {
-  return stale ? (
+function SendingCard({ going, unsure }: { going: Going; unsure: Going | null }) {
+  return unsure ? (
     <Card title="The connection was lost">
-      <SentUnsure {...going} />
+      <SentUnsure {...unsure} />
     </Card>
   ) : (
     <Card title={`Sending ${going.who}…`}>
@@ -251,8 +251,34 @@ function SendingCard({ going, stale }: { going: Going; stale: boolean }) {
   )
 }
 
+/** The list updates while they are being sent. Only the people chosen are shown until it is known. */
+function useSending(
+  { sending, onSent }: Pick<SendCardProps, 'sending' | 'onSent'>,
+  names: (uids: string[]) => string,
+) {
+  const [going, setGoing] = useState<Going | null>(null)
+  const { stale } = useLive()
+  const { send, unsure } = useSend(names)
+  const [busy, run] = useAction()
+  const go = (incidentId: string, chosen: Going, first: () => Promise<unknown>) => {
+    let left = chosen.uids
+    sending.start()
+    setGoing(chosen)
+    void run(async () => {
+      await first()
+      left = await send(incidentId, chosen.uids)
+      if (left.length < chosen.uids.length) onSent?.()
+    }).finally(() => {
+      sending.end(left)
+      setGoing(null)
+    })
+  }
+  const card = going && <SendingCard going={going} unsure={unsure ?? (stale ? going : null)} />
+  return { busy, run, go, card }
+}
+
 function SendCard(props: SendCardProps) {
-  const { incident, teams, check, title, hint, troubles, ways, onSent, sending } = props
+  const { incident, teams, check, title, hint, troubles, ways, sending } = props
   const { choices, located, names } = useChoices(incident, needOf(troubles))
   const { unsent } = sending
   const { picked, pick, paused } = usePicked(
@@ -261,29 +287,12 @@ function SendCard(props: SendCardProps) {
     unsent.length > 0 ? unsent : undefined,
   )
   const [publicText, setPublicText] = useState<string | null>(null)
-  const [busy, run] = useAction()
-  const [going, setGoing] = useState<Going | null>(null)
-  const { stale } = useLive()
-  const send = useSend(names)
+  const { busy, run, go, card } = useSending(props, names)
   const blank = publicText?.trim() === ''
   const confirm = () => confirmReal(incident, publicText?.trim())
   const who = picked.length > 2 ? `${String(picked.length)} people` : names(picked)
 
-  // The list updates while they are being sent. Only the people chosen are shown.
-  if (going) return <SendingCard going={going} stale={stale} />
-  const go = () => {
-    let left = picked
-    sending.start()
-    setGoing({ uids: picked, who })
-    void run(async () => {
-      if (check) await confirm()
-      left = await send(incident.id, picked)
-      if (left.length < picked.length) onSent?.()
-    }).finally(() => {
-      sending.end(left)
-      setGoing(null)
-    })
-  }
+  if (card) return card
   return (
     <>
       <Card title={title} hint={hint}>
@@ -296,7 +305,9 @@ function SendCard(props: SendCardProps) {
         busy={busy}
         paused={paused}
         disabled={blank}
-        onSend={go}
+        onSend={() => {
+          go(incident.id, { uids: picked, who }, () => (check ? confirm() : Promise.resolve()))
+        }}
       />
       <OtherWays
         ways={ways({

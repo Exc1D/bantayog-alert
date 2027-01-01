@@ -118,7 +118,7 @@ describe('requestBackupCore', () => {
         dispatchId: 'dispatch-1',
         reason: 'Need additional units',
         idempotencyKey: crypto.randomUUID(),
-        actor: { uid: 'r1', claims: { role: 'responder', municipalityId: 'daet' } },
+        actor: { uid: 'r1' },
         now: Timestamp.now(),
       })
 
@@ -171,7 +171,7 @@ describe('requestBackupCore', () => {
           dispatchId: 'dispatch-2',
           reason: 'Need help',
           idempotencyKey: crypto.randomUUID(),
-          actor: { uid: 'r1', claims: { role: 'responder', municipalityId: 'daet' } },
+          actor: { uid: 'r1' },
           now: Timestamp.now(),
         }),
       ).rejects.toMatchObject({ code: 'FAILED_PRECONDITION' })
@@ -186,7 +186,7 @@ describe('requestBackupCore', () => {
         testEnv!.withSecurityRulesDisabled(async (ctx) => {
           await requestBackupCore(ctx.firestore() as unknown as Firestore, {
             ...{ dispatchId, reason: 'Ambulance', idempotencyKey: crypto.randomUUID() },
-            actor: { uid: 'r1', claims: { role: 'responder', municipalityId: 'daet' } },
+            actor: { uid: 'r1' },
             now: Timestamp.now(),
           })
         }),
@@ -206,7 +206,7 @@ describe('requestBackupCore', () => {
       await db.collection('reports').doc('report-6').set({ status: 'closed' })
       await requestBackupCore(db, {
         ...{ dispatchId: 'late', reason: 'Ambulance', idempotencyKey: crypto.randomUUID() },
-        actor: { uid: 'r1', claims: { role: 'responder', municipalityId: 'daet' } },
+        actor: { uid: 'r1' },
         now: Timestamp.now(),
       })
       const read = async (path: string) => (await db.doc(path).get()).data()
@@ -237,14 +237,14 @@ describe('requestBackupCore', () => {
         dispatchId: 'dispatch-3',
         reason: 'Need more units',
         idempotencyKey: key,
-        actor: { uid: 'r1', claims: { role: 'responder', municipalityId: 'daet' } },
+        actor: { uid: 'r1' },
         now: Timestamp.now(),
       })
       const second = await requestBackupCore(db, {
         dispatchId: 'dispatch-3',
         reason: 'Need more units',
         idempotencyKey: key,
-        actor: { uid: 'r1', claims: { role: 'responder', municipalityId: 'daet' } },
+        actor: { uid: 'r1' },
         now: Timestamp.now(),
       })
 
@@ -276,7 +276,7 @@ describe('requestBackupCore', () => {
           dispatchId: 'dispatch-4',
           reason: 'Need help',
           idempotencyKey: crypto.randomUUID(),
-          actor: { uid: 'r2', claims: { role: 'responder', municipalityId: 'daet' } },
+          actor: { uid: 'r2' },
           now: Timestamp.now(),
         }),
       ).rejects.toMatchObject({ code: 'FORBIDDEN' })

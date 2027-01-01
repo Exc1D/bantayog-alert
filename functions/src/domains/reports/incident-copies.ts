@@ -73,9 +73,12 @@ function newsOfPlace(before: Known, after: Known) {
   return { place: moved, unsure: to.doubt && !from.doubt, landmark: !moved && described }
 }
 
-function newsBetween(before: Known, after: Known): TeamNews[] {
+function newsBetween(before: Known, after: Known, isCorrected: boolean): TeamNews[] {
+  const people = newsOfPeople(before, after)
   const news: Record<TeamNews, boolean> = {
-    ...newsOfPeople(before, after),
+    ...people,
+    // No other caller was wrong about the place. The office knows more about the same people.
+    ...(isCorrected && { taken_out: false, people: people.people || people.taken_out }),
     ...newsOfPlace(before, after),
   }
   return teamNewsSchema.options.filter((one) => news[one])
@@ -112,9 +115,14 @@ export interface TeamsToTell {
 export function writeCopies(
   tx: Transaction,
   { dispatches, requests }: Copies,
-  { before, after, at }: { before: Known; after: Known; at: number },
+  {
+    before,
+    after,
+    at,
+    isCorrected = false,
+  }: { before: Known; after: Known; at: number; isCorrected?: boolean },
 ): TeamsToTell {
-  const news = newsBetween(before, after)
+  const news = newsBetween(before, after, isCorrected)
   const place = placeFromOps(after.ops)
   const lifeSafety = lifeSafetyFromOps(after.ops)
   const incident = dispatchIncident(after.report, place)
