@@ -5,6 +5,7 @@ import { BantayogError } from '@bantayog/shared-validators'
 import { adminDb } from '../../admin-init.js'
 import { withIdempotency } from '../../idempotency/guard.js'
 import { toAdminClaims, type AdminClaims } from '../dispatches/dispatch-scope.js'
+import { requireActiveAccount } from './active-account.js'
 import { getAdminCallableCorsOrigins } from './callable-config.js'
 import { enforceRateLimit } from './enforce-rate-limit.js'
 import { bantayogErrorToHttps, requireAuth } from './https-error.js'
@@ -36,11 +37,7 @@ export function adminCallable<T, R>(options: {
       const { uid, claims } = requireAuth(request, options.roles)
       const parsed = options.schema.safeParse(request.data)
       if (!parsed.success) throw new HttpsError('invalid-argument', 'malformed payload')
-      const account = await adminDb.collection('active_accounts').doc(uid).get()
-      // The token of a paused admin stays good for up to an hour. This record does not.
-      if (account.data()?.accountStatus !== 'active') {
-        throw new HttpsError('permission-denied', 'account not active')
-      }
+      await requireActiveAccount(adminDb, uid)
       const now = Timestamp.now()
       try {
         await enforceRateLimit(adminDb, {

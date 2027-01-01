@@ -2,6 +2,7 @@ import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { getFirestore, type Firestore } from 'firebase-admin/firestore'
 import { z } from 'zod'
 import { requireAuth, requireMfaAuth } from '../shared/https-error.js'
+import { requireActiveAccount } from '../shared/active-account.js'
 import { PRIVILEGED_ROLES } from '../../constants/roles.js'
 import { RETENTION_EXEMPT_COLLECTIONS } from '../../constants/retention.js'
 import { streamAuditEvent } from '../ops/audit-stream.js'
@@ -55,6 +56,7 @@ export const setRetentionExempt = onCall(
   async (request) => {
     const { uid, claims } = requireAuth(request, PRIVILEGED_ROLES)
     requireMfaAuth(request)
+    await requireActiveAccount(getFirestore(), uid)
     const permittedMunicipalityIds = Array.isArray(claims.permittedMunicipalityIds)
       ? (claims.permittedMunicipalityIds as unknown[]).filter(
           (v): v is string => typeof v === 'string',

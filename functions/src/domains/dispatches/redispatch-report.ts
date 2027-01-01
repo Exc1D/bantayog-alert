@@ -8,6 +8,7 @@ import {
   logDimension,
 } from '@bantayog/shared-validators'
 import { adminDb } from '../../admin-init.js'
+import { requireActiveAccount } from '../shared/active-account.js'
 import { withIdempotency } from '../../idempotency/guard.js'
 import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
 import { bantayogErrorToHttps, requireAuth } from '../shared/https-error.js'
@@ -243,6 +244,7 @@ export const redispatchReport = onCall(
       throw new HttpsError('permission-denied', 'account is not active')
     }
 
+    await requireActiveAccount(adminDb, actor.uid)
     const parsed = redispatchReportSchema.safeParse(request.data)
     if (!parsed.success) throw new HttpsError('invalid-argument', 'malformed payload')
 

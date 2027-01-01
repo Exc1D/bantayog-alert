@@ -4,6 +4,7 @@ import {
   suspendStaffAccountInputSchema,
 } from '@bantayog/shared-validators'
 import { adminAuth, adminDb } from '../../admin-init.js'
+import { requireActiveAccount } from '../shared/active-account.js'
 import { isAccountActive } from '../ops/admin-auth.js'
 import {
   buildActiveAccountDoc,
@@ -28,6 +29,7 @@ export const setStaffClaims = onCall(
     if (!isAccountActive(request.auth.token)) {
       throw new HttpsError('permission-denied', 'Account is not active.')
     }
+    await requireActiveAccount(adminDb, request.auth.uid)
 
     const parsed = setStaffClaimsInputSchema.parse(request.data)
     const claims = buildStaffClaims(parsed)
@@ -73,6 +75,7 @@ export const suspendStaffAccount = onCall(
     if (!isAccountActive(request.auth.token)) {
       throw new HttpsError('permission-denied', 'Account is not active.')
     }
+    await requireActiveAccount(adminDb, request.auth.uid)
 
     const input = suspendStaffAccountInputSchema.parse(request.data)
     const snapshot = await adminDb.collection('active_accounts').doc(input.uid).get()

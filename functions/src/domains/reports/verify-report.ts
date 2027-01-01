@@ -8,6 +8,7 @@ import {
   type ReportStatus,
 } from '@bantayog/shared-validators'
 import { bantayogErrorToHttps } from '../shared/https-error.js'
+import { requireActiveAccount } from '../shared/active-account.js'
 import { adminDb } from '../../admin-init.js'
 import { isAccountActive } from '../ops/admin-auth.js'
 import { getAdminCallableCorsOrigins } from '../shared/callable-config.js'
@@ -170,6 +171,7 @@ export const verifyReport = onCall(
       throw new HttpsError('permission-denied', 'account is not active')
     }
 
+    await requireActiveAccount(adminDb, req.auth.uid)
     const parsed = InputSchema.safeParse(req.data)
     if (!parsed.success) {
       console.error('verifyReport validation failed:', z.treeifyError(parsed.error))

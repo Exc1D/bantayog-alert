@@ -4,6 +4,7 @@ import { getMessaging } from 'firebase-admin/messaging'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { requireAuth, requireMfaAuth } from '../shared/https-error.js'
+import { requireActiveAccount } from '../shared/active-account.js'
 import { PDRRMO, PROVINCIAL_SUPERADMIN } from '../../constants/roles.js'
 import { streamAuditEvent } from '../ops/audit-stream.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
@@ -160,6 +161,7 @@ export const declareAlert = onCall(
   async (request) => {
     const { uid, claims } = requireAuth(request, [PROVINCIAL_SUPERADMIN, PDRRMO, 'municipal_admin'])
     requireMfaAuth(request)
+    await requireActiveAccount(getFirestore(), uid)
 
     await enforceRateLimit(getFirestore(), {
       key: `declareAlert:${uid}`,

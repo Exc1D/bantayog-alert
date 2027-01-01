@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { BantayogError, BantayogErrorCode, logDimension } from '@bantayog/shared-validators'
 // fallow-ignore-next-line code-duplication
 import { adminDb } from '../../admin-init.js'
+import { requireActiveAccount } from '../shared/active-account.js'
 // fallow-ignore-next-line code-duplication
 import { withIdempotency } from '../../idempotency/guard.js'
 // fallow-ignore-next-line code-duplication
@@ -143,6 +144,7 @@ function createResponderStatusCallable(targetStatus: AccountStatus) {
     async (request: CallableRequest<unknown>) => {
       const actor = requireAuth(request, ADMIN_ROLES)
 
+      await requireActiveAccount(adminDb, actor.uid)
       const parsed = responderStatusSchema.safeParse(request.data)
       if (!parsed.success) throw new HttpsError('invalid-argument', 'malformed payload')
 
@@ -280,6 +282,7 @@ export const bulkAvailabilityOverride = onCall(
   async (request: CallableRequest<unknown>) => {
     const actor = requireAuth(request, ADMIN_ROLES)
 
+    await requireActiveAccount(adminDb, actor.uid)
     const parsed = bulkAvailabilityOverrideSchema.safeParse(request.data)
     if (!parsed.success) throw new HttpsError('invalid-argument', 'malformed payload')
 

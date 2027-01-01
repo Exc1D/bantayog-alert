@@ -10,6 +10,7 @@ import { z } from 'zod'
 import { BantayogError, kmBetween, logDimension, type TeamNews } from '@bantayog/shared-validators'
 import type { UserRole } from '@bantayog/shared-types'
 import { adminDb } from '../../admin-init.js'
+import { requireActiveAccount } from '../shared/active-account.js'
 import { bantayogErrorToHttps } from '../shared/https-error.js'
 import {
   withIdempotency,
@@ -358,6 +359,7 @@ export const mergeDuplicates = onCall(
       throw new HttpsError('permission-denied', 'municipalityId missing from token claims')
     }
 
+    await requireActiveAccount(adminDb, req.auth.uid)
     const parsed = inputSchema.safeParse(req.data)
     if (!parsed.success) throw new HttpsError('invalid-argument', 'malformed payload')
 

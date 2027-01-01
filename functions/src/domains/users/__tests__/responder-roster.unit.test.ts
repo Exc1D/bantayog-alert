@@ -109,7 +109,12 @@ function mockDb(responder: ResponderDoc | undefined) {
   const db = {
     collection: vi.fn((name: string) => ({
       doc: vi.fn((id: string) =>
-        name === 'responders' && id === 'responder-1' ? responderDoc : { path: `${name}/${id}` },
+        name === 'responders' && id === 'responder-1'
+          ? responderDoc
+          : {
+              path: `${name}/${id}`,
+              get: () => Promise.resolve({ data: () => ({ accountStatus: 'active' }) }),
+            },
       ),
     })),
     runTransaction: vi.fn(async (fn: (t: typeof tx) => Promise<unknown>) => fn(tx)),

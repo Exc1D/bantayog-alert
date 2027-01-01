@@ -13,7 +13,11 @@ vi.mock('firebase-admin/firestore', () => ({
         path: 'active_accounts/user-1',
         get: vi.fn().mockResolvedValue({
           exists: true,
-          data: () => ({ role: 'municipal_admin', municipalityId: 'daet', status: 'active' }),
+          data: () => ({
+            role: 'municipal_admin',
+            municipalityId: 'daet',
+            accountStatus: 'active',
+          }),
         }),
       })),
     })),
@@ -37,7 +41,11 @@ vi.mock('../../../admin-init.js', () => ({
         path: 'active_accounts/user-1',
         get: vi.fn().mockResolvedValue({
           exists: true,
-          data: () => ({ role: 'municipal_admin', municipalityId: 'daet', status: 'active' }),
+          data: () => ({
+            role: 'municipal_admin',
+            municipalityId: 'daet',
+            accountStatus: 'active',
+          }),
         }),
         set: vi.fn().mockResolvedValue(undefined),
       })),
