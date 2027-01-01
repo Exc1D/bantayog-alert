@@ -172,5 +172,12 @@ export { createUser } from './domains/users/create-user.js'
 export { createResponder } from './domains/users/create-responder.js'
 export { redispatchReport } from './domains/dispatches/redispatch-report.js'
 export { reopenReport } from './domains/reports/reopen-report.js'
-export { suspendUser, revokeUser, resetUserTotp } from './domains/users/user-management.js'
+export {
+  suspendUser,
+  reinstateUser,
+  revokeUser,
+  resetUserTotp,
+} from './domains/users/user-management.js'
 export { deleteOwnAnonymousAccount } from './domains/users/delete-own-anonymous-account.js'
+export { updateAccount } from './domains/users/update-account.js'
+export { saveAgency } from './domains/users/save-agency.js'

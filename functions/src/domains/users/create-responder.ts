@@ -1,22 +1,15 @@
-import { onCall, type CallableRequest, HttpsError } from 'firebase-functions/v2/https'
-import { Firestore, Timestamp } from 'firebase-admin/firestore'
+import type { Firestore } from 'firebase-admin/firestore'
 import { z } from 'zod'
 import { BantayogError, BantayogErrorCode, logDimension } from '@bantayog/shared-validators'
-import { adminAuth, adminDb } from '../../admin-init.js'
-import { withIdempotency } from '../../idempotency/guard.js'
-import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
-import { bantayogErrorToHttps, requireAuth } from '../shared/https-error.js'
-import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
-import {
-  buildActiveAccountDoc,
-  buildClaimRevocationDoc,
-  buildStaffClaims,
-} from './custom-claims.js'
+import { ADMIN_ROLES, managesResponder } from '../dispatches/dispatch-scope.js'
+import { adminCallable, onceForAdmin, type AdminDeps } from '../shared/admin-callable.js'
+import { openAccount, personFields, requireAgency } from './open-account.js'
 
-const createResponderSchema = z
+const log = logDimension('createResponder')
+
+const schema = z
   .object({
-    displayName: z.string().min(1).max(128),
-    phone: z.string().regex(/^\+[1-9]\d{1,14}$/, 'phone must be E.164 format'),
+    ...personFields,
     municipalityId: z.string().min(1).max(128).optional(),
     agencyId: z.string().min(1).max(128),
     specializations: z.array(z.string().min(1)).optional(),
@@ -24,227 +17,63 @@ const createResponderSchema = z
   })
   .strict()
 
-import { ADMIN_ROLES, managesResponder, toAdminClaims } from '../dispatches/dispatch-scope.js'
-
-const log = logDimension('createResponder')
-
-export interface CreateResponderCoreDeps {
-  displayName: string
-  phone: string
-  municipalityId?: string
-  agencyId: string
-  specializations?: string[]
-  idempotencyKey: string
-  actor: { uid: string; claims: Record<string, unknown> }
-  now: Timestamp
-}
-
 export async function createResponderCore(
   db: Firestore,
-  deps: CreateResponderCoreDeps,
+  deps: AdminDeps<z.infer<typeof schema>>,
 ): Promise<{ uid: string; agencyId: string; availabilityStatus: 'available' }> {
-  const correlationId = crypto.randomUUID()
+  return onceForAdmin(db, 'createResponder', deps, async () => {
+    const { displayName, email, phone, agencyId, actor } = deps
+    const { claims } = actor
+    const municipalityId = deps.municipalityId ?? claims.municipalityId
+    if (!managesResponder(claims, { agencyId, municipalityId })) {
+      throw new BantayogError(BantayogErrorCode.FORBIDDEN, 'agencyId does not match caller')
+    }
+    // An agency adds people only in the towns it covers.
+    const agencyTowns = [claims.municipalityId, ...(claims.permittedMunicipalityIds ?? [])]
+    if (
+      claims.role === 'agency_admin' &&
+      deps.municipalityId !== undefined &&
+      !agencyTowns.includes(deps.municipalityId)
+    ) {
+      throw new BantayogError(
+        BantayogErrorCode.FORBIDDEN,
+        'municipalityId outside caller jurisdiction',
+      )
+    }
+    await requireAgency(db, agencyId)
 
-  const { now: _now, ...idempotentPayload } = deps
-  const { result } = await withIdempotency<
-    Omit<CreateResponderCoreDeps, 'now'>,
-    { uid: string; agencyId: string; availabilityStatus: 'available' }
-  >(
-    db,
-    {
-      key: `createResponder:${deps.actor.uid}:${deps.idempotencyKey}`,
-      payload: idempotentPayload,
-      now: () => deps.now.toMillis(),
-    },
-    async () => {
-      await enforceRateLimit(db, {
-        key: `createResponder:${deps.actor.uid}`,
-        limit: 10,
-        windowSeconds: 60,
-        now: deps.now,
-      })
-
-      const actorClaims = toAdminClaims(deps.actor.claims)
-      const municipalityId = deps.municipalityId ?? actorClaims.municipalityId
-      if (!managesResponder(actorClaims, { agencyId: deps.agencyId, municipalityId })) {
-        throw new BantayogError(BantayogErrorCode.FORBIDDEN, 'agencyId does not match caller')
-      }
-      // An agency adds people only in the towns it covers.
-      const agencyTowns = [
-        actorClaims.municipalityId,
-        ...(actorClaims.permittedMunicipalityIds ?? []),
-      ]
-      if (
-        actorClaims.role === 'agency_admin' &&
-        deps.municipalityId !== undefined &&
-        !agencyTowns.includes(deps.municipalityId)
-      ) {
-        throw new BantayogError(
-          BantayogErrorCode.FORBIDDEN,
-          'municipalityId outside caller jurisdiction',
-        )
-      }
-
-      // Check for existing phone to avoid auth collisions.
-      try {
-        const existing = await adminAuth.getUserByPhoneNumber(deps.phone)
-        throw new BantayogError(
-          BantayogErrorCode.CONFLICT,
-          `Phone already in use by user ${existing.uid}`,
-        )
-      } catch (err: unknown) {
-        if (err instanceof BantayogError) throw err
-        const code =
-          typeof err === 'object' && err !== null && 'code' in err
-            ? (err as { code: string }).code
-            : undefined
-        if (code === 'auth/user-not-found') {
-          // expected — continue
-        } else if (code === 'auth/invalid-phone-number') {
-          throw new BantayogError(
-            BantayogErrorCode.INVALID_ARGUMENT,
-            'invalid phone number format',
-            { cause: err },
-          )
-        } else {
-          throw new BantayogError(BantayogErrorCode.INTERNAL_ERROR, 'auth lookup failed', {
-            cause: err,
-          })
-        }
-      }
-
-      const userRecord = await adminAuth.createUser({
-        displayName: deps.displayName,
-        phoneNumber: deps.phone,
-      })
-
-      const uid = userRecord.uid
-      const nowMs = deps.now.toMillis()
-
-      const claims = buildStaffClaims({
-        uid,
-        role: 'responder',
-        municipalityId,
-        agencyId: deps.agencyId,
-        permittedMunicipalityIds: municipalityId ? [municipalityId] : [],
-        mfaEnrolled: false,
-      })
-
-      await adminAuth.setCustomUserClaims(uid, claims)
-
-      try {
-        // eslint-disable-next-line @typescript-eslint/require-await
-        await db.runTransaction(async (tx) => {
-          const userRef = db.collection('users').doc(uid)
-          tx.set(userRef, {
-            uid,
-            role: 'responder',
-            displayName: deps.displayName,
-            phone: deps.phone,
-            municipalityId: municipalityId ?? null,
-            agencyId: deps.agencyId,
-            status: 'active',
-            createdAt: nowMs,
-            updatedAt: nowMs,
-          })
-
-          tx.set(
-            db.collection('active_accounts').doc(uid),
-            buildActiveAccountDoc(uid, claims, nowMs),
-          )
-          tx.set(
-            db.collection('claim_revocations').doc(uid),
-            buildClaimRevocationDoc(uid, nowMs, 'claims_updated'),
-          )
-
-          const responderRef = db.collection('responders').doc(uid)
-          tx.set(responderRef, {
-            uid,
-            displayName: deps.displayName,
-            // Their own agency cannot read users/, and has to be able to call them.
-            phone: deps.phone,
-            accountStatus: 'active',
-            agencyId: deps.agencyId,
-            municipalityId: municipalityId ?? null,
-            specializations: deps.specializations ?? [],
-            availabilityStatus: 'available',
-            isActive: true,
-            createdAt: nowMs,
-            updatedAt: nowMs,
-          })
-
-          const eventRef = db.collection('audit_events').doc()
-          tx.set(eventRef, {
-            eventId: eventRef.id,
-            eventType: 'user_management',
-            actor: deps.actor.uid,
-            actorRole: (deps.actor.claims.role as string | undefined) ?? 'unknown',
-            targetUid: uid,
-            targetRole: 'responder',
-            action: 'created',
-            at: nowMs,
-            correlationId,
-            schemaVersion: 1,
-          })
+    const at = deps.now.toMillis()
+    const uid = await openAccount(db, {
+      ...{ displayName, email, phone, agencyId, municipalityId, actor, at },
+      role: 'responder',
+      writeMore: (tx, newUid) => {
+        tx.set(db.collection('responders').doc(newUid), {
+          uid: newUid,
+          // Their own agency cannot read users/, and has to be able to reach them.
+          ...{ displayName, email, phone, agencyId },
+          accountStatus: 'active',
+          municipalityId: municipalityId ?? null,
+          specializations: deps.specializations ?? [],
+          availabilityStatus: 'available',
+          isActive: true,
+          createdAt: at,
+          updatedAt: at,
         })
-      } catch (txErr: unknown) {
-        try {
-          await adminAuth.deleteUser(uid)
-        } catch (deleteErr: unknown) {
-          console.error('[createResponder] compensating delete failed:', deleteErr)
-        }
-        throw txErr
-      }
-
-      log({
-        severity: 'INFO',
-        code: 'responder.created',
-        message: `Responder ${uid} created under agency ${deps.agencyId}`,
-        data: { uid, agencyId: deps.agencyId, actorUid: deps.actor.uid, correlationId },
-      })
-
-      return { uid, agencyId: deps.agencyId, availabilityStatus: 'available' as const }
-    },
-  )
-
-  return result
+      },
+    })
+    log({
+      severity: 'INFO',
+      code: 'responder.created',
+      message: `Responder ${uid} created under agency ${agencyId}`,
+      data: { uid, agencyId, actorUid: actor.uid },
+    })
+    return { uid, agencyId, availabilityStatus: 'available' as const }
+  })
 }
 
-export const createResponder = onCall(
-  {
-    region: 'asia-southeast1',
-    enforceAppCheck: shouldEnforceAppCheck(),
-    maxInstances: 10,
-    timeoutSeconds: 15,
-    memory: '512MiB',
-  },
-  async (request: CallableRequest<unknown>) => {
-    const actor = requireAuth(request, ADMIN_ROLES)
-    if (actor.claims.accountStatus !== 'active') {
-      throw new HttpsError('permission-denied', 'account is not active')
-    }
-
-    const parsed = createResponderSchema.safeParse(request.data)
-    if (!parsed.success) throw new HttpsError('invalid-argument', 'malformed payload')
-
-    try {
-      return await createResponderCore(adminDb, {
-        displayName: parsed.data.displayName,
-        phone: parsed.data.phone,
-        ...(parsed.data.municipalityId !== undefined && {
-          municipalityId: parsed.data.municipalityId,
-        }),
-        agencyId: parsed.data.agencyId,
-        ...(parsed.data.specializations !== undefined && {
-          specializations: parsed.data.specializations,
-        }),
-        idempotencyKey: parsed.data.idempotencyKey,
-        actor,
-        now: Timestamp.now(),
-      })
-    } catch (err: unknown) {
-      if (err instanceof BantayogError) throw bantayogErrorToHttps(err)
-      throw err
-    }
-  },
-)
+export const createResponder = adminCallable({
+  name: 'createResponder',
+  roles: ADMIN_ROLES,
+  schema,
+  core: createResponderCore,
+})

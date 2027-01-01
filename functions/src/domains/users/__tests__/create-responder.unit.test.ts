@@ -41,6 +41,7 @@ import { createResponderCore } from '../create-responder.js'
 function baseDeps(overrides: Partial<Parameters<typeof createResponderCore>[1]>) {
   return {
     displayName: 'Test Responder',
+    email: 'responder@example.com',
     phone: '+639171234567',
     agencyId: 'bfp-daet',
     idempotencyKey: '550e8400-e29b-41d4-a716-446655440000',
