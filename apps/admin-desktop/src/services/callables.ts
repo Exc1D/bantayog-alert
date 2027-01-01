@@ -12,7 +12,7 @@ import type {
   UpdateMunicipalityContactOutput,
 } from '@bantayog/shared-validators'
 
-type IdempotencyKey = string
+export type IdempotencyKey = string
 
 // A lost connection should not hold the screen for the default 70 seconds.
 const GIVE_UP_MS = 20_000

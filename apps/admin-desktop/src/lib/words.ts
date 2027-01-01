@@ -307,7 +307,11 @@ const FAILURES: [RegExp, string][] = [
   [/more news for this team/i, 'There is more news for them. Read it first.'],
   [/place was changed again/i, 'The place was changed again after that. Look at it first.'],
   [/no longer on this job/i, 'They are no longer on this job.'],
-  [/on a job now/i, 'They are on a job now. Ask them on that incident.'],
+  [/on a job now/i, 'They are on a job now. Do this on that incident.'],
+  [
+    /call may be saved/i,
+    'The connection was lost. Press Save again. It will not be written down twice.',
+  ],
   [
     /not available|off.?shift|not active|not on duty/i,
     'This person just went off duty. Choose someone else.',

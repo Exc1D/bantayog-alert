@@ -1,12 +1,14 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { MAX_LANDMARK, MAX_PEOPLE_NEEDING_HELP } from '@bantayog/shared-validators'
 import { logCall } from '../../data/actions'
+import type { IdempotencyKey } from '../../services/callables'
 import { useLive } from '../../data/LiveData'
 import { BARANGAYS_BY_MUNICIPALITY } from '../../lib/declare-alert-options'
 import type { Place, Severity } from '../../lib/incidents'
 import { DANGER_OPTIONS, KIND_OPTIONS, toDanger, toKind, type Kind } from '../../lib/kinds'
-import { TOWNS } from '../../lib/scope'
+import { TOWNS, type Scope } from '../../lib/scope'
+import { isUnknown } from '../../lib/words'
 import { useAction } from '../../ui/Notices'
 import { Button, Dialog, DialogButtons, Field, Select, TextArea, TickRow } from '../../ui/ui'
 import { toMobile } from '../people/person'
@@ -38,20 +40,20 @@ const isCount = (people: number | undefined) =>
 /** In the order of the form, so the first gap is the next thing to ask the caller. */
 function whatIsMissing(call: Call): string | undefined {
   const gaps: [boolean, string][] = [
-    [!call.kind, 'Choose what happened.'],
-    [!call.danger, 'Choose how bad it is.'],
-    [call.said.trim() === '', 'Write what they said.'],
-    [!isCount(peopleIn(call)), 'Write how many people as a number, or leave it empty.'],
+    [
+      call.mobile.trim() !== '' && toMobile(call.mobile) === null,
+      'Write an 11-digit mobile number, or leave it empty.',
+    ],
     [call.townId === '', 'Choose the town.'],
     [
       !call.isPlaceKnown && !call.barangay && call.landmark.trim() === '',
       'Say where: the barangay, what is near them, or on the map.',
     ],
     [call.isPlaceKnown && !call.place, 'Move the map until the pin stands on the place.'],
-    [
-      call.mobile.trim() !== '' && toMobile(call.mobile) === null,
-      'Write an 11-digit mobile number, or leave it empty.',
-    ],
+    [!call.kind, 'Choose what happened.'],
+    [!call.danger, 'Choose how bad it is.'],
+    [!isCount(peopleIn(call)), 'Write how many people as a number, or leave it empty.'],
+    [call.said.trim() === '', 'Write what they said.'],
   ]
   return gaps.find(([isGap]) => isGap)?.[1]
 }
@@ -183,50 +185,121 @@ function Where({ call, set }: PartProps) {
   )
 }
 
+const blank = (scope: Scope): Call => ({
+  ...{ kind: undefined, danger: undefined, said: '', trapped: false, hurt: false, people: '' },
+  ...{ barangay: '', landmark: '', isPlaceKnown: false, place: undefined, mobile: '' },
+  townId: scope.level === 'province' ? '' : scope.townId,
+})
+
+const isSame = (a: Call, b: Call) => JSON.stringify(a) === JSON.stringify(b)
+
+/** A complete call, in the words of the server. */
+function toSend(call: Call & { kind: Kind; danger: Severity }) {
+  const people = call.trapped || call.hurt ? peopleIn(call) : undefined
+  const phone = toMobile(call.mobile)
+  return {
+    ...{ municipalityId: call.townId, reportType: call.kind, severity: call.danger },
+    description: call.said.trim(),
+    ...(call.place && { location: { lat: call.place.lat, lng: call.place.lng } }),
+    ...(call.landmark.trim() && { landmark: call.landmark.trim() }),
+    ...(call.barangay && { barangayId: call.barangay }),
+    ...(phone && { callerPhone: phone }),
+    ...{ trapped: call.trapped, hurt: call.hurt },
+    ...(people !== undefined && { people }),
+  }
+}
+
+/** Reloading or closing the page would lose what the caller said. The browser asks first. */
+function useAskBeforeLeaving(isWritten: boolean) {
+  useEffect(() => {
+    if (!isWritten) return
+    const ask = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+    }
+    window.addEventListener('beforeunload', ask)
+    return () => {
+      window.removeEventListener('beforeunload', ask)
+    }
+  }, [isWritten])
+}
+
+/** The same call keeps its key, so pressing Save again can never write it down twice. */
+function useSaveCall() {
+  const tried = useRef<{ call: Call; key: IdempotencyKey } | null>(null)
+  return async (call: Call & { kind: Kind; danger: Severity }): Promise<string> => {
+    const before = tried.current
+    const key = before && isSame(before.call, call) ? before.key : crypto.randomUUID()
+    tried.current = { call, key }
+    try {
+      return (await logCall(toSend(call), key)).reportId
+    } catch (err) {
+      throw isUnknown(err) ? new Error('The call may be saved', { cause: err }) : err
+    }
+  }
+}
+
+function ThrowAway({ onKeep, onThrow }: { onKeep: () => void; onThrow: () => void }) {
+  return (
+    <Dialog title="Throw this call away?" onClose={onKeep} isKept>
+      <p className="text-soft">What you wrote down is not saved yet.</p>
+      <DialogButtons>
+        <Button look="stop" onClick={onThrow}>
+          Throw it away
+        </Button>
+        <Button look="act" onClick={onKeep}>
+          Keep writing
+        </Button>
+      </DialogButtons>
+    </Dialog>
+  )
+}
+
 /** Somebody called, came in, or was heard on the radio. It becomes an incident like any other. */
 export function CallDialog({ onClose }: { onClose: () => void }) {
   const { scope } = useLive()
   const navigate = useNavigate()
   const [busy, run] = useAction()
-  const [call, setCall] = useState<Call>({
-    ...{ kind: undefined, danger: undefined, said: '', trapped: false, hurt: false, people: '' },
-    ...{ barangay: '', landmark: '', isPlaceKnown: false, place: undefined, mobile: '' },
-    townId: scope.level === 'province' ? '' : scope.townId,
-  })
+  const [empty] = useState(() => blank(scope))
+  const [call, setCall] = useState(empty)
+  const [isLeaving, setLeaving] = useState(false)
+  const isWritten = !isSame(call, empty)
+  useAskBeforeLeaving(isWritten)
+  const saveCall = useSaveCall()
   const set = (change: Partial<Call>) => {
     setCall({ ...call, ...change })
   }
   const missing = whatIsMissing(call)
+  const leave = () => {
+    if (isWritten) setLeaving(true)
+    else onClose()
+  }
 
   const save = async () => {
-    const { kind, danger, townId } = call
-    const people = peopleIn(call)
-    const phone = toMobile(call.mobile)
+    const { kind, danger } = call
     if (!kind || !danger) return
     let reportId = ''
     const ok = await run(async () => {
-      const made = await logCall({
-        ...{ municipalityId: townId, reportType: kind, severity: danger },
-        description: call.said.trim(),
-        ...(call.place && { location: { lat: call.place.lat, lng: call.place.lng } }),
-        ...(call.landmark.trim() && { landmark: call.landmark.trim() }),
-        ...(call.barangay && { barangayId: call.barangay }),
-        ...(phone && { callerPhone: phone }),
-        ...{ trapped: call.trapped, hurt: call.hurt },
-        ...((call.trapped || call.hurt) && people !== undefined && { people }),
-      })
-      reportId = made.reportId
+      reportId = await saveCall({ ...call, kind, danger })
     }, 'Written down.')
     if (!ok) return
     onClose()
     void navigate(`/incidents/${reportId}`)
   }
 
+  if (isLeaving) {
+    return (
+      <ThrowAway
+        onThrow={onClose}
+        onKeep={() => {
+          setLeaving(false)
+        }}
+      />
+    )
+  }
   return (
-    <Dialog title="Write down a call" onClose={onClose}>
+    <Dialog title="Write down a call" onClose={leave} isKept>
       <div className="space-y-4">
-        <What call={call} set={set} />
-        <Where call={call} set={set} />
+        {/* First what is lost when the line drops: how to call back, and where to go. */}
         <Field
           label="Their mobile number"
           hint="So you can call them back. Leave it empty if they gave none."
@@ -238,9 +311,11 @@ export function CallDialog({ onClose }: { onClose: () => void }) {
             set({ mobile: e.target.value })
           }}
         />
+        <Where call={call} set={set} />
+        <What call={call} set={set} />
       </div>
       <DialogButtons missing={missing}>
-        <Button onClick={onClose}>Go back</Button>
+        <Button onClick={leave}>Go back</Button>
         <Button look="act" busy={busy} disabled={missing !== undefined} onClick={() => void save()}>
           Save and open it
         </Button>

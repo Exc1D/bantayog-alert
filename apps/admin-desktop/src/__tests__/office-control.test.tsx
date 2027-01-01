@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { historyWords } from '../lib/history'
 import { AGENCY, incident, live, open, PROVINCE, team, TOWN } from './office'
 
@@ -66,6 +66,10 @@ vi.mock('../screens/incidents/PlaceMap', () => ({
 const button = (name: string | RegExp) => screen.findByRole('button', { name })
 const sent = (name: string) => call.mock.calls.filter(([one]) => one === name).map(([, x]) => x)
 
+afterEach(() => {
+  vi.useRealTimers()
+})
+
 beforeEach(() => {
   call.mockReset().mockResolvedValue({ reportId: 'i1' })
   data.lists = {}
@@ -106,6 +110,44 @@ describe('writing down a call', () => {
     ])
     // Nobody showed the place on the map, so the server tells the team to ask.
     expect(sent('logCall')[0]).not.toHaveProperty('location')
+  })
+
+  const writeDown = async () => {
+    data.live = live(TOWN, {})
+    const { user, router } = open('/incidents')
+    await user.click(await button('Write down a call'))
+    await user.type(screen.getByLabelText('What is near them?'), 'Shell station')
+    return { user, router }
+  }
+
+  it('is never lost by a slip: not by Escape, and not by a click beside it', async () => {
+    const { user } = await writeDown()
+    await user.click(screen.getByRole('dialog').parentElement ?? document.body)
+    expect(screen.getByLabelText('What is near them?')).toHaveValue('Shell station')
+    await user.keyboard('{Escape}')
+    await user.click(await button('Keep writing'))
+    expect(screen.getByLabelText('What is near them?')).toHaveValue('Shell station')
+    await user.click(await button('Go back'))
+    await user.click(await button('Throw it away'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('can be saved again after the line dropped, and is written down once', async () => {
+    const { user, router } = await writeDown()
+    await user.selectOptions(screen.getByLabelText('What happened?'), 'flood')
+    await user.selectOptions(screen.getByLabelText('How bad is it?'), 'high')
+    await user.type(screen.getByLabelText('What did they say?'), 'Water')
+    vi.useFakeTimers({ shouldAdvanceTime: true, advanceTimeDelta: 500 })
+    call.mockRejectedValue(Object.assign(new Error('x'), { code: 'functions/unavailable' }))
+    await user.click(await button('Save and open it'))
+    expect(await screen.findByText(/It will not be written down twice/)).toBeVisible()
+    call.mockResolvedValue({ reportId: 'i1' })
+    await user.click(await button('Save and open it'))
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/incidents/i1')
+    })
+    const keys = sent('logCall').map((one) => (one as { idempotencyKey: string }).idempotencyKey)
+    expect(new Set(keys).size).toBe(1)
   })
 
   it('sends the place once somebody showed it on the map', async () => {

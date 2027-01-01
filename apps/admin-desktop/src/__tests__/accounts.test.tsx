@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { toOffice } from '../lib/offices'
-import { AGENCY, live, open, person, PROVINCE, TOWN } from './office'
+import { AGENCY, live, open, person, PROVINCE, team, TOWN } from './office'
 
 const data = vi.hoisted<{ live: unknown; offices: unknown[]; user: unknown; factors: unknown[] }>(
   () => ({ live: {}, offices: [], user: null, factors: [] }),
@@ -187,6 +187,22 @@ describe('the offices, for the province', () => {
     await user.click(await button('Pause the account'))
     expect(await screen.findByText('Chief is paused.')).toBeVisible()
     expect(sent('suspendUser')).toMatchObject({ uid: 'chief' })
+  })
+
+  it('does not cut off a responder who is out, and leads to the incident instead', async () => {
+    data.live = live(TOWN, {
+      responders: [person('ana', { name: 'Ana' })],
+      teams: [team({ status: 'on_scene' })],
+    })
+    const { user } = open('/responders')
+    await user.click(await button('Account of Ana'))
+    const dialog = within(await screen.findByRole('dialog'))
+    expect(dialog.getByText(/^Ana .*scene/)).toBeVisible()
+    expect(dialog.queryByRole('button', { name: /Pause|Remove/ })).toBeNull()
+    expect(dialog.getByRole('link', { name: 'Open the incident' })).toHaveAttribute(
+      'href',
+      '/incidents/i1',
+    )
   })
 
   it('adds an agency', async () => {

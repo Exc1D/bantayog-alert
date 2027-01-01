@@ -1,7 +1,7 @@
 import { collection, getDocsFromServer, query, where } from 'firebase/firestore'
 import { sendPasswordResetEmail } from 'firebase/auth'
 import { auth, db } from '../app/firebase'
-import { callables, type CancelDispatchReason } from '../services/callables'
+import { callables, type CancelDispatchReason, type IdempotencyKey } from '../services/callables'
 import type { Kind } from '../lib/kinds'
 import type { Incident, Place, Team } from '../lib/incidents'
 import type { Scope } from '../lib/scope'
@@ -17,8 +17,8 @@ import { DISPATCH_FIELDS, within } from './LiveData'
 const RETRY_WAITS_MS = [600, 1_800]
 
 async function once<T>(
-  call: (key: { idempotencyKey: string }) => Promise<T>,
-  key = { idempotencyKey: crypto.randomUUID() },
+  call: (key: { idempotencyKey: IdempotencyKey }) => Promise<T>,
+  key: { idempotencyKey: IdempotencyKey } = { idempotencyKey: crypto.randomUUID() },
 ): Promise<T> {
   for (const wait of RETRY_WAITS_MS) {
     try {
@@ -196,8 +196,11 @@ export const putPlaceBack = (reportId: string, change: string, seen = change) =>
   once((key) => callables.setIncidentPlace({ reportId, putBack: change, seen, ...key }))
 
 /** Somebody called the office. Gives back the incident it became. */
-export const logCall = (call: Omit<Parameters<typeof callables.logCall>[0], 'idempotencyKey'>) =>
-  once((key) => callables.logCall({ ...call, ...key }))
+/** With the same key as last time, a call that was saved already is not saved again. */
+export const logCall = (
+  call: Omit<Parameters<typeof callables.logCall>[0], 'idempotencyKey'>,
+  idempotencyKey: IdempotencyKey,
+) => once((key) => callables.logCall({ ...call, ...key }), { idempotencyKey })
 
 export const correctIncident = (
   reportId: string,

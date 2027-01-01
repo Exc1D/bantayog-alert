@@ -195,10 +195,13 @@ export function Select({
 export function Dialog({
   title,
   onClose,
+  isKept = false,
   children,
 }: {
   title: string
   onClose: () => void
+  /** A click beside it does nothing: too much would be lost by a slip of the hand. */
+  isKept?: boolean
   children: ReactNode
 }) {
   const id = useId()
@@ -207,7 +210,7 @@ export function Dialog({
     <div
       role="presentation"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose()
+        if (e.target === e.currentTarget && !isKept) onClose()
       }}
       // Opened inside a spaced list, it would get that list's margin.
       className="!m-0 fixed inset-0 z-[1200] flex items-end justify-center bg-black/70 sm:items-center sm:p-4"
