@@ -117,8 +117,9 @@ function WhereToGo({
   out: WayOut | null
   isFirst: boolean
 }) {
-  if (Boolean(out) !== isFirst) return null
-  const places = <PlacesToGo townId={townId} isEmergency isHighGround={out?.to === 'high_ground'} />
+  // From the sea only a high place helps, and the top of the page says so already.
+  if (Boolean(out) !== isFirst || out?.to === 'high_ground') return null
+  const places = <PlacesToGo townId={townId} isEmergency />
   return isFirst ? <div className="px-4 pt-5">{places}</div> : places
 }
 

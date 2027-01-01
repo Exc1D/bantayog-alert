@@ -66,7 +66,7 @@ export function isEmergencyAlert(alert: AlertDoc): boolean {
 }
 
 /** People have to leave their home, early or at once. */
-const isEvacuation = ({ kind }: AlertDoc): boolean =>
+export const isEvacuation = ({ kind }: AlertDoc): boolean =>
   kind === 'evacuation_order' || kind === 'preemptive_evacuation'
 
 /** The alerts people have to run from, not only hide from. */
@@ -90,6 +90,23 @@ export function wayOut({
   if (sea) return { to: 'high_ground', alert: sea }
   const order = urgent.find(isEvacuation)
   return order ? { to: 'open_place', alert: order } : null
+}
+
+/**
+ * What still holds in any town that `alert` was for. People from there may be staying with family
+ * here, and must not read that they can go home.
+ */
+export function stillHolds(
+  alert: AlertDoc,
+  { alerts, now, townId }: Pick<TownStatusInput, 'alerts' | 'now' | 'townId'>,
+): WayOut | null {
+  const towns = alert.municipalityIds ?? Object.keys(MUNICIPALITY_LABELS)
+  const homeFirst = townId && towns.includes(townId) ? [townId, ...towns] : towns
+  for (const town of homeFirst) {
+    const out = wayOut({ alerts, now, townId: town })
+    if (out) return out
+  }
+  return null
 }
 
 /** "Basud", or "Basud, Labo". Nothing when it is for everybody. */

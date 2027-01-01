@@ -263,6 +263,53 @@ describe('AlertsTab', () => {
     localStorage.clear()
   })
 
+  it('sends nobody home from the next town while the order in their own still holds', () => {
+    const over = { ...surge, title: 'Flood', overNote: 'You can go home.' }
+    const ended = { ...over, municipalityIds: ['daet'] }
+    mockAlerts.mockReturnValue({ alerts: [ended, order], loading: false })
+    setHomeTown('basud')
+    render(<AlertsTab />, { wrapper: MemoryRouter })
+    expect(screen.queryByText(/You can go home/)).not.toBeInTheDocument()
+    expect(screen.getByText(/Do not go home yet/)).toHaveTextContent('Evacuation order, Daet')
+    fireEvent.click(screen.getByTestId('alert-card-unread-alert'))
+    expect(screen.getByRole('dialog')).not.toHaveTextContent('You can go home')
+  })
+
+  it('keeps the sky and the words calm when only the next town has to leave', () => {
+    mockAlerts.mockReturnValue({ alerts: [order], loading: false })
+    setHomeTown('basud')
+    render(<AlertsTab />, { wrapper: MemoryRouter })
+    expect(screen.queryByText(/Leave now/)).not.toBeInTheDocument()
+    expect(document.querySelector('[data-sky]')).not.toHaveAttribute('data-sky', 'emergency')
+  })
+
+  it('counts only what is in effect in this town', () => {
+    const rain = { ...surge, id: 'r', title: 'Rain', kind: 'rain', municipalityIds: ['basud'] }
+    mockAlerts.mockReturnValue({ alerts: [order, rain], loading: false })
+    setHomeTown('basud')
+    render(<AlertsTab />, { wrapper: MemoryRouter })
+    expect(screen.queryByText(/official alerts in effect/)).not.toBeInTheDocument()
+  })
+
+  it('puts high ground before the evacuation center when the sea comes too', () => {
+    const wave = { ...order, id: 'w', title: 'Tsunami', kind: 'tsunami_warning' }
+    mockAlerts.mockReturnValue({ alerts: [order, wave], loading: false })
+    setHomeTown('daet')
+    render(<AlertsTab />, { wrapper: MemoryRouter })
+    expect(screen.getByTestId('alert-card-e')).toHaveTextContent('High ground first.')
+    expect(screen.queryByRole('heading', { name: /Where to go/ })).not.toBeInTheDocument()
+  })
+
+  it('calls a warning that ran out neither new nor a danger', () => {
+    const hour = 60 * 60_000
+    const ended = { ...surge, publishedAt: Date.now() - 2 * hour, endsAt: Date.now() - 1 }
+    mockAlerts.mockReturnValue({ alerts: [ended], loading: false })
+    render(<AlertsTab />, { wrapper: MemoryRouter })
+    const card = screen.getByTestId('alert-card-unread-alert')
+    expect(card).toHaveTextContent(/Until \d/)
+    expect(card).not.toHaveTextContent(/New|danger/i)
+  })
+
   it('leads with the order to leave, also when a newer alert is as serious', () => {
     const storm = { ...surge, id: 's', title: 'Signal', publishedAt: Date.now() + 1 }
     mockAlerts.mockReturnValue({ alerts: [storm, order], loading: false })

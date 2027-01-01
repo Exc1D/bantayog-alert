@@ -20,6 +20,7 @@ import { ShareTown } from './ShareTown.js'
 import { LivePins } from './LivePins.js'
 import { GO_BAG_ITEMS, GO_BAG_SECTION_ID, type GoBag } from './go-bag.js'
 import type { TownStatus, WayOut } from './town-status.js'
+import { AlertTitle } from '../AlertTitle.js'
 import { EmergencyCalls } from '../EmergencyCalls.js'
 import { GoThere } from '../TownHelp.js'
 import { isCalmStatus, moodFor, statusMessage } from './town-message.js'
@@ -217,6 +218,7 @@ function StatusBubble({
   out: WayOut | null
 }) {
   const { t } = useLanguage()
+  const townId = useHomeTown()
   const { title, body, warning } = statusMessage(status, { place, now, checkedAt }, t)
   return (
     <div
@@ -225,8 +227,8 @@ function StatusBubble({
       className="relative mx-4 mt-3 rounded-[26px] bg-white px-5 pb-4 pt-3.5"
     >
       <Eyebrow status={status} now={now} />
-      <h1 className="m-0 font-display text-[min(1.6875rem,8vw)] font-extrabold leading-[1.08] text-surface-900 short:text-[min(1.5rem,8vw)]">
-        {title}
+      <h1 className="m-0 mt-1 font-display text-[min(1.6875rem,8vw)] font-extrabold leading-[1.08] text-surface-900 short:text-[min(1.5rem,8vw)] large:!text-[10vw]">
+        {status.kind === 'alert' ? <AlertTitle alert={status.alert} townId={townId} /> : title}
       </h1>
       <BubbleText status={status} body={body} warning={warning} out={out} />
       {out ? (

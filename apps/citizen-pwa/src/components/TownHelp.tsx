@@ -18,6 +18,7 @@ import { useLanguage } from '../hooks/useLanguage.js'
 import { useIsOffline } from '../hooks/useIsOffline.js'
 import { useTownRecord } from '../hooks/useTownRecord.js'
 import { relativeTimeKey } from '../lib/time-ago.js'
+import { whenSaid } from '../lib/when-said.js'
 import type { MessageKey } from '../utils/translations.js'
 import { MUNICIPALITY_LABELS } from './SubmitReportForm/location-constants.js'
 
@@ -42,15 +43,6 @@ const NOT_YET: Badge = { ...STATE.ready, labelKey: 'help.notYet' }
 
 /** A door that opened this long ago may have closed again. */
 const OLD_MS = 12 * 60 * 60_000
-const WHEN = { hour: 'numeric', minute: '2-digit' } as const
-
-function whenSaid(at: number): string {
-  const isToday = new Date(at).toDateString() === new Date().toDateString()
-  return new Intl.DateTimeFormat('en-PH', {
-    ...WHEN,
-    ...(!isToday && { month: 'short', day: 'numeric' }),
-  }).format(at)
-}
 
 /** Without internet, or after a long time, we only know how it was. */
 function useIsUnsure(): (place: Shelter) => boolean {
@@ -257,7 +249,7 @@ function Places({
 }
 
 /** Evacuation centers, as the town's office says it. On a calm day it is good to know them already. */
-function OpenPlaces({ townId, isEmergency }: PlacesProps) {
+export function PlacesToGo({ townId, isEmergency }: PlacesProps) {
   const { t } = useLanguage()
   const [isWhole, setIsWhole] = useState(false)
   const shelters = sheltersOf(useTownRecord(townId))
@@ -287,16 +279,6 @@ function OpenPlaces({ townId, isEmergency }: PlacesProps) {
       ) : null}
     </Places>
   )
-}
-
-/** From the sea only a high place helps, and the office does not say here which ones are. */
-export function PlacesToGo({
-  isHighGround = false,
-  ...places
-}: PlacesProps & { isHighGround?: boolean }) {
-  const { t } = useLanguage()
-  if (!isHighGround) return <OpenPlaces {...places} />
-  return <Places title={t('alerts.highGroundNow')} advice="help.askHighGround" />
 }
 
 /** Police, fire, hospital. 911 and the hotline of the town stand with the alert. */
