@@ -14,30 +14,23 @@ import { Eye, EyeOff } from 'lucide-react'
 import { auth } from '../app/firebase'
 import { announce } from '../components/LiveAnnouncer'
 
+const AUTH_ERRORS: Partial<Record<string, string>> = {
+  'auth/invalid-credential': 'Invalid email or password. Please try again.',
+  'auth/wrong-password': 'Invalid email or password. Please try again.',
+  'auth/user-not-found': 'Invalid email or password. Please try again.',
+  'auth/invalid-email': 'Please enter a valid email address.',
+  'auth/user-disabled': 'This account has been disabled. Contact your administrator.',
+  'auth/invalid-verification-code': 'The code is wrong or too old. Type the newest one.',
+  'auth/code-expired': 'The code is wrong or too old. Type the newest one.',
+  'auth/totp-challenge-timeout': 'That took too long. Sign in again.',
+  'auth/too-many-requests': 'Too many failed attempts. Please try again later.',
+  'auth/network-request-failed': 'Network error. Please check your connection and try again.',
+}
+
 function friendlyAuthError(err: unknown): string {
   if (!(err instanceof Error)) return 'Something went wrong. Please try again.'
-  const code = (err as unknown as Record<string, unknown>).code as string | undefined
-  switch (code) {
-    case 'auth/invalid-credential':
-    case 'auth/wrong-password':
-    case 'auth/user-not-found':
-      return 'Invalid email or password. Please try again.'
-    case 'auth/invalid-email':
-      return 'Please enter a valid email address.'
-    case 'auth/user-disabled':
-      return 'This account has been disabled. Contact your administrator.'
-    case 'auth/invalid-verification-code':
-    case 'auth/code-expired':
-      return 'The code is wrong or too old. Type the newest one.'
-    case 'auth/totp-challenge-timeout':
-      return 'That took too long. Sign in again.'
-    case 'auth/too-many-requests':
-      return 'Too many failed attempts. Please try again later.'
-    case 'auth/network-request-failed':
-      return 'Network error. Please check your connection and try again.'
-    default:
-      return err.message
-  }
+  const code = (err as Error & { code?: string }).code ?? ''
+  return AUTH_ERRORS[code] ?? err.message
 }
 
 function isNetworkError(err: unknown): boolean {

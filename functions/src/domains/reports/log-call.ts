@@ -8,6 +8,7 @@ import {
   MAX_LANDMARK,
   MAX_PEOPLE_NEEDING_HELP,
   reportDocSchema,
+  type InboxPayload,
 } from '@bantayog/shared-validators'
 import { coversTown } from '../dispatches/dispatch-scope.js'
 import { adminCallable, onceForAdmin, type AdminDeps } from '../shared/admin-callable.js'
@@ -38,15 +39,40 @@ const schema = z
   })
   .strict()
 
+type Call = z.infer<typeof schema>
+
+/** The same words a report from the citizen app would use. */
+function toPayload(call: Call, pin: NonNullable<Call['location']>): InboxPayload {
+  const { location, landmark, people, callerPhone } = call
+  return {
+    reportType: call.reportType,
+    severity: call.severity,
+    description: call.description,
+    source: 'web',
+    publicLocation: pin,
+    ...(location && { exactLocation: location }),
+    ...(landmark && { nearestLandmark: landmark }),
+    triage: {
+      peopleTrapped: call.trapped,
+      peopleInjured: call.hurt,
+      // Never 'approximate': that says the pin is where the caller is.
+      locationConfidence: location ? 'exact' : 'manual',
+      ...(people !== undefined && { peopleNeedingHelp: people }),
+    },
+    // Only the number is kept. This office has no way to send an SMS.
+    ...(callerPhone && { contact: { phone: callerPhone, smsConsent: true as const } }),
+  }
+}
+
 /**
  * Somebody called, came in, or was heard on the radio. It becomes the same
  * incident as a report from the citizen app, so everything else works on it.
  */
 export async function logCallCore(
   db: Firestore,
-  deps: AdminDeps<z.infer<typeof schema>>,
+  deps: AdminDeps<Call>,
 ): Promise<{ reportId: string }> {
-  const { municipalityId, landmark, barangayId, callerPhone, location, actor } = deps
+  const { municipalityId, barangayId, location, actor } = deps
   if (!coversTown(actor.claims, municipalityId)) {
     throw new BantayogError(BantayogErrorCode.FORBIDDEN, 'Not your municipality')
   }
@@ -69,24 +95,7 @@ export async function logCallCore(
       municipalityId,
       municipalityLabel: typeof town.label === 'string' ? town.label : municipalityId,
       barangayId: barangayId ?? 'unknown',
-      payload: {
-        reportType: deps.reportType,
-        severity: deps.severity,
-        description: deps.description,
-        source: 'web',
-        publicLocation: pin,
-        ...(location && { exactLocation: location }),
-        ...(landmark && { nearestLandmark: landmark }),
-        triage: {
-          peopleTrapped: deps.trapped,
-          peopleInjured: deps.hurt,
-          // Never 'approximate': that says the pin is where the caller is.
-          locationConfidence: location ? 'exact' : 'manual',
-          ...(deps.people !== undefined && { peopleNeedingHelp: deps.people }),
-        },
-        // Only the number is kept. This office has no way to send an SMS.
-        ...(callerPhone && { contact: { phone: callerPhone, smsConsent: true as const } }),
-      },
+      payload: toPayload(deps, pin),
       now: () => at,
     })
     return { reportId }

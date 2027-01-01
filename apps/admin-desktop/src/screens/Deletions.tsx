@@ -90,13 +90,64 @@ const STATE_WORDS = {
   stuck: 'Deleting failed. Tell whoever looks after this app.',
 }
 
+type AskingDialog = typeof DeleteDialog | typeof KeepDialog
+
+function LetGo({ id }: { id: string }) {
+  const [busy, run] = useAction()
+  return (
+    <Button
+      busy={busy}
+      onClick={() => {
+        void run(
+          () => keepForCase(id, false, 'The case is over'),
+          'They are not kept for a case any more.',
+        )
+      }}
+    >
+      The case is over
+    </Button>
+  )
+}
+
+function DeletionButtons({
+  deletion: { id, state, isKept },
+  name,
+  onAsk,
+}: {
+  deletion: Deletion
+  name: string
+  onAsk: (dialog: AskingDialog) => void
+}) {
+  if (isKept) return <LetGo id={id} />
+  return (
+    <>
+      {state === 'waiting' && (
+        <Button
+          onClick={() => {
+            onAsk(DeleteDialog)
+          }}
+        >
+          Answer<span className="sr-only"> {name}</span>
+        </Button>
+      )}
+      <Button
+        look="bare"
+        onClick={() => {
+          onAsk(KeepDialog)
+        }}
+      >
+        Keep for a case<span className="sr-only"> {name}</span>
+      </Button>
+    </>
+  )
+}
+
 function DeletionRow({ deletion }: { deletion: Deletion }) {
   const now = useNow(60_000)
   const given = useCitizenName(deletion.citizenUid)
   const code = codeOf(deletion)
   const name = given ?? `citizen ${code}`
-  const [Asking, setAsking] = useState<typeof DeleteDialog | typeof KeepDialog | null>(null)
-  const [busy, run] = useAction()
+  const [Asking, setAsking] = useState<AskingDialog | null>(null)
   const { state, isKept, keptWhy } = deletion
   if (!state) return null
   return (
@@ -111,37 +162,13 @@ function DeletionRow({ deletion }: { deletion: Deletion }) {
       </p>
       {state !== 'stuck' && (
         <div className="mt-2 flex flex-wrap gap-2">
-          {state === 'waiting' && !isKept && (
-            <Button
-              onClick={() => {
-                setAsking(() => DeleteDialog)
-              }}
-            >
-              Answer<span className="sr-only"> {name}</span>
-            </Button>
-          )}
-          {isKept ? (
-            <Button
-              busy={busy}
-              onClick={() => {
-                void run(
-                  () => keepForCase(deletion.id, false, 'The case is over'),
-                  'They are not kept for a case any more.',
-                )
-              }}
-            >
-              The case is over
-            </Button>
-          ) : (
-            <Button
-              look="bare"
-              onClick={() => {
-                setAsking(() => KeepDialog)
-              }}
-            >
-              Keep for a case<span className="sr-only"> {name}</span>
-            </Button>
-          )}
+          <DeletionButtons
+            deletion={deletion}
+            name={name}
+            onAsk={(dialog) => {
+              setAsking(() => dialog)
+            }}
+          />
         </div>
       )}
       {Asking && (
