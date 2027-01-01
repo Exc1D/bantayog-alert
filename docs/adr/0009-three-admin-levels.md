@@ -121,6 +121,13 @@ Three levels, each with everything its job needs and nothing it cannot use:
   the title. Ringing only the towns it is for means that the phone tells us its
   town, and the citizen app says that it never does.
 
+- The record of a town (`municipalities/{id}`), which everybody can read, also keeps
+  where people can go (`shelters`) and whom else they can call (`numbers`). Its
+  office changes them with `changeTownHelp`, and both phone apps keep the last list
+  for when there is no internet.
+- What a warning is called, and whether phones treat it as an emergency, stands in
+  one list for all apps and the server (`packages/shared-validators/src/warnings.ts`).
+
 ## Consequences
 
 - One rule on the server (`functions/src/domains/dispatches/dispatch-scope.ts`)
@@ -131,7 +138,7 @@ Three levels, each with everything its job needs and nothing it cannot use:
 - Functions must be deployed before the admin app: the app calls
   `requestAgencyHelp`, `declineAgencyHelp`, `withdrawAgencyHelp`, `reinstateResponder`, `answerSos`,
   `markHandled`, `separateReport`, `createUser`, `updateAccount`, `saveAgency`, `reinstateUser`, `logCall`,
-  `correctIncident`, `updateTeam`, `endAlert`, `incidentHistory`, `setIncidentPlace` and
+  `correctIncident`, `updateTeam`, `endAlert`, `changeTownHelp`, `incidentHistory`, `setIncidentPlace` and
   `officeSeen`.
 - A paused admin is refused by the Firestore rules at once: `isMuniAdmin`,
   `isAgencyAdmin` and `isSuperadmin` look at `active_accounts`. An admin without

@@ -28,6 +28,7 @@ import { EndedScreen } from './EndedScreen'
 import { JobFacts } from './JobFacts'
 import { JustTold } from './Held'
 import { OtherCalls } from './OtherJobs'
+import { PlaceClosed } from './PlaceClosed'
 import { RouteLink } from './RouteLink'
 import { hasUnseenNews, rememberSeen } from './seen-news'
 import { isUnsent, saidSafe, sosState, type SosState } from './sos'
@@ -88,6 +89,7 @@ function CanWait({ question, oldNews }: { question: ReactNode; oldNews: ReactNod
   return (
     <>
       {question}
+      {!isCrowded && <PlaceClosed />}
       {!isCrowded && oldNews}
       <CameraBar isShort={isCrowded} />
     </>

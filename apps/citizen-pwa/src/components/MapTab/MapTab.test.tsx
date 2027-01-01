@@ -149,7 +149,7 @@ describe('MapTab', () => {
     renderMap()
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('No active reports')
     expect(
-      screen.getByRole('link', { name: 'Official alert nearby Signal No. 3' }),
+      screen.getByRole('link', { name: 'Official alert in Daet Signal No. 3' }),
     ).toHaveAttribute('href', '/alerts')
   })
 

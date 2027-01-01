@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { makeStore } from '../lib/store'
 
 /** Whether the office can see where this phone is. Written by the tracking, read by screens. */
 interface PlaceSent {
@@ -10,26 +10,16 @@ interface PlaceSent {
   tries: number
 }
 
-let now: PlaceSent = { at: null, isRefused: false, tries: 0 }
-const listeners = new Set<() => void>()
+const store = makeStore<PlaceSent>({ at: null, isRefused: false, tries: 0 })
 
 export function setPlaceSent(change: Partial<PlaceSent>): void {
-  now = { ...now, ...change }
-  listeners.forEach((listener) => {
-    listener()
-  })
+  store.set({ ...store.get(), ...change })
 }
 
 export const tryPlaceAgain = () => {
-  setPlaceSent({ isRefused: false, tries: now.tries + 1 })
+  setPlaceSent({ isRefused: false, tries: store.get().tries + 1 })
 }
 
-const subscribe = (listener: () => void) => {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
-}
 /** For the tracking itself, which must not start again with every place it sends. */
-export const usePlaceTries = (): number => useSyncExternalStore(subscribe, () => now.tries)
-export const usePlaceSent = (): PlaceSent => useSyncExternalStore(subscribe, () => now)
+export const usePlaceTries = (): number => store.use(({ tries }) => tries)
+export const usePlaceSent = (): PlaceSent => store.use((value) => value)

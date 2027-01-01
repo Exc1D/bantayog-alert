@@ -113,6 +113,27 @@ export type {
 } from './municipalities.js'
 export { CAMARINES_NORTE_BARANGAYS, getBarangayGazetteer } from './barangays.js'
 export { TEAM_WORDS } from './team-words.js'
+export {
+  MAX_SHELTER_NOTE,
+  MAX_TOWN_ENTRIES,
+  SHELTER_STATES,
+  shelterSchema,
+  sheltersOf,
+  townNumberSchema,
+  townNumbersOf,
+  type Shelter,
+  type ShelterInput,
+  type ShelterState,
+  type TownNumber,
+  type TownNumberInput,
+} from './town-help.js'
+export {
+  WARNING_KINDS,
+  isEmergencyWarning,
+  warningDanger,
+  warningName,
+  type WarningKind,
+} from './warnings.js'
 export { ASK_KINDS, READY_ASKS, type AskKind, type ReadyAsk } from './asks.js'
 export type { BarangayEntry } from './barangays.js'
 export {

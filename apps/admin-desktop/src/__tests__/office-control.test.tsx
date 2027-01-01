@@ -195,6 +195,22 @@ describe('ending a warning', () => {
     })
   })
 
+  it('warns before people are sent home while an order to leave is still on', async () => {
+    data.live = live(TOWN, {})
+    const order = { hazardType: 'evacuation_order', message: 'Leave.' }
+    data.lists = {
+      alerts: [
+        ['a1', warning(['daet'])],
+        ['a2', warning(['daet', 'labo'], order)],
+      ],
+    }
+    const { user } = open('/public')
+    await user.click(await button('It is over: Go up.'))
+    expect(await screen.findByRole('note')).toHaveTextContent(
+      /^Do not send people home yet\..*still on in Daet\./,
+    )
+  })
+
   it('leaves the warning of several towns to the province, and an ended one alone', async () => {
     data.live = live(TOWN, {})
     data.lists = {

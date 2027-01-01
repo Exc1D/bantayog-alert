@@ -6,7 +6,10 @@ import type { TownStatus } from './town-status.js'
 
 /** Nothing known to be wrong anywhere: only then may Bantay play. */
 export function isCalmStatus(status: TownStatus): boolean {
-  return status.kind === 'choose' || (status.kind === 'quiet' && !status.alertElsewhere)
+  return (
+    status.kind === 'choose' ||
+    (status.kind === 'quiet' && !status.alertElsewhere && !status.noAllClear)
+  )
 }
 
 export function moodFor(status: TownStatus): BantayMood {

@@ -3,7 +3,11 @@ import { getFirestore, type DocumentData, type Firestore } from 'firebase-admin/
 import { getMessaging } from 'firebase-admin/messaging'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { CAMARINES_NORTE_MUNICIPALITIES } from '@bantayog/shared-validators'
+import {
+  CAMARINES_NORTE_MUNICIPALITIES,
+  WARNING_KINDS,
+  warningName,
+} from '@bantayog/shared-validators'
 import { requireAuth, requireMfaAuth } from '../shared/https-error.js'
 import { requireActiveAccount } from '../shared/active-account.js'
 import { PDRRMO, PROVINCIAL_SUPERADMIN } from '../../constants/roles.js'
@@ -12,50 +16,6 @@ import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
 import { getAdminCallableCorsOrigins } from '../shared/callable-config.js'
 import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
 import { Timestamp } from 'firebase-admin/firestore'
-
-const HAZARD_TYPES = [
-  // Legacy values remain accepted for older callers.
-  'flood',
-  'landslide',
-  'earthquake',
-  'fire',
-  'typhoon',
-  'storm_surge',
-  'volcanic_eruption',
-  'tsunami',
-  'drought',
-  'security',
-  'health',
-  'infrastructure',
-  'other',
-  'tropical_cyclone',
-  'heavy_rainfall_warning',
-  'thunderstorm_advisory',
-  'flood_advisory',
-  'storm_surge_warning',
-  'gale_warning',
-  'heat_index_warning',
-  'cold_surge_advisory',
-  'tsunami_warning',
-  'scheduled_power_interruption',
-  'emergency_power_interruption',
-  'water_service_interruption',
-  'road_closure',
-  'bridge_closure',
-  'telecommunication_outage',
-  'structural_damage',
-  'class_suspension',
-  'work_suspension',
-  'transport_suspension',
-  'curfew',
-  'state_of_calamity',
-  'preemptive_evacuation',
-  'evacuation_order',
-  'security_incident',
-  'crime_alert',
-  'health_advisory',
-  'disease_outbreak',
-] as const
 
 const SECTOR_TYPES = [
   'public_schools',
@@ -68,7 +28,7 @@ const SECTOR_TYPES = [
 ] as const
 
 const declareAlertInputSchema = z.object({
-  hazardType: z.enum(HAZARD_TYPES),
+  hazardType: z.enum(WARNING_KINDS),
   affectedMunicipalityIds: z.array(z.string().min(1)).min(1),
   message: z.string().min(1).max(500),
   reportId: z.uuid().optional(),
@@ -82,11 +42,10 @@ const declareAlertInputSchema = z.object({
 
 /** "Flood warning: Daet, Labo". Every phone rings, so it must say at once who it is for. */
 function warningTitle(hazardType: string, townIds: string[]): string {
-  const words = hazardType.replaceAll('_', ' ')
   const towns = CAMARINES_NORTE_MUNICIPALITIES.filter(({ id }) => townIds.includes(id))
   const isEverywhere = towns.length === CAMARINES_NORTE_MUNICIPALITIES.length
   const where = isEverywhere ? 'Camarines Norte' : towns.map(({ label }) => label).join(', ')
-  return `${words.charAt(0).toUpperCase()}${words.slice(1)}: ${where || townIds.join(', ')}`
+  return `${warningName(hazardType, 'en')}: ${where || townIds.join(', ')}`
 }
 
 /** Best effort: the warning is in the app already, also when no phone rings. */

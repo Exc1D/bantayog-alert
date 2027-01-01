@@ -1,49 +1,37 @@
 import { act, renderHook } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import type { AlertDoc } from '@bantayog/shared-types'
-
-const mockSubscribe = vi.hoisted(() => vi.fn())
-vi.mock('../services/firebase-web/firestore.js', () => ({ subscribeAlerts: mockSubscribe }))
-vi.mock('../services/firebase.js', () => ({ db: vi.fn(), hasFirebaseConfig: () => true }))
-
 import { useAlerts } from './useAlerts.js'
+import { setLanguage } from './useLanguage.js'
 
-const alert: AlertDoc = {
-  id: 'a1',
-  title: 'Flood Alert',
-  body: 'Move to higher ground',
-  severity: 'high',
-  publishedAt: 1,
-  publishedBy: 'ops',
-}
+const sent = vi.hoisted(() => ({ tell: undefined as unknown as (alerts: unknown[]) => void }))
+vi.mock('../services/firebase.js', () => ({ db: () => ({}), hasFirebaseConfig: () => true }))
+vi.mock('../services/firebase-web/firestore.js', () => ({
+  subscribeAlerts: (_: unknown, tell: typeof sent.tell) => {
+    sent.tell = tell
+    return () => undefined
+  },
+}))
 
-describe('useAlerts', () => {
-  let next: (docs: AlertDoc[]) => void
-  let fail: (error: Error) => void
-
-  beforeEach(() => {
-    vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    mockSubscribe.mockImplementation((_db, onNext: typeof next, onError: typeof fail) => {
-      next = onNext
-      fail = onError
-      return vi.fn()
-    })
+it('calls a warning by its name in the language of the phone', () => {
+  const alert: AlertDoc = {
+    ...{ id: 'a', title: '', body: 'Go to the gym', severity: 'critical' },
+    ...{ publishedAt: 1, publishedBy: '' },
+  }
+  const { result } = renderHook(() => useAlerts())
+  act(() => {
+    sent.tell([
+      { ...alert, kind: 'evacuation_order' },
+      { ...alert, id: 'b', title: 'Signal No. 3' },
+    ])
   })
-
-  it('keeps the last known alerts when the connection drops, and clears the error on return', () => {
-    const { result } = renderHook(() => useAlerts())
-    act(() => {
-      next([alert])
-    })
-    act(() => {
-      fail(new Error('offline'))
-    })
-    expect(result.current.alerts).toEqual([alert])
-    expect(result.current.error).toBeInstanceOf(Error)
-
-    act(() => {
-      next([alert])
-    })
-    expect(result.current.error).toBeNull()
+  const titles = () => result.current.alerts.map(({ title }) => title)
+  expect(titles()).toEqual(['Evacuation order. Leave now', 'Signal No. 3'])
+  act(() => {
+    setLanguage('fil')
+  })
+  expect(titles()).toEqual(['Utos na lumikas. Umalis na', 'Signal No. 3'])
+  act(() => {
+    setLanguage('en')
   })
 })

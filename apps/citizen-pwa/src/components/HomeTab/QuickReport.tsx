@@ -62,11 +62,14 @@ export function QuickReport({
   contact,
   townId,
   isEmergency,
+  hasCallsAbove,
   children,
 }: {
   contact: MunicipalityContact
   townId: string | undefined
   isEmergency: boolean
+  /** The same two calls already stand on top of the page. */
+  hasCallsAbove: boolean
   /** What is happening now: after the calls for help, before the ordinary reports. */
   children?: ReactNode
 }) {
@@ -95,10 +98,10 @@ export function QuickReport({
           </Link>
         ))}
       </div>
-      <CallRow contact={contact} townId={townId} />
+      {hasCallsAbove ? null : <CallRow contact={contact} townId={townId} />}
       <div className="mt-6 empty:hidden">{children}</div>
 
-      <ul className="m-0 mt-5 grid list-none grid-cols-4 gap-x-2 gap-y-4 p-0">
+      <ul className="m-0 mt-5 grid list-none grid-cols-4 large:grid-cols-2 gap-x-2 gap-y-4 p-0">
         {REPORT_TYPES.map((type) => (
           <li key={type}>
             <Link to={`/report?type=${type}`} className={HAZARD_TILE_CLASS}>

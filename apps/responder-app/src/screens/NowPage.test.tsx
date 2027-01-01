@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest'
 import { expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 
@@ -10,6 +10,7 @@ const now = vi.hoisted(() => ({
   open: [] as object[],
   sos: [] as object[],
   photos: [] as object[],
+  alerts: [] as object[],
   line: 'live',
   reach: 'yes',
   setDuty: vi.fn(),
@@ -23,7 +24,11 @@ vi.mock('../data/useMe', () => ({
   useMe: () => ({ me: now.me, setDuty: now.setDuty, isKnown: now.isKnown }),
 }))
 vi.mock('../hooks/useOffice', () => ({ useOffice: () => ({ name: 'the office', phone: '1' }) }))
-vi.mock('../hooks/useOfficialAlerts', () => ({ useOfficialAlerts: () => ({ alerts: [] }) }))
+vi.mock('../hooks/useOfficialAlerts', async (original) => ({
+  ...(await original<object>()),
+  useOfficialAlerts: () => ({ alerts: now.alerts }),
+}))
+vi.mock('../app/firebase', () => ({ db: {} }))
 vi.mock('../job/JobScreen', () => ({ JobScreen: () => null }))
 vi.mock('./Frame', () => ({ Frame: ({ children }: { children: React.ReactNode }) => children }))
 
@@ -127,4 +132,23 @@ it('never says that the office has a photo that is still on this phone', () => {
   unmount()
   show()
   expect(screen.getByText(/The office has this/)).toBeInTheDocument()
+})
+
+it('shows no warning that is over', () => {
+  const sent = { publishedAtMillis: Date.now() - 60_000, affectedMunicipalityIds: ['labo'] }
+  now.alerts = [
+    { id: 'b', message: 'The river is high', ...sent, overNote: 'Go home' },
+    { id: 'a', message: 'Strong wind', ...sent },
+    { id: 'c', message: 'Leave the shore', ...sent, affectedMunicipalityIds: ['daet'] },
+  ]
+  show()
+  // Their own town comes first, and the town is always named.
+  expect(screen.getByText('Leave the shore')).toBeVisible()
+  expect(screen.getByText('For Daet')).toBeVisible()
+  now.alerts = now.alerts.slice(0, 2)
+  cleanup()
+  show()
+  expect(screen.queryByText('The river is high')).toBeNull()
+  expect(screen.getByText('Strong wind')).toBeVisible()
+  now.alerts = []
 })

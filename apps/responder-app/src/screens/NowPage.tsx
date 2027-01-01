@@ -21,13 +21,15 @@ import { useReach, type Reachable } from '../data/Reach'
 import { useMe, type Duty, type Me } from '../data/useMe'
 import type { Line } from '../data/useOpenJobs'
 import { useNow } from '../hooks/useNow'
-import { useOfficialAlerts } from '../hooks/useOfficialAlerts'
+import { isFor, isOver, useOfficialAlerts } from '../hooks/useOfficialAlerts'
+import { useTownNow } from '../hooks/useTownNow'
 import { useOffice } from '../hooks/useOffice'
 import type { Words } from '../lib/filipino'
 import { t, translated } from '../lib/language'
 import { recall } from '../lib/remember'
 import { rideOf } from '../station/my-ride'
 import { Station, type StationMood } from '../station/Station'
+import { townsText } from '../lib/towns'
 import { ago } from '../lib/words'
 import { Held, LastTold, useHeld } from '../job/Held'
 import { JobScreen } from '../job/JobScreen'
@@ -282,12 +284,17 @@ const DAY_MS = 86_400_000
 function LatestWarning() {
   const { alerts } = useOfficialAlerts()
   const now = useNow()
-  const latest = alerts[0]
-  if (!latest || now - latest.publishedAtMillis > DAY_MS) return null
+  const townId = useTownNow()
+  const recent = alerts.filter(
+    (alert) => now - alert.publishedAtMillis <= DAY_MS && !isOver(alert, now),
+  )
+  const latest = recent.find((alert) => isFor(alert, townId)) ?? recent[0]
+  if (!latest) return null
   return (
     <Link to="/alerts">
       <Notice tone="warn" icon={Bell}>
         <strong>{t('Warning, {ago}', { ago: ago(latest.publishedAtMillis, now) })}</strong>
+        <p className={styles.towns}>{townsText(latest.affectedMunicipalityIds)}</p>
         <p className={styles.text}>{latest.message}</p>
       </Notice>
     </Link>

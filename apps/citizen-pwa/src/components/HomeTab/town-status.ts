@@ -2,6 +2,7 @@ import { type SignalLevel } from '@bantayog/shared-ui/sky'
 import { ACTIVE_REPORT_STATUSES, type AlertDoc } from '@bantayog/shared-types'
 import { signalOf } from '../../lib/wind-signal.js'
 import type { PublicIncident } from '../MapTab/types.js'
+import { MUNICIPALITY_LABELS } from '../SubmitReportForm/location-constants.js'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const EARLIER_ALERT_MS = 7 * DAY_MS
@@ -40,7 +41,12 @@ export type TownStatus =
   | { kind: 'checking' }
   | { kind: 'unknown' }
   /** `alertElsewhere`: calm here, but another town has an official emergency. */
-  | { kind: 'quiet'; alertElsewhere: AlertDoc | null }
+  | {
+      kind: 'quiet'
+      alertElsewhere: AlertDoc | null
+      /** People may still be away from home, so this is no carefree day. */
+      noAllClear: AlertDoc | null
+    }
   | {
       kind: 'active'
       incidents: PublicIncident[]
@@ -56,13 +62,95 @@ export function isCurrentAlert(alert: AlertDoc, now: number): boolean {
   return now < (alert.endsAt ?? alert.publishedAt + DAY_MS)
 }
 
-function coversTown(alert: AlertDoc, townId: string | undefined): boolean {
+export function coversTown(alert: AlertDoc, townId: string | undefined): boolean {
   return !townId || !alert.municipalityIds || alert.municipalityIds.includes(townId)
 }
 
 export function isEmergencyAlert(alert: AlertDoc): boolean {
   return alert.severity === 'critical' || alert.severity === 'high'
 }
+
+/** People have to leave their home, early or at once. */
+export const isEvacuation = ({ kind }: AlertDoc): boolean =>
+  kind === 'evacuation_order' || kind === 'preemptive_evacuation'
+
+/** The alerts people have to run from, not only hide from. */
+const HIGH_GROUND = ['tsunami', 'tsunami_warning', 'storm_surge', 'storm_surge_warning']
+
+/** What people have to do now, if anything: the sea comes faster than any other danger. */
+export interface WayOut {
+  to: 'high_ground' | 'open_place'
+  alert: AlertDoc
+}
+
+export function wayOut({
+  alerts,
+  now,
+  townId,
+}: Pick<TownStatusInput, 'alerts' | 'now' | 'townId'>): WayOut | null {
+  const urgent = alerts
+    .filter((one) => isEmergencyAlert(one) && isCurrentAlert(one, now) && coversTown(one, townId))
+    .sort(byUrgency)
+  const sea = urgent.find(({ kind = '' }) => HIGH_GROUND.includes(kind))
+  if (sea) return { to: 'high_ground', alert: sea }
+  const order = urgent.find(isEvacuation)
+  return order ? { to: 'open_place', alert: order } : null
+}
+
+const endOf = ({ endsAt, publishedAt }: AlertDoc): number => endsAt ?? publishedAt + DAY_MS
+
+/**
+ * An order to leave whose time ran out, while no official said that it is over. A clock is no
+ * all-clear: the newest one of the past week, unless a later order was ended by an official.
+ */
+export function noAllClear({
+  alerts,
+  now,
+  townId,
+}: Pick<TownStatusInput, 'alerts' | 'now' | 'townId'>): AlertDoc | null {
+  const orders = alerts.filter(
+    (one) => (isEvacuation(one) || HIGH_GROUND.includes(one.kind ?? '')) && coversTown(one, townId),
+  )
+  const clearedAt = Math.max(
+    0,
+    ...orders.filter(({ overNote }) => overNote !== undefined).map(endOf),
+  )
+  const ranOut = (one: AlertDoc) => one.overNote === undefined && !isCurrentAlert(one, now)
+  return (
+    orders
+      .filter((one) => ranOut(one) && endOf(one) > clearedAt && now - endOf(one) < EARLIER_ALERT_MS)
+      .sort((a, b) => b.publishedAt - a.publishedAt)[0] ?? null
+  )
+}
+
+/**
+ * Why nobody may read "You can go home" in `alert`, looking at every town that it was for: people
+ * from there may be staying with family here. `isCurrent`: in effect, not only never ended.
+ */
+export function stillHolds(
+  alert: AlertDoc,
+  { alerts, now, townId }: Pick<TownStatusInput, 'alerts' | 'now' | 'townId'>,
+): { alert: AlertDoc; isCurrent: boolean } | null {
+  const towns = alert.municipalityIds ?? Object.keys(MUNICIPALITY_LABELS)
+  const homeFirst = townId && towns.includes(townId) ? [townId, ...towns] : towns
+  for (const town of homeFirst) {
+    const out = wayOut({ alerts, now, townId: town })
+    if (out) return { alert: out.alert, isCurrent: true }
+  }
+  for (const town of homeFirst) {
+    const unsaid = noAllClear({ alerts, now, townId: town })
+    if (unsaid) return { alert: unsaid, isCurrent: false }
+  }
+  return null
+}
+
+/** "Basud", or "Basud, Labo". Nothing when it is for everybody. */
+export const townsOf = ({ municipalityIds = [] }: AlertDoc): string =>
+  municipalityIds.map((id) => MUNICIPALITY_LABELS[id] ?? id).join(', ')
+
+/** An order to leave is for the people it was given to. Everybody else only reads about it. */
+export const titleElsewhere = (alert: AlertDoc): string =>
+  isEvacuation(alert) ? (alert.title.split('. ')[0] ?? alert.title) : alert.title
 
 /** Most serious first, then newest. */
 export function byUrgency(a: AlertDoc, b: AlertDoc): number {
@@ -74,6 +162,9 @@ export function leadingAlert({
   now,
   townId,
 }: Pick<TownStatusInput, 'alerts' | 'now' | 'townId'>): AlertDoc | undefined {
+  // An order to leave comes before anything that is only said about the storm.
+  const out = wayOut({ alerts, now, townId })
+  if (out) return out.alert
   return alerts
     .filter((alert) => isCurrentAlert(alert, now) && coversTown(alert, townId))
     .sort(byUrgency)[0]
@@ -148,7 +239,7 @@ export function getTownStatus(input: TownStatusInput): TownStatus {
   if (input.alertsError || input.incidentsError || !input.incidentsComplete) {
     return { kind: 'unknown' }
   }
-  return { kind: 'quiet', alertElsewhere }
+  return { kind: 'quiet', alertElsewhere, noAllClear: noAllClear(input) }
 }
 
 /** Something is going on that could hurt people, whether or not an alert is out. */

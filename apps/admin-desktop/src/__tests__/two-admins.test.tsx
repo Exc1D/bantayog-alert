@@ -38,9 +38,9 @@ vi.mock('../data/actions', () => ({
   wasSent: vi.fn(() => Promise.resolve(null)),
 }))
 
-const OLD = { office: 'Daet MDRRMO', hotline: '0917 555 0101' }
+const OLD = { office: 'Daet MDRRMO', hotline: '0917 555 0101', shelters: [], numbers: [] }
 let contact = OLD
-vi.mock('../data/useTownContact', () => ({ useTownContact: () => contact }))
+vi.mock('../data/useTownInfo', () => ({ useTownInfo: () => contact }))
 vi.mock('../data/useLiveQuery', () => ({ useLiveQuery: () => ({ items: [], ready: true }) }))
 vi.mock('../services/callables', () => ({ callables: { updateMunicipalityContact: vi.fn() } }))
 

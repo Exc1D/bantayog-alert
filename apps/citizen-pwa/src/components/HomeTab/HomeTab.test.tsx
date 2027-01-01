@@ -133,6 +133,20 @@ describe('Home', () => {
     expect(screen.getByText(/does not mean it is safe/)).toBeInTheDocument()
     expect(isCalm()).toBe('false')
     expect(screen.queryByRole('button', { name: 'Pet Bantay' })).not.toBeInTheDocument()
+    expect(screen.queryByText("Bantay's question today")).not.toBeInTheDocument()
+  })
+
+  it('takes no clock for an all-clear after an order to leave', () => {
+    const order = {
+      ...stormAlert,
+      ...{ kind: 'evacuation_order', title: 'Evacuation order. Leave now' },
+      ...{ publishedAt: NOW - 7_200_000, endsAt: NOW - 60_000 },
+    }
+    const flood = { ...stormAlert, id: 'f', title: 'Flood', overNote: 'You can go home.' }
+    renderHome({ alerts: [flood, order] })
+    expect(screen.getByText('Evacuation order. No all-clear yet.')).toBeInTheDocument()
+    expect(screen.queryByText("Bantay's question today")).not.toBeInTheDocument()
+    expect(isCalm()).toBe('false')
   })
 
   it('puts an official emergency first and stops everything playful', () => {
@@ -171,10 +185,42 @@ describe('Home', () => {
 
     expect(headline()).toHaveTextContent('No active reports in Daet')
     expect(
-      screen.getByRole('link', { name: /Official alert nearby.*Signal No. 3 over Daet/ }),
+      screen.getByRole('link', { name: /Official alert in Basud.*Signal No. 3 over Daet/ }),
     ).toHaveAttribute('href', '/alerts')
     expect(isCalm()).toBe('false')
     expect(screen.queryByText("Bantay's question today")).not.toBeInTheDocument()
+  })
+
+  it('shows the way out first when people have to leave', () => {
+    localStorage.setItem(
+      'bantayog_town:daet',
+      JSON.stringify({
+        shelters: { a: { name: 'Daet Gym', state: 'open', landmark: 'Plaza', updatedAt: NOW } },
+      }),
+    )
+    const order = {
+      ...{ ...stormAlert, id: 'e', kind: 'evacuation_order', title: 'Evacuation order. Leave now' },
+      publishedAt: NOW - 120_000,
+    }
+    renderHome({ alerts: [stormAlert, order] })
+    expect(headline()).toHaveTextContent('Evacuation order')
+    const scene = within(screen.getByTestId('town-scene'))
+    expect(scene.getByRole('link', { name: /Go to Daet Gym Open now. Plaza/ })).toHaveAttribute(
+      'href',
+      expect.stringContaining('google.com/maps'),
+    )
+    expect(scene.getByRole('link', { name: 'Call 911' })).toBeInTheDocument()
+    expect(screen.getAllByRole('link', { name: /911/ })).toHaveLength(1)
+  })
+
+  it('sends people to high ground, and to no ordinary shelter, when the sea comes', () => {
+    localStorage.setItem(
+      'bantayog_town:daet',
+      JSON.stringify({ shelters: { a: { name: 'Beach Hall', state: 'open', updatedAt: NOW } } }),
+    )
+    renderHome({ alerts: [{ ...stormAlert, kind: 'tsunami_warning', title: 'Tsunami warning' }] })
+    expect(screen.getAllByText('Go to high ground now').length).toBeGreaterThan(0)
+    expect(screen.queryByText(/Beach Hall/)).not.toBeInTheDocument()
   })
 
   it('stops playing when a report means high danger, even without an alert', () => {

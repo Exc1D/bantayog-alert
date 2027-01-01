@@ -21,8 +21,8 @@ vi.mock('../data/LiveData', () => ({
 vi.mock('../data/useLiveQuery', () => ({
   useLiveQuery: () => ({ items: [], ready: true, failed: false }),
 }))
-vi.mock('../data/useTownContact', () => ({
-  useTownContact: () => ({ office: '', hotline: '0917 555 0101' }),
+vi.mock('../data/useTownInfo', () => ({
+  useTownInfo: () => ({ office: '', hotline: '0917 555 0101', shelters: [], numbers: [] }),
 }))
 vi.mock('../hooks/useReporterContact', () => ({ useReporterContact: () => data.caller }))
 vi.mock('../data/useIncident', () => ({
@@ -711,11 +711,14 @@ describe('town admin', () => {
     expect(await screen.findByText(/No connection/)).toBeVisible()
   })
 
-  it.each(['warnings', 'map', 'posts', 'hotline'])('opens public info: %s', async (tab) => {
-    data.live = live(TOWN, { incidents: [incident({ isPublic: true, status: 'verified' })] })
-    open(`/public?show=${tab}`)
-    expect(await screen.findByRole('heading', { level: 1 })).toBeVisible()
-  })
+  it.each(['warnings', 'shelters', 'map', 'posts', 'hotline'])(
+    'opens public info: %s',
+    async (tab) => {
+      data.live = live(TOWN, { incidents: [incident({ isPublic: true, status: 'verified' })] })
+      open(`/public?show=${tab}`)
+      expect(await screen.findByRole('heading', { level: 1 })).toBeVisible()
+    },
+  )
 
   it('takes a responder off duty', async () => {
     data.live = live(TOWN, {

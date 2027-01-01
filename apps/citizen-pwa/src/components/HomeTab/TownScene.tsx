@@ -473,11 +473,14 @@ const STARS: readonly [x: number, y: number][] = [
   [150, 140],
 ]
 
+/** With big letters the words above the hill get very long. White buttons need the sky behind them. */
+const FAR_UP = 6000
+
 function CalmSky({ sky }: { sky: Sky }) {
   const p = PALETTES[sky]
   return (
     <>
-      <rect y="-1200" width="390" height="1500" fill={p.sky} />
+      <rect y={-FAR_UP} width="390" height={FAR_UP + 300} fill={p.sky} />
       <circle cx="190" cy="148" r="84" fill={p.glow} opacity=".55" />
       <circle cx="190" cy="148" r="56" fill={p.glow} />
       <circle cx="190" cy="148" r="32" fill={p.orb} />
@@ -499,7 +502,7 @@ function StormSkyAbove({ level }: { level: SignalLevel }) {
   const palette = PALETTES[stormSky(level)]
   return (
     <>
-      <rect y="-1200" width="390" height="1500" fill={palette.cloud} />
+      <rect y={-FAR_UP} width="390" height={FAR_UP + 300} fill={palette.cloud} />
       <StormSky level={level} palette={palette} />
     </>
   )

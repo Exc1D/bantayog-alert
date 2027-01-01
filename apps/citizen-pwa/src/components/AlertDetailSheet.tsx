@@ -2,10 +2,14 @@ import { useRef } from 'react'
 import { Building2, Clock, MapPin, X } from 'lucide-react'
 import type { AlertDoc } from '@bantayog/shared-types'
 import { useFocusTrap } from '../hooks/useFocusTrap.js'
+import { useHomeTown } from '../hooks/useHomeTown.js'
 import { useLanguage } from '../hooks/useLanguage.js'
+import { AlertBadge } from './AlertBadge.js'
+import { AlertTitle } from './AlertTitle.js'
 import { EmergencyCalls } from './EmergencyCalls.js'
+import type { WayOut } from './HomeTab/town-status.js'
+import { HighGroundFirst, OverWords } from './OverWords.js'
 import { SignalNote } from './SignalGuide.js'
-import { getSeverityPresentation } from '../utils/status-registry.js'
 import type { Language } from '../utils/translations.js'
 
 interface AlertDetailSheetProps {
@@ -14,6 +18,8 @@ interface AlertDetailSheetProps {
   towns: string
   /** Only an alert still in effect shows who to call. */
   isCurrent: boolean
+  /** What people here still have to do because of another alert. */
+  out: WayOut | null
   onClose: () => void
 }
 
@@ -30,16 +36,15 @@ export function AlertDetailSheet({
   open,
   towns,
   isCurrent,
+  out,
   onClose,
 }: AlertDetailSheetProps) {
   const sheetRef = useRef<HTMLDivElement>(null)
   const { language, t } = useLanguage()
+  const townId = useHomeTown()
   useFocusTrap(sheetRef, open)
 
   if (!open || !alert) return null
-
-  const { bg, fg: color } = getSeverityPresentation(alert.severity)
-  const label = t(getSeverityPresentation(alert.severity).labelKey)
 
   return (
     <div lang={language} className="fixed inset-0 z-50">
@@ -79,26 +84,14 @@ export function AlertDetailSheet({
         <div className="px-2 pb-6">
           {/* Severity badge */}
           <div className="mb-4">
-            <span
-              style={{
-                display: 'inline-block',
-                padding: '4px 12px',
-                borderRadius: 999,
-                fontSize: '0.875rem',
-                fontWeight: 700,
-                letterSpacing: '0.05em',
-                background: bg,
-                color,
-              }}
-            >
-              {label}
-            </span>
+            <AlertBadge alert={alert} isCurrent={isCurrent} />
           </div>
 
           {/* Title */}
           <h2 className="mb-3 mt-0 font-display text-[1.625rem] font-extrabold leading-[1.1] text-surface-900">
-            {alert.title}
+            <AlertTitle alert={alert} isCurrent={isCurrent} townId={townId} />
           </h2>
+          <HighGroundFirst alert={alert} out={out} />
 
           {/* Metadata */}
           <div className="space-y-2 text-sm text-surface-600 mb-6">
@@ -125,7 +118,7 @@ export function AlertDetailSheet({
           {/* Body */}
           {alert.overNote === undefined ? null : (
             <p className="m-0 mb-4 whitespace-pre-wrap rounded-2xl bg-surface-100 p-4 text-[1.0625rem] font-bold leading-relaxed text-surface-900">
-              {t('alerts.over')} {alert.overNote}
+              <OverWords alert={alert} />
             </p>
           )}
           <div>

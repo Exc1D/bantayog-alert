@@ -25,7 +25,7 @@ import { TownToday } from './FeedTab/TownToday.js'
 import { ErrorNote } from './ErrorNote.js'
 import type { BantayMood } from '@bantayog/shared-ui/bantay'
 import { DoneThisWeek } from './HomeTab/HappeningList.js'
-import { AlertRow } from './HomeTab/AlertRow.js'
+import { WatchRow } from './HomeTab/AlertRow.js'
 import { isActiveIncident } from './HomeTab/town-status.js'
 import type { PublicIncident } from './MapTab/types.js'
 import { SceneHeader } from './SceneHeader.js'
@@ -320,7 +320,7 @@ function TownTabs({
 
 /** What staff say beats what a neighbor says. */
 function OfficialRow({
-  watch: { level, title },
+  watch,
   town,
   isEmpty,
 }: {
@@ -329,11 +329,11 @@ function OfficialRow({
   isEmpty: boolean
 }) {
   const { t } = useLanguage()
-  if (!title) return null
+  if (!watch.title) return null
   return (
     <div>
-      <AlertRow title={title} place={level === 'nearby' ? undefined : town} />
-      {level === 'emergency' && !isEmpty ? (
+      <WatchRow watch={watch} town={town} />
+      {watch.level === 'emergency' && !isEmpty ? (
         <p className="m-0 bg-[#FFE9E3] px-4 pb-3 text-[0.9375rem] leading-snug text-surface-900">
           {t('feed.followOfficial')}
         </p>

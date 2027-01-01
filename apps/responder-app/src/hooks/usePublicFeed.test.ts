@@ -21,11 +21,14 @@ vi.mock('firebase/firestore', () => ({
   onSnapshot: mockOnSnapshot,
 }))
 
+const LIVE = { metadata: { fromCache: false } }
+
 import { usePublicFeed } from './usePublicFeed'
 
 describe('usePublicFeed', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    localStorage.clear()
     mockCollection.mockReturnValue({ _tag: 'collection' })
     mockWhere.mockImplementation((...args) => ({ _tag: 'where', args }))
     mockOrderBy.mockImplementation((...args) => ({ _tag: 'orderBy', args }))
@@ -51,8 +54,9 @@ describe('usePublicFeed', () => {
   })
 
   it('maps Firestore report documents into UI-safe feed items', async () => {
-    mockOnSnapshot.mockImplementation((_q, onNext) => {
+    mockOnSnapshot.mockImplementation((_q, _options, onNext) => {
       onNext({
+        ...LIVE,
         docs: [
           {
             id: 'report-1',
@@ -97,8 +101,9 @@ describe('usePublicFeed', () => {
   })
 
   it('keeps the last successful items visible when the listener errors', async () => {
-    mockOnSnapshot.mockImplementation((_q, onNext, onError) => {
+    mockOnSnapshot.mockImplementation((_q, _options, onNext, onError) => {
       onNext({
+        ...LIVE,
         docs: [
           {
             id: 'report-1',

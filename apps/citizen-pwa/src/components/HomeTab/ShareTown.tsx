@@ -9,7 +9,7 @@ import type { MessageKey } from '../../utils/translations.js'
 import type { PublicIncident } from '../MapTab/types.js'
 import { windNote } from '../SignalGuide.js'
 import { statusMessage } from './town-message.js'
-import type { TownStatus } from './town-status.js'
+import { titleElsewhere, type TownStatus } from './town-status.js'
 
 type Translate = ReturnType<typeof useLanguage>['t']
 
@@ -42,8 +42,14 @@ function sourceOf(
 function detailsOf(status: TownStatus, body: string, t: Translate): string {
   if (status.kind === 'alert') return body
   if (status.kind === 'active') return whereOf(status.incidents, t)
-  const nearby = 'alertElsewhere' in status ? status.alertElsewhere : null
-  return nearby ? t('home.share.nearby', { title: nearby.title }) : ''
+  if (status.kind !== 'quiet') return ''
+  const { alertElsewhere: nearby, noAllClear: unsaid } = status
+  return [
+    unsaid && t('home.now.noAllClear', { title: titleElsewhere(unsaid) }),
+    nearby && t('home.share.nearby', { title: titleElsewhere(nearby) }),
+  ]
+    .filter(Boolean)
+    .join('\n')
 }
 
 function whereOf(incidents: readonly PublicIncident[], t: Translate): string {

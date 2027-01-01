@@ -1,14 +1,26 @@
 import { type SignalLevel } from '@bantayog/shared-ui/sky'
 import { useState } from 'react'
-import { isEmergencyAlert, leadingAlert, nearbyAlert } from '../components/HomeTab/town-status.js'
+import {
+  isEmergencyAlert,
+  leadingAlert,
+  nearbyAlert,
+  noAllClear,
+  titleElsewhere,
+  townsOf,
+} from '../components/HomeTab/town-status.js'
 import { signalOf } from '../lib/wind-signal.js'
 import { useAlerts } from './useAlerts.js'
 
 export interface TownWatch {
-  /** `signal`: a wind signal is up here, in an alert not marked as an emergency. */
-  level: 'emergency' | 'signal' | 'nearby' | 'calm'
+  /**
+   * `signal`: a wind signal is up here, in an alert not marked as an emergency.
+   * `unsaid`: an order to leave ran out of time here, and no official has ended it.
+   */
+  level: 'emergency' | 'signal' | 'nearby' | 'unsaid' | 'calm'
   /** What the alert says, here or in the nearby town. */
   title?: string
+  /** The nearby towns it is for. */
+  place?: string
   /** The PAGASA wind signal in effect here. Never the next town's. */
   signal?: SignalLevel
 }
@@ -25,5 +37,7 @@ export function useTownWatch(townId: string | undefined): TownWatch {
   }
   if (alert && isEmergencyAlert(alert)) return { level: 'emergency', title: alert.title }
   const nearby = nearbyAlert({ alerts, now, townId })
-  return nearby ? { level: 'nearby', title: nearby.title } : { level: 'calm' }
+  if (nearby) return { level: 'nearby', title: titleElsewhere(nearby), place: townsOf(nearby) }
+  const unsaid = noAllClear({ alerts, now, townId })
+  return unsaid ? { level: 'unsaid', title: titleElsewhere(unsaid) } : { level: 'calm' }
 }

@@ -37,6 +37,18 @@ describe('AlertsTab', () => {
     expect(screen.getByText('No active alerts')).toBeInTheDocument()
   })
 
+  it.each([
+    ['evacuation_order', /^1Leave now/],
+    ['tsunami_warning', /^1Go to high ground now/],
+    ['flood_advisory', /^1Listen to your barangay/],
+  ])('says what to do for %s', (kind, first) => {
+    const alert = { id: 'a', title: 'x', body: '', severity: 'critical', publishedAt: Date.now() }
+    mockAlerts.mockReturnValue({ alerts: [{ ...alert, kind }], loading: false })
+    render(<AlertsTab />, { wrapper: MemoryRouter })
+    const steps = within(screen.getByRole('region', { name: 'What to do now' }))
+    expect(steps.getAllByRole('listitem')[0]).toHaveTextContent(first)
+  })
+
   it('renders issuedBy row when present', () => {
     mockAlerts.mockReturnValue({
       alerts: [
@@ -103,10 +115,10 @@ describe('AlertsTab', () => {
       loading: false,
     })
     render(<AlertsTab />, { wrapper: MemoryRouter })
-    expect(screen.getByRole('heading', { name: 'In effect now' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'In effect now' })).toBeInTheDocument()
     const steps = screen.getByRole('heading', { name: 'What to do now' })
     const call = screen.getByRole('link', { name: 'Call 911' })
-    expect(steps.compareDocumentPosition(call)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(steps.compareDocumentPosition(call)).toBe(Node.DOCUMENT_POSITION_PRECEDING)
   })
 
   it('files an old critical alert under Earlier and calls nothing active', () => {
@@ -224,6 +236,114 @@ describe('AlertsTab', () => {
     expect(sheet.getByText('It is over. You can go home.')).toBeInTheDocument()
   })
 
+  const order = {
+    ...{ id: 'e', title: 'Evacuation order. Leave now', body: 'Go.', kind: 'evacuation_order' },
+    ...{ severity: 'critical', publishedAt: Date.now(), municipalityIds: ['daet'] },
+  }
+
+  it('sends nobody home because one warning is over while an order to leave still holds', () => {
+    const over = { ...surge, title: 'Flood', severity: 'high', overNote: 'You can go home.' }
+    mockAlerts.mockReturnValue({ alerts: [over, order], loading: false })
+    setHomeTown('daet')
+    render(<AlertsTab />, { wrapper: MemoryRouter })
+    expect(screen.queryByText(/You can go home/)).not.toBeInTheDocument()
+    expect(screen.getByText(/Do not go home yet/)).toHaveTextContent('Evacuation order')
+    fireEvent.click(screen.getByTestId('alert-card-unread-alert'))
+    expect(screen.getByRole('dialog')).not.toHaveTextContent('You can go home')
+    localStorage.clear()
+  })
+
+  it('tells nobody to leave because of an order for another town', () => {
+    mockAlerts.mockReturnValue({ alerts: [order], loading: false })
+    setHomeTown('basud')
+    render(<AlertsTab />, { wrapper: MemoryRouter })
+    expect(screen.getByText('For Daet, not Basud')).toBeInTheDocument()
+    expect(screen.queryByText(/^Leave now\./)).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /Where to go/ })).not.toBeInTheDocument()
+    localStorage.clear()
+  })
+
+  it('sends nobody home from the next town while the order in their own still holds', () => {
+    const over = { ...surge, title: 'Flood', overNote: 'You can go home.' }
+    const ended = { ...over, municipalityIds: ['daet'] }
+    mockAlerts.mockReturnValue({ alerts: [ended, order], loading: false })
+    setHomeTown('basud')
+    render(<AlertsTab />, { wrapper: MemoryRouter })
+    expect(screen.queryByText(/You can go home/)).not.toBeInTheDocument()
+    expect(screen.getByText(/Do not go home yet/)).toHaveTextContent('Evacuation order, Daet')
+    fireEvent.click(screen.getByTestId('alert-card-unread-alert'))
+    expect(screen.getByRole('dialog')).not.toHaveTextContent('You can go home')
+  })
+
+  describe('an order to leave that only ran out of time', () => {
+    const ranOut = { ...order, publishedAt: Date.now() - 7_200_000, endsAt: Date.now() - 1 }
+    const flood = { ...surge, title: 'Flood', kind: 'flood', overNote: 'You can go home.' }
+
+    it('is no all-clear', () => {
+      mockAlerts.mockReturnValue({ alerts: [flood, ranOut], loading: false })
+      setHomeTown('daet')
+      render(<AlertsTab />, { wrapper: MemoryRouter })
+      expect(screen.queryByText(/You can go home/)).not.toBeInTheDocument()
+      expect(screen.getByText(/nobody has said you can go home yet/)).toBeInTheDocument()
+      expect(screen.queryByText(/Leave now/)).not.toBeInTheDocument()
+      expect(screen.getByText('Evacuation order. No all-clear yet.')).toBeInTheDocument()
+      expect(document.querySelector('header')).toHaveAttribute('data-calm', 'false')
+    })
+
+    it('is settled once an official ends a later order', () => {
+      const ended = { ...order, id: 'l', overNote: 'You can go home.', endsAt: Date.now() }
+      mockAlerts.mockReturnValue({ alerts: [ended, ranOut], loading: false })
+      setHomeTown('daet')
+      render(<AlertsTab />, { wrapper: MemoryRouter })
+      expect(screen.getByText(/You can go home/)).toBeInTheDocument()
+      expect(screen.queryByText(/No all-clear yet/)).not.toBeInTheDocument()
+    })
+  })
+
+  it('keeps the sky and the words calm when only the next town has to leave', () => {
+    mockAlerts.mockReturnValue({ alerts: [order], loading: false })
+    setHomeTown('basud')
+    render(<AlertsTab />, { wrapper: MemoryRouter })
+    expect(screen.queryByText(/Leave now/)).not.toBeInTheDocument()
+    expect(document.querySelector('[data-sky]')).not.toHaveAttribute('data-sky', 'emergency')
+  })
+
+  it('counts only what is in effect in this town', () => {
+    const rain = { ...surge, id: 'r', title: 'Rain', kind: 'rain', municipalityIds: ['basud'] }
+    mockAlerts.mockReturnValue({ alerts: [order, rain], loading: false })
+    setHomeTown('basud')
+    render(<AlertsTab />, { wrapper: MemoryRouter })
+    expect(screen.queryByText(/official alerts in effect/)).not.toBeInTheDocument()
+  })
+
+  it('puts high ground before the evacuation center when the sea comes too', () => {
+    const wave = { ...order, id: 'w', title: 'Tsunami', kind: 'tsunami_warning' }
+    mockAlerts.mockReturnValue({ alerts: [order, wave], loading: false })
+    setHomeTown('daet')
+    render(<AlertsTab />, { wrapper: MemoryRouter })
+    expect(screen.getByTestId('alert-card-e')).toHaveTextContent('High ground first.')
+    expect(screen.queryByRole('heading', { name: /Where to go/ })).not.toBeInTheDocument()
+  })
+
+  it('calls a warning that ran out neither new nor a danger', () => {
+    const hour = 60 * 60_000
+    const ended = { ...surge, publishedAt: Date.now() - 2 * hour, endsAt: Date.now() - 1 }
+    mockAlerts.mockReturnValue({ alerts: [ended], loading: false })
+    render(<AlertsTab />, { wrapper: MemoryRouter })
+    const card = screen.getByTestId('alert-card-unread-alert')
+    expect(card).toHaveTextContent(/Until \d/)
+    expect(card).not.toHaveTextContent(/New|danger/i)
+  })
+
+  it('leads with the order to leave, also when a newer alert is as serious', () => {
+    const storm = { ...surge, id: 's', title: 'Signal', publishedAt: Date.now() + 1 }
+    mockAlerts.mockReturnValue({ alerts: [storm, order], loading: false })
+    setHomeTown('daet')
+    render(<AlertsTab />, { wrapper: MemoryRouter })
+    expect(screen.getByTestId('alert-card-s')).toBeInTheDocument()
+    expect(screen.getByText(/^Leave now\./)).toBeInTheDocument()
+  })
+
   it('names the towns an alert covers', () => {
     mockAlerts.mockReturnValue({
       alerts: [
@@ -279,7 +399,9 @@ describe('AlertsTab', () => {
     expect(screen.getByText('Low Alert')).toBeInTheDocument()
     expect(screen.getByText('High Alert')).toBeInTheDocument()
     expect(screen.getByTestId('alert-card-a1')).toBeInTheDocument()
-    expect(screen.getByTestId('alert-card-a2')).toBeInTheDocument()
+    // The serious one is shown whole, so it is no card to open.
+    expect(screen.queryByTestId('alert-card-a2')).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Also in effect' })).toBeInTheDocument()
   })
 })
 
@@ -304,17 +426,17 @@ describe('AlertsTab in Filipino', () => {
 
     expect(container.firstElementChild).toHaveAttribute('lang', 'fil')
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Mga Alerto')
-    expect(screen.getByRole('heading', { name: 'Umiiral ngayon' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'May bisa ngayon' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Ano ang gagawin ngayon' })).toBeInTheDocument()
     expect(screen.getByText('Kritikal ang panganib')).toBeInTheDocument()
     expect(screen.getByText('Inilabas ng: Daet MDRRMO')).toBeInTheDocument()
-    expect(screen.getByText('5 min na')).toBeInTheDocument()
+    expect(screen.getByText('5 min ang nakaraan')).toBeInTheDocument()
   })
 
   it('reads the alert detail sheet in Filipino', () => {
     setLanguage('fil')
     mockAlerts.mockReturnValue({
-      alerts: [critical, { ...critical, id: 'second', title: 'Bagyo' }],
+      alerts: [{ ...critical, id: 'second', title: 'Bagyo' }, critical],
       loading: false,
       error: null,
     })
