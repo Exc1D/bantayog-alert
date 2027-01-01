@@ -84,13 +84,17 @@ describe('createResponderCore jurisdiction guard success paths', () => {
   })
 
   it('accepts when municipalityId equals actor.claims.municipalityId', async () => {
-    const { db } = makeDb()
+    const { db, tx } = makeDb()
 
     await expect(createResponderCore(db, baseDeps({ municipalityId: 'daet' }))).resolves.toEqual({
       uid: 'responder-uid',
       agencyId: 'bfp-daet',
       availabilityStatus: 'off_duty',
     })
+    expect(tx.set).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ availabilityStatus: 'off_duty' }),
+    )
 
     expect(mocks.adminAuth.setCustomUserClaims).toHaveBeenCalledWith(
       'responder-uid',

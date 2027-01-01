@@ -37,6 +37,7 @@ import { useWide } from '../../ui/useWide'
 import { CallTown } from '../CallTown'
 import { useOffice, useSeeSos } from '../office'
 import { AskNearby, EyesNearby } from './AskNearby'
+import { GoingLine } from './GoingLine'
 import IncidentMap from './IncidentMap'
 import { IncidentWindow, type Ask, type Question } from './IncidentWindow'
 import { History } from './History'
@@ -341,7 +342,10 @@ export function Detail({ id }: { id: string }) {
         back="All incidents"
         when={`Reported ${ago(incident.reportedAt, now)}, ${clock(incident.reportedAt)}`}
       />
-      <Steps at={stepOf(incident, teams)} />
+      <div className="space-y-2">
+        <Steps at={stepOf(incident, teams)} />
+        <GoingLine teams={teams} />
+      </div>
       {incident.partial && (
         <p role="status" className="rounded-xl border border-warn/50 bg-warn/10 px-4 py-3">
           <strong className="text-warn">Getting the details…</strong> We do not know yet if people

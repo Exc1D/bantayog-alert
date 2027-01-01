@@ -108,7 +108,8 @@ export async function setResponderAccountStatusCore(
         tx.update(responderRef, {
           accountStatus: targetStatus,
           availabilityStatus: 'off_duty',
-          updatedAt: now.toMillis(),
+          // Not `updatedAt`: the office takes that for the last time this person was heard from.
+          changedAt: now.toMillis(),
         })
 
         log({
@@ -235,7 +236,7 @@ async function bulkAvailabilityOverrideCore(
 
           batch.update(doc.ref, {
             availabilityStatus: status,
-            updatedAt: now.toMillis(),
+            changedAt: now.toMillis(),
           })
           updated++
         }

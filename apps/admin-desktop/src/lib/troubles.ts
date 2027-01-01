@@ -98,14 +98,18 @@ function needsHelp(team: Team): team is Team & Required<Pick<Team, 'backupAt'>> 
 const hasLateWord = (team: Team): team is Team & Required<Pick<Team, 'told'>> =>
   team.told !== undefined && !isWorking(team) && team.told.at > team.changedAt
 
-function whatWentWrong(team: Team, now: number): Trouble | null {
-  if (team.status === 'declined') return { kind: 'said_no', at: team.changedAt, team }
+function whatWentWrong(team: Team, now: number): Trouble[] {
+  if (team.status === 'declined') return [{ kind: 'said_no', at: team.changedAt, team }]
   if (team.status === 'unable_to_complete') {
-    return { kind: 'could_not_finish', at: team.changedAt, team }
+    const gone: Trouble = { kind: 'could_not_finish', at: team.changedAt, team }
+    // They left, and the people there still need what they had asked for.
+    return team.backupAt === undefined
+      ? [gone]
+      : [gone, { kind: 'backup', at: team.backupAt, team }]
   }
-  if (isLate(team, now) || fellThrough(team)) return { kind: 'silent', at: team.answerBy, team }
-  if (needsHelp(team)) return { kind: 'backup', at: team.backupAt, team }
-  return hasLateWord(team) ? { kind: 'late_word', at: team.told.at, team } : null
+  if (isLate(team, now) || fellThrough(team)) return [{ kind: 'silent', at: team.answerBy, team }]
+  if (needsHelp(team)) return [{ kind: 'backup', at: team.backupAt, team }]
+  return hasLateWord(team) ? [{ kind: 'late_word', at: team.told.at, team }] : []
 }
 
 function howTheyAnswered(request: HelpRequest, now: number): Trouble | null {
@@ -151,7 +155,7 @@ export function troublesWith(around: Around, now: number): Trouble[] {
   const since = { ...around, teams }
   return (
     [
-      ...teams.map((team) => whatWentWrong(team, now)),
+      ...teams.flatMap((team) => whatWentWrong(team, now)),
       ...around.requests.map((request) => howTheyAnswered(request, now)),
     ]
       .filter((trouble) => trouble !== null)
@@ -232,7 +236,7 @@ const isLostTeam = ({ kind }: Trouble) =>
 export const lostTeams = (teams: Team[], now: number): Trouble[] =>
   teams
     .filter((team) => !team.replacedBy)
-    .flatMap((team) => whatWentWrong(team, now) ?? [])
+    .flatMap((team) => whatWentWrong(team, now))
     .filter(isLostTeam)
 
 // The town answers first. The province hears about it when the town has not.

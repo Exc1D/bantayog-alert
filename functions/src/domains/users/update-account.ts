@@ -71,12 +71,15 @@ interface Change {
 
 function saveAccount(db: Firestore, { uid, actor }: Deps, change: Change): Promise<void> {
   const { account, post, at } = change
-  const fields = { ...change.fields, ...post, updatedAt: at }
+  const fields = { ...change.fields, ...post }
   // eslint-disable-next-line @typescript-eslint/require-await
   return db.runTransaction(async (tx) => {
-    const user = { uid, role: account.role, ...fields }
+    const user = { uid, role: account.role, ...fields, updatedAt: at }
     tx.set(db.collection('users').doc(uid), user, { merge: true })
-    if (account.role === 'responder') tx.update(db.collection('responders').doc(uid), fields)
+    // Not `updatedAt`: the office takes that for the last time this person was heard from.
+    if (account.role === 'responder') {
+      tx.update(db.collection('responders').doc(uid), { ...fields, changedAt: at })
+    }
     if (hasAny(post)) {
       tx.update(db.collection('active_accounts').doc(uid), { ...scopeOf(post), updatedAt: at })
       tx.set(

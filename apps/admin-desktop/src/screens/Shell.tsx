@@ -316,6 +316,8 @@ export function Shell() {
     [warnPublic, markSeen, isSeen, seeSos],
   )
   const leave = useCallback(() => {
+    // The next person at this computer must not find the call that was being written.
+    sessionStorage.clear()
     signOut().catch(notices.failed)
   }, [signOut, notices])
 

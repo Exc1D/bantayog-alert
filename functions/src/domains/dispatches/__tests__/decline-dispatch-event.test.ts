@@ -54,8 +54,8 @@ describe('declineDispatch notification_delivered event', () => {
     mockSet.mockResolvedValue(undefined)
   })
 
-  it('writes notification_delivered event with action declined', async () => {
-    await declineDispatchCore(
+  const decline = (toldBy?: { uid: string; role: string }) =>
+    declineDispatchCore(
       { collection: mockDbCollection, doc: mockDbDoc, runTransaction: mockDbRunTransaction } as any,
       {
         dispatchId: 'dispatch-1',
@@ -63,8 +63,19 @@ describe('declineDispatch notification_delivered event', () => {
         idempotencyKey: crypto.randomUUID(),
         actor: { uid: 'responder-1', claims: { role: 'responder', municipalityId: 'daet' } },
         now: Timestamp.now(),
+        ...(toldBy && { toldBy }),
       },
     )
+
+  it('does not say that the alert arrived when the office heard it on the radio', async () => {
+    await decline({ uid: 'admin-1', role: 'municipal_admin' })
+    const types = mockSet.mock.calls.map((call) => call[1]?.type)
+    expect(types).toContain('status_changed')
+    expect(types).not.toContain('notification_delivered')
+  })
+
+  it('writes notification_delivered event with action declined', async () => {
+    await decline()
 
     // Find the notification_delivered event among transaction set() calls
     // tx.set(ref, data) — call[0] is ref, call[1] is data

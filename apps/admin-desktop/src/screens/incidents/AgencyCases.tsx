@@ -200,15 +200,16 @@ function Answer({ found, onRefuse }: StepProps) {
   const [busy, run] = useAction()
   const [going, setGoing] = useState<Going | null>(null)
   const { stale } = useLive()
-  const send = useSend(names)
+  const { send, unsure } = useSend(names)
   const who = picked.length > 2 ? count(picked.length, 'person', 'people') : names(picked)
   const open = openRequest(found, now)
   const isTheirsAlready = open?.status === 'accepted' && found.teams.some(isWorking)
-  if (busy && stale && going) {
+  const lost = unsure ?? (busy && stale ? going : null)
+  if (lost) {
     return (
       <section aria-label="Next step" className={STEP}>
         <h2 className="mb-1 text-[19px] font-bold">The connection was lost</h2>
-        <SentUnsure {...going} />
+        <SentUnsure {...lost} />
       </section>
     )
   }

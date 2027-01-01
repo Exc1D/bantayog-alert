@@ -147,6 +147,76 @@ describe('correcting what it is', () => {
     )
   })
 
+  const correct = (
+    reportId: string,
+    people?: { trapped?: boolean; hurt?: boolean; count?: number | null },
+  ) =>
+    correctIncidentCore(db, {
+      ...{ reportId, reportType: 'flood', severity: 'high', actor: daet },
+      ...(people && { people }),
+      ...key(),
+    })
+
+  it('corrects who is in danger, in every copy, and says that first', async () => {
+    const { reportId, dispatchId } = await sendCarlo()
+    await correct(reportId, { trapped: true, hurt: true, count: 9 })
+    const life = { trapped: true, injured: true, peopleNeedingHelp: 9 }
+    expect((await read(`dispatches/${dispatchId}`))?.lifeSafety).toMatchObject(life)
+    expect(await read(`dispatches/${dispatchId}`)).toMatchObject({ tell: { what: ['hurt'] } })
+    expect(sendFcmToResponder).toHaveBeenLastCalledWith(
+      expect.objectContaining({ uid: 'carlo', title: 'People are hurt now' }),
+    )
+    const { lines } = await incidentHistoryCore(db, { reportId, actor: daet, ...key() })
+    expect(lines.find(({ what }) => what === 'facts_corrected')?.reason).toContain(
+      '4 people trapped',
+    )
+  })
+
+  it('takes nobody for trapped any more, whoever of the callers said so', async () => {
+    const { reportId, dispatchId } = await sendCarlo()
+    await db
+      .collection('report_ops')
+      .doc(reportId)
+      .update({
+        joined: {
+          other: {
+            ...{ severity: 'high', place: { landmark: '', doubt: false } },
+            triage: { peopleTrapped: true, peopleInjured: true, peopleNeedingHelp: 7 },
+          },
+        },
+      })
+    await correct(reportId, { trapped: false, hurt: true, count: 2 })
+    expect((await read(`dispatches/${dispatchId}`))?.lifeSafety).toMatchObject({
+      ...{ trapped: false, injured: true, peopleNeedingHelp: 2 },
+    })
+    await correct(reportId, { trapped: false, hurt: false, count: null })
+    expect((await read(`dispatches/${dispatchId}`))?.lifeSafety).toBeUndefined()
+  })
+
+  it('changes only what is different, so two offices can correct it at once', async () => {
+    const { reportId } = await sendCarlo()
+    const ops = db.collection('report_ops').doc(reportId)
+    const triage = { peopleTrapped: false, peopleInjured: false, peopleNeedingHelp: 7 }
+    await ops.update({ joined: { other: { severity: 'high', triage } } })
+    await correct(reportId, { hurt: true })
+    expect(await read(`report_ops/${reportId}`)).toMatchObject({
+      triage: { peopleTrapped: true, peopleInjured: true, peopleNeedingHelp: 4 },
+      joined: { other: { triage: { peopleNeedingHelp: 7 } } },
+    })
+    await correct(reportId, { count: null })
+    const after = await read(`report_ops/${reportId}`)
+    expect(after).toMatchObject({ triage: { peopleTrapped: true, peopleInjured: true } })
+    expect(JSON.stringify(after)).not.toContain('peopleNeedingHelp')
+  })
+
+  it('keeps what is known about the people when only the kind is corrected', async () => {
+    const { reportId, dispatchId } = await sendCarlo()
+    await correct(reportId)
+    expect((await read(`dispatches/${dispatchId}`))?.lifeSafety).toMatchObject({
+      ...{ trapped: true, peopleNeedingHelp: 4 },
+    })
+  })
+
   it('refuses another town, and an incident that is over', async () => {
     const { reportId } = await logCall()
     const fix = (actor: typeof daet) =>
@@ -191,6 +261,39 @@ describe('a team that answers on the radio', () => {
       resolutionSummary: 'Everyone is out.',
     })
     expect((await read(`reports/${reportId}`))?.status).toBe('resolved')
+  })
+
+  const tell = (dispatchId: string, to: 'needs_help' | 'cannot', reason?: string) =>
+    updateTeamCore(db, { dispatchId, to, actor: daet, ...(reason && { reason }), ...key() })
+
+  it('asks for more help, as if they had tapped it themselves', async () => {
+    const { reportId, dispatchId } = await sendCarlo()
+    await expect(tell(dispatchId, 'needs_help')).rejects.toMatchObject({ code: 'INVALID_ARGUMENT' })
+    await tell(dispatchId, 'needs_help', 'Ambulance')
+    expect(await read(`dispatches/${dispatchId}`)).toMatchObject({
+      ...{ status: 'accepted', backupReason: 'Ambulance', helpOpen: true },
+      backupRequestedAt: expect.any(Number),
+    })
+    const { lines } = await incidentHistoryCore(db, { reportId, actor: daet, ...key() })
+    expect(lines.find(({ what }) => what === 'backup_requested')?.who).toBe('Dina Cruz')
+  })
+
+  it('lets a team stop, and frees the incident for another one', async () => {
+    const { reportId, dispatchId } = await sendCarlo()
+    await updateTeamCore(db, { dispatchId, to: 'en_route', actor: daet, ...key() })
+    await tell(dispatchId, 'cannot', 'The road is blocked')
+    expect(await read(`dispatches/${dispatchId}`)).toMatchObject({
+      ...{ status: 'unable_to_complete', unableToCompleteReason: 'The road is blocked' },
+    })
+    expect((await read(`reports/${reportId}`))?.status).toBe('verified')
+  })
+
+  it('takes a no from a team that had not answered yet', async () => {
+    const { dispatchId } = await sendCarlo()
+    await tell(dispatchId, 'cannot', 'Too far away')
+    expect(await read(`dispatches/${dispatchId}`)).toMatchObject({
+      ...{ status: 'declined', declineReason: 'Too far away' },
+    })
   })
 
   it('refuses whoever neither runs the incident nor the team', async () => {

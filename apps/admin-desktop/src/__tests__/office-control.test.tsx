@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { historyWords } from '../lib/history'
 import { AGENCY, incident, live, open, PROVINCE, team, TOWN } from './office'
@@ -73,6 +73,7 @@ afterEach(() => {
 beforeEach(() => {
   call.mockReset().mockResolvedValue({ reportId: 'i1' })
   data.lists = {}
+  sessionStorage.clear()
   data.citizen = { displayName: 'Rosa Diaz' }
 })
 
@@ -147,7 +148,75 @@ describe('writing down a call', () => {
       expect(router.state.location.pathname).toBe('/incidents/i1')
     })
     const keys = sent('logCall').map((one) => (one as { idempotencyKey: string }).idempotencyKey)
+    expect(keys[0]).toEqual(expect.any(String))
     expect(new Set(keys).size).toBe(1)
+  })
+
+  it('becomes one incident when the words changed after the answer was lost', async () => {
+    const { user, router } = await writeDown()
+    await user.selectOptions(screen.getByLabelText('What happened?'), 'flood')
+    await user.selectOptions(screen.getByLabelText('How bad is it?'), 'high')
+    await user.type(screen.getByLabelText('What did they say?'), 'On the roof')
+    vi.useFakeTimers({ shouldAdvanceTime: true, advanceTimeDelta: 500 })
+    call.mockRejectedValue(Object.assign(new Error('x'), { code: 'functions/unavailable' }))
+    await user.click(await button('Save and open it'))
+    expect(await screen.findByText(/It will not be written down twice/)).toBeVisible()
+    vi.useRealTimers()
+    call.mockImplementation((name, payload) =>
+      Promise.resolve(
+        name === 'logCall'
+          ? { reportId: (payload as { description: string }).description }
+          : { success: true },
+      ),
+    )
+    await user.type(screen.getByLabelText('What did they say?'), ' with a baby')
+    await user.click(await button('Save and open it'))
+    await waitFor(() => {
+      expect(sent('mergeDuplicates')).toEqual([
+        expect.objectContaining({
+          primaryReportId: 'On the roof with a baby',
+          duplicateReportIds: ['On the roof'],
+        }),
+      ])
+    })
+    await waitFor(() => {
+      expect(decodeURI(router.state.location.pathname)).toBe('/incidents/On the roof with a baby')
+    })
+  })
+
+  it('is still there after the phone threw the page away', async () => {
+    data.live = live(TOWN, {})
+    const kept = { said: 'Water to the knee', landmark: 'School' }
+    sessionStorage.setItem('call:a', JSON.stringify(kept))
+    const { user } = open('/incidents')
+    await user.click(await button('Write down a call'))
+    expect(screen.getByLabelText('What did they say?')).toHaveValue('Water to the knee')
+    await user.click(await button('Go back'))
+    await user.click(await button('Throw it away'))
+    expect(sessionStorage.getItem('call:a')).toBeNull()
+  })
+
+  it('asks before the Back button takes what was written along', async () => {
+    data.live = live(TOWN, {})
+    const { user, router } = open('/responders')
+    act(() => {
+      void router.navigate('/incidents')
+    })
+    await user.click(await button('Write down a call'))
+    await user.type(screen.getByLabelText('What did they say?'), 'Water')
+    act(() => {
+      void router.navigate(-1)
+    })
+    await user.click(await button('Keep writing'))
+    expect(screen.getByLabelText('What did they say?')).toHaveValue('Water')
+    expect(router.state.location.pathname).toBe('/incidents')
+    act(() => {
+      void router.navigate(-1)
+    })
+    await user.click(await button('Throw it away'))
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/responders')
+    })
   })
 
   it('sends the place once somebody showed it on the map', async () => {
@@ -197,6 +266,46 @@ it('corrects what an incident is', async () => {
   })
 })
 
+it('corrects who is in danger, and sends that only when it was changed', async () => {
+  const lifeSafety = { trapped: false, injured: true }
+  data.live = live(TOWN, { incidents: [incident({ type: 'flood', lifeSafety })] })
+  const { user } = open('/incidents/i1')
+  await user.click(await button('Correct what it is'))
+  const dialog = within(await screen.findByRole('dialog'))
+  expect(dialog.getByLabelText('People are hurt')).toBeChecked()
+  await user.click(dialog.getByLabelText('People are trapped'))
+  await user.type(dialog.getByLabelText(/How many people/), 'two')
+  expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled()
+  await user.clear(dialog.getByLabelText(/How many people/))
+  await user.type(dialog.getByLabelText(/How many people/), '2')
+  await user.click(dialog.getByRole('button', { name: 'Save' }))
+  await waitFor(() => {
+    expect(sent('correctIncident')).toEqual([
+      expect.objectContaining({ people: { trapped: true, count: 2 } }),
+    ])
+  })
+})
+
+it.each([
+  ['They need more help', 'What do they need?', 'Ambulance', 'needs_help'],
+  ['They cannot finish it', 'Why not?', 'The road is blocked', 'cannot'],
+])('writes down by radio: %s', async (label, ask, reason, to) => {
+  data.live = live(TOWN, {
+    incidents: [incident({ status: 'en_route' })],
+    teams: [team({ status: 'en_route' })],
+  })
+  const { user } = open('/incidents/i1')
+  await user.click(await button('They told us by radio'))
+  const dialog = within(await screen.findByRole('dialog'))
+  await user.click(dialog.getByLabelText(label))
+  expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled()
+  await user.selectOptions(dialog.getByLabelText(ask), reason)
+  await user.click(dialog.getByRole('button', { name: 'Save' }))
+  await waitFor(() => {
+    expect(sent('updateTeam')).toEqual([expect.objectContaining({ dispatchId: 'd1', to, reason })])
+  })
+})
+
 it('writes down what a team says on the radio, and asks how it ended', async () => {
   data.live = live(TOWN, {
     incidents: [incident({ status: 'en_route' })],
@@ -206,7 +315,8 @@ it('writes down what a team says on the radio, and asks how it ended', async () 
   await user.click(await button('They told us by radio'))
   const dialog = within(await screen.findByRole('dialog'))
   // Never back to a step that they have passed.
-  expect(dialog.getAllByRole('radio')).toHaveLength(2)
+  expect(dialog.queryByLabelText('They are on the way')).toBeNull()
+  expect(dialog.queryByLabelText('They cannot go')).toBeNull()
   await user.click(dialog.getByLabelText('They are finished'))
   expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled()
   await user.type(dialog.getByLabelText('How did it end?'), 'Everyone is out.')

@@ -210,6 +210,8 @@ export const callables = {
       reportId: string
       reportType: Kind
       severity: 'low' | 'medium' | 'high'
+      /** Only what is different. What is left out stays as it is. */
+      people?: { trapped?: boolean; hurt?: boolean; count?: number | null }
       idempotencyKey: IdempotencyKey
     },
     { reportId: string }
@@ -217,8 +219,9 @@ export const callables = {
   updateTeam: callable<
     {
       dispatchId: string
-      to: 'accepted' | 'en_route' | 'on_scene' | 'resolved'
+      to: 'accepted' | 'en_route' | 'on_scene' | 'resolved' | 'needs_help' | 'cannot'
       summary?: string
+      reason?: string
       idempotencyKey: IdempotencyKey
     },
     { dispatchId: string }

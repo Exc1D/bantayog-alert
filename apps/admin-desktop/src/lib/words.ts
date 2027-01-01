@@ -5,7 +5,7 @@ import {
   type TeamNews,
 } from '@bantayog/shared-validators'
 import { isAfterEnd, type Trouble, type TroubleKind } from './troubles'
-import { isLate, type Team } from './incidents'
+import { isLate, isWaitingForAnswer, type Team } from './incidents'
 
 /** Every phrase the screens share, so the same thing is never called two names. */
 
@@ -61,6 +61,7 @@ export interface Names {
 
 /** "Carlo is on the way" */
 export function teamSentence(team: Team, names: Names): string {
+  if (isWaitingForAnswer(team)) return `${names.team(team)} has not answered yet`
   const now = isGoingAgain(team)
     ? 'is on the way to the new place'
     : { en_route: 'is on the way', on_scene: 'is at the scene' }[team.status]
