@@ -43,7 +43,8 @@ service cloud.firestore {
     }
     function canReadEventDoc(data) {
       return isActivePrivileged()
-          && (isMuniAdmin() || isSuperadmin()
+          && (isSuperadmin()
+              || (isMuniAdmin() && data.municipalityId == myMunicipality())
               || (isAgencyAdmin() && data.agencyId == myAgency()));
     }
     function canReadReportOps(data) {
