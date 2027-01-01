@@ -3,15 +3,16 @@ import type { Firestore } from 'firebase-admin/firestore'
 import { z } from 'zod'
 import { BantayogError, BantayogErrorCode } from '@bantayog/shared-validators'
 import { adminAuth } from '../../admin-init.js'
-import {
-  ADMIN_ROLES,
-  isActiveTeamStatus,
-  managesResponder,
-  type AdminClaims,
-} from '../dispatches/dispatch-scope.js'
+import { ADMIN_ROLES, managesResponder, type AdminClaims } from '../dispatches/dispatch-scope.js'
 import { adminCallable, onceForAdmin, type AdminDeps } from '../shared/admin-callable.js'
 import { buildClaimRevocationDoc } from './custom-claims.js'
-import { notYours, readAccount, refuseOtherTowns, type Account } from './manage-account.js'
+import {
+  notYours,
+  readAccount,
+  refuseOnAJob,
+  refuseOtherTowns,
+  type Account,
+} from './manage-account.js'
 import { emailRefusal, personFields, requireAgency, writeAccountAudit } from './open-account.js'
 
 /** Only what changes. */
@@ -31,13 +32,6 @@ const schema = z
 const mayEdit = (claims: AdminClaims, account: Account) =>
   claims.role === 'provincial_superadmin' ||
   (account.role === 'responder' && managesResponder(claims, account))
-
-async function refuseOnAJob(db: Firestore, uid: string): Promise<void> {
-  const sent = await db.collection('dispatches').where('assignedTo.uid', '==', uid).get()
-  if (sent.docs.some((doc) => isActiveTeamStatus(doc.data().status))) {
-    throw new BantayogError(BantayogErrorCode.FAILED_PRECONDITION, 'They are on a job now')
-  }
-}
 
 const given = (fields: Record<string, unknown>) =>
   Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined))
@@ -127,7 +121,7 @@ export async function updateAccountCore(
     const isMoved = hasAny(post)
     const before = await adminAuth.getUser(uid)
     const isNewEmail = email !== undefined && email !== before.email
-    // Both sign the person out. On a job that would leave them without the map.
+    // Both sign the person out.
     const isSignedOut = isMoved || isNewEmail
     if (isSignedOut) await refuseOnAJob(db, uid)
 

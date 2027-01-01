@@ -252,6 +252,16 @@ describe('closing and opening an account', () => {
     expect(signIns.get(uid)).toMatchObject({ disabled: false })
   })
 
+  test('nobody is cut off in the middle of a job', async () => {
+    const { uid } = await addAna()
+    await db.doc('dispatches/d1').set({ assignedTo: { uid }, status: 'on_scene' })
+    await expect(responder(uid, 'suspended')).rejects.toThrow('on a job now')
+    await expect(responder(uid, 'revoked')).rejects.toThrow('on a job now')
+    expect(await read(`active_accounts/${uid}`)).toMatchObject({ accountStatus: 'active' })
+    await db.doc('dispatches/d1').update({ status: 'resolved' })
+    await responder(uid, 'suspended')
+  })
+
   const office = (
     uid: string,
     status: 'active' | 'suspended' | 'revoked',
@@ -346,5 +356,19 @@ describe('agencies', () => {
   test('changes its name and keeps its people', async () => {
     await save({ agencyId: 'bfp-daet', displayName: 'Daet Fire Station', shortCode: 'BFP' })
     expect(await read('agencies/bfp-daet')).toMatchObject({ displayName: 'Daet Fire Station' })
+  })
+
+  test('keeps the number of the office until somebody empties it', async () => {
+    const what = { agencyId: 'bfp-daet', displayName: 'BFP Daet', shortCode: 'BFP' as const }
+    const phone = async (contactPhone?: string) => {
+      await saveAgencyCore(db, {
+        ...{ ...what, actor: province, ...key() },
+        ...(contactPhone !== undefined && { contactPhone }),
+      })
+      return (await read('agencies/bfp-daet'))?.contactPhone as unknown
+    }
+    expect(await phone('(054) 721-0911')).toBe('(054) 721-0911')
+    expect(await phone()).toBe('(054) 721-0911')
+    expect(await phone('')).toBeUndefined()
   })
 })

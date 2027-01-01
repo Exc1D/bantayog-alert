@@ -1,5 +1,6 @@
 import { httpsCallable } from 'firebase/functions'
 import { functions } from '../app/firebase'
+import type { OfficesSeen } from '../data/useOfficeSeen'
 import type { Kind } from '../lib/kinds'
 import type { HistoryLine } from '../lib/history'
 import type { OfficeRole } from '../lib/offices'
@@ -12,7 +13,7 @@ import type {
   UpdateMunicipalityContactOutput,
 } from '@bantayog/shared-validators'
 
-type IdempotencyKey = string
+export type IdempotencyKey = string
 
 // A lost connection should not hold the screen for the default 70 seconds.
 const GIVE_UP_MS = 20_000
@@ -230,7 +231,7 @@ export const callables = {
     'setErasureLegalHold',
   ),
   incidentHistory: callable<{ reportId: string }, { lines: HistoryLine[] }>('incidentHistory'),
-  officeSeen: callable<Record<string, never>, { towns: Record<string, number> }>('officeSeen'),
+  officeSeen: callable<Record<string, never>, OfficesSeen>('officeSeen'),
   cancelDispatch: callable<
     { dispatchId: string; reason: CancelDispatchReason; idempotencyKey: IdempotencyKey },
     { dispatchId: string; status: DispatchStatus }
@@ -312,6 +313,8 @@ export const callables = {
       displayName: string
       shortCode: 'BFP' | 'PNP' | 'PCG' | 'RED_CROSS' | 'DPWH' | 'OTHER'
       municipalityId?: string
+      /** Empty takes it away. */
+      contactPhone?: string
       idempotencyKey: IdempotencyKey
     },
     { agencyId: string }

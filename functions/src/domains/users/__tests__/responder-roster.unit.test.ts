@@ -100,6 +100,7 @@ function mockDb(responder: ResponderDoc | undefined) {
     get: vi.fn().mockResolvedValue({
       exists: responder !== undefined,
       data: () => responder,
+      docs: [],
     }),
     update: vi.fn((ref: { path: string }, data: TxUpdate) => {
       txUpdates.push({ ...data, ref: ref.path })
@@ -108,6 +109,7 @@ function mockDb(responder: ResponderDoc | undefined) {
 
   const db = {
     collection: vi.fn((name: string) => ({
+      where: vi.fn(),
       doc: vi.fn((id: string) =>
         name === 'responders' && id === 'responder-1'
           ? responderDoc

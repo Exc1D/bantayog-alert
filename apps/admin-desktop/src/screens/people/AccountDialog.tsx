@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { resetSecondStep, sendPasswordLink } from '../../data/actions'
 import type { Notice } from '../../ui/Notices'
 import { useAction, useNotices } from '../../ui/Notices'
@@ -88,10 +89,64 @@ function AccessHelp({ account }: { account: Account }) {
   )
 }
 
+/** Where they are needed right now. */
+export interface Job {
+  incidentId: string
+  /** "Ana Reyes is on the way" */
+  says: string
+}
+
+/** Signed out in the middle of a job, they lose the map and the SOS button, and nobody replaces them. */
+function OnAJob({ name, job }: { name: string; job: Job }) {
+  return (
+    <div className="rounded-lg border border-warn/60 p-3">
+      <p className="font-bold text-warn">{job.says}.</p>
+      <p className="mt-1 text-[14px] text-soft">
+        To pause or remove {name}, first send someone else or stop them on that incident.
+      </p>
+      <Link
+        to={`/incidents/${job.incidentId}`}
+        className="mt-1 inline-flex min-h-11 items-center font-semibold text-info underline"
+      >
+        Open the incident
+      </Link>
+    </div>
+  )
+}
+
+function ClosingButtons({
+  paused,
+  busy,
+  onPause,
+  onRemove,
+}: {
+  paused: boolean
+  busy: boolean
+  onPause: () => void
+  onRemove: () => void
+}) {
+  return (
+    <>
+      <Button className="w-full" busy={busy} onClick={onPause}>
+        {paused ? 'Turn the account back on' : 'Pause the account'}
+      </Button>
+      {!paused && (
+        <p className="text-[14px] text-soft">
+          They are signed out until you turn the account back on.
+        </p>
+      )}
+      <Button look="bare" className="w-full text-alarm" onClick={onRemove}>
+        Remove for good
+      </Button>
+    </>
+  )
+}
+
 /** `account` stays as it was when this opened, so no button changes its meaning. */
 export function AccountDialog({
   account,
   now,
+  job,
   ask,
   control,
   onClose,
@@ -99,6 +154,7 @@ export function AccountDialog({
   account: Account
   /** The same account as it is now, or nothing when it is gone. */
   now: Account | undefined
+  job?: Job | undefined
   ask: Needs
   control: Control
   onClose: () => void
@@ -122,7 +178,7 @@ export function AccountDialog({
     }
     return <EditDialog uid={uid} before={before} ask={ask} onClose={onClose} />
   }
-  if (step === 'remove') {
+  if (step === 'remove' && !job) {
     return (
       <Dialog title={`Remove ${name} for good?`} onClose={onClose}>
         <p className="text-soft">
@@ -157,30 +213,21 @@ export function AccountDialog({
           Change details
         </Button>
         {!paused && <AccessHelp account={account} />}
-        <Button
-          className="w-full"
-          busy={busy}
-          onClick={() => {
-            if (paused) void resume()
-            else void act(() => control.pause(uid), `${name} is paused.`, isPaused)
-          }}
-        >
-          {paused ? 'Turn the account back on' : 'Pause the account'}
-        </Button>
-        {!paused && (
-          <p className="text-[14px] text-soft">
-            They are signed out until you turn the account back on.
-          </p>
+        {job ? (
+          <OnAJob name={name} job={job} />
+        ) : (
+          <ClosingButtons
+            paused={paused}
+            busy={busy}
+            onPause={() => {
+              if (paused) void resume()
+              else void act(() => control.pause(uid), `${name} is paused.`, isPaused)
+            }}
+            onRemove={() => {
+              setStep('remove')
+            }}
+          />
         )}
-        <Button
-          look="bare"
-          className="w-full text-alarm"
-          onClick={() => {
-            setStep('remove')
-          }}
-        >
-          Remove for good
-        </Button>
       </div>
     </Dialog>
   )

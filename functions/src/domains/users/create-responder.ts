@@ -21,7 +21,7 @@ const schema = z
 export async function createResponderCore(
   db: Firestore,
   deps: AdminDeps<z.infer<typeof schema>>,
-): Promise<{ uid: string; agencyId: string; availabilityStatus: 'available' }> {
+): Promise<{ uid: string; agencyId: string; availabilityStatus: 'off_duty' }> {
   return onceForAdmin(db, 'createResponder', deps, async () => {
     const { displayName, email, phone, agencyId, actor } = deps
     const { claims } = actor
@@ -44,7 +44,8 @@ export async function createResponderCore(
           accountStatus: 'active',
           municipalityId: municipalityId ?? null,
           specializations: deps.specializations ?? [],
-          availabilityStatus: 'available',
+          // Nobody is ready before they have the app. They say so themselves, or their office does.
+          availabilityStatus: 'off_duty',
           isActive: true,
           createdAt: at,
           updatedAt: at,
@@ -57,7 +58,7 @@ export async function createResponderCore(
       message: `Responder ${uid} created under agency ${agencyId}`,
       data: { uid, agencyId, actorUid: actor.uid },
     })
-    return { uid, agencyId, availabilityStatus: 'available' as const }
+    return { uid, agencyId, availabilityStatus: 'off_duty' as const }
   })
 }
 

@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { toOffice } from '../lib/offices'
-import { AGENCY, live, open, person, PROVINCE, TOWN } from './office'
+import { AGENCY, live, open, person, PROVINCE, team, TOWN } from './office'
 
 const data = vi.hoisted<{ live: unknown; offices: unknown[]; user: unknown; factors: unknown[] }>(
   () => ({ live: {}, offices: [], user: null, factors: [] }),
@@ -189,18 +189,38 @@ describe('the offices, for the province', () => {
     expect(sent('suspendUser')).toMatchObject({ uid: 'chief' })
   })
 
+  it('does not cut off a responder who is out, and leads to the incident instead', async () => {
+    data.live = live(TOWN, {
+      responders: [person('ana', { name: 'Ana' })],
+      teams: [team({ status: 'on_scene' })],
+    })
+    const { user } = open('/responders')
+    await user.click(await button('Account of Ana'))
+    const dialog = within(await screen.findByRole('dialog'))
+    expect(dialog.getByText(/^Ana .*scene/)).toBeVisible()
+    expect(dialog.queryByRole('button', { name: /Pause|Remove/ })).toBeNull()
+    expect(dialog.getByRole('link', { name: 'Open the incident' })).toHaveAttribute(
+      'href',
+      '/incidents/i1',
+    )
+  })
+
   it('adds an agency', async () => {
     const { user } = open('/offices')
     await user.click(await button(/Add an agency/))
     await user.selectOptions(screen.getByLabelText('Kind of agency'), 'BFP')
     await user.selectOptions(screen.getByLabelText('Where it works'), 'labo')
     await user.type(screen.getByLabelText(/^Name/), 'BFP Labo')
+    await user.type(screen.getByLabelText(/^Phone number/), '721')
+    expect(screen.getByText(/Write the full phone number/)).toBeVisible()
+    await user.type(screen.getByLabelText(/^Phone number/), ' 0911 054')
     await user.click(await button('Save'))
     await waitFor(() => {
       expect(sent('saveAgency')).toMatchObject({
         displayName: 'BFP Labo',
         shortCode: 'BFP',
         municipalityId: 'labo',
+        contactPhone: '721 0911 054',
       })
     })
   })

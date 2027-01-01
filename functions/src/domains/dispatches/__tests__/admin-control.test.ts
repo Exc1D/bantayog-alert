@@ -686,6 +686,19 @@ describe('when an office was last seen', () => {
     const { towns } = await officeSeenCore(db, { actor: province, now: key().now })
     expect(towns).toEqual({ daet: START, labo: START + 5 })
   })
+
+  test('an agency leaves its own time, for the towns and the province that ask it', async () => {
+    const forAgency = await officeSeenCore(db, {
+      ...{ actor: fire, now: Timestamp.fromMillis(START) },
+    })
+    expect(forAgency).toEqual({ towns: {}, agencies: {} })
+    const id = fire.claims.agencyId
+    for (const actor of [ana, province]) {
+      expect((await officeSeenCore(db, { actor, now: key().now })).agencies).toEqual({
+        [id]: START,
+      })
+    }
+  })
 })
 
 describe('a place that is not where the people are', () => {

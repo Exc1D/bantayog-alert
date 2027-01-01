@@ -3,12 +3,13 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { UserPlus, Video } from 'lucide-react'
 import { addResponder, pauseAccount, removeAccount, resumeAccount, setDuty } from '../data/actions'
 import { useLive } from '../data/LiveData'
+import { useNames } from '../data/useLook'
 import { useNow } from '../data/useNow'
 import { agencyCode, hasCamera, isWorking, type Responder, type Team } from '../lib/incidents'
 import { isFresh } from '../lib/asks'
 import { TOWNS, townName, type Scope } from '../lib/scope'
 import { matches } from '../lib/find'
-import { teamNow } from '../lib/words'
+import { teamNow, teamSentence } from '../lib/words'
 import { Button, Field, Page, Select, Tag } from '../ui/ui'
 import { Nothing } from './Nothing'
 import { useAction } from '../ui/Notices'
@@ -46,7 +47,17 @@ function asks({ level }: Scope) {
   return { agency: level !== 'agency', town: level === 'province' }
 }
 
-function ManageResponder({ responder, onClose }: { responder: Responder; onClose: () => void }) {
+function ManageResponder({
+  responder,
+  team,
+  onClose,
+}: {
+  responder: Responder
+  /** What they are doing now, if anything. */
+  team: Team | undefined
+  onClose: () => void
+}) {
+  const names = useNames()
   const { scope, responders } = useLive()
   const { isOurs } = useOwnDuty(responder)
   const { uid, name } = responder
@@ -54,6 +65,7 @@ function ManageResponder({ responder, onClose }: { responder: Responder; onClose
     <AccountDialog
       account={responder}
       now={responders.find((one) => one.uid === uid)}
+      job={team && { incidentId: team.incidentId, says: teamSentence(team, names) }}
       ask={asks(scope)}
       control={{
         pause: pauseAccount,
@@ -113,6 +125,9 @@ function Who({ responder, place }: { responder: Responder; place: Place }) {
       <p className="text-[14px] text-soft">
         {[code, town, ...responder.skills].filter(Boolean).join(' · ')}
       </p>
+      {responder.isNew && place === 'off' && (
+        <p className="mt-0.5 text-[14px] text-warn">Has not used the app yet.</p>
+      )}
       {place === 'ready' && !responder.canReceiveAlerts && (
         <p className="mt-0.5 text-[14px] text-warn">
           Their phone has no alerts turned on. Call them when you send them.
@@ -289,7 +304,9 @@ export default function RespondersScreen() {
           </section>
         )
       })}
-      {managing && <ManageResponder responder={managing} onClose={close} />}
+      {managing && (
+        <ManageResponder responder={managing} team={teamOf.get(managing.uid)} onClose={close} />
+      )}
       {adding && (
         <AddResponder
           onClose={() => {

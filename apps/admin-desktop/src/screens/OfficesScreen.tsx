@@ -4,10 +4,13 @@ import { Landmark, UserPlus } from 'lucide-react'
 import { db } from '../app/firebase'
 import { addOfficeAccount, officeAccount, saveAgency } from '../data/actions'
 import { useLive } from '../data/LiveData'
+import { useNow } from '../data/useNow'
 import { useLiveQuery } from '../data/useLiveQuery'
 import { agencyCode, type Agency } from '../lib/incidents'
 import { toOffice, type OfficeAccount, type OfficeRole } from '../lib/offices'
+import { isHotline } from '../lib/hotline-form'
 import { TOWNS, townName } from '../lib/scope'
+import { ago } from '../lib/words'
 import { useAction } from '../ui/Notices'
 import { Button, Dialog, DialogButtons, Field, Getting, Page, Select, Tag } from '../ui/ui'
 import { Deletions } from './Deletions'
@@ -80,21 +83,27 @@ const CODES = [
   { value: 'OTHER', label: 'Something else' },
 ] as const
 
+function missingIn(name: string, phone: string): string | undefined {
+  if (name.trim() === '') return 'Write its name.'
+  if (phone.trim() === '' || isHotline(phone)) return undefined
+  return 'Write the full phone number, like (054) 721-1216.'
+}
+
+const NO_AGENCY: Omit<Agency, 'id'> = { name: '', code: '' }
+
 function AgencyDialog({ agency, onClose }: { agency: Agency | null; onClose: () => void }) {
-  const [name, setName] = useState(agency?.name ?? '')
-  const [code, setCode] = useState(agency?.code ?? '')
+  const start = agency ?? NO_AGENCY
+  const [name, setName] = useState(start.name)
+  const [code, setCode] = useState(start.code)
   const [townId, setTownId] = useState('')
+  const [phone, setPhone] = useState(start.phone ?? '')
   const [busy, run] = useAction()
   const kind = CODES.find(({ value }) => value === code)
-  const missing = !kind
-    ? 'Choose what kind of agency.'
-    : name.trim() === ''
-      ? 'Write its name.'
-      : undefined
+  const missing = kind ? missingIn(name, phone) : 'Choose what kind of agency.'
   const save = async () => {
     if (!kind) return
     const what = {
-      ...{ displayName: name.trim(), shortCode: kind.value },
+      ...{ displayName: name.trim(), shortCode: kind.value, contactPhone: phone.trim() },
       ...(agency && { agencyId: agency.id }),
       ...(!agency && townId && { municipalityId: townId }),
     }
@@ -128,6 +137,17 @@ function AgencyDialog({ agency, onClose }: { agency: Agency | null; onClose: () 
           value={name}
           onChange={(e) => {
             setName(e.target.value)
+          }}
+        />
+        <Field
+          label="Phone number of the office (optional)"
+          hint="For when nobody there has this app open. Not a person's own number: everybody with an account can read it."
+          type="tel"
+          autoComplete="off"
+          maxLength={40}
+          value={phone}
+          onChange={(e) => {
+            setPhone(e.target.value)
           }}
         />
       </div>
@@ -170,6 +190,19 @@ function OfficeRow({ office, onManage }: { office: OfficeAccount; onManage: () =
   )
 }
 
+/** What a town needs to reach them: a number, and somebody who has the app open. */
+function AgencyFacts({ agency: { id, phone } }: { agency: Agency }) {
+  const { agenciesSeen } = useLive()
+  const now = useNow(60_000)
+  const seen = agenciesSeen?.[id]
+  return (
+    <span className="tnum block text-[14px] font-normal text-soft">
+      {phone ?? <span className="text-warn">No phone number</span>}
+      {agenciesSeen && ` · ${seen ? `Last here ${ago(seen, now)}` : 'Has not opened this app yet'}`}
+    </span>
+  )
+}
+
 function Agencies() {
   const { agencies } = useLive()
   const [editing, setEditing] = useState<Agency | 'new' | null>(null)
@@ -205,6 +238,7 @@ function Agencies() {
               <span className="text-[14px] font-normal text-soft">
                 {agencyCode(agency, agency.id)}
               </span>
+              <AgencyFacts agency={agency} />
             </p>
             <Button
               look="bare"

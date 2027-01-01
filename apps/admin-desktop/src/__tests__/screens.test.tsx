@@ -809,6 +809,49 @@ describe('a team that needs more help', () => {
     })
   })
 
+  describe('when nobody at the agency has the app open', () => {
+    const agencies = new Map([
+      [
+        'bfp',
+        { id: 'bfp', name: 'Bureau of Fire Protection', code: 'BFP', phone: '(054) 721-0911' },
+      ],
+    ])
+    const quiet = { bfp: Date.now() - 180 * MIN }
+
+    it('says so before they ask, with the number to call', async () => {
+      data.live = live(TOWN, { incidents: [incident()], agencies, agenciesSeen: quiet })
+      const { user } = open('/incidents/i1')
+      await user.click(await button('It is real. Ask an agency'))
+      const dialog = within(screen.getByRole('dialog'))
+      expect(dialog.getByText(/Nobody at BFP has this app open\. Last seen 3 h/)).toBeVisible()
+      expect(dialog.getByRole('link', { name: /Call BFP/ })).toHaveAttribute(
+        'href',
+        'tel:0547210911',
+      )
+      expect(dialog.getByRole('button', { name: 'It is real. Ask BFP' })).toBeEnabled()
+    })
+
+    it('says so beside a request that nobody has answered', async () => {
+      data.live = live(TOWN, {
+        ...{ incidents: [incident({ status: 'verified' })], requests: [request()] },
+        agenciesSeen: {},
+      })
+      open('/incidents/i1')
+      expect(await screen.findByText(/Nobody at BFP has opened this app yet\./)).toBeVisible()
+      expect(screen.getByText(/No number is saved for them/)).toBeVisible()
+    })
+
+    it('claims nothing while it is not known', async () => {
+      data.live = live(TOWN, {
+        ...{ incidents: [incident({ status: 'verified' })], requests: [request()] },
+        agenciesSeen: undefined,
+      })
+      open('/incidents/i1')
+      expect(await screen.findByRole('list', { name: 'Agencies asked' })).toBeVisible()
+      expect(screen.queryByText(/Nobody at BFP/)).toBeNull()
+    })
+  })
+
   it('lets a person choose the agency when it is not known who brings it', async () => {
     data.live = live(TOWN, {
       incidents: [incident({ status: 'on_scene' })],

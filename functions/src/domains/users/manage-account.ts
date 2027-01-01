@@ -1,7 +1,11 @@
-import type { Firestore } from 'firebase-admin/firestore'
+import type { Firestore, Query, QuerySnapshot } from 'firebase-admin/firestore'
 import { BantayogError, BantayogErrorCode } from '@bantayog/shared-validators'
 import { adminAuth } from '../../admin-init.js'
-import { managesResponder, type AdminClaims } from '../dispatches/dispatch-scope.js'
+import {
+  isActiveTeamStatus,
+  managesResponder,
+  type AdminClaims,
+} from '../dispatches/dispatch-scope.js'
 import { buildClaimRevocationDoc } from './custom-claims.js'
 
 export type AccountStatus = 'active' | 'suspended' | 'revoked'
@@ -31,6 +35,21 @@ export async function readAccount(db: Firestore, uid: string): Promise<Account> 
 
 export const notYours = () =>
   new BantayogError(BantayogErrorCode.FORBIDDEN, 'This account is not one of yours')
+
+/**
+ * Signing someone out on a job leaves them without the map and the SOS button, and the office
+ * without them. In a transaction pass its own `get`, so nobody is sent in the same moment.
+ */
+export async function refuseOnAJob(
+  db: Firestore,
+  uid: string,
+  get: (query: Query) => Promise<QuerySnapshot> = (query) => query.get(),
+): Promise<void> {
+  const sent = await get(db.collection('dispatches').where('assignedTo.uid', '==', uid))
+  if (sent.docs.some((doc) => isActiveTeamStatus(doc.data().status))) {
+    throw new BantayogError(BantayogErrorCode.FAILED_PRECONDITION, 'They are on a job now')
+  }
+}
 
 /** An agency has people in the towns it covers. It cannot put them anywhere else. */
 export function refuseOtherTowns(claims: AdminClaims, municipalityId: string | undefined): void {

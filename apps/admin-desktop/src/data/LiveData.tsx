@@ -38,6 +38,8 @@ interface Live {
   requests: HelpRequest[]
   /** When each town's office last had this app open. Only the province is told. */
   townsSeen: Record<string, number> | undefined
+  /** The same for each agency. Only those who ask them for help are told. */
+  agenciesSeen: Record<string, number> | undefined
   ready: boolean
   /** True when something on screen may be out of date. */
   stale: boolean
@@ -81,6 +83,7 @@ const toAgency = (id: string, data: Record<string, unknown>): Agency => ({
   id,
   name: typeof data.displayName === 'string' ? data.displayName : id,
   code: typeof data.shortCode === 'string' ? data.shortCode : 'OTHER',
+  ...(typeof data.contactPhone === 'string' && { phone: data.contactPhone }),
 })
 
 /** Empty until the server has answered. There is always at least one. */
@@ -213,7 +216,7 @@ export function LiveData({ scope, children }: { scope: Scope; children: ReactNod
   })
   const line = useMemo(() => ({ heardAt, down }), [heardAt, down])
   const stale = down || lists.some((list) => list.failed)
-  const townsSeen = useOfficeSeen(scope.level, down)
+  const seen = useOfficeSeen(down)
   useCheckAtDeadline(
     [...teams.items.map(answerBy), ...requests.items.map(expiresAt)],
     heardAt,
@@ -249,7 +252,8 @@ export function LiveData({ scope, children }: { scope: Scope; children: ReactNod
       responder: (uid) => respondersById.get(uid),
       agencies,
       requests: asked,
-      townsSeen,
+      townsSeen: seen?.towns,
+      agenciesSeen: scope.level === 'agency' ? undefined : seen?.agencies,
       ready,
       stale,
       line,
@@ -264,7 +268,7 @@ export function LiveData({ scope, children }: { scope: Scope; children: ReactNod
       respondersById,
       agencies,
       asked,
-      townsSeen,
+      seen,
       ready,
       stale,
       line,

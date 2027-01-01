@@ -34,6 +34,7 @@ import { ago, distance, peopleAtRisk, placeLine, typeName } from '../../lib/word
 import { Button, Dialog, DialogButtons, Select, TextArea, Tick } from '../../ui/ui'
 import { usePaused } from '../../ui/usePaused'
 import { useWindow } from '../../ui/useWindow'
+import { NobodyThere } from './AgencyLine'
 import { PlaceNotSure } from './PlaceNotSure'
 
 interface Props {
@@ -507,7 +508,12 @@ export function AskAgencyDialog(props: Props) {
         agencyId={agencyId}
         asked={asked}
         needs={needsIn(troubles).filter(Boolean).join(', ')}
-        choice={<Select label="Agency" value={agencyId} onChange={setChosen} options={all} />}
+        choice={
+          <>
+            <Select label="Agency" value={agencyId} onChange={setChosen} options={all} />
+            <NobodyThere agencyId={agencyId} />
+          </>
+        }
       />
     )
   }
