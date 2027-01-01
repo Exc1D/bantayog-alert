@@ -73,14 +73,16 @@ function useProgress(now: number) {
 }
 
 function OpenList({ townId, selectedId }: { townId: string | undefined; selectedId?: string }) {
-  const { incidents, teamsOn } = useLive()
+  const { incidents, writtenAfter, teamsOn } = useLive()
   const { isSeen } = useOffice()
   const now = useNow()
   const look = useLook(now)
   const names = useNames()
   const progress = useProgress(now)
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set())
-  const shown = incidents.filter((incident) => !townId || incident.townId === townId)
+  const shown = [...incidents, ...writtenAfter].filter(
+    (incident) => !townId || incident.townId === townId,
+  )
   if (shown.length === 0) {
     return (
       <div className="mb-5">

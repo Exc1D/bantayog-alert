@@ -95,6 +95,7 @@ export function live(
     Pick<
       Live,
       | 'incidents'
+      | 'writtenAfter'
       | 'teams'
       | 'responders'
       | 'requests'
@@ -114,6 +115,7 @@ export function live(
   return {
     scope,
     incidents: [],
+    writtenAfter: [],
     stale: false,
     ready: true,
     line: { heardAt: Date.now(), down: false },

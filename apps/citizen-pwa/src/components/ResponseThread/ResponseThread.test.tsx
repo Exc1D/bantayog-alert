@@ -1,17 +1,26 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import type { TalkMessage } from '@bantayog/shared-validators'
 import type { MyReport } from '../MapTab/types.js'
 
-const { mockReports, mockHistory, mockError, mockCancelReport, mockDeleteReport } = vi.hoisted(
-  () => ({
-    mockCancelReport: vi.fn().mockResolvedValue(undefined),
-    mockDeleteReport: vi.fn().mockResolvedValue(undefined),
-    mockReports: { current: [] as MyReport[] },
-    mockHistory: { current: [] as { status: string; at: number }[] },
-    mockError: { current: null as string | null },
-  }),
-)
+const {
+  mockReports,
+  mockTalk,
+  mockWrite,
+  mockHistory,
+  mockError,
+  mockCancelReport,
+  mockDeleteReport,
+} = vi.hoisted(() => ({
+  mockCancelReport: vi.fn().mockResolvedValue(undefined),
+  mockDeleteReport: vi.fn().mockResolvedValue(undefined),
+  mockReports: { current: [] as MyReport[] },
+  mockHistory: { current: [] as { status: string; at: number }[] },
+  mockTalk: { current: { talk: [] as TalkMessage[], officeSeenAt: 0 } },
+  mockWrite: vi.fn(),
+  mockError: { current: null as string | null },
+}))
 
 vi.mock('../../hooks/useMyActiveReports.js', () => ({
   useMyActiveReports: () => ({
@@ -23,13 +32,19 @@ vi.mock('../../hooks/useMyActiveReports.js', () => ({
   }),
 }))
 vi.mock('../../hooks/useReportHistory.js', () => ({
-  useReportHistory: () => mockHistory.current,
+  useReportHistory: () => ({ history: mockHistory.current, ...mockTalk.current }),
 }))
 
 vi.mock('../../services/callables.js', () => ({
   cancelReport: (id: string) => mockCancelReport(id) as unknown,
 }))
+vi.mock('firebase/functions', () => ({ httpsCallable: () => mockWrite }))
+vi.mock('../../services/firebase.js', () => ({
+  fns: () => ({}),
+  hasFirebaseConfig: () => false,
+}))
 vi.mock('../../services/localForageReports.js', () => ({
+  loadReports: () => Promise.resolve([{ publicRef: 'ABC123DE', secret: 's3cret' }]),
   deleteReport: (ref: string) => mockDeleteReport(ref) as unknown,
 }))
 
@@ -60,6 +75,8 @@ function renderThread() {
 beforeEach(() => {
   mockReports.current = [flood]
   mockHistory.current = []
+  mockTalk.current = { talk: [], officeSeenAt: 0 }
+  mockWrite.mockReset().mockResolvedValue({ data: { at: Date.now() } })
   mockError.current = null
 })
 
@@ -184,5 +201,75 @@ describe('ResponseThread in Filipino', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
       'Hindi makuha ang iyong mga ulat ngayon',
     )
+  })
+})
+
+describe('the office and the person who reported', () => {
+  const heard = { ...flood, lastStatusAt: flood.submittedAt + 1000 }
+  const office = (more: Partial<TalkMessage>): TalkMessage => ({
+    ...{ id: 'q1', from: 'office', at: flood.submittedAt + 2000, kind: 'yes_no' },
+    ...{ words: 'Is anybody hurt?', ready: 'hurt' },
+    ...more,
+  })
+  const tap = (name: string) => {
+    fireEvent.click(screen.getByRole('button', { name }))
+  }
+  const written = () => mockWrite.mock.calls.map(([sent]) => sent as Record<string, unknown>)
+
+  it('answers in Filipino with one tap, and the office gets English', async () => {
+    setLanguage('fil')
+    mockReports.current = [heard]
+    mockTalk.current = { talk: [office({})], officeSeenAt: 0 }
+    renderThread()
+    expect(screen.getByText('May nasaktan ba?')).toBeVisible()
+    tap('Oo')
+    // The question is answered: its buttons go, and the answer stays in their own words.
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: 'Oo' })).toBeNull()
+    })
+    expect(screen.getByText('Oo')).toBeVisible()
+    expect(written()).toEqual([
+      expect.objectContaining({ publicRef: 'ABC123DE', secret: 's3cret', words: 'Yes' }),
+    ])
+    setLanguage('en')
+  })
+
+  it('keeps the words when they were not sent, and sends them once', async () => {
+    mockReports.current = [heard]
+    mockWrite.mockRejectedValueOnce(new Error('offline'))
+    renderThread()
+    const box = screen.getByLabelText('Tell the office something')
+    fireEvent.change(box, { target: { value: 'The water is rising' } })
+    tap('Send')
+    expect(await screen.findByRole('alert')).toHaveTextContent('It was not sent')
+    expect(box).toHaveValue('The water is rising')
+    tap('Send')
+    await waitFor(() => {
+      expect(box).toHaveValue('')
+    })
+    expect(new Set(written().map(({ id }) => id)).size).toBe(1)
+  })
+
+  it('asks if it is solved once the office says it is over', async () => {
+    mockReports.current = [{ ...heard, status: 'resolved' }]
+    renderThread()
+    tap('No, not yet')
+    expect(await screen.findByText(/The office knows it is not solved yet/)).toBeVisible()
+    expect(written()).toEqual([expect.objectContaining({ isSolved: false })])
+    expect(screen.queryByText('Is the problem solved?')).toBeNull()
+  })
+
+  it('says when the office has read it', () => {
+    mockReports.current = [heard]
+    const mine = { id: 'm', from: 'citizen', words: 'Hello', at: heard.submittedAt, kind: 'words' }
+    mockTalk.current = { talk: [mine as TalkMessage], officeSeenAt: heard.submittedAt + 1 }
+    renderThread()
+    expect(screen.getByText('The office has read this')).toBeVisible()
+  })
+
+  it('cannot write about a report that was taken back', () => {
+    mockReports.current = [{ ...heard, status: 'cancelled' }]
+    renderThread()
+    expect(screen.queryByLabelText('Tell the office something')).toBeNull()
   })
 })

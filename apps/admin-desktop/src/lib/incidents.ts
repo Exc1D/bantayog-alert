@@ -51,6 +51,8 @@ export interface Incident extends What {
   lifeSafety?: LifeSafety
   /** The incident this report was joined into. */
   mergedInto?: string
+  /** The person who reported wrote to us, and nobody has read it yet. */
+  citizen?: { since: number; isNotSolved?: boolean }
 }
 
 /** What their phone said to one try to see its picture. */
@@ -228,6 +230,12 @@ function toWhat(copy: Record<string, unknown>, lifeSafety: LifeSafety | undefine
   }
 }
 
+function toCitizen(value: unknown): Pick<Incident, 'citizen'> {
+  const { waits, since, isNotSolved } = (value ?? {}) as Record<string, unknown>
+  if (waits !== true) return {}
+  return { citizen: { since: toMillis(since), ...(isNotSolved === true && { isNotSolved }) } }
+}
+
 /** `ops` is the office's own record of the report: who is at risk, and if the pin is right. */
 export function toIncident(
   id: string,
@@ -256,6 +264,7 @@ export function toIncident(
     ...toWhere(pin, landmark),
     ...(lifeSafety && { lifeSafety }),
     ...(mergedInto && { mergedInto }),
+    ...toCitizen(doc.citizen),
   }
 }
 

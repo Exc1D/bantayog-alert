@@ -1,0 +1,165 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { Timestamp } from 'firebase-admin/firestore'
+import { talkOf } from '@bantayog/shared-validators'
+import { adminTestDb } from '../../../__tests__/helpers/admin-test-db.js'
+
+const sendFcmToCitizen = vi.hoisted(() => vi.fn())
+vi.mock('../../ops/fcm-send.js', () => ({ sendFcmToCitizen }))
+
+import { writeToCitizenCore, writeToOfficeCore } from '../citizen-talk.js'
+import { requestLookupImpl } from '../request-lookup.js'
+import { hashSecret } from '../report-secret.js'
+
+const db = adminTestDb('citizen-talk-test')
+const START = Date.now()
+let tick = 0
+const later = (ms = 1000) => START + (tick += ms)
+const daet = { uid: 'dina', claims: { role: 'municipal_admin', municipalityId: 'daet' } }
+const labo = { uid: 'lito', claims: { role: 'municipal_admin', municipalityId: 'labo' } }
+const key = { publicRef: 'abcd1234', secret: 'only-on-the-phone' }
+
+type Say = Parameters<typeof writeToCitizenCore>[1]['say']
+const office = (say: Say, actor = daet) =>
+  writeToCitizenCore(db, {
+    ...{ reportId: 'r1', say, actor, idempotencyKey: crypto.randomUUID() },
+    now: Timestamp.fromMillis(later()),
+  })
+const citizen = (words: string, more: { id?: string; isSolved?: boolean; wait?: number } = {}) => {
+  const { wait, ...rest } = more
+  return writeToOfficeCore(db, {
+    ...{ ...key, id: crypto.randomUUID(), words, now: later(wait) },
+    ...rest,
+  })
+}
+const report = async (id = 'r1') => (await db.collection('reports').doc(id).get()).data()
+const talk = async () => talkOf((await db.doc('report_private/r1').get()).data()?.talk)
+
+beforeEach(async () => {
+  sendFcmToCitizen.mockReset().mockResolvedValue({ warnings: [] })
+  await Promise.all([
+    db.doc('reports/r1').set({
+      ...{ municipalityId: 'daet', municipalityLabel: 'Daet', status: 'verified' },
+      reporterRole: 'citizen',
+    }),
+    db.doc('report_private/r1').set({
+      ...{ municipalityId: 'daet', reporterUid: 'ana', publicTrackingRef: key.publicRef },
+    }),
+    db
+      .collection('report_lookup')
+      .doc(key.publicRef)
+      .set({
+        ...{ reportId: 'r1', tokenHash: hashSecret(key.secret), expiresAt: START + 9e9 },
+      }),
+  ])
+})
+
+describe('the office and the person who reported', () => {
+  it('ask, answer, and stop waiting when the office has read it', async () => {
+    await office({ ready: 'hurt' })
+    expect(sendFcmToCitizen).toHaveBeenCalledWith(
+      expect.objectContaining({ body: 'Is anybody hurt? May nasaktan ba?' }),
+    )
+    await citizen('Yes')
+    expect((await report())?.citizen).toMatchObject({ waits: true })
+    expect((await talk()).map(({ words }) => words)).toEqual(['Is anybody hurt?', 'Yes'])
+
+    await office(null)
+    expect(await report()).not.toHaveProperty('citizen')
+    expect(await talk()).toHaveLength(2)
+  })
+
+  it('tell the citizen what was written, but not who wrote it or if a phone rang', async () => {
+    sendFcmToCitizen.mockResolvedValue({ warnings: ['fcm_no_token'] })
+    expect(await office({ words: 'A team is near.', needsAnswer: false })).toEqual({
+      hasRung: false,
+    })
+    expect((await talk())[0]).toMatchObject({ kind: 'tell', noRing: true })
+
+    const seen = await requestLookupImpl({ db, data: { ...key, includeHistory: true } })
+    expect(seen.talk).toMatchObject([{ from: 'office', words: 'A team is near.' }])
+    expect(seen.talk[0]).not.toHaveProperty('noRing')
+    expect(JSON.stringify(seen)).not.toContain('dina')
+    expect(seen.officeSeenAt).toBeGreaterThan(0)
+    const lookup = (await db.collection('report_lookup').doc(key.publicRef).get()).data()
+    expect(lookup).toMatchObject({ officeWroteAt: seen.officeSeenAt })
+  })
+
+  it('never write the same words twice when the phone tries again', async () => {
+    const id = crypto.randomUUID()
+    await citizen('The water is at the door', { id })
+    await citizen('The water is at the door', { id })
+    expect(await talk()).toHaveLength(1)
+  })
+
+  it('ring the office again only after a while', async () => {
+    await citizen('Hello?')
+    const first = (await report())?.citizen as { since: number }
+    await citizen('Hello??')
+    expect((await report())?.citizen).toEqual(first)
+    await citizen('Water is rising', { wait: 6 * 60_000 })
+    expect(((await report())?.citizen as { since: number }).since).toBeGreaterThan(first.since)
+  })
+
+  it('stop somebody who keeps writing, until the office has answered', async () => {
+    for (let i = 0; i < 10; i++) await citizen(`Message ${String(i)}`)
+    await expect(citizen('One more')).rejects.toThrow('has not answered')
+    await office({ ready: 'wait' })
+    await citizen('Thank you')
+    expect(await talk()).toHaveLength(12)
+  })
+
+  it('show a joined report with the incident it belongs to', async () => {
+    await db.doc('reports/main').set({ municipalityId: 'daet', status: 'assigned' })
+    await db.doc('reports/r1').update({ status: 'merged_as_duplicate', mergedInto: 'main' })
+    await citizen('There are two of us here')
+    expect((await report('main'))?.citizen).toMatchObject({ waits: true })
+    expect(await report()).not.toHaveProperty('citizen')
+    await office({ ready: 'wait' })
+    expect(await report('main')).not.toHaveProperty('citizen')
+  })
+})
+
+describe('is the problem solved?', () => {
+  it('tells the office at once when it is not', async () => {
+    await db.doc('reports/r1').update({ status: 'closed' })
+    await citizen('The road is still blocked', { isSolved: false })
+    expect((await report())?.citizen).toMatchObject({ waits: true, isNotSolved: true })
+    expect((await talk())[0]?.isSolved).toBe(false)
+  })
+
+  it('does not ring for good news', async () => {
+    await db.doc('reports/r1').update({ status: 'resolved' })
+    await citizen('It is solved', { isSolved: true })
+    expect(await report()).not.toHaveProperty('citizen')
+  })
+
+  it('is no question while the office works on it', async () => {
+    await expect(citizen('It is solved', { isSolved: true })).rejects.toThrow('still working')
+  })
+})
+
+describe('who may write', () => {
+  it('is not somebody without the secret of the report', async () => {
+    await expect(
+      writeToOfficeCore(db, {
+        ...{ ...key, secret: 'guess', id: crypto.randomUUID(), words: 'Hi', now: later() },
+      }),
+    ).rejects.toThrow('Secret mismatch')
+  })
+
+  it('is not the office of another town', async () => {
+    await expect(office({ ready: 'hurt' }, labo)).rejects.toThrow('not in your municipality')
+  })
+
+  it('is nobody when the office wrote the report down, or the person was forgotten', async () => {
+    await db.doc('report_private/r1').update({ takenBy: 'dina' })
+    await expect(office({ ready: 'hurt' })).rejects.toThrow('did not report with the app')
+    await db.doc('reports/r1').update({ submittedBy: 'citizen_deleted' })
+    await expect(citizen('Hi')).rejects.toThrow('not found')
+  })
+
+  it('is nobody after the citizen took the report back', async () => {
+    await db.doc('reports/r1').update({ status: 'cancelled' })
+    await expect(citizen('Hi')).rejects.toThrow('took this report back')
+  })
+})

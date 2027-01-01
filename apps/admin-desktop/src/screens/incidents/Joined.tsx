@@ -6,6 +6,7 @@ import type { Incident } from '../../lib/incidents'
 import { ago, count, peopleAtRisk, placeLine, rescueDetails } from '../../lib/words'
 import { Button } from '../../ui/ui'
 import { useAction } from '../../ui/Notices'
+import { CitizenTalk } from './CitizenTalk'
 import { PlaceNotSure } from './PlaceNotSure'
 import { Reporter } from './Reporter'
 
@@ -37,6 +38,9 @@ function JoinedReport({ report }: { report: Incident }) {
         >
           <Split size={18} aria-hidden="true" /> Separate
         </Button>
+      </div>
+      <div className="mt-2">
+        <CitizenTalk incident={report} />
       </div>
     </li>
   )

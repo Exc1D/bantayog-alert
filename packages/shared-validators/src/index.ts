@@ -155,3 +155,12 @@ export {
 } from './errors.js'
 export { logEvent, logDimension, LOG_DIMENSION_MAX } from './logging.js'
 export type { LogEntry, LogSeverity } from './logging.js'
+export {
+  CITIZEN_ASKS,
+  MAX_TALK_WORDS,
+  openQuestion,
+  talkOf,
+  type CitizenAsk,
+  type TalkKind,
+  type TalkMessage,
+} from './citizen-talk.js'

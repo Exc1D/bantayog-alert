@@ -40,6 +40,16 @@ function baseFromStored(entry: StoredReport): MyReport {
   }
 }
 
+function talkTimesIn({
+  officeWroteAt,
+  talkAt,
+}: Record<string, unknown>): Pick<MyReport, 'officeWroteAt' | 'talkAt'> {
+  return {
+    ...(typeof officeWroteAt === 'number' && { officeWroteAt }),
+    ...(typeof talkAt === 'number' && { talkAt }),
+  }
+}
+
 export function useMyActiveReports(): {
   reports: MyReport[]
   loading: boolean
@@ -111,6 +121,7 @@ export function useMyActiveReports(): {
     }
 
     const liveMap = new Map<string, MyReport>(stored.map((s) => [s.publicRef, baseFromStored(s)]))
+    const talkTimes = new Map<string, Pick<MyReport, 'officeWroteAt' | 'talkAt'>>()
     const failedRefs = new Set<string>()
 
     setReports([...liveMap.values()])
@@ -124,7 +135,15 @@ export function useMyActiveReports(): {
     let cancelled = false
     const flushReports = (): void => {
       if (cancelled) return
-      setReports([...liveMap.values()])
+      setReports(
+        [...liveMap.values()].map((report) => ({ ...report, ...talkTimes.get(report.publicRef) })),
+      )
+    }
+
+    const noteTalk = (publicRef: string, times: Pick<MyReport, 'officeWroteAt' | 'talkAt'>) => {
+      if (times.talkAt === talkTimes.get(publicRef)?.talkAt) return
+      talkTimes.set(publicRef, times)
+      flushReports()
     }
 
     const unsubs: (() => void)[] = []
@@ -196,9 +215,10 @@ export function useMyActiveReports(): {
             }
             return
           }
-          const lookupData = snap.data() as { reportId?: string }
+          const lookupData = snap.data() as { reportId?: string; [field: string]: unknown }
           const reportId = lookupData.reportId
           if (!reportId) return
+          noteTalk(entry.publicRef, talkTimesIn(lookupData))
 
           if (!entry.reportId) {
             updateReportId(entry.publicRef, reportId).catch((err: unknown) => {

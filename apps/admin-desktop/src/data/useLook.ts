@@ -48,7 +48,7 @@ interface Troubled {
  * only for its own people: what the town was told is the town's business.
  */
 export function useTroubled(now: number): Troubled[] {
-  const { scope, incidents, teams, around } = useLive()
+  const { scope, incidents, writtenAfter, teams, around } = useLive()
   const look = useLook(now)
   const watch = useWatch(now)
   return useMemo(() => {
@@ -62,10 +62,10 @@ export function useTroubled(now: number): Troubled[] {
         return [{ id, incident: { id, ...where }, troubles, teams: own.teams }]
       })
     }
-    return [...incidents].sort(byDanger).flatMap((incident): Troubled[] => {
+    return [...incidents, ...writtenAfter].sort(byDanger).flatMap((incident): Troubled[] => {
       const troubles = look(incident).troubles.filter((one) => isForLevel(one, incident, watch))
       if (troubles.length === 0) return []
       return [{ id: incident.id, incident, troubles, teams: around(incident.id).teams }]
     })
-  }, [scope, incidents, teams, around, look, watch, now])
+  }, [scope, incidents, writtenAfter, teams, around, look, watch, now])
 }

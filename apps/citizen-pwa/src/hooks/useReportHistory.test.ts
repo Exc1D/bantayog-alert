@@ -35,7 +35,7 @@ describe('useReportHistory', () => {
     const { result } = renderHook(() => useReportHistory('ABC123DE', 'assigned'))
 
     await waitFor(() => {
-      expect(result.current).toEqual([
+      expect(result.current.history).toEqual([
         { status: 'awaiting_verify', at: 2000 },
         { status: 'assigned', at: 3000 },
       ])
@@ -78,7 +78,7 @@ describe('useReportHistory', () => {
     await waitFor(() => {
       expect(warn).toHaveBeenCalled()
     })
-    expect(result.current).toEqual([])
+    expect(result.current.history).toEqual([])
     warn.mockRestore()
   })
 })

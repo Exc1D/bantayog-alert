@@ -37,6 +37,7 @@ import { useWide } from '../../ui/useWide'
 import { CallTown } from '../CallTown'
 import { useOffice, useSeeSos } from '../office'
 import { AskNearby, EyesNearby } from './AskNearby'
+import { CitizenTalk } from './CitizenTalk'
 import { GoingLine } from './GoingLine'
 import IncidentMap from './IncidentMap'
 import { IncidentWindow, type Ask, type Question } from './IncidentWindow'
@@ -366,6 +367,7 @@ export function Detail({ id }: { id: string }) {
             <CallTown townId={incident.townId} label={incident.town} />
           )}
         </div>
+        <CitizenTalk incident={incident} />
         <Photos incidentId={id} />
       </div>
       <NextStep incident={incident} teams={teams} ask={ask} />

@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'r
 import { collection, limit, orderBy, query, where, type QueryConstraint } from 'firebase/firestore'
 import { db } from '../app/firebase'
 import {
+  DONE_STATUSES,
   isWaitingForAnswer,
   OPEN_STATUSES,
   toHelpRequest,
@@ -25,6 +26,8 @@ import { useOfficeSeen } from './useOfficeSeen'
 interface Live {
   scope: Scope
   incidents: Incident[]
+  /** Finished, but the person who reported wrote to us since. */
+  writtenAfter: Incident[]
   /** Teams still working, and teams that said no or did not answer. */
   teams: Team[]
   teamsOn: (incidentId: string) => Team[]
@@ -129,6 +132,17 @@ function useLists(scope: Scope) {
       ),
     (id, data) => ({ id, data }),
   )
+  // On its own, so that what a citizen writes about a finished incident is heard too.
+  const written = useLiveQuery(
+    scope.level === 'agency' ? null : `written:${key}`,
+    () =>
+      query(
+        collection(db, 'reports'),
+        ...within(scope, { town: 'municipalityId', agency: '' }),
+        where('citizen.waits', '==', true),
+      ),
+    (id, data) => ({ id, data }),
+  )
   const teams = useLiveQuery(
     `dispatches:${key}`,
     () =>
@@ -186,7 +200,7 @@ function useLists(scope: Scope) {
       ),
     toHelpRequest,
   )
-  return { reports, teams, sos, help, responders, requests }
+  return { reports, written, teams, sos, help, responders, requests }
 }
 
 function gather(sent: Team[], asked: HelpRequest[], sos: Team[]): Map<string, Around> {
@@ -202,10 +216,34 @@ function gather(sent: Team[], asked: HelpRequest[], sos: Team[]): Map<string, Ar
   return map
 }
 
+interface Report {
+  id: string
+  data: Record<string, unknown>
+}
+
+/** What is open, and what is finished while its reporter still waits for us. */
+function useIncidents(reports: Report[], written: Report[]) {
+  const all = useMemo(
+    () => [
+      ...reports,
+      ...written.filter(({ data }) => DONE_STATUSES.includes(String(data.status))),
+    ],
+    [reports, written],
+  )
+  const opsOf = useOps(all)
+  return useMemo(() => {
+    const known = all.map(({ id, data }) => toLiveIncident(id, data, opsOf(id)))
+    return {
+      incidents: known.slice(0, reports.length),
+      writtenAfter: known.slice(reports.length),
+    }
+  }, [all, opsOf, reports.length])
+}
+
 export function LiveData({ scope, children }: { scope: Scope; children: ReactNode }) {
-  const { reports, teams, sos, help, responders, requests } = useLists(scope)
+  const { reports, written, teams, sos, help, responders, requests } = useLists(scope)
   const agencies = useAgencies()
-  const lists = [reports, teams, sos, help, responders, requests]
+  const lists = [reports, written, teams, sos, help, responders, requests]
   // One list that is refused must not hide the others. Without any, nothing is known.
   const ready =
     lists.every((list) => list.ready || list.failed) &&
@@ -222,12 +260,8 @@ export function LiveData({ scope, children }: { scope: Scope; children: ReactNod
     heardAt,
     check,
   )
-  const opsOf = useOps(reports.items)
+  const { incidents, writtenAfter } = useIncidents(reports.items, written.items)
 
-  const incidents = useMemo(
-    () => reports.items.map(({ id, data }) => toLiveIncident(id, data, opsOf(id))),
-    [reports.items, opsOf],
-  )
   const sent = useMemo(() => withLine(teams.items, answerBy, line), [teams.items, line])
   const asked = useMemo(() => withLine(requests.items, expiresAt, line), [requests.items, line])
   const byIncident = useMemo(() => {
@@ -244,6 +278,7 @@ export function LiveData({ scope, children }: { scope: Scope; children: ReactNod
     () => ({
       scope,
       incidents,
+      writtenAfter,
       teams: sent,
       teamsOn: (id) => byIncident.get(id)?.teams ?? NO_TEAMS,
       sos: sos.items,
@@ -261,6 +296,7 @@ export function LiveData({ scope, children }: { scope: Scope; children: ReactNod
     [
       scope,
       incidents,
+      writtenAfter,
       sent,
       sos.items,
       byIncident,

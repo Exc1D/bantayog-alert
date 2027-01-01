@@ -46,7 +46,7 @@ vi.mock('../data/actions', () => {
     ),
     stopTeam: ok(),
     markHandled: ok(),
-    openForHelp: ok(),
+    openAgain: ok(),
     markTold: ok(),
     answerSos: ok(),
     separateReport: ok(),
@@ -525,7 +525,10 @@ describe('town admin', () => {
     const card = await screen.findByRole('region', { name: 'Next step' })
     expect(card).toHaveTextContent('Responder ana needs: Ambulance. Send help')
     await user.click(await button(/Open it again to send help/))
-    expect(data.actions.openForHelp).toHaveBeenCalledWith(expect.anything(), 'Ambulance')
+    expect(data.actions.openAgain).toHaveBeenCalledWith(
+      expect.anything(),
+      'The team asked for more help: Ambulance',
+    )
   })
 
   it('warns that an SOS stays open when the incident is closed', async () => {

@@ -29,6 +29,7 @@ export type TroubleKind =
   | 'agency_no'
   | 'agency_silent'
   | 'no_team'
+  | 'citizen'
 
 export interface Trouble {
   kind: TroubleKind
@@ -36,6 +37,8 @@ export interface Trouble {
   at: number
   team?: Team
   request?: HelpRequest
+  /** The citizen says so about an incident that is finished. */
+  isNotSolved?: boolean
 }
 
 /** Everything that was done about one incident. */
@@ -146,6 +149,7 @@ const WORST_FIRST: TroubleKind[] = [
   'agency_no',
   'agency_silent',
   'no_team',
+  'citizen',
 ]
 
 /** What went wrong with the teams and agencies on one incident, worst first. */
@@ -197,6 +201,10 @@ export function lookAt(incident: Incident, around: Around, now: number): Look {
   if (alone && troubles.length === 0 && (isLifeAtRisk(incident) || waited >= patience(incident))) {
     troubles.push({ kind: 'no_team', at: incident.changedAt })
   }
+  if (incident.citizen) {
+    const { since: at, ...says } = incident.citizen
+    troubles.push({ kind: 'citizen', at, ...says })
+  }
   return {
     stage,
     troubles,
@@ -221,8 +229,8 @@ export function needOf(troubles: Trouble[]): string | undefined {
   return needs.length > 1 ? '' : needs[0]
 }
 
-/** Solved by one call to the team, not by sending someone. */
-export const isNews = ({ kind }: Trouble) => kind === 'tell' || kind === 'told'
+/** Has its own box: it is solved by a call or an answer, not by sending someone. */
+export const isNews = ({ kind }: Trouble) => ['tell', 'told', 'citizen'].includes(kind)
 
 export const isSos = ({ troubles }: Pick<Look, 'troubles'>) => troubles[0]?.kind === 'sos'
 

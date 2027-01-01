@@ -422,3 +422,69 @@ it('says who wrote down what a team told by radio', () => {
   expect(words('Carlo Nieva')).toBe('Carlo Nieva reached the scene')
   expect(words()).toBe('Carlo Nieva reached the scene')
 })
+
+describe('the citizen who reported', () => {
+  const MINUTE = 60_000
+  const wrote = (words: string, more: object = {}) => ({
+    ...{ id: words, from: 'citizen', words, at: Date.now() - MINUTE, kind: 'words' },
+    ...more,
+  })
+  const knows = (known: object) => {
+    data.lists['talk:i1'] = [['i1', known]]
+  }
+
+  it('is asked with one press', async () => {
+    data.live = live(TOWN, { incidents: [incident()] })
+    knows({})
+    const { user } = open('/incidents/i1')
+    await user.click(await button('Write to the citizen'))
+    await user.click(await button('Is anybody hurt?'))
+    await waitFor(() => {
+      expect(sent('writeToCitizen')).toEqual([
+        expect.objectContaining({ reportId: 'i1', say: { ready: 'hurt' } }),
+      ])
+    })
+    await button('Write to the citizen')
+  })
+
+  it('stands at the top until somebody has read what they wrote', async () => {
+    const citizen = { since: Date.now() - MINUTE }
+    data.live = live(TOWN, { incidents: [incident({ status: 'assigned', citizen })] })
+    knows({ talk: [wrote('The water is rising')] })
+    const { user } = open('/incidents/i1')
+    const box = within(await screen.findByRole('region', { name: 'Messages with the citizen' }))
+    expect(box.getByText('The water is rising')).toBeVisible()
+    const list = within(screen.getByRole('region', { name: /Act now/ }))
+    expect(list.getByText(/The citizen wrote to you/)).toBeVisible()
+    await user.click(box.getByRole('button', { name: 'We read it' }))
+    await waitFor(() => {
+      expect(sent('writeToCitizen')).toEqual([expect.objectContaining({ say: null })])
+    })
+  })
+
+  it('can say that it is not solved after it was closed, and it is opened again', async () => {
+    const citizen = { since: Date.now() - MINUTE, isNotSolved: true }
+    const closed = incident({ status: 'closed', citizen })
+    data.live = live(TOWN, { incidents: [closed] })
+    knows({ talk: [wrote('No, not yet', { isSolved: false })] })
+    const { user } = open('/incidents/i1')
+    const box = within(await screen.findByRole('region', { name: 'Messages with the citizen' }))
+    await user.click(box.getByRole('button', { name: 'Open it again' }))
+    await waitFor(() => {
+      expect(sent('writeToCitizen')).toHaveLength(1)
+    })
+    expect(sent('reopenReport')).toEqual([
+      expect.objectContaining({ reason: 'The citizen says that it is not solved' }),
+    ])
+  })
+
+  it('has to be called when they called, or when their phone did not ring', async () => {
+    data.live = live(TOWN, { incidents: [incident()] })
+    knows({ talk: [wrote('Is anybody hurt?', { from: 'office', kind: 'yes_no', noRing: true })] })
+    open('/incidents/i1')
+    expect(await screen.findByText(/Their phone did not ring/)).toBeVisible()
+    knows({ takenBy: 'admin' })
+    open('/incidents/i1')
+    expect(await screen.findByText(/you cannot write to them/)).toBeVisible()
+  })
+})

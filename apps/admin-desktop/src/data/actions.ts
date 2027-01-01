@@ -1,7 +1,12 @@
 import { collection, getDocsFromServer, query, where } from 'firebase/firestore'
 import { sendPasswordResetEmail } from 'firebase/auth'
 import { auth, db } from '../app/firebase'
-import { callables, type CancelDispatchReason, type IdempotencyKey } from '../services/callables'
+import {
+  callables,
+  type CancelDispatchReason,
+  type IdempotencyKey,
+  type Say,
+} from '../services/callables'
 import type { Incident, Place, Team } from '../lib/incidents'
 import type { Scope } from '../lib/scope'
 import { isUnknown } from '../lib/words'
@@ -289,10 +294,17 @@ export const reopenIncident = (reportId: string, reason: string) =>
   once((key) => callables.reopenReport({ reportId, reason, ...key }))
 
 /** A finished incident cannot take a team. It is closed first, and then opened again. */
-export async function openForHelp({ id, status }: Pick<Incident, 'id' | 'status'>, what: string) {
+export async function openAgain({ id, status }: Pick<Incident, 'id' | 'status'>, why: string) {
   if (status === 'resolved') await closeIncident(id, '')
-  await reopenIncident(id, `The team asked for more help: ${what}`)
+  await reopenIncident(id, why)
 }
+
+export const writeToCitizen = (reportId: string, say: Say) =>
+  once((key) => callables.writeToCitizen({ reportId, say, ...key }))
+
+/** The citizen sees that we read it, and nobody here is told about it any more. */
+export const readCitizen = (reportId: string) =>
+  once((key) => callables.writeToCitizen({ reportId, say: null, ...key }))
 
 export const takeOffMap = (reportId: string) =>
   once((key) => callables.unpublishReport({ reportId, reason: 'sensitive_content', ...key }))

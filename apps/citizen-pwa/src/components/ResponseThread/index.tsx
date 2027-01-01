@@ -1,11 +1,12 @@
 import { skyForHour, type Sky } from '@bantayog/shared-ui/sky'
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { Check, Phone, WifiOff } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { LIFE_THREAT_LINE, WHILE_YOU_WAIT } from '../../content/while-you-wait.js'
 import { useLanguage } from '../../hooks/useLanguage.js'
 import { useOnlineStatus } from '../../hooks/useOnlineStatus.js'
 import { useMyActiveReports } from '../../hooks/useMyActiveReports.js'
+import { markOfficeWordsSeen } from '../../lib/notice-seen.js'
 import { useReportHistory } from '../../hooks/useReportHistory.js'
 import {
   getHazardTypePresentation,
@@ -24,6 +25,7 @@ import { BackButton } from '../BackButton.js'
 import type { BantayMood } from '@bantayog/shared-ui/bantay'
 import type { MyReport } from '../MapTab/types.js'
 import { SceneHeader } from '../SceneHeader.js'
+import { Talk } from './Talk.js'
 
 // Safety advice stays until the danger is over or the reporter withdrew. A
 // merged or rejected report can still describe a live hazard, so keep it there.
@@ -278,20 +280,33 @@ function LastKnown({ at }: { at: number }) {
   )
 }
 
+/** The office has it, and the person did not take it back. */
+const canTalk = ({ lastStatusAt, status }: MyReport) =>
+  lastStatusAt !== undefined && status !== 'cancelled'
+
+/** Once it is on the screen, no other screen has to say that there is a message. */
+function useMarkRead(report: MyReport) {
+  useEffect(() => {
+    markOfficeWordsSeen(report)
+  }, [report])
+}
+
 function Followed({ report }: { report: MyReport }) {
   const { language, t } = useLanguage()
   const navigate = useNavigate()
   // Without a time the status is only our own first guess: not worth a server call.
-  const history = useReportHistory(
+  const story = useReportHistory(
     report.publicRef,
     report.lastStatusAt ? report.status : undefined,
+    report.talkAt,
   )
+  useMarkRead(report)
   const withdrawal = useWithdrawReport(() => {
     void navigate('/profile', { replace: true })
   })
 
   const isOver = ADVICE_ENDS.has(report.status)
-  const timeline = buildTrackingTimeline(report, history)
+  const timeline = buildTrackingTimeline(report, story.history)
   const hazard = t(getHazardTypePresentation(report.reportType).labelKey)
 
   return (
@@ -322,6 +337,7 @@ function Followed({ report }: { report: MyReport }) {
         </SceneHeader>
         <div className="grid grid-cols-1 gap-7 px-4 pt-5">
           {isOver ? null : <CallForHelp />}
+          {canTalk(report) ? <Talk report={report} story={story} /> : null}
           <Progress stages={timeline.stages} since={report.lastStatusAt ?? report.submittedAt} />
           {isOver ? null : <WhileYouWait reportType={report.reportType} />}
           <DatedUpdates events={timeline.events} />
