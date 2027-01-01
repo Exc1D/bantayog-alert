@@ -1,0 +1,256 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { historyWords } from '../lib/history'
+import { AGENCY, incident, live, open, PROVINCE, team, TOWN } from './office'
+
+const data = vi.hoisted<{
+  live: unknown
+  lists: Record<string, [string, object][]>
+  citizen: object
+}>(() => ({
+  live: {},
+  citizen: {},
+  lists: {},
+}))
+const call = vi.hoisted(() => vi.fn<(name: string, payload: unknown) => Promise<unknown>>())
+
+vi.mock('../app/firebase', () => ({ db: {}, rtdb: {}, auth: {}, functions: {} }))
+vi.mock('firebase/functions', () => ({
+  httpsCallable: (_: unknown, name: string) => (payload: unknown) =>
+    call(name, payload).then((result) => ({ data: result })),
+}))
+vi.mock('firebase/firestore', async (actual) => ({
+  ...(await actual<typeof import('firebase/firestore')>()),
+  ...{ collection: vi.fn(), query: vi.fn(), where: vi.fn(), or: vi.fn(), doc: vi.fn() },
+  getDoc: () => Promise.resolve({ data: () => data.citizen }),
+}))
+vi.mock('firebase/auth', () => ({ multiFactor: () => ({ enrolledFactors: [{}] }) }))
+vi.mock('@bantayog/shared-ui', () => ({
+  useAuth: () => ({ user: null, signOut: () => Promise.resolve() }),
+}))
+vi.mock('../data/LiveData', () => ({
+  useLive: () => data.live,
+  within: () => [],
+  DISPATCH_FIELDS: {},
+}))
+vi.mock('../data/useLiveQuery', () => ({
+  useLiveQuery: (key: string, _: unknown, to: (id: string, doc: object) => unknown) => ({
+    items: (data.lists[key] ?? []).map(([id, doc]) => to(id, doc)),
+    ready: true,
+    failed: false,
+  }),
+}))
+vi.mock('../data/useIncident', () => ({
+  useIncident: (id: string) =>
+    (data.live as ReturnType<typeof live>).incidents.find((one) => one.id === id) ?? null,
+  useTeamsSentTo: () => (data.live as ReturnType<typeof live>).teams,
+  usePhotos: () => ({ value: [] }),
+  useWhereabouts: () => new Map(),
+  useJoined: () => [],
+}))
+vi.mock('../hooks/useReporterContact', () => ({ useReporterContact: () => ({ value: null }) }))
+vi.mock('../screens/incidents/IncidentMap', () => ({ default: () => null }))
+vi.mock('../screens/incidents/PlaceMap', () => ({
+  default: ({ onMove }: { onMove: (place: { lat: number; lng: number }) => void }) => (
+    <button
+      type="button"
+      onClick={() => {
+        onMove({ lat: 14.12, lng: 122.96 })
+      }}
+    >
+      Drag the map
+    </button>
+  ),
+}))
+
+const button = (name: string | RegExp) => screen.findByRole('button', { name })
+const sent = (name: string) => call.mock.calls.filter(([one]) => one === name).map(([, x]) => x)
+
+beforeEach(() => {
+  call.mockReset().mockResolvedValue({ reportId: 'i1' })
+  data.lists = {}
+  data.citizen = { displayName: 'Rosa Diaz' }
+})
+
+describe('writing down a call', () => {
+  it('asks only what is needed, and opens the incident', async () => {
+    data.live = live(TOWN, {})
+    const { user, router } = open('/incidents')
+    await user.click(await button('Write down a call'))
+    const dialog = within(await screen.findByRole('dialog'))
+    expect(dialog.getByRole('button', { name: 'Save and open it' })).toBeDisabled()
+    await user.selectOptions(dialog.getByLabelText('What happened?'), 'flood')
+    await user.selectOptions(dialog.getByLabelText('How bad is it?'), 'high')
+    await user.click(dialog.getByLabelText('People are trapped'))
+    await user.type(dialog.getByLabelText(/How many people/), '4')
+    await user.type(dialog.getByLabelText('What did they say?'), 'Water is at the roof')
+    expect(dialog.getByText(/Say where/)).toBeVisible()
+    await user.type(dialog.getByLabelText('What is near them?'), 'Shell station')
+    await user.type(dialog.getByLabelText('Their mobile number'), '0917 123 4567')
+    await user.click(dialog.getByRole('button', { name: 'Save and open it' }))
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/incidents/i1')
+    })
+    expect(sent('logCall')).toEqual([
+      expect.objectContaining({
+        municipalityId: 'daet',
+        reportType: 'flood',
+        severity: 'high',
+        trapped: true,
+        hurt: false,
+        people: 4,
+        landmark: 'Shell station',
+        callerPhone: '+639171234567',
+      }),
+    ])
+    // Nobody showed the place on the map, so the server tells the team to ask.
+    expect(sent('logCall')[0]).not.toHaveProperty('location')
+  })
+
+  it('sends the place once somebody showed it on the map', async () => {
+    data.live = live(PROVINCE, {})
+    const { user } = open('/incidents')
+    await user.click(await button('Write down a call'))
+    const dialog = within(await screen.findByRole('dialog'))
+    await user.selectOptions(dialog.getByLabelText('What happened?'), 'fire')
+    await user.selectOptions(dialog.getByLabelText('How bad is it?'), 'low')
+    await user.type(dialog.getByLabelText('What did they say?'), 'Smoke')
+    expect(dialog.getByText('Choose the town.')).toBeVisible()
+    await user.selectOptions(dialog.getByLabelText('Town'), 'labo')
+    await user.click(dialog.getByLabelText('I can show the place on the map'))
+    expect(dialog.getByRole('button', { name: 'Save and open it' })).toBeDisabled()
+    await user.click(dialog.getByRole('button', { name: 'Drag the map' }))
+    await user.click(dialog.getByRole('button', { name: 'Save and open it' }))
+    await waitFor(() => {
+      expect(sent('logCall')).toEqual([
+        expect.objectContaining({
+          municipalityId: 'labo',
+          location: { lat: 14.12, lng: 122.96 },
+        }),
+      ])
+    })
+  })
+
+  it('is not for an agency', async () => {
+    data.live = live(AGENCY, {})
+    open('/incidents')
+    await screen.findByText('No town needs you right now.')
+    expect(screen.queryByRole('button', { name: 'Write down a call' })).toBeNull()
+  })
+})
+
+it('corrects what an incident is', async () => {
+  data.live = live(TOWN, { incidents: [incident({ type: 'flood' })] })
+  const { user } = open('/incidents/i1')
+  await user.click(await button('Correct what it is'))
+  const dialog = within(await screen.findByRole('dialog'))
+  expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled()
+  await user.selectOptions(dialog.getByLabelText('What happened?'), 'landslide')
+  await user.click(dialog.getByRole('button', { name: 'Save' }))
+  await waitFor(() => {
+    expect(sent('correctIncident')).toEqual([
+      expect.objectContaining({ reportId: 'i1', reportType: 'landslide', severity: 'medium' }),
+    ])
+  })
+})
+
+it('writes down what a team says on the radio, and asks how it ended', async () => {
+  data.live = live(TOWN, {
+    incidents: [incident({ status: 'en_route' })],
+    teams: [team({ status: 'en_route' })],
+  })
+  const { user } = open('/incidents/i1')
+  await user.click(await button('They told us by radio'))
+  const dialog = within(await screen.findByRole('dialog'))
+  // Never back to a step that they have passed.
+  expect(dialog.getAllByRole('radio')).toHaveLength(2)
+  await user.click(dialog.getByLabelText('They are finished'))
+  expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled()
+  await user.type(dialog.getByLabelText('How did it end?'), 'Everyone is out.')
+  await user.click(dialog.getByRole('button', { name: 'Save' }))
+  await waitFor(() => {
+    expect(sent('updateTeam')).toEqual([
+      expect.objectContaining({ dispatchId: 'd1', to: 'resolved', summary: 'Everyone is out.' }),
+    ])
+  })
+})
+
+const warning = (towns: string[], change: object = {}) => ({
+  ...{ hazardType: 'flood', message: 'Go up.', affectedMunicipalityIds: towns },
+  ...{ publishedAt: Date.now(), visibility: 'public', ...change },
+})
+
+describe('ending a warning', () => {
+  it('tells people that it is over', async () => {
+    data.live = live(TOWN, {})
+    data.lists = { alerts: [['a1', warning(['daet'])]] }
+    const { user } = open('/public')
+    await user.click(await button('It is over: Go up.'))
+    const dialog = within(await screen.findByRole('dialog'))
+    await user.type(dialog.getByLabelText('What must people know now?'), 'You can go home.')
+    await user.click(dialog.getByRole('button', { name: 'Tell people it is over' }))
+    await waitFor(() => {
+      expect(sent('endAlert')).toEqual([{ alertId: 'a1', message: 'You can go home.' }])
+    })
+  })
+
+  it('leaves the warning of several towns to the province, and an ended one alone', async () => {
+    data.live = live(TOWN, {})
+    data.lists = {
+      alerts: [
+        ['a1', warning(['daet', 'labo'])],
+        ['a2', warning(['daet'], { endedAt: 5, effectiveUntil: 5 })],
+      ],
+    }
+    open('/public')
+    expect(await screen.findByText('It is over')).toBeVisible()
+    expect(screen.queryByRole('button', { name: /^It is over/ })).toBeNull()
+  })
+})
+
+describe('a citizen who asked to be deleted', () => {
+  const asked = (change: object = {}) => {
+    data.live = live(PROVINCE, {})
+    data.lists = {
+      deletions: [
+        ['e1', { citizenUid: 'c1', status: 'pending_review', requestedAt: 1, ...change }],
+      ],
+    }
+  }
+
+  it('is answered by the province', async () => {
+    asked()
+    const { user } = open('/offices')
+    await user.click(await button('Answer Rosa Diaz'))
+    await user.click(await button('Delete it all'))
+    await waitFor(() => {
+      expect(sent('approveErasureRequest')).toEqual([{ erasureRequestId: 'e1', approved: true }])
+    })
+  })
+
+  it('is told apart from others by a code when they gave no name', async () => {
+    asked({ citizenUid: 'xyz-4f8k2p' })
+    data.citizen = {}
+    const { user } = open('/offices')
+    expect(await screen.findByText('Account 4F8K2P')).toBeVisible()
+    await user.click(await button('Answer citizen 4F8K2P'))
+    expect(await screen.findByText('Delete everything about citizen 4F8K2P?')).toBeVisible()
+  })
+
+  it('cannot be deleted while a case needs the records', async () => {
+    asked({ legalHold: true, legalHoldReason: 'Court order' })
+    open('/offices')
+    expect(await screen.findByText(/Court order/)).toBeVisible()
+    expect(screen.queryByRole('button', { name: /Answer/ })).toBeNull()
+    expect(screen.getByRole('button', { name: 'The case is over' })).toBeVisible()
+  })
+})
+
+it('says who wrote down what a team told by radio', () => {
+  const line = { at: 1, what: 'on_scene', team: 'Carlo Nieva' }
+  const words = (who?: string) => historyWords({ ...line, ...(who && { who }) }, () => '')
+  expect(words('Dina Cruz')).toBe('Carlo Nieva reached the scene (written down by Dina Cruz)')
+  expect(words('Carlo Nieva')).toBe('Carlo Nieva reached the scene')
+  expect(words()).toBe('Carlo Nieva reached the scene')
+})

@@ -20,6 +20,7 @@ import { ChooseTeam, useChoices } from './ChooseTeam'
 import { SentUnsure, type Going } from './SentUnsure'
 import { TeamCamera } from './TeamCamera'
 import { TeamPhotos } from './TeamPhotos'
+import { UpdateTeamDialog } from './UpdateTeamDialog'
 import { usePicked } from './usePicked'
 
 type About = Pick<Incident, 'id' | 'type' | 'place' | 'doubt' | 'townId'>
@@ -123,9 +124,10 @@ interface RowProps {
   team: Team
   onReplace: () => void
   onStop: () => void
+  onUpdate: () => void
 }
 
-function TeamButtons({ team, onReplace, onStop, late }: RowProps & { late: boolean }) {
+function TeamButtons({ team, onReplace, onStop, onUpdate, late }: RowProps & { late: boolean }) {
   const { responder } = useLive()
   const person = responder(team.responderUid) ?? team.person
   return (
@@ -133,6 +135,9 @@ function TeamButtons({ team, onReplace, onStop, late }: RowProps & { late: boole
       {person && <CallResponder responder={person} />}
       <Button look={late ? 'act' : 'plain'} className="px-3" onClick={onReplace}>
         Replace
+      </Button>
+      <Button className="px-3" onClick={onUpdate}>
+        They told us by radio
       </Button>
       <Button className="px-3" onClick={onStop}>
         Stop this team
@@ -203,7 +208,7 @@ function TeamRow({ team, next, ...buttons }: RowProps & { next: string | undefin
 }
 
 interface Asking {
-  Window: typeof ReplaceDialog | typeof StopDialog
+  Window: typeof ReplaceDialog | typeof StopDialog | typeof UpdateTeamDialog
   team: Team
   name: string
 }
@@ -243,6 +248,7 @@ export function Teams({ teams, incident }: { teams: Team[]; incident: About }) {
             next={nextOf(team)}
             onReplace={ask(ReplaceDialog, team)}
             onStop={ask(StopDialog, team)}
+            onUpdate={ask(UpdateTeamDialog, team)}
           />
         ))}
       </ul>

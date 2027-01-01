@@ -108,6 +108,19 @@ Three levels, each with everything its job needs and nothing it cannot use:
   admin to set it up and never blocks: in an emergency they must still send help.
   It is set up by scanning, and "They lost their phone" takes it off.
 
+### What the office can do for others
+
+- Whoever calls, walks in or speaks on the radio gets the same incident as the
+  citizen app makes (`logCall`), and a team without signal is moved along by the
+  office (`updateTeam`). The history says who wrote it down.
+- A town or the province corrects what an incident is (`correctIncident`). Every
+  copy changes, and whoever is going gets a message.
+- A warning can be ended (`endAlert`). Phones ring once more with what to do now. A
+  warning for several towns is ended by the province.
+- Every warning still rings every phone that has alerts on, and names its towns in
+  the title. Ringing only the towns it is for means that the phone tells us its
+  town, and the citizen app says that it never does.
+
 ## Consequences
 
 - One rule on the server (`functions/src/domains/dispatches/dispatch-scope.ts`)
@@ -117,7 +130,8 @@ Three levels, each with everything its job needs and nothing it cannot use:
   `apps/admin-desktop/src/lib/troubles.ts` what counts as a problem and what rings.
 - Functions must be deployed before the admin app: the app calls
   `requestAgencyHelp`, `declineAgencyHelp`, `withdrawAgencyHelp`, `reinstateResponder`, `answerSos`,
-  `markHandled`, `separateReport`, `createUser`, `updateAccount`, `saveAgency`, `reinstateUser`, `incidentHistory`, `setIncidentPlace` and
+  `markHandled`, `separateReport`, `createUser`, `updateAccount`, `saveAgency`, `reinstateUser`, `logCall`,
+  `correctIncident`, `updateTeam`, `endAlert`, `incidentHistory`, `setIncidentPlace` and
   `officeSeen`.
 - The responder app must go out first: it says "Someone else is going" to a person
   who was replaced. The old one does not know `superseded` and would not tell

@@ -218,7 +218,11 @@ export async function endAlertCore(
     }
     // Sent again after a lost answer: no phone rings twice.
     if (typeof data.endedAt === 'number') return null
-    tx.update(ref, { effectiveUntil: now, endedAt: now, endedBy: actor.uid, updatedAt: now })
+    tx.update(ref, {
+      ...{ effectiveUntil: now, endedAt: now, endedBy: actor.uid, updatedAt: now },
+      // Most people read it in the app, because their phone never rang.
+      ...(message && { endMessage: message }),
+    })
     return data
   })
   if (!warning) return { alertId }

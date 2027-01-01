@@ -52,6 +52,7 @@ export type TownStatus =
 
 /** Alerts are never taken down, so one without an end time stops leading after a day. */
 export function isCurrentAlert(alert: AlertDoc, now: number): boolean {
+  if (alert.overNote !== undefined) return false
   return now < (alert.endsAt ?? alert.publishedAt + DAY_MS)
 }
 

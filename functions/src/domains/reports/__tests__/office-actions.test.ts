@@ -7,6 +7,7 @@ vi.mock('../../ops/fcm-send.js', () => ({
   sendFcmToCitizen: vi.fn(() => Promise.resolve({ warnings: [] })),
 }))
 
+import { placeFromOps } from '@bantayog/shared-validators'
 import { adminTestDb } from '../../../__tests__/helpers/admin-test-db.js'
 import { dispatchResponderCore } from '../../dispatches/dispatch-responder.js'
 import { updateTeamCore } from '../../dispatches/update-team.js'
@@ -31,8 +32,6 @@ const CALL = {
   reportType: 'flood' as const,
   severity: 'high' as const,
   description: 'Water is up to the roof.',
-  location: { lat: 14.11, lng: 122.95 },
-  isPinSure: false,
   landmark: 'Behind the market',
   barangayId: 'Bagasbas',
   callerPhone: '+639171234567',
@@ -40,8 +39,10 @@ const CALL = {
   hurt: false,
   people: 4,
 }
-const logCall = (change: Partial<typeof CALL> = {}, actor = daet) =>
-  logCallCore(db, { ...CALL, ...change, actor, ...key() })
+const logCall = (
+  change: Partial<typeof CALL> & { location?: { lat: number; lng: number } } = {},
+  actor = daet,
+) => logCallCore(db, { ...CALL, ...change, actor, ...key() })
 
 beforeEach(async () => {
   vi.mocked(sendFcmToResponder).mockClear()
@@ -76,6 +77,15 @@ describe('writing down a call', () => {
       triage: { peopleTrapped: true, peopleInjured: false, peopleNeedingHelp: 4 },
     })
     expect((await read(`report_private/${reportId}`))?.contactPhone).toBe('+639171234567')
+  })
+
+  it('never says that the pin is where the caller is', async () => {
+    const placeOf = async (location?: { lat: number; lng: number }) => {
+      const { reportId } = await logCall(location && { location })
+      return placeFromOps(await read(`report_ops/${reportId}`)).pin
+    }
+    expect(await placeOf()).toBe('town')
+    expect(await placeOf({ lat: 14.11, lng: 122.95 })).toBe('exact')
   })
 
   it('says in the history who wrote it down', async () => {

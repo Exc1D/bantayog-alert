@@ -4,6 +4,7 @@ import { z } from 'zod'
 import {
   BantayogError,
   BantayogErrorCode,
+  CAMARINES_NORTE_MUNICIPALITIES,
   MAX_LANDMARK,
   MAX_PEOPLE_NEEDING_HELP,
   reportDocSchema,
@@ -19,11 +20,11 @@ const schema = z
     reportType: reportDocSchema.shape.reportType,
     severity: reportDocSchema.shape.severity,
     description: z.string().trim().min(1).max(5000),
+    /** Only when the office knows the place. Without it, the pin is the middle of the town. */
     location: z
       .object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) })
-      .strict(),
-    /** False: the pin is only the middle of the town, or a guess. */
-    isPinSure: z.boolean(),
+      .strict()
+      .optional(),
     landmark: z.string().trim().max(MAX_LANDMARK).optional(),
     barangayId: z.string().trim().min(1).max(128).optional(),
     callerPhone: z
@@ -51,7 +52,10 @@ export async function logCallCore(
   }
   return onceForAdmin(db, 'logCall', deps, async () => {
     const town = (await db.collection('municipalities').doc(municipalityId).get()).data()
-    if (!town) throw new BantayogError(BantayogErrorCode.MUNICIPALITY_NOT_FOUND, 'Unknown town')
+    const middle = CAMARINES_NORTE_MUNICIPALITIES.find(({ id }) => id === municipalityId)?.centroid
+    const pin = location ?? middle
+    if (!town || !pin)
+      throw new BantayogError(BantayogErrorCode.MUNICIPALITY_NOT_FOUND, 'Unknown town')
     const at = deps.now.toMillis()
     const { reportId } = await materializeCitizenReportCore({
       db,
@@ -70,13 +74,14 @@ export async function logCallCore(
         severity: deps.severity,
         description: deps.description,
         source: 'web',
-        publicLocation: location,
-        ...(deps.isPinSure && { exactLocation: location }),
+        publicLocation: pin,
+        ...(location && { exactLocation: location }),
         ...(landmark && { nearestLandmark: landmark }),
         triage: {
           peopleTrapped: deps.trapped,
           peopleInjured: deps.hurt,
-          locationConfidence: deps.isPinSure ? 'exact' : 'approximate',
+          // Never 'approximate': that says the pin is where the caller is.
+          locationConfidence: location ? 'exact' : 'manual',
           ...(deps.people !== undefined && { peopleNeedingHelp: deps.people }),
         },
         // Only the number is kept. This office has no way to send an SMS.

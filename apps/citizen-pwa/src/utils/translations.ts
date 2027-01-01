@@ -589,6 +589,7 @@ const EN = {
   'signals.windCan': 'What Signal No. {level} wind can do',
   'signals.source':
     'Wind speeds and threat levels are from PAGASA. What the wind can do follows the Beaufort wind scale that PAGASA uses.',
+  'alerts.over': 'It is over.',
   'alerts.issuedBy': 'Issued by: {issuer}',
   'agoShort.justNow': 'just now',
   'agoShort.minutes': '{count}m ago',
@@ -1378,6 +1379,7 @@ const FIL: Record<MessageKey, string> = {
   'signals.windCan': 'Kaya ng hangin sa Signal No. {level}',
   'signals.source':
     'Galing sa PAGASA ang bilis ng hangin at antas ng banta. Ang kaya ng hangin ay ayon sa Beaufort scale na gamit ng PAGASA.',
+  'alerts.over': 'Tapos na ito.',
   'alerts.issuedBy': 'Inilabas ng: {issuer}',
   'agoShort.justNow': 'ngayon lang',
   'agoShort.minutes': '{count} min na',

@@ -1,5 +1,6 @@
 import { httpsCallable } from 'firebase/functions'
 import { functions } from '../app/firebase'
+import type { Kind } from '../lib/kinds'
 import type { HistoryLine } from '../lib/history'
 import type { OfficeRole } from '../lib/offices'
 import type { ReadyAsk } from '@bantayog/shared-validators'
@@ -184,6 +185,48 @@ export const callables = {
     },
     { reportId: string; eventId: string }
   >('setIncidentPlace'),
+  logCall: callable<
+    {
+      municipalityId: string
+      reportType: Kind
+      severity: 'low' | 'medium' | 'high'
+      description: string
+      location?: { lat: number; lng: number }
+      landmark?: string
+      barangayId?: string
+      callerPhone?: string
+      trapped: boolean
+      hurt: boolean
+      people?: number
+      idempotencyKey: IdempotencyKey
+    },
+    { reportId: string }
+  >('logCall'),
+  correctIncident: callable<
+    {
+      reportId: string
+      reportType: Kind
+      severity: 'low' | 'medium' | 'high'
+      idempotencyKey: IdempotencyKey
+    },
+    { reportId: string }
+  >('correctIncident'),
+  updateTeam: callable<
+    {
+      dispatchId: string
+      to: 'accepted' | 'en_route' | 'on_scene' | 'resolved'
+      summary?: string
+      idempotencyKey: IdempotencyKey
+    },
+    { dispatchId: string }
+  >('updateTeam'),
+  endAlert: callable<{ alertId: string; message?: string }, { alertId: string }>('endAlert'),
+  approveErasureRequest: callable<{ erasureRequestId: string; approved: boolean }, null>(
+    'approveErasureRequest',
+  ),
+  setErasureLegalHold: callable<{ erasureRequestId: string; hold: boolean; reason: string }, null>(
+    'setErasureLegalHold',
+  ),
   incidentHistory: callable<{ reportId: string }, { lines: HistoryLine[] }>('incidentHistory'),
   officeSeen: callable<Record<string, never>, { towns: Record<string, number> }>('officeSeen'),
   cancelDispatch: callable<

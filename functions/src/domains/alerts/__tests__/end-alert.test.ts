@@ -34,7 +34,11 @@ describe('ending a warning', () => {
     await endAlertCore(db, { alertId: 'a1', message: 'You can go home.' }, daet)
 
     const warning = (await db.collection('alerts').doc('a1').get()).data()
-    expect(warning).toMatchObject({ endedBy: 'dina', visibility: 'public' })
+    expect(warning).toMatchObject({
+      endedBy: 'dina',
+      endMessage: 'You can go home.',
+      visibility: 'public',
+    })
     expect(warning?.effectiveUntil).toBeLessThanOrEqual(Date.now())
     expect(send).toHaveBeenCalledTimes(1)
     expect(send).toHaveBeenCalledWith(

@@ -18,6 +18,8 @@ export interface AlertDoc {
   municipalityIds?: string[]
   /** When the alert stops applying, if whoever issued it said so. */
   endsAt?: number
+  /** Only once the office said that it is over: what people must know now, or ''. */
+  overNote?: string
 }
 
 export interface UpdateUrlsDoc {

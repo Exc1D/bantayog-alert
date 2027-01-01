@@ -7,6 +7,7 @@ import {
   OffMapDialog,
   ReopenDialog,
 } from './dialogs'
+import { CorrectDialog } from './CorrectDialog'
 import { SetPlaceDialog } from './PlaceDoubt'
 
 const WINDOWS = {
@@ -16,6 +17,7 @@ const WINDOWS = {
   close: CloseDialog,
   reopen: ReopenDialog,
   place: SetPlaceDialog,
+  facts: CorrectDialog,
   offMap: OffMapDialog,
 }
 

@@ -10,6 +10,7 @@ import { toOffice, type OfficeAccount, type OfficeRole } from '../lib/offices'
 import { TOWNS, townName } from '../lib/scope'
 import { useAction } from '../ui/Notices'
 import { Button, Dialog, DialogButtons, Field, Getting, Page, Select, Tag } from '../ui/ui'
+import { Deletions } from './Deletions'
 import { Nothing } from './Nothing'
 import { AccountDialog } from './people/AccountDialog'
 import { AddDialog } from './people/AddDialog'
@@ -289,6 +290,7 @@ export default function OfficesScreen() {
           )
         })}
       <Agencies />
+      <Deletions />
       {adding && (
         <AddOffice
           onClose={() => {

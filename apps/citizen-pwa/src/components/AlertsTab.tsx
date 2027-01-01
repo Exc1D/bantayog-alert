@@ -59,6 +59,11 @@ function AlertFacts({
       >
         {alert.title}
       </span>
+      {alert.overNote === undefined ? null : (
+        <span className="mt-1 block whitespace-pre-wrap text-[1.0625rem] font-bold leading-snug">
+          {t('alerts.over')} {alert.overNote}
+        </span>
+      )}
       <span
         className={
           isWhole

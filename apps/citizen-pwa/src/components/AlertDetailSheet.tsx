@@ -123,6 +123,11 @@ export function AlertDetailSheet({
           </div>
 
           {/* Body */}
+          {alert.overNote === undefined ? null : (
+            <p className="m-0 mb-4 whitespace-pre-wrap rounded-2xl bg-surface-100 p-4 text-[1.0625rem] font-bold leading-relaxed text-surface-900">
+              {t('alerts.over')} {alert.overNote}
+            </p>
+          )}
           <div>
             <p className="m-0 whitespace-pre-wrap text-[1.0625rem] leading-relaxed text-surface-900">
               {alert.body}

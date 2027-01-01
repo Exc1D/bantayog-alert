@@ -209,6 +209,21 @@ describe('AlertsTab', () => {
     localStorage.clear()
   })
 
+  it('stops calling a warning active once it is over, and says what to do now', () => {
+    const flood = {
+      ...{ id: 'a1', title: 'Flood', body: 'Go up.', severity: 'high' },
+      // The phone was open when it ended, and its clock may be behind.
+      ...{ publishedAt: Date.now(), endsAt: Date.now() + 60_000, overNote: 'You can go home.' },
+    }
+    mockAlerts.mockReturnValue({ alerts: [flood], loading: false })
+    render(<AlertsTab />, { wrapper: MemoryRouter })
+    expect(screen.getByText('No active alerts')).toBeInTheDocument()
+    expect(screen.getByText('It is over. You can go home.')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('alert-card-a1'))
+    const sheet = within(screen.getByRole('dialog'))
+    expect(sheet.getByText('It is over. You can go home.')).toBeInTheDocument()
+  })
+
   it('names the towns an alert covers', () => {
     mockAlerts.mockReturnValue({
       alerts: [

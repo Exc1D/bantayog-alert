@@ -223,7 +223,7 @@ export const whereLine = (place: Parameters<typeof placeLine>[0]) =>
 /** Why the pin cannot be trusted, in the words of whoever has to decide. */
 export const PLACE_DOUBT = {
   caller: 'The caller is not with them. The pin shows where the caller is.',
-  town: 'The caller is not there. The pin is only the middle of the town.',
+  town: 'Nobody showed the place on the map. The pin is only the middle of the town.',
   disputed: 'The callers mean different places, and we do not know yet who is right.',
 }
 
