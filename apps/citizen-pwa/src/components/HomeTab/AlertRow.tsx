@@ -2,10 +2,11 @@ import { Link } from 'react-router-dom'
 import { ChevronRight, Siren } from 'lucide-react'
 import type { AlertDoc } from '@bantayog/shared-types'
 import { useLanguage } from '../../hooks/useLanguage.js'
+import type { TownWatch } from '../../hooks/useTownWatch.js'
 import { titleElsewhere, townsOf } from './town-status.js'
 
 /** A red or amber sky always says why, and leads to the alert. A storm next door is news here too. */
-export function AlertRow({ title, place }: { title: string; place?: string | undefined }) {
+function AlertRow({ title, place }: { title: string; place?: string | undefined }) {
   const { t } = useLanguage()
   return (
     <Link
@@ -28,3 +29,16 @@ export function AlertRow({ title, place }: { title: string; place?: string | und
 export const AlertElsewhere = ({ alert }: { alert: AlertDoc }) => (
   <AlertRow title={titleElsewhere(alert)} place={townsOf(alert)} />
 )
+
+/** What officials say about this town, or else about the next one. */
+export function WatchRow({ watch, town }: { watch: TownWatch; town: string | undefined }) {
+  const { t } = useLanguage()
+  const { level, title, place } = watch
+  if (!title) return null
+  return (
+    <AlertRow
+      title={level === 'unsaid' ? t('home.now.noAllClear', { title }) : title}
+      place={level === 'nearby' ? place : town}
+    />
+  )
+}

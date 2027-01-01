@@ -133,6 +133,20 @@ describe('Home', () => {
     expect(screen.getByText(/does not mean it is safe/)).toBeInTheDocument()
     expect(isCalm()).toBe('false')
     expect(screen.queryByRole('button', { name: 'Pet Bantay' })).not.toBeInTheDocument()
+    expect(screen.queryByText("Bantay's question today")).not.toBeInTheDocument()
+  })
+
+  it('takes no clock for an all-clear after an order to leave', () => {
+    const order = {
+      ...stormAlert,
+      ...{ kind: 'evacuation_order', title: 'Evacuation order. Leave now' },
+      ...{ publishedAt: NOW - 7_200_000, endsAt: NOW - 60_000 },
+    }
+    const flood = { ...stormAlert, id: 'f', title: 'Flood', overNote: 'You can go home.' }
+    renderHome({ alerts: [flood, order] })
+    expect(screen.getByText('Evacuation order. No all-clear yet.')).toBeInTheDocument()
+    expect(screen.queryByText("Bantay's question today")).not.toBeInTheDocument()
+    expect(isCalm()).toBe('false')
   })
 
   it('puts an official emergency first and stops everything playful', () => {

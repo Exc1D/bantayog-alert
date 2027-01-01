@@ -20,6 +20,12 @@ export function goTo(place: Omit<GoingTo, 'at'> | null): void {
   store.set(going)
 }
 
+/** After that nobody should drive to a place on the word of the office alone. */
+const OLD_MS = 12 * 3_600_000
+
+export const isOldWord = ({ updatedAt }: { updatedAt: number }, now: number): boolean =>
+  now - updatedAt > OLD_MS
+
 export function useGoingTo(time: number): GoingTo | null {
   const going = store.use((value) => value)
   return going && time - going.at < FORGET_MS ? going : null

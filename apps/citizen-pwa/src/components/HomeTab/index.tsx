@@ -22,6 +22,8 @@ import {
   getTownStatus,
   hasSeriousTrouble,
   nearbyAlert,
+  noAllClear,
+  titleElsewhere,
   wayOut,
   type TownStatus,
   type WayOut,
@@ -52,10 +54,20 @@ function useWatchedTown(): string | undefined {
   return MUNI_LABELS_SORTED.find((town) => town.label === label?.trim())?.id
 }
 
-function EarlierAlertLink({ alert, now }: { alert: AlertDoc; now: number }) {
+function EarlierAlertLink({
+  alert,
+  unsaid,
+  now,
+}: {
+  alert: AlertDoc
+  /** The order to leave that nobody has ended. */
+  unsaid: AlertDoc | null
+  now: number
+}) {
   const { t } = useLanguage()
   const ago = relativeTimeKey(alert.publishedAt, now)
   const isOver = alert.overNote !== undefined
+  const isUnsaid = alert === unsaid
   return (
     <Link
       to="/alerts"
@@ -72,8 +84,10 @@ function EarlierAlertLink({ alert, now }: { alert: AlertDoc; now: number }) {
         <span className="block text-[0.8125rem] text-surface-700">
           {t('home.now.earlierAlert', { time: t(ago.key, { count: ago.count }) })}
         </span>
-        <span className="block truncate text-[0.9375rem] font-bold">
-          {isOver ? t('home.now.earlierOver', { title: alert.title }) : alert.title}
+        <span className={`block text-[0.9375rem] font-bold ${isUnsaid ? '' : 'truncate'}`}>
+          {isOver ? t('home.now.earlierOver', { title: alert.title }) : null}
+          {isUnsaid ? t('home.now.noAllClear', { title: titleElsewhere(alert) }) : null}
+          {isOver || isUnsaid ? null : alert.title}
         </span>
       </span>
       <ChevronRight size={20} aria-hidden="true" className="shrink-0" />
@@ -143,21 +157,27 @@ function EmergencyCards({
 /** What changed while the phone was in the pocket. */
 function SinceLastTime({
   earlier,
+  unsaid,
   reports,
   now,
 }: {
   earlier: AlertDoc | null
+  unsaid: AlertDoc | null
   reports: ReturnType<typeof useHomeData>['reports']
   now: number
 }) {
   if (!earlier && reports.length === 0) return null
   return (
     <div className="grid grid-cols-1 gap-3 px-4 pt-4">
-      {earlier ? <EarlierAlertLink alert={earlier} now={now} /> : null}
+      {earlier ? <EarlierAlertLink alert={earlier} unsaid={unsaid} now={now} /> : null}
       <YourReportCard reports={reports} />
     </div>
   )
 }
+
+/** Without news the phone may be in the middle of the storm. */
+const mayPlay = (status: TownStatus, unsaid: AlertDoc | null) =>
+  status.kind !== 'unknown' && !hasSeriousTrouble(status) && !unsaid
 
 function HomeScreen({
   incidentResult,
@@ -184,10 +204,11 @@ function HomeScreen({
   useShareLiveReports(townId, liveCountOf(status))
   const bag = useGoBag()
   const daily = useDailyQuestion(now)
-  const earlier = earlierAlert(alerts, townId, now)
+  const unsaid = noAllClear({ alerts, now, townId })
+  const earlier = unsaid ?? earlierAlert(alerts, townId, now)
   const out = wayOut({ alerts, now, townId })
   const isEmergency = status.kind === 'alert' && status.isEmergency
-  const isPlayful = !hasSeriousTrouble(status) && nearbyAlert({ alerts, now, townId }) === null
+  const isPlayful = mayPlay(status, unsaid) && nearbyAlert({ alerts, now, townId }) === null
   const place = townLabel(townId)
 
   return (
@@ -204,7 +225,7 @@ function HomeScreen({
           out={out}
         />
         <WhereToGo townId={townId} out={out} isFirst />
-        <SinceLastTime earlier={out ? null : earlier} reports={reports} now={now} />
+        <SinceLastTime earlier={out ? null : earlier} unsaid={unsaid} reports={reports} now={now} />
         <QuickReport
           contact={contact}
           townId={townId}
@@ -217,7 +238,7 @@ function HomeScreen({
           {isEmergency ? <EmergencyCards townId={townId} out={out} bag={bag} /> : null}
           <DoneThisWeek incidents={incidentResult.incidents} now={now} place={place} />
           {isEmergency ? null : <EverydayCards bag={bag} daily={daily} isPlayful={isPlayful} />}
-          {earlier && out ? <EarlierAlertLink alert={earlier} now={now} /> : null}
+          {earlier && out ? <EarlierAlertLink alert={earlier} unsaid={unsaid} now={now} /> : null}
         </div>
       </div>
     </div>

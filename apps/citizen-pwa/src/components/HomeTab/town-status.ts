@@ -41,7 +41,12 @@ export type TownStatus =
   | { kind: 'checking' }
   | { kind: 'unknown' }
   /** `alertElsewhere`: calm here, but another town has an official emergency. */
-  | { kind: 'quiet'; alertElsewhere: AlertDoc | null }
+  | {
+      kind: 'quiet'
+      alertElsewhere: AlertDoc | null
+      /** People may still be away from home, so this is no carefree day. */
+      noAllClear: AlertDoc | null
+    }
   | {
       kind: 'active'
       incidents: PublicIncident[]
@@ -92,19 +97,49 @@ export function wayOut({
   return order ? { to: 'open_place', alert: order } : null
 }
 
+const endOf = ({ endsAt, publishedAt }: AlertDoc): number => endsAt ?? publishedAt + DAY_MS
+
 /**
- * What still holds in any town that `alert` was for. People from there may be staying with family
- * here, and must not read that they can go home.
+ * An order to leave whose time ran out, while no official said that it is over. A clock is no
+ * all-clear: the newest one of the past week, unless a later order was ended by an official.
+ */
+export function noAllClear({
+  alerts,
+  now,
+  townId,
+}: Pick<TownStatusInput, 'alerts' | 'now' | 'townId'>): AlertDoc | null {
+  const orders = alerts.filter(
+    (one) => (isEvacuation(one) || HIGH_GROUND.includes(one.kind ?? '')) && coversTown(one, townId),
+  )
+  const clearedAt = Math.max(
+    0,
+    ...orders.filter(({ overNote }) => overNote !== undefined).map(endOf),
+  )
+  const ranOut = (one: AlertDoc) => one.overNote === undefined && !isCurrentAlert(one, now)
+  return (
+    orders
+      .filter((one) => ranOut(one) && endOf(one) > clearedAt && now - endOf(one) < EARLIER_ALERT_MS)
+      .sort((a, b) => b.publishedAt - a.publishedAt)[0] ?? null
+  )
+}
+
+/**
+ * Why nobody may read "You can go home" in `alert`, looking at every town that it was for: people
+ * from there may be staying with family here. `isCurrent`: in effect, not only never ended.
  */
 export function stillHolds(
   alert: AlertDoc,
   { alerts, now, townId }: Pick<TownStatusInput, 'alerts' | 'now' | 'townId'>,
-): WayOut | null {
+): { alert: AlertDoc; isCurrent: boolean } | null {
   const towns = alert.municipalityIds ?? Object.keys(MUNICIPALITY_LABELS)
   const homeFirst = townId && towns.includes(townId) ? [townId, ...towns] : towns
   for (const town of homeFirst) {
     const out = wayOut({ alerts, now, townId: town })
-    if (out) return out
+    if (out) return { alert: out.alert, isCurrent: true }
+  }
+  for (const town of homeFirst) {
+    const unsaid = noAllClear({ alerts, now, townId: town })
+    if (unsaid) return { alert: unsaid, isCurrent: false }
   }
   return null
 }
@@ -204,7 +239,7 @@ export function getTownStatus(input: TownStatusInput): TownStatus {
   if (input.alertsError || input.incidentsError || !input.incidentsComplete) {
     return { kind: 'unknown' }
   }
-  return { kind: 'quiet', alertElsewhere }
+  return { kind: 'quiet', alertElsewhere, noAllClear: noAllClear(input) }
 }
 
 /** Something is going on that could hurt people, whether or not an alert is out. */

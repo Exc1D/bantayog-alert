@@ -7,6 +7,8 @@ import { JobsProvider, useJobs } from '../data/Jobs'
 import { takeAnswer } from '../data/lock-screen-answer'
 import { ReachProvider } from '../data/Reach'
 import { useResponderTelemetry } from '../hooks/useResponderTelemetry'
+import { useTownHelp } from '../hooks/useTownHelp'
+import { useTownNow } from '../hooks/useTownNow'
 import { onAlertTap } from '../services/push-client'
 
 export function SignedIn({ uid, children }: { uid: string; children: ReactNode }) {
@@ -14,6 +16,7 @@ export function SignedIn({ uid, children }: { uid: string; children: ReactNode }
     <JobsProvider uid={uid}>
       <ReachProvider uid={uid}>
         <SendPlace uid={uid} />
+        <KeepTownHelp />
         <OpenFromAlert />
         <Notice uid={uid} />
         <CameraProvider>{children}</CameraProvider>
@@ -27,6 +30,12 @@ function SendPlace({ uid }: { uid: string }) {
   const { open, sos } = useJobs()
   const job = open.find(({ stage }) => isWorking(stage)) ?? sos[0]
   useResponderTelemetry(uid, job?.id)
+  return null
+}
+
+/** From the start: out there the line may be gone when they look for where to bring people. */
+function KeepTownHelp() {
+  useTownHelp(useTownNow())
   return null
 }
 

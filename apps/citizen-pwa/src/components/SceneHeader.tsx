@@ -8,7 +8,7 @@ import { useLiveReportCount } from '../hooks/useLiveReports.js'
 import { useTownWatch, type TownWatch } from '../hooks/useTownWatch.js'
 import { usePageTitle } from '../hooks/usePageTitle.js'
 import { Bantay, type BantayMood } from '@bantayog/shared-ui/bantay'
-import { AlertRow } from './HomeTab/AlertRow.js'
+import { WatchRow } from './HomeTab/AlertRow.js'
 import { MUNICIPALITY_LABELS } from './SubmitReportForm/location-constants.js'
 import type { TownGift } from './HomeTab/daily-questions.js'
 import { TownLandmark, TownScene } from './HomeTab/TownScene.js'
@@ -185,7 +185,7 @@ function WhyTheSky({
     // Words under a compact header are a div, and need room below them.
     <div className="[div+&]:mt-4">
       {watch.title ? (
-        <AlertRow title={watch.title} place={watch.level === 'nearby' ? watch.place : place} />
+        <WatchRow watch={watch} town={place} />
       ) : (
         <LiveReportsRow count={liveCount} place={place ?? ''} />
       )}

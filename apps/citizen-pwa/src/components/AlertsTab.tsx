@@ -18,7 +18,6 @@ import {
   coversTown,
   isCurrentAlert,
   isEmergencyAlert,
-  stillHolds,
   townsOf,
   wayOut,
   type WayOut,
@@ -87,11 +86,11 @@ function AlertFacts({
       <span
         className={`mt-2 block text-balance font-display font-extrabold leading-[1.15] ${isWhole ? 'text-2xl' : 'text-[1.3125rem]'}`}
       >
-        <AlertTitle alert={alert} townId={townId} />
+        <AlertTitle alert={alert} isCurrent={isCurrent} townId={townId} />
       </span>
       {isOver ? (
         <span className="mt-1 block whitespace-pre-wrap text-[1.0625rem] font-bold leading-snug">
-          <OverWords alert={alert} out={out} />
+          <OverWords alert={alert} />
         </span>
       ) : null}
       {isWhole && out?.to === 'high_ground' ? (
@@ -386,8 +385,6 @@ export function AlertsTab() {
   const { out, current, earlier, leading, others, countHere, isEmergencyHere } = arranged
   const watch = watchFor(arranged, loading, Boolean(error))
   const isQuiet = current.length === 0
-  const outOf = (alert: AlertDoc) =>
-    alert.overNote === undefined ? out : stillHolds(alert, { alerts, now: openedAt, townId })
   const signal = current.map(signalOf).find((level) => level !== null) ?? null
   const card = (alert: ListedAlert, isCurrent: boolean) => (
     <AlertCard
@@ -395,7 +392,7 @@ export function AlertsTab() {
       alert={alert}
       isCurrent={isCurrent}
       isUnread={isUnread(alert.id)}
-      out={outOf(alert)}
+      out={out}
       onClick={() => {
         setSelectedAlert(alert)
         markAsRead(alert.id)
@@ -442,7 +439,7 @@ export function AlertsTab() {
 
       <OpenedAlert
         alert={selectedAlert}
-        out={selectedAlert && outOf(selectedAlert)}
+        out={out}
         isCurrent={selectedAlert !== null && isCurrentAlert(selectedAlert, openedAt)}
         onClose={() => {
           setSelectedAlert(null)

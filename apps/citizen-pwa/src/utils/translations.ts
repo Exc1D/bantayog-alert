@@ -563,6 +563,9 @@ const EN = {
   'help.callTitle': 'More numbers in {town}',
   'help.call': 'Call {name}',
   'alerts.overStill': 'This one is over, but another is not: {title}. Do not go home yet.',
+  'alerts.overUnsaid':
+    'This one is over, but nobody has said you can go home yet. Ask your barangay.',
+  'home.now.noAllClear': '{title}. No all-clear yet.',
   'alerts.overBadge': 'Over',
   'alerts.until': 'Until {when}',
   'alerts.old': 'Old',
@@ -1390,6 +1393,9 @@ const FIL: Record<MessageKey, string> = {
   'help.callTitle': 'Iba pang numero sa {town}',
   'help.call': 'Tawagan ang {name}',
   'alerts.overStill': 'Tapos na ito, pero may bisa pa ang isa: {title}. Huwag munang umuwi.',
+  'alerts.overUnsaid':
+    'Tapos na ito, pero wala pang nagsasabing puwede nang umuwi. Magtanong sa barangay.',
+  'home.now.noAllClear': '{title}. Wala pang pahintulot na umuwi.',
   'alerts.overBadge': 'Tapos na',
   'alerts.until': 'Hanggang {when}',
   'alerts.old': 'Luma na',

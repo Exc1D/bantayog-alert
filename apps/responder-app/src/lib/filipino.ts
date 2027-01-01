@@ -318,9 +318,11 @@ export const FILIPINO = {
   '{name} is full now.': 'Puno na ang {name}.',
   '{name} is not open now.': 'Hindi na bukas ang {name}.',
   'Go to {name}.': 'Pumunta sa {name}.',
+  '{name} was open {ago}. Call first.': 'Bukas ang {name} {ago}. Tumawag muna.',
   'No other place is open. Call the office.': 'Wala nang ibang bukas. Tawagan ang opisina.',
   'For {towns}': 'Para sa {towns}',
   'For the whole province': 'Para sa buong probinsya',
+  'None were confirmed then.': 'Walang nakumpirma noon.',
   'Saved {ago}. There may be newer ones.': 'Na-save {ago}. Baka may mas bago na.',
   'Its end time has passed. The office has not said that it is over.':
     'Lampas na sa oras ng pagtatapos. Hindi pa sinasabi ng opisina na tapos na ito.',

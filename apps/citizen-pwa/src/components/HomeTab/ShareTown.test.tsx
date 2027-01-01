@@ -23,7 +23,7 @@ function show(status: TownStatus, checkedAt: number | null = CHECKED_AT) {
   )
 }
 
-const quiet: TownStatus = { kind: 'quiet', alertElsewhere: null }
+const quiet: TownStatus = { kind: 'quiet', alertElsewhere: null, noAllClear: null }
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -67,7 +67,7 @@ describe('ShareTown', () => {
 
   it('mentions an alert in the next town', async () => {
     drawTownCard.mockResolvedValue(undefined)
-    show({ kind: 'quiet', alertElsewhere: { title: 'Signal No. 3 over Basud' } as never })
+    show({ ...quiet, alertElsewhere: { title: 'Signal No. 3 over Basud' } as never })
     fireEvent.click(screen.getByRole('button', { name: 'Share this' }))
     await waitFor(() => {
       expect(shareText.mock.calls[0]?.[0]).toContain(

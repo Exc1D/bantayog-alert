@@ -7,7 +7,7 @@ import {
   type TownNumber,
 } from '@bantayog/shared-validators'
 import { ButtonLink } from '../components/ui'
-import { goTo } from '../data/going-to'
+import { goTo, isOldWord } from '../data/going-to'
 import type { Place } from '../hooks/useMyPlace'
 import { useNow } from '../hooks/useNow'
 import type { TownHelp as Help } from '../hooks/useTownHelp'
@@ -23,9 +23,6 @@ const STATE: Record<ShelterState, Words> = {
   full: 'Full. Choose another one.',
   ready: 'Not open. Ask the office first.',
 }
-
-/** After that nobody should drive there on the word of the office alone. */
-const OLD_MS = 12 * 3_600_000
 
 /** What is open moves up only when the page opens again: never under a thumb that comes down. */
 function useSameOrder(shelters: Shelter[]): Shelter[] {
@@ -101,7 +98,7 @@ function factsOf({
 function ShelterCard({ townId, shelter, here, now }: CardProps) {
   const { id, name, state, note, updatedAt } = shelter
   const isOpen = state === 'open'
-  const isOld = isOpen && now - updatedAt > OLD_MS
+  const isOld = isOpen && isOldWord(shelter, now)
   const url = isOpen && wayTo(shelter)
   return (
     <li className={styles.item} data-route={url ? '' : undefined}>

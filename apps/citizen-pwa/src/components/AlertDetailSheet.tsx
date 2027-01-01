@@ -89,7 +89,7 @@ export function AlertDetailSheet({
 
           {/* Title */}
           <h2 className="mb-3 mt-0 font-display text-[1.625rem] font-extrabold leading-[1.1] text-surface-900">
-            <AlertTitle alert={alert} townId={townId} />
+            <AlertTitle alert={alert} isCurrent={isCurrent} townId={townId} />
           </h2>
           <HighGroundFirst alert={alert} out={out} />
 
@@ -118,7 +118,7 @@ export function AlertDetailSheet({
           {/* Body */}
           {alert.overNote === undefined ? null : (
             <p className="m-0 mb-4 whitespace-pre-wrap rounded-2xl bg-surface-100 p-4 text-[1.0625rem] font-bold leading-relaxed text-surface-900">
-              <OverWords alert={alert} out={out} />
+              <OverWords alert={alert} />
             </p>
           )}
           <div>

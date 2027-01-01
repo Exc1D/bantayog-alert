@@ -33,7 +33,7 @@ function skyFor(status: TownStatus, now: number): Sky {
     return status.isEmergency ? 'emergency' : 'active'
   }
   if (status.kind === 'active') return 'active'
-  if (status.kind === 'quiet' && status.alertElsewhere) return 'active'
+  if (status.kind === 'quiet' && !isCalmStatus(status)) return 'active'
   // Until we know, the sky does not play either.
   if (status.kind === 'unknown' || status.kind === 'checking') return 'fog'
   return skyForHour(new Date(now).getHours())
@@ -71,7 +71,7 @@ export function Eyebrow({ status, now }: { status: TownStatus; now: number }) {
   const { t } = useLanguage()
   const isOffline = useIsOffline()
   if (status.kind === 'quiet') {
-    if (status.alertElsewhere) return null
+    if (!isCalmStatus(status)) return null
     return <p className="m-0 text-sm font-bold text-brand-600">{t(greetingKey(now))}!</p>
   }
   if (status.kind !== 'alert') return null

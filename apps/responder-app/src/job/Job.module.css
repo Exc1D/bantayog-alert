@@ -247,12 +247,12 @@
 /* The word that has to be found in a panic, also by somebody who does not see red. */
 .hold > span {
   display: grid;
-  font-size: 0.9375rem;
+  font-size: min(0.9375rem, 7vw);
   line-height: 1.15;
 }
 
 .hold strong {
-  font-size: 1.625rem;
+  font-size: min(1.625rem, 11.5vw);
   letter-spacing: 0.02em;
   line-height: 1;
 }
@@ -641,4 +641,36 @@
   font-size: min(1.5rem, 7vw);
   font-weight: 700;
   pointer-events: none;
+}
+
+/* They read it once. The words scroll before the SOS, the address or its own buttons go. */
+.whole > .closed {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 42dvh;
+  padding: 10px 16px;
+  border-bottom: 2px solid var(--warn);
+  background: var(--warn-tint);
+}
+
+.closed p {
+  min-height: 1.3em;
+  margin: 0;
+  overflow-y: auto;
+  font-size: min(1.125rem, 6vw);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.closed .two {
+  flex: none;
+  gap: 12px;
+}
+
+@media (max-height: 44em) {
+  .whole > .closed ~ * .body {
+    min-height: 64px;
+  }
 }

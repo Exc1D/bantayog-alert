@@ -275,6 +275,31 @@ describe('AlertsTab', () => {
     expect(screen.getByRole('dialog')).not.toHaveTextContent('You can go home')
   })
 
+  describe('an order to leave that only ran out of time', () => {
+    const ranOut = { ...order, publishedAt: Date.now() - 7_200_000, endsAt: Date.now() - 1 }
+    const flood = { ...surge, title: 'Flood', kind: 'flood', overNote: 'You can go home.' }
+
+    it('is no all-clear', () => {
+      mockAlerts.mockReturnValue({ alerts: [flood, ranOut], loading: false })
+      setHomeTown('daet')
+      render(<AlertsTab />, { wrapper: MemoryRouter })
+      expect(screen.queryByText(/You can go home/)).not.toBeInTheDocument()
+      expect(screen.getByText(/nobody has said you can go home yet/)).toBeInTheDocument()
+      expect(screen.queryByText(/Leave now/)).not.toBeInTheDocument()
+      expect(screen.getByText('Evacuation order. No all-clear yet.')).toBeInTheDocument()
+      expect(document.querySelector('header')).toHaveAttribute('data-calm', 'false')
+    })
+
+    it('is settled once an official ends a later order', () => {
+      const ended = { ...order, id: 'l', overNote: 'You can go home.', endsAt: Date.now() }
+      mockAlerts.mockReturnValue({ alerts: [ended, ranOut], loading: false })
+      setHomeTown('daet')
+      render(<AlertsTab />, { wrapper: MemoryRouter })
+      expect(screen.getByText(/You can go home/)).toBeInTheDocument()
+      expect(screen.queryByText(/No all-clear yet/)).not.toBeInTheDocument()
+    })
+  })
+
   it('keeps the sky and the words calm when only the next town has to leave', () => {
     mockAlerts.mockReturnValue({ alerts: [order], loading: false })
     setHomeTown('basud')

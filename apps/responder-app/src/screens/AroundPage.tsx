@@ -92,6 +92,18 @@ export function AroundPage() {
 
 type Seen = PublicFeedItem & { km: number | null }
 
+/** Without a line: what this phone kept, and that nothing in the list is no gap in it. */
+function Before({ savedAt, hadNone, now }: { savedAt: number; hadNone: boolean; now: number }) {
+  return (
+    <>
+      <p className={styles.soft}>
+        {t('Saved {ago}. There may be newer ones.', { ago: ago(savedAt, now) })}
+      </p>
+      {hadNone && <p className={styles.text}>{t('None were confirmed then.')}</p>}
+    </>
+  )
+}
+
 /** What the office said before, when there is no line now. Nothing heard is not "none". */
 function Confirmed({ feed, seen }: { feed: ReturnType<typeof usePublicFeed>; seen: Seen[] }) {
   const { error, loading, savedAt, isUnknown } = feed
@@ -99,11 +111,7 @@ function Confirmed({ feed, seen }: { feed: ReturnType<typeof usePublicFeed>; see
   return (
     <>
       <h2>{t('Confirmed emergencies')}</h2>
-      {savedAt !== null && (
-        <p className={styles.soft}>
-          {t('Saved {ago}. There may be newer ones.', { ago: ago(savedAt, now) })}
-        </p>
-      )}
+      {savedAt !== null && <Before savedAt={savedAt} hadNone={seen.length === 0} now={now} />}
       {error !== null && (
         <Notice tone="warn" icon={CloudOff} role="alert">
           {t('These could not be loaded.')}
