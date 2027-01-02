@@ -1,14 +1,27 @@
 import { expect, it } from 'vitest'
-import { warningDetails, warningLines } from './warning-details'
+import { warningDetails, warningHeadline, warningLines } from './warning-details'
 
 const at = (text: string) => new Date(`${text}+08:00`).getTime()
 const lines = (data: Record<string, unknown>, language: 'en' | 'fil' = 'en') =>
   warningLines(warningDetails(data), language)
 
 it('says for which barangays an order is, in both languages', () => {
-  const data = { affectedBarangayIds: ['Lag-on', 'Bagasbas'] }
-  expect(lines(data)).toEqual({ where: 'Only in Lag-on, Bagasbas' })
-  expect(lines(data, 'fil')).toEqual({ where: 'Sa Lag-on, Bagasbas lang' })
+  const two = { barangays: ['Lag-on', 'Bagasbas'] }
+  expect(warningHeadline('Evacuation order. Leave now', two, 'en')).toBe(
+    'Evacuation order. Leave now: only Lag-on, Bagasbas',
+  )
+  expect(warningHeadline('Babala sa baha', two, 'fil')).toMatch(/: sa Lag-on, Bagasbas lang$/)
+  expect(warningHeadline('Flood warning', { barangays: [] }, 'en')).toBe('Flood warning')
+  expect(lines({ affectedBarangayIds: two.barangays })).toEqual({})
+})
+
+it('counts them in the title when they are many, and names them under it', () => {
+  const affectedBarangayIds = ['A', 'B', 'C', 'D']
+  const many = { barangays: affectedBarangayIds }
+  expect(warningHeadline('Flood warning', many, 'en')).toBe('Flood warning: only 4 barangays')
+  expect(warningHeadline('Babala sa baha', many, 'fil')).toMatch(/: 4 barangay lang$/)
+  expect(lines({ affectedBarangayIds })).toEqual({ where: 'Only in A, B, C, D' })
+  expect(lines({ affectedBarangayIds }, 'fil')).toEqual({ where: 'Sa A, B, C, D lang' })
 })
 
 it('says which road is closed, and until when', () => {

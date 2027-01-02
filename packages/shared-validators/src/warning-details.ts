@@ -67,7 +67,30 @@ function whenLine({ startsAt, endsAt }: WarningDetails, isEnglish: boolean): str
   return `${from} ${full(startsAt)} ${until} ${isOneDay ? format(endsAt, HOUR) : full(endsAt)}`
 }
 
-/** The lines under a warning's title. A line that has nothing to say is not there. */
+/** More than these do not fit in a title. Then it says how many, and a line names them. */
+const MOST_NAMED = 3
+
+/**
+ * "Flood warning: only Lag-on, Bagasbas". In the title, because a small line under
+ * "Leave now" is read after people have left.
+ */
+export function warningHeadline(
+  name: string,
+  { barangays }: Pick<WarningDetails, 'barangays'>,
+  language: Language,
+): string {
+  if (barangays.length === 0) return name
+  const names = barangays.join(', ')
+  const number = `${String(barangays.length)} barangay`
+  const isMany = barangays.length > MOST_NAMED
+  if (language === 'en') return `${name}: only ${isMany ? `${number}s` : names}`
+  return `${name}: ${isMany ? number : `sa ${names}`} lang`
+}
+
+/**
+ * The lines under a warning's title. A line that has nothing to say, or only what
+ * the title says already, is not there.
+ */
 export function warningLines(
   details: WarningDetails,
   language: Language,
@@ -75,7 +98,7 @@ export function warningLines(
   const isEnglish = language === 'en'
   const { barangays, road, sectors } = details
   const only =
-    barangays.length > 0 &&
+    barangays.length > MOST_NAMED &&
     `${isEnglish ? 'Only in' : 'Sa'} ${barangays.join(', ')}${isEnglish ? '' : ' lang'}`
   const where = [road, only].filter(Boolean).join('. ')
   const when = whenLine(details, isEnglish)

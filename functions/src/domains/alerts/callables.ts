@@ -7,6 +7,7 @@ import {
   CAMARINES_NORTE_MUNICIPALITIES,
   WARNING_KINDS,
   warningDetails,
+  warningHeadline,
   warningName,
 } from '@bantayog/shared-validators'
 import { requireAuth, requireMfaAuth } from '../shared/https-error.js'
@@ -41,9 +42,7 @@ const declareAlertInputSchema = z.object({
   roadName: z.string().trim().min(1).max(200).optional(),
 })
 
-const MOST_NAMED = 3
-
-/** "Flood warning: Lag-on, Daet". Every phone rings, so it must say at once who it is for. */
+/** "Flood warning: only Lag-on (Daet)". Every phone rings, so it must say at once who it is for. */
 export function warningTitle(
   hazardType: string,
   townIds: string[],
@@ -52,12 +51,11 @@ export function warningTitle(
   const towns = CAMARINES_NORTE_MUNICIPALITIES.filter(({ id }) => townIds.includes(id))
   const isEverywhere = towns.length === CAMARINES_NORTE_MUNICIPALITIES.length
   const town = isEverywhere ? 'Camarines Norte' : towns.map(({ label }) => label).join(', ')
-  const { barangays, road } = warningDetails(data)
-  // A phone shows one or two lines. The app names them all.
-  const named =
-    barangays.length > MOST_NAMED ? [`${String(barangays.length)} barangays`] : barangays
-  const where = [...(road ? [road] : []), ...named, town || townIds.join(', ')].join(', ')
-  return `${warningName(hazardType, 'en')}: ${where}`
+  const details = warningDetails(data)
+  const where = [...(details.road ? [details.road] : []), town || townIds.join(', ')].join(', ')
+  const headline = warningHeadline(warningName(hazardType, 'en'), details, 'en')
+  // "Lag-on, Daet" reads like both.
+  return details.barangays.length > 0 ? `${headline} (${where})` : `${headline}: ${where}`
 }
 
 /** Best effort: the warning is in the app already, also when no phone rings. */

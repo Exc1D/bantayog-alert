@@ -1,4 +1,10 @@
-import { warningDetails, warningLines, type WarningDetails } from '@bantayog/shared-validators'
+import {
+  warningDetails,
+  warningHeadline,
+  warningLines,
+  warningName,
+  type WarningDetails,
+} from '@bantayog/shared-validators'
 import { toMillis } from './incidents'
 import { TOWNS, townName } from './scope'
 
@@ -37,6 +43,10 @@ export function toWarning(id: string, data: Record<string, unknown>): Warning {
     shown: data.visibility === 'public',
   }
 }
+
+/** Word for word the title on every phone. */
+export const headlineOf = (hazard: string, details: WarningDetails) =>
+  warningHeadline(warningName(hazard, 'en'), details, 'en')
 
 /** Word for word what stands under the title on every phone. */
 export function factsOf(details: WarningDetails): string[] {

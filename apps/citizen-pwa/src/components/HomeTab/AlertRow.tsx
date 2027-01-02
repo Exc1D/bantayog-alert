@@ -30,6 +30,23 @@ export const AlertElsewhere = ({ alert }: { alert: AlertDoc }) => (
   <AlertRow title={titleElsewhere(alert)} place={townsOf(alert)} />
 )
 
+/** As many as fit above the buttons for a report. The bell has all of them. */
+const MOST_OTHERS = 3
+
+/** What else holds in this town. The one on top may be for another barangay than theirs. */
+export function OtherAlerts({ alerts, place }: { alerts: AlertDoc[]; place: string }) {
+  if (alerts.length === 0) return null
+  return (
+    <ul className="m-0 mt-3 grid list-none gap-0.5 overflow-hidden rounded-2xl p-0">
+      {alerts.slice(0, MOST_OTHERS).map((alert) => (
+        <li key={alert.id}>
+          <AlertRow title={alert.title} place={place || undefined} />
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 /** What officials say about this town, or else about the next one. */
 export function WatchRow({ watch, town }: { watch: TownWatch; town: string | undefined }) {
   const { t } = useLanguage()

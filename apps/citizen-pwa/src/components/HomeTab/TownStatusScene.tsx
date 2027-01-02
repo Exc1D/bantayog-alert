@@ -15,7 +15,7 @@ import { TownSelect } from '../TownSelect.js'
 import { Bantay, type BantayMood } from '@bantayog/shared-ui/bantay'
 import { Backpack } from './Backpack.js'
 import type { TownGift } from './daily-questions.js'
-import { AlertElsewhere } from './AlertRow.js'
+import { AlertElsewhere, OtherAlerts } from './AlertRow.js'
 import { ShareTown } from './ShareTown.js'
 import { LivePins } from './LivePins.js'
 import { GO_BAG_ITEMS, GO_BAG_SECTION_ID, type GoBag } from './go-bag.js'
@@ -239,6 +239,7 @@ function StatusBubble({
       ) : (
         <StatusAction status={status} place={place} hasBag={hasBag} />
       )}
+      {status.kind === 'alert' ? <OtherAlerts alerts={status.others} place={place} /> : null}
       {'alertElsewhere' in status && status.alertElsewhere ? (
         <div className="mt-3 overflow-hidden rounded-2xl">
           <AlertElsewhere alert={status.alertElsewhere} />

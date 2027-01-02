@@ -14,10 +14,10 @@ import {
   HAZARD_TYPE_LABELS,
   SECTOR_LABELS,
 } from '../lib/declare-alert-options'
-import { isEmergencyWarning, warningDetails, warningName } from '@bantayog/shared-validators'
+import { isEmergencyWarning, warningDetails } from '@bantayog/shared-validators'
 import { useLive } from '../data/LiveData'
 import { TOWNS, townName } from '../lib/scope'
-import { factsOf, townsLine } from '../lib/warnings'
+import { factsOf, headlineOf, townsLine, type Warning } from '../lib/warnings'
 import { callables } from '../services/callables'
 import { Button, Dialog, DialogButtons, Field, TextArea, Tick } from '../ui/ui'
 import { useAction } from '../ui/Notices'
@@ -106,18 +106,22 @@ function KindSelect({ value, onChange }: { value: string; onChange: (value: stri
 }
 
 /** Word for word what every phone shows. */
-function Preview({ values }: { values: DeclareAlertPayloadInput }) {
-  const facts = factsOf(warningDetails({ ...buildDeclareAlertPayload(values) }))
+export function Preview({
+  hazard,
+  townIds,
+  details,
+  message,
+}: Pick<Warning, 'hazard' | 'townIds' | 'details' | 'message'>) {
   return (
     <div className="rounded-xl border border-stop bg-stop/15 p-4">
-      <p className="text-[18px] font-bold">{warningName(values.hazardType, 'en')}</p>
-      <p className="text-[14px] text-soft">{townsLine([...values.selectedMunicipalityIds])}</p>
-      {facts.map((fact) => (
+      <p className="text-[18px] font-bold">{headlineOf(hazard, details)}</p>
+      <p className="text-[14px] text-soft">{townsLine(townIds)}</p>
+      {factsOf(details).map((fact) => (
         <p key={fact} className="mt-1 font-semibold">
           {fact}
         </p>
       ))}
-      <p className="mt-2 whitespace-pre-wrap text-[17px]">{values.message.trim()}</p>
+      <p className="mt-2 whitespace-pre-wrap text-[17px]">{message.trim()}</p>
     </div>
   )
 }
@@ -312,7 +316,12 @@ function ReadDialog({
   }
   return (
     <Dialog title="Read it once more" onClose={onLeave}>
-      <Preview values={values} />
+      <Preview
+        hazard={values.hazardType}
+        townIds={[...values.selectedMunicipalityIds]}
+        details={warningDetails({ ...buildDeclareAlertPayload(values) })}
+        message={values.message}
+      />
       <p className="mt-3 text-[14px] text-soft">
         It appears in the citizens’ app at once, and phones with alerts turned on get a message. You
         can change it or end it later, but not unsend it.

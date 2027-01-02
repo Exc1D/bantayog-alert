@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { warningLines, warningName } from '@bantayog/shared-validators'
+import { warningHeadline, warningLines, warningName } from '@bantayog/shared-validators'
 import { subscribeAlerts, type ReadAlert } from '../services/firebase-web/firestore.js'
 import { db, hasFirebaseConfig } from '../services/firebase.js'
 import type { AlertDoc } from '@bantayog/shared-types'
@@ -53,7 +53,11 @@ export function useAlerts(): {
         const facts = [where, alert.overNote === undefined ? when : undefined, who]
         return {
           ...alert,
-          title: alert.title || warningName(alert.kind ?? 'other', language),
+          title: warningHeadline(
+            alert.title || warningName(alert.kind ?? 'other', language),
+            details,
+            language,
+          ),
           facts: facts.filter((one) => one !== undefined),
         }
       }),

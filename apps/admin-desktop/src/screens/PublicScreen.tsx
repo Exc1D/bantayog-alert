@@ -11,7 +11,7 @@ import { useNow } from '../data/useNow'
 import { useMyTowns } from '../data/useMyTowns'
 import type { Incident } from '../lib/incidents'
 import { townName } from '../lib/scope'
-import { factsOf, toWarning, townsLine, type Warning } from '../lib/warnings'
+import { factsOf, headlineOf, toWarning, townsLine, type Warning } from '../lib/warnings'
 import { ago, placeLine, typeName } from '../lib/words'
 import { Button, Dialog, DialogButtons, Page, Tag, TextArea } from '../ui/ui'
 import { Nothing } from './Nothing'
@@ -163,7 +163,7 @@ function Warnings({ items, ready }: { items: Warning[]; ready: boolean }) {
         {sorted.map((warning) => (
           <Item
             key={warning.id}
-            title={typeName(warning.hazard)}
+            title={headlineOf(warning.hazard, warning.details)}
             meta={`${townsLine(warning.townIds)} · ${warning.details.changedAt === undefined ? 'sent' : 'changed'} ${ago(warning.sentAt, now)}`}
             body={warning.message}
             facts={factsOf(warning.details)}

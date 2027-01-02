@@ -45,8 +45,12 @@ it('says for which barangays and until when, but no end time once it is over', (
   act(() => {
     sent.tell([alert, { ...alert, id: 'b', overNote: 'Go home' }])
   })
+  expect(result.current.alerts.map(({ title }) => title)).toEqual([
+    'Official warning: only Lag-on',
+    'Official warning: only Lag-on',
+  ])
   expect(result.current.alerts.map(({ facts }) => facts)).toEqual([
-    ['Only in Lag-on', 'Until Sun, Jan 3, 6:00 PM'],
-    ['Only in Lag-on'],
+    ['Until Sun, Jan 3, 6:00 PM'],
+    [],
   ])
 })

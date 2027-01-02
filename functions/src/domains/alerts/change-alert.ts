@@ -25,6 +25,8 @@ const schema = z
     message: z.string().trim().min(1).max(500),
     /** Names. Empty: the whole town. */
     barangays: z.array(z.string().min(1).max(100)).max(100),
+    /** Null: it began when it was sent. */
+    startsAt: z.number().int().nullable(),
     /** Null: nobody knows yet when it ends. */
     endsAt: z.number().int().nullable(),
     /** Ring the phones and show it as new. Not for a spelling mistake. */
@@ -58,8 +60,26 @@ function refuseWarning(data: DocumentData, { actor, seenAt }: Deps): void {
   }
 }
 
-function refuseChange(data: DocumentData, { endsAt, barangays, now }: Deps): void {
-  if (endsAt !== null && endsAt <= now.toMillis()) throw precondition('It must end later than now')
+const sameNames = (a: string[], b: string[]) => [...a].sort().join('|') === [...b].sort().join('|')
+
+/** Another place or another time. Somebody new is in danger, or nobody is any more. */
+function isForOthers(data: DocumentData, { barangays, startsAt, endsAt }: Deps): boolean {
+  const before = warningDetails(data)
+  return (
+    !sameNames(before.barangays, barangays) ||
+    (before.startsAt ?? null) !== startsAt ||
+    (before.endsAt ?? null) !== endsAt
+  )
+}
+
+function refuseChange(data: DocumentData, deps: Deps): void {
+  const { startsAt, endsAt, barangays, tellAgain, now } = deps
+  if (endsAt !== null && endsAt <= Math.max(now.toMillis(), startsAt ?? 0)) {
+    throw precondition('It must end later than now, and after it starts')
+  }
+  if (!tellAgain && isForOthers(data, deps)) {
+    throw precondition('The place or the time changes, so people must be told')
+  }
   // Barangay names repeat between towns.
   if (barangays.length > 0 && townsOf(data).length !== 1) {
     throw precondition('It is for several towns')
@@ -68,7 +88,8 @@ function refuseChange(data: DocumentData, { endsAt, barangays, now }: Deps): voi
 
 /** Who changed what, with the words from before. */
 function writeDown(tx: Transaction, db: Firestore, data: DocumentData, deps: Deps): void {
-  const { alertId, message, barangays, endsAt, tellAgain, actor, now } = deps
+  const { alertId, message, barangays, startsAt, endsAt, tellAgain, actor, now } = deps
+  const was = warningDetails(data)
   const ref = db.collection('audit_events').doc()
   const towns = townsOf(data)
   tx.set(ref, {
@@ -76,10 +97,11 @@ function writeDown(tx: Transaction, db: Firestore, data: DocumentData, deps: Dep
     ...(towns.length === 1 && { municipalityId: towns[0] }),
     before: {
       message: String(data.message),
-      barangays: warningDetails(data).barangays,
-      endsAt: warningDetails(data).endsAt ?? null,
+      barangays: was.barangays,
+      startsAt: was.startsAt ?? null,
+      endsAt: was.endsAt ?? null,
     },
-    after: { message, barangays, endsAt },
+    after: { message, barangays, startsAt, endsAt },
     ...{ actor: actor.uid, actorRole: actor.claims.role ?? 'unknown' },
     ...{ at: now.toMillis(), schemaVersion: 1 },
   })
@@ -90,7 +112,7 @@ function writeDown(tx: Transaction, db: Firestore, data: DocumentData, deps: Dep
  * new one would first tell every phone that it is over, while it is not.
  */
 export async function changeAlertCore(db: Firestore, deps: Deps): Promise<{ alertId: string }> {
-  const { alertId, message, barangays, endsAt, tellAgain, now } = deps
+  const { alertId, message, barangays, startsAt, endsAt, tellAgain, now } = deps
   const at = now.toMillis()
   const ref = db.collection('alerts').doc(alertId)
   return onceForAdmin(db, 'changeAlert', deps, async () => {
@@ -102,6 +124,7 @@ export async function changeAlertCore(db: Firestore, deps: Deps): Promise<{ aler
       tx.update(ref, {
         message,
         affectedBarangayIds: barangays.length > 0 ? barangays : FieldValue.delete(),
+        effectiveFrom: startsAt ?? FieldValue.delete(),
         effectiveUntil: endsAt ?? FieldValue.delete(),
         updatedAt: at,
         // Every app puts the newest first. `declaredAt` still says when it began.

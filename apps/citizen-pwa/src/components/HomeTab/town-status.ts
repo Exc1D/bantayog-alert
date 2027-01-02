@@ -53,8 +53,17 @@ export type TownStatus =
       isStale: boolean
       alertElsewhere: AlertDoc | null
     }
-  /** `signal`: the PAGASA wind signal this alert names, if it names one. */
-  | { kind: 'alert'; alert: AlertDoc; isEmergency: boolean; signal: SignalLevel | null }
+  /**
+   * `signal`: the PAGASA wind signal this alert names, if it names one. `others` hold here
+   * too: the one that leads may be for another barangay than theirs.
+   */
+  | {
+      kind: 'alert'
+      alert: AlertDoc
+      others: AlertDoc[]
+      isEmergency: boolean
+      signal: SignalLevel | null
+    }
 
 /** Alerts are never taken down, so one without an end time stops leading after a day. */
 export function isCurrentAlert(alert: AlertDoc, now: number): boolean {
@@ -216,6 +225,12 @@ export function getTownStatus(input: TownStatusInput): TownStatus {
     return {
       kind: 'alert',
       alert,
+      others: input.alerts
+        .filter(
+          (one) =>
+            one.id !== alert.id && isCurrentAlert(one, input.now) && coversTown(one, input.townId),
+        )
+        .sort(byUrgency),
       isEmergency: isEmergencyAlert(alert),
       signal: signalOf(alert),
     }

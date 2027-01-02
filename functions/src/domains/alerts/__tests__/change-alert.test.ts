@@ -26,7 +26,8 @@ const seed = (more: Record<string, unknown> = {}) =>
 type Change = Parameters<typeof changeAlertCore>[1]
 const change = (more: Partial<Change> = {}) =>
   changeAlertCore(db, {
-    ...{ alertId: 'a1', message: 'Leave now.', barangays: ['Lag-on'], endsAt: LATER },
+    ...{ alertId: 'a1', message: 'Leave now.', barangays: ['Lag-on'] },
+    ...{ startsAt: null, endsAt: LATER },
     ...{ tellAgain: true, seenAt: SENT, idempotencyKey: randomUUID() },
     ...{ actor: daet, now: Timestamp.fromMillis(NOW) },
     ...more,
@@ -56,30 +57,40 @@ describe('changing a warning', () => {
     expect(send).toHaveBeenCalledTimes(1)
     expect(send).toHaveBeenCalledWith(
       expect.objectContaining({
-        notification: { title: 'Changed. Flood warning: Lag-on, Daet', body: 'Leave now.' },
+        notification: { title: 'Changed. Flood warning: only Lag-on (Daet)', body: 'Leave now.' },
       }),
     )
     const logs = await db.collection('audit_events').get()
     expect(logs.docs.map((doc) => doc.data())).toEqual([
       expect.objectContaining({
         ...{ eventType: 'warning_changed', actor: 'dina', municipalityId: 'daet' },
-        before: { message: 'Go up.', barangays: [], endsAt: NOW + 1 },
+        before: { message: 'Go up.', barangays: [], startsAt: null, endsAt: NOW + 1 },
       }),
     ])
   })
 
   it('corrects a spelling mistake without waking anybody', async () => {
     await seed({ affectedBarangayIds: ['Lag-on'] })
-    await change({ tellAgain: false, barangays: [], endsAt: null })
+    await change({ tellAgain: false, endsAt: NOW + 1 })
     const after = await read()
     expect(after).toMatchObject({ message: 'Leave now.', publishedAt: SENT })
     expect(after).not.toHaveProperty('changedAt')
-    expect(after).not.toHaveProperty('effectiveUntil')
-    expect(after).not.toHaveProperty('affectedBarangayIds')
     expect(send).not.toHaveBeenCalled()
   })
 
+  it('can be for the whole town again, without an end', async () => {
+    await seed({ affectedBarangayIds: ['Lag-on'], effectiveFrom: SENT })
+    await change({ barangays: [], endsAt: null })
+    const after = await read()
+    for (const gone of ['affectedBarangayIds', 'effectiveFrom', 'effectiveUntil']) {
+      expect(after).not.toHaveProperty(gone)
+    }
+  })
+
   it.each([
+    ['a whole town that nobody is told about', {}, { tellAgain: false, barangays: ['Lag-on'] }],
+    ['another end that nobody is told about', {}, { tellAgain: false, barangays: [] }],
+    ['an end before the start', {}, { startsAt: LATER + 1 }],
     ['one that somebody else just changed', { updatedAt: SENT + 1 }, {}],
     [
       'one for several towns, which is the province’s',

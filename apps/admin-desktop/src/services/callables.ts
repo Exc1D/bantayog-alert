@@ -59,6 +59,8 @@ export interface WarningChange {
   /** Empty: the whole town. */
   barangays: string[]
   /** Null: nobody knows yet. */
+  /** Null: from the moment it was sent. */
+  startsAt: number | null
   endsAt: number | null
   tellAgain: boolean
   seenAt: number

@@ -1,5 +1,11 @@
 import { collection, limit, orderBy, query, where } from 'firebase/firestore'
-import { warningDetails, warningLines, type WarningDetails } from '@bantayog/shared-validators'
+import {
+  warningDetails,
+  warningHeadline,
+  warningLines,
+  warningName,
+  type WarningDetails,
+} from '@bantayog/shared-validators'
 import { db } from '../app/firebase'
 import { useLiveList } from '../lib/live-list'
 import { currentLanguage } from '../lib/language'
@@ -25,6 +31,14 @@ export interface OfficialAlertItem {
 export const isFor = (alert: OfficialAlertItem, townId: string | undefined) =>
   alert.affectedMunicipalityIds.length === 0 ||
   (townId !== undefined && alert.affectedMunicipalityIds.includes(townId))
+
+/** What it is, and for which barangays when it is not for the whole town. */
+export const headlineOf = ({ hazardType, details }: OfficialAlertItem) =>
+  warningHeadline(
+    warningName(hazardType, currentLanguage()),
+    details ?? { barangays: [] },
+    currentLanguage(),
+  )
 
 /** For which barangays or road, until when, for whom. */
 export function factsOf({ details, overNote }: OfficialAlertItem): string[] {
