@@ -9,6 +9,7 @@ import type { MessageKey } from '../../utils/translations.js'
 const WHY: Record<StopReason, MessageKey> = {
   untrue: 'feed.stopped.untrue',
   hurtful: 'feed.stopped.hurtful',
+  private: 'feed.stopped.private',
   unrelated: 'feed.stopped.unrelated',
 }
 

@@ -100,6 +100,9 @@ function useSosWords() {
   }
 }
 
+const seenLine = ({ sosSeen }: Team) =>
+  sosSeen ? 'An office has seen it.' : 'Nobody has seen it yet.'
+
 const ON_RED = 'min-h-11 rounded-lg border-2 border-white px-4 font-bold'
 
 /**
@@ -130,7 +133,10 @@ export function SosBar() {
         >
           <Siren size={24} className="shrink-0" aria-hidden="true" />
           <p className="min-w-0 flex-1 basis-56 text-[17px] font-bold">
-            SOS: {nameOf(first)} is in danger. <span className="font-medium">{lineOf(first)}</span>
+            SOS: {nameOf(first)} is in danger.{' '}
+            <span className="font-medium">
+              {lineOf(first)} {seenLine(first)}
+            </span>
           </p>
           <div className="flex w-full flex-wrap gap-2 sm:w-auto">
             {open.length > 1 && (
@@ -175,7 +181,7 @@ export function SosBar() {
             title={count(open.length, 'responder is in danger', 'responders are in danger')}
             rows={open.map((team) => ({
               ...{ key: team.dispatchId, name: nameOf(team), line: lineOf(team) },
-              about: team,
+              ...{ state: seenLine(team), about: team },
             }))}
             onAnswer={answer}
             onClose={() => {

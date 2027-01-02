@@ -26,12 +26,12 @@ export function verdictOf(value: unknown): Verdict | undefined {
 }
 
 /** Why somebody may not post for a while. They are told, so it has to be one of these. */
-export const STOP_REASONS = ['untrue', 'hurtful', 'unrelated'] as const
+export const STOP_REASONS = ['untrue', 'hurtful', 'private', 'unrelated'] as const
 export type StopReason = (typeof STOP_REASONS)[number]
 
 /** What a citizen says is wrong with a post. */
-export const FLAG_REASONS = ['untrue', 'hurtful', 'private', 'unrelated'] as const
-export type FlagReason = (typeof FLAG_REASONS)[number]
+export const FLAG_REASONS = STOP_REASONS
+export type FlagReason = StopReason
 export type FlagCounts = Partial<Record<FlagReason, number>>
 
 /** How many said what. A flag of an older app has no reason and is not in here. */

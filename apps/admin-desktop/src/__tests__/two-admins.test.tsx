@@ -248,17 +248,27 @@ it('keeps one bar when many press SOS: whoever nobody has seen comes first', asy
   const sosOf = (responderUid: string, sosAt: number, change = {}) =>
     team({ dispatchId: `d-${responderUid}`, responderUid, sosAt, ...change })
   known = { sos: [sosOf('ana', 1, { sosSeen: true }), sosOf('ben', 9), sosOf('cel', 5)] }
-  render(page(<SosBar />))
+  const { rerender } = render(page(<SosBar />))
   expect(screen.getAllByRole('alert')).toHaveLength(1)
   expect(screen.getByRole('alert')).toHaveTextContent('SOS: Responder cel is in danger')
   vi.mocked(office.seeSos).mockClear()
   await user.click(screen.getByRole('button', { name: '2 more in danger' }))
   const rows = within(screen.getByRole('dialog', { name: '3 responders are in danger' }))
-  expect(rows.getAllByRole('listitem').map((row) => row.textContent)).toEqual([
-    expect.stringContaining('Responder cel'),
-    expect.stringContaining('Responder ben'),
-    expect.stringContaining('Responder ana'),
-  ])
+  const listed = () =>
+    rows.getAllByRole('listitem').map((row) => /Responder (\w{3})/.exec(row.textContent)?.[1])
+  expect(listed()).toEqual(['cel', 'ben', 'ana'])
+  expect(rows.getAllByText('Nobody has seen it yet.')).toHaveLength(2)
+  // Another office answers one, and one more presses. No name moves under the finger.
+  known = {
+    sos: [
+      ...[sosOf('dan', 2), sosOf('ana', 1, { sosSeen: true })],
+      ...[sosOf('ben', 9), sosOf('cel', 5, { sosSeen: true })],
+    ],
+  }
+  rerender(page(<SosBar />))
+  expect(listed()).toHaveLength(4)
+  expect(listed().slice(0, 3)).toEqual(['cel', 'ben', 'ana'])
+  expect(rows.getAllByText('An office has seen it.')).toHaveLength(2)
   // Their phone says "the office has seen it". A name in a list is not that yet.
   expect(office.seeSos).not.toHaveBeenCalled()
   await user.click(rows.getByRole('button', { name: 'Call and answer Responder ben' }))

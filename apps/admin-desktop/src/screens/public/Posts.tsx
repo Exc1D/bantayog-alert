@@ -1,6 +1,6 @@
 import { useCallback, useState, type ReactNode } from 'react'
 import { BadgeCheck, CircleX, PencilLine, Pin } from 'lucide-react'
-import { WHOLE_PROVINCE, type FlagReason, type StopReason } from '@bantayog/shared-validators'
+import { WHOLE_PROVINCE, type StopReason } from '@bantayog/shared-validators'
 import { allowPosting, judgePost } from '../../data/actions'
 import { useCommunity, type Post, type Stopped } from '../../data/useCommunity'
 import { useNow } from '../../data/useNow'
@@ -155,27 +155,31 @@ function PostRow({ post, canChange, isStopped, onAsk }: RowProps & { canChange: 
   )
 }
 
-const FLAGGED_AS: Record<FlagReason, string> = {
+/** The most harmful first: somebody's number is public until the office has looked. */
+const WHY: Record<StopReason, string> = {
   private: 'shows a name, number or home',
   hurtful: 'insults or threats',
   untrue: 'not true',
   unrelated: 'not about safety',
 }
+const WORST_FIRST = Object.keys(WHY) as StopReason[]
+
+function byHarm(a: Post, b: Post): number {
+  const rank = ({ flaggedAs }: Post) => {
+    const worst = WORST_FIRST.findIndex((why) => flaggedAs[why] !== undefined)
+    return worst === -1 ? WORST_FIRST.length : worst
+  }
+  return rank(a) - rank(b) || b.flags - a.flags || b.postedAt - a.postedAt
+}
 
 /** "3 citizens flagged this: not true (2), insults or threats". */
 function flagLine({ flags, flaggedAs }: Post): string {
-  const why = Object.entries(FLAGGED_AS).flatMap(([reason, words]) => {
-    const many = flaggedAs[reason as FlagReason]
+  const why = WORST_FIRST.flatMap((reason) => {
+    const many = flaggedAs[reason]
     if (!many) return []
-    return many > 1 ? `${words} (${String(many)})` : words
+    return many > 1 ? `${WHY[reason]} (${String(many)})` : WHY[reason]
   })
   return [`${count(flags, 'citizen')} flagged this`, why.join(', ')].filter(Boolean).join(': ')
-}
-
-const WHY: Record<StopReason, string> = {
-  untrue: 'not true',
-  hurtful: 'insults or threats',
-  unrelated: 'not about safety',
 }
 
 function StoppedRow({ one }: { one: Stopped }) {
@@ -253,7 +257,7 @@ export function Posts() {
       onAsk={setAsking}
     />
   )
-  const flagged = shown.filter((post) => post.isFlagged)
+  const flagged = shown.filter((post) => post.isFlagged).sort(byHarm)
   const others = shown.filter((post) => !post.isFlagged)
   const mayAllow = stillStopped.filter(canChange)
   return (
