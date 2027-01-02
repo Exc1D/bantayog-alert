@@ -16,7 +16,9 @@ const texts = (...args: Parameters<typeof gapsOf>) => gapsOf(...args).map(({ tex
 
 it('finds nothing in a town that is ready', () => {
   const offices = [account('ana'), account('ben')]
-  expect(texts('daet', ready, { offices, responders: [person('cara')] })).toEqual([])
+  expect(
+    texts('daet', ready, { offices, responders: [person('cara')], townsSeen: { daet: 1 } }),
+  ).toEqual([])
 })
 
 it('says all that is missing, and does not count what belongs to others', () => {
@@ -29,7 +31,9 @@ it('says all that is missing, and does not count what belongs to others', () => 
     person('dan', { municipalityId: 'labo' }),
     person('eva', { accountStatus: 'suspended' }),
   ]
-  expect(texts('daet', { hotline: '', shelters: [] }, { offices, responders })).toEqual([
+  expect(
+    texts('daet', { hotline: '', shelters: [] }, { offices, responders, townsSeen: {} }),
+  ).toEqual([
     'Nobody has an office account',
     'No hotline for citizens',
     'No responders yet',
@@ -39,8 +43,19 @@ it('says all that is missing, and does not count what belongs to others', () => 
 
 it('counts who the app cannot ring', () => {
   const responders = [person('cara'), person('dan', { hasFcmToken: false })]
-  expect(texts('daet', ready, { offices: [account('ana')], responders })).toEqual([
+  expect(
+    texts('daet', ready, { offices: [account('ana')], responders, townsSeen: undefined }),
+  ).toEqual([
     'Only one person has an office account',
     '1 of 2 responders cannot be rung by the app',
   ])
+})
+
+it('says when nobody of the town has ever opened the app', () => {
+  const known = { offices: [account('ana'), account('ben')], responders: [person('cara')] }
+  expect(texts('daet', ready, { ...known, townsSeen: { labo: 1 } })).toEqual([
+    'Nobody there has opened this app yet',
+  ])
+  // Not known yet is not the same as never.
+  expect(texts('daet', ready, { ...known, townsSeen: undefined })).toEqual([])
 })

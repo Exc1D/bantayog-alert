@@ -46,13 +46,13 @@ function AllTowns() {
 }
 
 function TownGaps({ townId, offices }: { townId: string; offices: OfficeAccount[] }) {
-  const { responders } = useLive()
+  const { responders, townsSeen } = useLive()
   const info = useTownInfo(townId)
   return (
     <li className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-2">
       <h3 className="basis-44 font-bold">{townName(townId)}</h3>
       {info ? (
-        <Gaps gaps={gapsOf(townId, info, { offices, responders })} />
+        <Gaps gaps={gapsOf(townId, info, { offices, responders, townsSeen })} />
       ) : (
         <Getting>Looking…</Getting>
       )}
