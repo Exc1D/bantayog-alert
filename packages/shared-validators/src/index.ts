@@ -178,3 +178,19 @@ export {
   type StopReason,
   type Verdict,
 } from './community.js'
+export {
+  isCallingForHelp,
+  MAX_ROLL_CALL_WORDS,
+  NEEDS_HELP,
+  ROLL_CALL_KINDS,
+  ROLL_CALL_WHO,
+  ROLL_CALLS,
+  ROLL_CALL_FIELDS,
+  rollCallField,
+  rollCallOf,
+  rollCallsOf,
+  type RollCall,
+  type RollCallAnswer,
+  type RollCallKind,
+  type RollCallWho,
+} from './roll-call.js'

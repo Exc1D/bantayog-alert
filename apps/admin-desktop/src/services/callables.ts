@@ -4,7 +4,13 @@ import type { OfficesSeen } from '../data/useOfficeSeen'
 import type { Kind } from '../lib/kinds'
 import type { HistoryLine } from '../lib/history'
 import type { OfficeRole } from '../lib/offices'
-import type { CitizenAsk, ReadyAsk, StopReason } from '@bantayog/shared-validators'
+import type {
+  CitizenAsk,
+  ReadyAsk,
+  RollCallKind,
+  RollCallWho,
+  StopReason,
+} from '@bantayog/shared-validators'
 import type { ReportStatus, DispatchStatus } from '@bantayog/shared-types'
 import type {
   ShelterInput,
@@ -56,7 +62,27 @@ export interface PostingBan {
   days: 1 | 7 | null
 }
 
+export interface RollCallInput {
+  kind: RollCallKind
+  who: RollCallWho
+  words: string
+  /** One town only. */
+  townId?: string
+}
+
+/** How many phones, and how many of them stayed silent. */
+export interface Rung {
+  asked: number
+  silent: number
+}
+
 export const callables = {
+  rollCall: callable<RollCallInput & { idempotencyKey: IdempotencyKey }, Rung>('rollCall'),
+  ringAgain: callable<{ callId: string; idempotencyKey: IdempotencyKey }, Rung>('ringAgain'),
+  settleRollCall: callable<
+    { responderUid: string; idempotencyKey: IdempotencyKey },
+    { status: 'settled' }
+  >('settleRollCall'),
   postAsOffice: callable<
     { where: string; words: string; isPinned: boolean; idempotencyKey: IdempotencyKey },
     { postId: string }

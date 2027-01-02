@@ -47,6 +47,13 @@ it('gives an SOS the job and the time of the press, which tells a new one from a
   ])
 })
 
+it('answers what everybody was asked', () => {
+  const free = { dispatchId: 'none', id: 'k', uid: 'u', at: 7, heldUntil: 0 }
+  expect(request({ update: { kind: 'here', callId: 'c', text: 'I am safe' }, ...free })).toEqual([
+    ...['answerRollCall', { callId: 'c', text: 'I am safe', saidAt: 7, idempotencyKey: 'k' }],
+  ])
+})
+
 it("answers for nobody's job, and shows a photo on the job", () => {
   const answer = { kind: 'answer', askId: 'a', words: 'Is it?', text: 'No' } as const
   const data = { askId: 'a', text: 'No', saidAt: 7, idempotencyKey: 'k' }

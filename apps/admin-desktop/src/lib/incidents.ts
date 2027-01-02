@@ -1,4 +1,4 @@
-import type { DispatchLifeSafety, Pin, TeamNews } from '@bantayog/shared-validators'
+import type { DispatchLifeSafety, Pin, RollCall, TeamNews } from '@bantayog/shared-validators'
 import { toAsk, toPhotos, type Ask, type TeamPhoto } from './asks'
 import type { Unheard } from './line'
 import {
@@ -7,6 +7,8 @@ import {
   lifeSafetyFromOps,
   pinSchema,
   placeFromOps,
+  isCallingForHelp,
+  rollCallsOf,
   teamNewsSchema,
 } from '@bantayog/shared-validators'
 
@@ -146,6 +148,8 @@ export interface Responder {
   /** The answers they gave before that. */
   askedBefore?: Ask[]
   photos: TeamPhoto[]
+  /** What was asked of everybody, and what they said. "Are you safe?" first. */
+  calls?: RollCall[]
 }
 
 export interface Agency {
@@ -424,6 +428,7 @@ export function toResponder(uid: string, doc: Record<string, unknown>): Responde
   const phone = text(doc.phone)
   const email = text(doc.email)
   const ask = toAsk(doc.ask)
+  const calls = rollCallsOf(doc)
   const skills = Array.isArray(doc.specializations) ? doc.specializations.map(text) : []
   return {
     uid,
@@ -435,7 +440,9 @@ export function toResponder(uid: string, doc: Record<string, unknown>): Responde
     active: text(doc.accountStatus) === 'active',
     paused: text(doc.accountStatus) === 'suspended',
     canReceiveAlerts,
-    ...(isUnused(doc, canReceiveAlerts) && { isNew: true as const }),
+    // Who answered a question has the app open.
+    ...(isUnused(doc, canReceiveAlerts) &&
+      !calls.some(({ answer }) => answer) && { isNew: true as const }),
     lastSeenAt: Math.max(
       toMillis(doc.lastSeenAt),
       toMillis(doc.lastTelemetryAt),
@@ -444,6 +451,7 @@ export function toResponder(uid: string, doc: Record<string, unknown>): Responde
     skills: skills.filter(Boolean),
     photos: toPhotos(doc.photos),
     ...(ask && { ask }),
+    ...(calls.length > 0 && { calls }),
     askedBefore: (Array.isArray(doc.askedBefore) ? doc.askedBefore : []).flatMap(
       (one) => toAsk(one) ?? [],
     ),
@@ -732,6 +740,14 @@ function choiceScore(choice: Choice, order: string[], now: number, isSure: boole
 /** Whoever surely brings it, then whoever may, then the rest. */
 const byNeed = ({ offNeed, fits }: Choice) => (offNeed ? (fits ? 1 : 2) : 0)
 
+/** Their own call for help: what they said, and when. */
+export const cryOf = ({ calls = [] }: Responder): RollCall | undefined =>
+  calls.find(isCallingForHelp)
+
+/** On duty, and not somebody who needs help. Whoever is on an incident has to be left out too. */
+export const canBeSent = (person: Responder): boolean =>
+  person.active && person.availability === 'available' && !cryOf(person)
+
 /**
  * Who can go, best first: the right agency, then distance, then whether the
  * alert will reach their phone. Anyone already on a call is left out.
@@ -756,7 +772,7 @@ export function rankChoices(input: {
   const order = rightAgencies(incident.type, need)
   const isSure = incident.place !== undefined && !incident.doubt
   const choices = responders
-    .filter((r) => r.active && r.availability === 'available' && !busy.has(r.uid))
+    .filter((r) => canBeSent(r) && !busy.has(r.uid))
     .map((responder): Choice => {
       const code = agencyCode(agencies.get(responder.agencyId), responder.agencyId)
       const where = places.get(responder.uid)

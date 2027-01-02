@@ -31,7 +31,17 @@ const { setLanguage } = await import('../lib/language')
 
 const real = { tell: vi.fn(), callForHelp: vi.fn(), undo: vi.fn(), know: vi.fn() }
 const jobs = (open: JobNow[] = [], line: Jobs['line'] = 'live'): Jobs => ({
-  ...{ uid: 'u', ended: [], sos: [], loose: [], ask: undefined, ready: true, line, open },
+  ...{
+    uid: 'u',
+    ended: [],
+    sos: [],
+    loose: [],
+    ask: undefined,
+    rollCall: undefined,
+    ready: true,
+    line,
+    open,
+  },
   ...real,
   tell: real.tell,
   closeSos: vi.fn(),

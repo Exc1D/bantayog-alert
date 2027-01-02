@@ -554,6 +554,33 @@ export const FILIPINO = {
   "I can't now": 'Hindi ko magawa ngayon',
   Done: 'Tapos na',
   Later: 'Mamaya',
+
+  // What the office asks everybody at once
+  '{office} asks everyone': 'May tanong sa lahat ang {office}',
+  '{office} tells everyone': 'May sinasabi sa lahat ang {office}',
+  'In 15 minutes': 'Sa loob ng 15 minuto',
+  'In 30 minutes': 'Sa loob ng 30 minuto',
+  'In 1 hour or more': 'Isang oras o higit pa',
+  "I can't come": 'Hindi ako puwede',
+  'I am safe': 'Ligtas ako',
+  'I need help': 'Kailangan ko ng tulong',
+  'It made a sound': 'Tumunog',
+  'No sound': 'Hindi tumunog',
+  'I read it': 'Nabasa ko na',
+  'NOT SENT yet: you need help': 'HINDI PA NAIPAPADALA: kailangan mo ng tulong',
+  'The office knows you need help': 'Alam ng opisina na kailangan mo ng tulong',
+  'Call them if you can.': 'Tawagan sila kung kaya mo.',
+  'It stays on every screen of the office until somebody reaches you.':
+    'Mananatili ito sa lahat ng screen ng opisina hanggang may makaabot sa iyo.',
+  '{office} says it has reached you, {time}': 'Ayon sa {office}, naabot ka na nila, {time}',
+  '{office} reached you, {time}': 'Naabot ka ng {office}, {time}',
+  'Did they reach you?': 'Naabot ka ba nila?',
+  'Yes, they did': 'Oo, naabot nila ako',
+  'You said: {answer}': 'Sinabi mo: {answer}',
+  'Not any more? Tell the office': 'Hindi na? Sabihin sa opisina',
+  'Not so? Tell the office': 'Hindi totoo? Sabihin sa opisina',
+  'More below': 'May kasunod pa sa ibaba',
+
   'Show them a photo': 'Magpakita ng litrato',
   'A photo is not sent yet. It goes by itself.':
     'May litratong hindi pa naipapadala. Kusa itong ipapadala.',

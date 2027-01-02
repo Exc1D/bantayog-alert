@@ -82,7 +82,7 @@ export function answerDeadlineMs(
 }
 
 // Furthest along first: that team speaks for the incident.
-const ACTIVE_TEAM_STATUSES = [
+export const ACTIVE_TEAM_STATUSES = [
   'on_scene',
   'en_route',
   'acknowledged',

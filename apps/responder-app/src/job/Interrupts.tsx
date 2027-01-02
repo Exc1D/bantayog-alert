@@ -29,6 +29,7 @@ import { JobFacts } from './JobFacts'
 import { JustTold } from './Held'
 import { OtherCalls } from './OtherJobs'
 import { PlaceClosed } from './PlaceClosed'
+import { useRollCall } from './RollCall'
 import { RouteLink } from './RouteLink'
 import { hasUnseenNews, rememberSeen } from './seen-news'
 import { isUnsent, saidSafe, sosState, type SosState } from './sos'
@@ -63,7 +64,7 @@ function OnTop({ children }: { children: ReactNode }) {
   // Only their own SOS. The one in practice must not keep a real call away.
   const isSosPage = isOnSos(pathname, [...open, ...sos])
   const { whole: camera, lock } = useCameraScreen(isSosPage || urgent !== null)
-  const question = useQuestion()
+  const question = useQuestions()
   const oldNews = useOldNews(old)
   const page = (
     <div className={styles.whole}>
@@ -94,6 +95,21 @@ function CanWait({ question, oldNews }: { question: ReactNode; oldNews: ReactNod
       <CameraBar isShort={isCrowded} />
     </>
   )
+}
+
+/** What everybody is asked comes before what only they are asked. */
+function useQuestions(): { waiting: ReactNode; answering?: ReactNode } {
+  const toAll = useRollCall()
+  const toMe = useQuestion()
+  return {
+    waiting: (
+      <>
+        {toAll.waiting}
+        {toMe.waiting}
+      </>
+    ),
+    answering: toAll.answering ?? toMe.answering,
+  }
 }
 
 /** A bar on top until they open it, and then the question in place of the page. */

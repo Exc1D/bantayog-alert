@@ -4,11 +4,19 @@ import { PhoneCall } from 'lucide-react'
 import { useLive } from '../../data/LiveData'
 import { useNow } from '../../data/useNow'
 import { useTeamsSentTo, useWhereabouts } from '../../data/useIncident'
-import { rankChoices, type Choice, type Incident, type Place } from '../../lib/incidents'
+import {
+  canBeSent,
+  cryOf,
+  rankChoices,
+  type Choice,
+  type Incident,
+  type Place,
+} from '../../lib/incidents'
 import { townName, type Scope } from '../../lib/scope'
 import { distance, teamStatus } from '../../lib/words'
 import { Button, Tag, Tick } from '../../ui/ui'
 import { usePaused } from '../../ui/usePaused'
+import { CallResponder } from './CallResponder'
 
 const SHOWN = 3
 /** A finger that is already on its way down. */
@@ -30,10 +38,7 @@ export function useChoices(
 } {
   const { responders, teams, agencies, responder } = useLive()
   const now = useNow(60_000)
-  const free = useMemo(
-    () => responders.filter((r) => r.active && r.availability === 'available').map((r) => r.uid),
-    [responders],
-  )
+  const free = useMemo(() => responders.filter(canBeSent).map((r) => r.uid), [responders])
   const places = useWhereabouts(free, Math.floor(now / 60_000))
   // Also those who were replaced, so someone who went silent is not suggested again.
   const before = useTeamsSentTo(incident.id)
@@ -176,7 +181,29 @@ function useSteady(choices: Choice[], located: boolean) {
   }
 }
 
-export function ChooseTeam({
+/** One of our own who would be in the list if they did not need help. */
+function NotThem() {
+  const { responders } = useLive()
+  const people = responders.filter(
+    (one) => one.active && one.availability === 'available' && cryOf(one),
+  )
+  return people.map((person) => (
+    <p key={person.uid} className="mt-2 font-semibold text-alarm">
+      {person.name} needs help and cannot be sent. <CallResponder responder={person} named />
+    </p>
+  ))
+}
+
+export function ChooseTeam(props: Parameters<typeof FreeTeams>[0]) {
+  return (
+    <>
+      <FreeTeams {...props} />
+      <NotThem />
+    </>
+  )
+}
+
+function FreeTeams({
   choices,
   located,
   picked,

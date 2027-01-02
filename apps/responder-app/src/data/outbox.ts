@@ -1,4 +1,9 @@
-import { TEAM_WORDS, type AdvanceDispatchTarget } from '@bantayog/shared-validators'
+import {
+  NEEDS_HELP,
+  TEAM_WORDS,
+  type AdvanceDispatchTarget,
+  type RollCallAnswer,
+} from '@bantayog/shared-validators'
 import type { Duty } from './useMe'
 
 /**
@@ -33,6 +38,8 @@ export type Update =
   | { kind: 'camera'; on: boolean }
   /** Whether they can be sent. It belongs to no job. */
   | { kind: 'duty'; duty: Duty; reason?: string }
+  /** What they say to a question that the office asks everybody. It belongs to no job. */
+  | { kind: 'here'; callId: string; text: RollCallAnswer }
   /** Another emergency they saw. It belongs to no job. */
   | { kind: 'report'; seen: Seen }
 
@@ -81,7 +88,9 @@ const PLACE: string[] = [TEAM_WORDS.toNewPlace, TEAM_WORDS.atNewPlace]
  * being on the way to a new place or there. The last one that arrives is what the office reads.
  */
 function lineOf({ update, dispatchId }: Saved): string | null {
-  if (update.kind === 'duty') return 'duty'
+  if (update.kind === 'duty') return update.kind
+  // The server keeps what was said last, so a call for help need not wait its turn.
+  if (update.kind === 'here') return update.text === NEEDS_HELP ? null : update.kind
   if (update.kind === 'camera') return `${dispatchId}:camera`
   if (update.kind === 'say') return PLACE.includes(update.text) ? `${dispatchId}:place` : null
   return isStep(update) ? dispatchId : null

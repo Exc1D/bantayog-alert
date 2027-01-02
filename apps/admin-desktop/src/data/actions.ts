@@ -8,6 +8,7 @@ import {
   type PostingBan,
   type IdempotencyKey,
   type Say,
+  type RollCallInput,
 } from '../services/callables'
 import type { Incident, Place, Team } from '../lib/incidents'
 import type { Scope } from '../lib/scope'
@@ -331,6 +332,17 @@ export const showToCitizens = (surface: 'feed' | 'alerts', contentId: string, vi
       ...key,
     }),
   )
+
+/** Rings the phones of all their own people who are on no incident. */
+export const askEveryone = (ask: RollCallInput) =>
+  once((key) => callables.rollCall({ ...ask, ...key }))
+
+/** Only who has not answered. */
+export const ringAgain = (callId: string) => once((key) => callables.ringAgain({ callId, ...key }))
+
+/** They said that they need help, and somebody here has them. */
+export const reachedThem = (responderUid: string) =>
+  once((key) => callables.settleRollCall({ responderUid, ...key }))
 
 /** A post in the community feed, in the name of the office. */
 export const postAsOffice = (post: { where: string; words: string; isPinned: boolean }) =>

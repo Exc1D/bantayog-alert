@@ -283,6 +283,18 @@ describe('updates that wait on the phone', () => {
     expect(arrived).toEqual(['We go to the new place', 'We are at the new place'])
   })
 
+  it('sends "I need help" at once, also while another answer can still be undone', async () => {
+    const order: string[] = []
+    const outbox = box(({ update }) => {
+      if (update.kind === 'here') order.push(update.text)
+      return Promise.resolve()
+    })
+    outbox.add('u', 'none', [{ kind: 'here', callId: 'c', text: 'I am safe' }], { undoFor: 5_000 })
+    outbox.add('u', 'none', [{ kind: 'here', callId: 'c', text: 'I need help' }])
+    await outbox.send('u')
+    expect(order).toEqual(['I need help'])
+  })
+
   it('sends "off duty" and "ready again" in the order they were tapped', async () => {
     const order: string[] = []
     const outbox = box(({ update }) => {

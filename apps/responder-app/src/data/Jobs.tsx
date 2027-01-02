@@ -17,8 +17,10 @@ import { keepSending, outbox } from './office'
 import type { Saved, Update } from './outbox'
 import { dropPhoto, keepSendingPhotos } from './photos'
 import { rememberLastJob } from './seen-jobs'
+import type { RollCallNow } from './roll-call'
 import { useFreeAsk } from './useFreeAsk'
 import { useEndedJobs, useOpenJobs, type Line, type OpenJobs } from './useOpenJobs'
+import { useMyRollCall } from './useMyRollCall'
 import { useSos } from './useSos'
 
 /** A slip can be taken back for this long. */
@@ -35,6 +37,8 @@ export interface Jobs {
   sos: JobNow[]
   /** What the office wants to know from them. Never while they are on a job. */
   ask: AskNow | undefined
+  /** What the office asks everybody. Only a call for help stays while they are on a job. */
+  rollCall: RollCallNow | undefined
   /** Updates of a job that is not open any more. */
   loose: Saved[]
   /** False until there is something true to show. */
@@ -53,7 +57,7 @@ export interface Jobs {
 export const JobsContext = createContext<Jobs | null>(null)
 
 /** What an alert on the lock screen asks for. */
-const ANSWERS: Update['kind'][] = ['accept', 'decline', 'seen', 'answer']
+const ANSWERS: Update['kind'][] = ['accept', 'decline', 'seen', 'answer', 'here']
 const stopAlert = (jobId: string) => {
   closeAlert(jobId).catch((err: unknown) => {
     console.warn('[alert] could not be closed', err)
@@ -163,19 +167,33 @@ function useTelling(uid: string, jobs: Job[], forget: (jobId: string) => void) {
 
 const isFree = (open: JobNow[]) => !open.some(({ now }) => isWorking(now))
 
+function useLine(live: OpenJobs, isDead: boolean): Line {
+  const online = useOnlineStatus()
+  return online && !isDead ? live.line : 'lost'
+}
+
+/** Without a line nothing more will come. What the phone remembers is all there is. */
+const isKnown = (live: OpenJobs, line: Line) => live.ready || line === 'lost'
+
+/** What the office wants to know from this one person, and from everybody. */
+function useQuestions(uid: string, canAsk: boolean, mine: Saved[]) {
+  const ask = useFreeAsk(uid, canAsk, mine)
+  return { ask, rollCall: useMyRollCall(uid, canAsk, mine) }
+}
+
 /** The one place that knows what this responder has to do. */
 export function JobsProvider({ uid, children }: { uid: string; children: ReactNode }) {
   const saved = useSyncExternalStore(outbox.subscribe, outbox.all)
   const live = useOpenJobs(uid)
   const { ended, forget } = useEndedJobs(uid, live)
-  const online = useOnlineStatus()
   const isDead = useDeadLine()
+  const line = useLine(live, isDead)
   useSending(uid, isDead)
 
   const mine = useMemo(() => saved.filter((one) => one.uid === uid), [saved, uid])
 
   const { open, loose } = useMine(live, mine)
-  const ask = useFreeAsk(uid, live.ready && isFree(open), mine)
+  const { ask, rollCall } = useQuestions(uid, isKnown(live, line) && isFree(open), mine)
   useUpkeep(uid, open, live.line)
   const { sos, sosJobs, callForHelp, closeSos } = useSos(uid, open, mine)
   useSettled(live, sosJobs, mine)
@@ -189,6 +207,7 @@ export function JobsProvider({ uid, children }: { uid: string; children: ReactNo
         ended,
         sos,
         ask,
+        rollCall,
         loose,
         tell,
         undo,
@@ -197,9 +216,9 @@ export function JobsProvider({ uid, children }: { uid: string; children: ReactNo
         closeSos,
       },
       ready: live.ready,
-      line: online && !isDead ? live.line : 'lost',
+      line,
     }),
-    [uid, open, ended, sos, ask, loose, tell, know, callForHelp, closeSos, live, online, isDead],
+    [uid, open, ended, sos, ask, rollCall, loose, tell, know, callForHelp, closeSos, live, line],
   )
   return <JobsContext.Provider value={jobs}>{children}</JobsContext.Provider>
 }

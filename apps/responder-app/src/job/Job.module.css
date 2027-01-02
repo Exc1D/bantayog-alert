@@ -134,6 +134,34 @@
   overflow-wrap: anywhere;
 }
 
+/* A whole message. Calm enough to read to the end. */
+.long {
+  margin: 4px 0 0;
+  font-size: 1.1875rem;
+  font-weight: 600;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+/* With large letters there is not room for all. Nothing in it gives way, it scrolls. */
+.body > a,
+.body > button {
+  flex: none;
+}
+
+.below {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+  padding: 4px 16px;
+  border-top: 1px solid var(--edge);
+  color: var(--soft);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
 /* All the same size and color: nothing here says what to answer. */
 .answers {
   display: grid;
@@ -371,6 +399,16 @@
   background: none;
   color: var(--on-look);
   font-size: min(1.0625rem, 5vw);
+}
+
+.banner.unsent {
+  background: var(--danger);
+  color: var(--on-danger);
+}
+
+.banner.unsent .later {
+  border-color: var(--on-danger);
+  color: var(--on-danger);
 }
 
 .asks {

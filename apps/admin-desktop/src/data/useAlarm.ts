@@ -30,8 +30,8 @@ interface Alarm {
  * Rings for every ID in `urgent`, again and again, until someone opens it or it
  * is no longer waiting. Works when the tab is in the background. It can be made
  * quiet for ten minutes but never switched off for good, because a muted
- * control room looks exactly like a calm one. Anything new in `arrivals` rings
- * once.
+ * control room looks exactly like a calm one. Quiet is for what they know of:
+ * anything new still rings once. So does anything new in `arrivals`, always.
  */
 export function useAlarm(urgent: string[], arrivals: string[]): Alarm {
   const audio = useRef<AudioContext | null>(null)
@@ -60,10 +60,13 @@ export function useAlarm(urgent: string[], arrivals: string[]): Alarm {
   }, [wake])
 
   const ringing = urgent.join(',')
+  const heard = useRef(new Set<string>())
   useEffect(() => {
     if (!ringing) return
+    const keys = ringing.split(',')
+    const isNew = keys.some((key) => !heard.current.has(key))
+    heard.current = new Set([...heard.current, ...keys])
     const sound = () => {
-      if (Date.now() < quietUntil) return
       try {
         audio.current ??= new AudioContext()
         if (audio.current.state === 'running') ring(audio.current)
@@ -73,8 +76,11 @@ export function useAlarm(urgent: string[], arrivals: string[]): Alarm {
         setBlocked(true)
       }
     }
-    sound()
-    const timer = setInterval(sound, REPEAT_MS)
+    const isQuiet = () => Date.now() < quietUntil
+    if (isNew || !isQuiet()) sound()
+    const timer = setInterval(() => {
+      if (!isQuiet()) sound()
+    }, REPEAT_MS)
     return () => {
       clearInterval(timer)
     }
@@ -86,10 +92,8 @@ export function useAlarm(urgent: string[], arrivals: string[]): Alarm {
     const now = arrived.split(',').filter(Boolean)
     const fresh = known.current !== null && now.some((id) => !known.current?.has(id))
     known.current = new Set([...(known.current ?? []), ...now])
-    if (fresh && Date.now() >= quietUntil && audio.current?.state === 'running') {
-      ring(audio.current)
-    }
-  }, [arrived, quietUntil])
+    if (fresh && audio.current?.state === 'running') ring(audio.current)
+  }, [arrived])
 
   return {
     blocked: blocked && ringing !== '',

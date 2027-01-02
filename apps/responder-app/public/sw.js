@@ -155,10 +155,12 @@ const RING = {
   news: { vibrate: LONG, requireInteraction: true },
   // One question. It is on the alert itself, and the answer is one tap in the app.
   ask: { vibrate: [400, 150, 400], requireInteraction: true },
+  // To everybody at once. Whoever needs help, or is needed, must not sleep through it.
+  roll_call: { vibrate: [...LONG, ...LONG], requireInteraction: true },
   called_off: { vibrate: [300, 150, 300], requireInteraction: true },
 }
 
-const BESIDE = ['news', 'ask']
+const BESIDE = ['news', 'ask', 'roll_call']
 
 const UNREADABLE = {
   title: 'Tinatawag ka ng opisina. The office is calling',

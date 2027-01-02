@@ -196,7 +196,10 @@ function moodOf(known: Known, isBack: boolean): StationMood {
 function Home({ known, uid }: { known: Known; uid: string }) {
   const now = useNow()
   const { me } = known
-  const mood = moodOf(known, isJustBack(uid, now))
+  const { rollCall } = useJobs()
+  // Nobody gets a dog's thoughts or a game while they wait for help.
+  const needsHelp = rollCall?.state === 'help' || rollCall?.state === 'reached'
+  const mood = needsHelp ? 'trouble' : moodOf(known, isJustBack(uid, now))
   return <Station mood={mood} ride={rideOf(me?.agency)} townId={me?.townId} now={now} />
 }
 

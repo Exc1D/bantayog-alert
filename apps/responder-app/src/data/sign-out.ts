@@ -7,6 +7,7 @@ import { forgetAll, recall, remember } from '../lib/remember'
 import { dropPushToken } from '../services/push-client'
 import { ANSWERED } from './ask'
 import { tokenStore } from './Reach'
+import { ROLL_CALL } from './roll-call'
 import { forgetLastJob, rememberJobs } from './seen-jobs'
 
 /** The next person on this phone must not get the calls of the one before. */
@@ -35,6 +36,7 @@ export async function leave(uid: string): Promise<void> {
   forgetCallers()
   forgetWords()
   forgetAll(ANSWERED)
+  forgetAll(ROLL_CALL)
   forgetDraft()
   await signOut(auth)
 }

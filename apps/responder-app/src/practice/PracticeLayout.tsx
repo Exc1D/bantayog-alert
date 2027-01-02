@@ -90,7 +90,14 @@ function PracticeJobs({ practice, hasSignal, onChange, children }: PracticeJobsP
   const jobs = useMemo<Jobs>(() => {
     const job = jobOf(practice)
     return {
-      ...{ uid: PRACTICE_JOB, ended: [], loose: [], ask: undefined, ready: true },
+      ...{
+        uid: PRACTICE_JOB,
+        ended: [],
+        loose: [],
+        ask: undefined,
+        rollCall: undefined,
+        ready: true,
+      },
       open: isOpen(job.stage) ? [job] : [],
       sos: sosState(job) === 'none' ? [] : [job],
       line: practice.lostAt === undefined && hasSignal ? 'live' : 'lost',
