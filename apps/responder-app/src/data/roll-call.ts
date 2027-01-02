@@ -19,6 +19,9 @@ export const SAFE_NOW = 'I am safe' satisfies RollCallAnswer
 const STATES = ['help', 'reached', 'asked', 'safe', 'over'] as const
 export type RollCallState = (typeof STATES)[number]
 
+/** Nothing waits for an answer. A bar stays, in case it was a slip or things got worse. */
+export const isQuiet = (state: RollCallState) => state === 'safe' || state === 'over'
+
 /** What the office asks all of its people at once. */
 export interface RollCallNow extends RollCall {
   state: RollCallState
@@ -26,6 +29,8 @@ export interface RollCallNow extends RollCall {
   townId?: string
   /** Since when their word waits on this phone. Not there once the office has it. */
   unsentSince?: number
+  /** What they said before. It may have to be taken back while this question is open. */
+  before?: RollCallNow
 }
 
 type HereUpdate = Extract<Update, { kind: 'here' }>
@@ -115,5 +120,7 @@ export function toRollCall(
       },
     ]
   })
-  return STATES.flatMap((state) => open.filter((one) => one.state === state))[0]
+  const [first, ...rest] = STATES.flatMap((state) => open.filter((one) => one.state === state))
+  const before = rest.find(({ state }) => isQuiet(state))
+  return first && { ...first, ...(before && first.state === 'asked' && { before }) }
 }

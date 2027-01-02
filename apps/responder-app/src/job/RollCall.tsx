@@ -11,7 +11,7 @@ import { StatusBar } from '../components/StatusBar'
 import { ButtonLink, Sheet, SteadyButton } from '../components/ui'
 import { UNDO_MS, useJobs } from '../data/Jobs'
 import { NO_JOB } from '../data/outbox'
-import { rememberReached, SAFE_NOW, type RollCallNow, type RollCallState } from '../data/roll-call'
+import { isQuiet, rememberReached, SAFE_NOW, type RollCallNow } from '../data/roll-call'
 import { useNow } from '../hooks/useNow'
 import { NATIONAL, useOffice } from '../hooks/useOffice'
 import { keepBeeping } from '../lib/alarm'
@@ -304,9 +304,6 @@ function textOf({ state, kind, words }: RollCallNow): string {
   return kind === 'tell' ? words : questionOf(kind)
 }
 
-/** Nothing waits for an answer. A bar stays, in case it was a slip or things got worse. */
-const QUIET: RollCallState[] = ['safe', 'over']
-
 const ICONS = {
   asked: Megaphone,
   help: LifeBuoy,
@@ -316,7 +313,7 @@ const ICONS = {
 }
 
 function lookOf(call: RollCallNow, now: number): string {
-  if (QUIET.includes(call.state)) return ''
+  if (isQuiet(call.state)) return ''
   const isUnsent = call.state === 'help' && helpState(call, now) === 'unsent'
   return (isUnsent ? styles.unsent : styles.ringing) ?? ''
 }
@@ -347,6 +344,7 @@ function RollCallBar({ call, onOpen }: { call: RollCallNow; onOpen: () => void }
 export function useRollCall(): { waiting?: ReactNode; answering?: ReactNode } {
   const { rollCall, open } = useJobs()
   const [choice, setChoice] = useState<{ ring: string; isOpen: boolean; isOver?: true }>()
+  const [openBefore, setOpenBefore] = useState<string>()
   if (!rollCall) return {}
   const { id, rangAt, state, settledAt } = rollCall
   const ring = [id, rangAt, state, settledAt].join(' ')
@@ -356,13 +354,35 @@ export function useRollCall(): { waiting?: ReactNode; answering?: ReactNode } {
   const mine = choice?.ring === ring ? choice : undefined
   // The phone remembers it, and reads that only now and then.
   const call = mine?.isOver ? { ...rollCall, state: 'over' as const } : rollCall
-  const isOpen = mine?.isOpen ?? (open.length === 0 && !QUIET.includes(state))
+  const isOpen = mine?.isOpen ?? (open.length === 0 && !isQuiet(state))
   const onOver = () => {
     setChoice({ ring, isOpen: false, isOver: true })
+  }
+  const { before } = call
+  const word = [before?.id, before?.state, before?.answer?.at].join(' ')
+  if (before && openBefore === word && !isOpen) {
+    const close = () => {
+      setOpenBefore(undefined)
+    }
+    return { answering: <RollCallScreen call={before} onClose={close} onOver={close} /> }
   }
   return isOpen
     ? {
         answering: <RollCallScreen key={ring} call={call} onClose={turn(false)} onOver={onOver} />,
       }
-    : { waiting: <RollCallBar call={call} onOpen={turn(true)} /> }
+    : {
+        waiting: (
+          <>
+            <RollCallBar call={call} onOpen={turn(true)} />
+            {before && (
+              <RollCallBar
+                call={before}
+                onOpen={() => {
+                  setOpenBefore(word)
+                }}
+              />
+            )}
+          </>
+        ),
+      }
 }

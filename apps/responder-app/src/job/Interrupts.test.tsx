@@ -810,6 +810,23 @@ describe('a question of the office to everybody', () => {
     expect(screen.getByRole('heading', { name: 'The start' })).toBeVisible()
   })
 
+  it('lets them take it back also while another question waits', async () => {
+    const one = { words: '', office: 'Daet MDRRMO', at: now }
+    const safe = {
+      ...one,
+      id: ID,
+      kind: 'safe',
+      answer: { text: 'I am safe', at: now, gotAt: now },
+    }
+    const both = { safeCall: safe, comeCall: { ...one, id: 'c2', kind: 'come' } }
+    show([], { rollCall: toRollCall(both, [], now)! })
+    expect(screen.getByRole('heading', { name: 'Can you come to work now?' })).toBeVisible()
+    await tap('Later')
+    await tap(/You said: I am safe/)
+    await tap('I need help')
+    expect(jobs.tell).toHaveBeenCalledWith('none', said('I need help'), { undoFor: 0 })
+  })
+
   it('is over once it was answered, or is old', () => {
     const come = { id: ID, kind: 'come', words: '', office: 'Daet MDRRMO', at: now }
     const word = said('In 15 minutes')[0]!

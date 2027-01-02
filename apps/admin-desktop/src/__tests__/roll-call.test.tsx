@@ -178,6 +178,21 @@ describe('one of our own who needs help', () => {
     },
   )
 
+  it('leaves room for the incidents when many need help', async () => {
+    const late = said('I need help', { answer: { text: 'I need help', at: AT, gotAt: AT + 9 } })
+    const many = people(['ana', { calls: [late] }], ['ben', { calls: [said('I need help')] }])
+    data.live = live(TOWN, { responders: many })
+    const { user } = open('/incidents')
+    expect(await screen.findAllByRole('alert')).toHaveLength(1)
+    expect(screen.getByRole('alert')).toHaveTextContent('Responder ben needs help.')
+    await user.click(await button('1 more'))
+    expect(ringing).toHaveBeenLastCalledWith([])
+    expect(await screen.findByRole('dialog', { name: '2 people need help' })).toBeVisible()
+    await user.click(await button('Call and answer Responder ana'))
+    await user.click(await button('Not yet'))
+    expect(await button('Call and answer Responder ben')).toBeVisible()
+  })
+
   it('is not offered as a team to send, and has a place of their own in the list', async () => {
     data.live = live(TOWN, { responders: inNeed })
     open('/responders')
