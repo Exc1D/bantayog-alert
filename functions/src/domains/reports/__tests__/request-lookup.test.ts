@@ -41,7 +41,8 @@ function db() {
 }
 
 beforeEach(() => {
-  mockGet.mockReset()
+  // Nobody has written anything yet.
+  mockGet.mockReset().mockResolvedValue({ exists: false, data: () => undefined })
   mockEventsGet.mockReset()
   mockEventsGet.mockResolvedValue({ docs: [] })
   mockCheckRateLimit.mockResolvedValue({
@@ -57,7 +58,7 @@ describe('requestLookupImpl — both-codes path', () => {
   const tokenHash = createHash('sha256').update(secret).digest('hex')
 
   it('returns NOT_FOUND when the public ref does not exist', async () => {
-    mockGet.mockResolvedValue({ exists: false })
+    mockGet.mockResolvedValue({ exists: false, data: () => undefined })
     await expect(
       requestLookupImpl({ db: db() as never, data: { publicRef: 'a1b2c3d4', secret } }),
     ).rejects.toMatchObject({ code: 'NOT_FOUND' })
@@ -108,6 +109,7 @@ describe('requestLookupImpl — both-codes path', () => {
       lastStatusAt: 1713350401000,
       municipalityLabel: 'Daet',
       history: [],
+      talk: [],
     })
     // Status-only callers (the report list) do not pay for the history read.
     expect(mockEventsGet).not.toHaveBeenCalled()
@@ -244,7 +246,7 @@ describe('requestLookupImpl — secret-only path', () => {
   })
 
   it('returns NOT_FOUND when secret_lookup doc does not exist', async () => {
-    mockGet.mockResolvedValue({ exists: false })
+    mockGet.mockResolvedValue({ exists: false, data: () => undefined })
     await expect(
       requestLookupImpl({ db: db() as never, data: { secret }, auth: { uid: 'u1' } }),
     ).rejects.toMatchObject({ code: 'NOT_FOUND' })
@@ -286,6 +288,7 @@ describe('requestLookupImpl — secret-only path', () => {
       lastStatusAt: 1713350401000,
       municipalityLabel: 'Daet',
       history: [],
+      talk: [],
     })
   })
 })

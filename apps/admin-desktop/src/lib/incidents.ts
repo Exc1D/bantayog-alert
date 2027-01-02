@@ -49,8 +49,17 @@ export interface Incident extends What {
   /** When its status last changed. */
   changedAt: number
   lifeSafety?: LifeSafety
+  /** One of our responders saw it, so there is no citizen to write to. */
+  isFromTeam?: true
   /** The incident this report was joined into. */
   mergedInto?: string
+  /** The person who reported wrote to us, and nobody has read it yet. */
+  citizen?: {
+    since: number
+    /** Whose report it is about: this one, or ones that were joined into it. */
+    from: string[]
+    isNotSolved?: boolean
+  }
 }
 
 /** What their phone said to one try to see its picture. */
@@ -228,6 +237,19 @@ function toWhat(copy: Record<string, unknown>, lifeSafety: LifeSafety | undefine
   }
 }
 
+function toCitizen(value: unknown): Pick<Incident, 'citizen'> {
+  const { waits, since, from, notSolved } = (value ?? {}) as Record<string, unknown>
+  const isNotSolved = Array.isArray(notSolved) && notSolved.length > 0
+  if (waits !== true) return {}
+  return {
+    citizen: {
+      since: toMillis(since),
+      from: Array.isArray(from) ? from.map(text) : [],
+      ...(isNotSolved && { isNotSolved }),
+    },
+  }
+}
+
 /** `ops` is the office's own record of the report: who is at risk, and if the pin is right. */
 export function toIncident(
   id: string,
@@ -256,6 +278,8 @@ export function toIncident(
     ...toWhere(pin, landmark),
     ...(lifeSafety && { lifeSafety }),
     ...(mergedInto && { mergedInto }),
+    ...(doc.reporterRole === 'responder' && { isFromTeam: true as const }),
+    ...toCitizen(doc.citizen),
   }
 }
 
@@ -499,9 +523,17 @@ function dangerRank({ lifeSafety, partial, severity }: Incident): number {
   return lives * 3 + { high: 0, medium: 1, low: 2 }[severity]
 }
 
-/** Trapped, then injured, then severity, then whoever has waited longest. */
-export function byDanger(a: Incident, b: Incident): number {
-  return dangerRank(a) - dangerRank(b) || a.reportedAt - b.reportedAt
+/** Trapped, then injured, then severity, then what is `urgent`, then whoever has waited longest. */
+export function byDanger(
+  a: Incident,
+  b: Incident,
+  isUrgent: (incident: Incident) => boolean = () => false,
+): number {
+  return (
+    dangerRank(a) - dangerRank(b) ||
+    Number(isUrgent(b)) - Number(isUrgent(a)) ||
+    a.reportedAt - b.reportedAt
+  )
 }
 
 export const isLifeAtRisk = (incident: Pick<Incident, 'lifeSafety'>) =>

@@ -179,12 +179,12 @@ const STATUS_CONFIG: Record<string, StatusConfig> = {
     reachedStages: ['received'],
   },
   cancelled_false_report: {
-    currentStage: 'addressed',
-    explanation: 'track.explain.withdrawn',
-    fineStatus: 'track.fine.withdrawn',
-    headline: 'track.head.withdrawn',
-    nextStep: 'track.next.resubmitNew',
-    reachedStages: ['received'],
+    currentStage: 'not_accepted',
+    explanation: 'track.explain.notReal',
+    fineStatus: 'track.fine.notAccepted',
+    headline: 'track.head.notVerified',
+    nextStep: 'track.next.notReal',
+    reachedStages: ['received', 'being_reviewed'],
   },
   merged_as_duplicate: {
     currentStage: 'addressed',
@@ -212,11 +212,12 @@ function buildStages(config: StatusConfig): TrackingStage[] {
 }
 
 function historyEvents(history: readonly StatusHistoryEntry[]): TrackingNarrativeEvent[] {
-  const seen = new Set<string>()
+  let last = ''
   const events: TrackingNarrativeEvent[] = []
   for (const entry of history) {
-    if (RECEIPT_STATUSES.has(entry.status) || seen.has(entry.status)) continue
-    seen.add(entry.status)
+    // Closed, opened again and closed again are three steps. Twice in a row is one.
+    if (RECEIPT_STATUSES.has(entry.status) || entry.status === last) continue
+    last = entry.status
     const config = STATUS_CONFIG[entry.status] ?? DEFAULT_CONFIG
     events.push({
       at: entry.at,
@@ -248,7 +249,7 @@ function buildEvents(
 
   // The history has not caught up, is offline, or comes from an older server:
   // date the current status from the report itself.
-  const isCurrentDated = settled.some((entry) => entry.status === report.status)
+  const isCurrentDated = settled.at(-1)?.status === report.status
   if (!isCurrentDated && lastStatusAt && lastStatusAt > report.submittedAt) {
     events.push({
       at: lastStatusAt,

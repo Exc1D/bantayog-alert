@@ -24,6 +24,9 @@ export interface MyReport {
   status: ReportStatus
   municipalityLabel?: string
   lastStatusAt?: number
+  /** When the office last wrote to this person about it, and when it last read or wrote anything. */
+  officeWroteAt?: number
+  talkAt?: number
 }
 
 export interface Filters {

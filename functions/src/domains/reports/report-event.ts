@@ -23,6 +23,7 @@ export function writeReportEvent(
       | 'facts_corrected'
       | 'near_asked'
       | 'near_answered'
+      | 'citizen_called'
     reportId: string
     actor: string
     at: number

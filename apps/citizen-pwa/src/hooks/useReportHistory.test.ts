@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 
 const { mockLoadReports, mockRequestLookup } = vi.hoisted(() => ({
   mockLoadReports: vi.fn(),
@@ -15,6 +15,7 @@ import { useReportHistory } from './useReportHistory.js'
 const stored = { publicRef: 'ABC123DE', secret: 's3cret' }
 
 beforeEach(() => {
+  localStorage.clear()
   mockLoadReports.mockReset().mockResolvedValue([stored])
   mockRequestLookup.mockReset()
 })
@@ -35,7 +36,7 @@ describe('useReportHistory', () => {
     const { result } = renderHook(() => useReportHistory('ABC123DE', 'assigned'))
 
     await waitFor(() => {
-      expect(result.current).toEqual([
+      expect(result.current.history).toEqual([
         { status: 'awaiting_verify', at: 2000 },
         { status: 'assigned', at: 3000 },
       ])
@@ -78,7 +79,50 @@ describe('useReportHistory', () => {
     await waitFor(() => {
       expect(warn).toHaveBeenCalled()
     })
-    expect(result.current).toEqual([])
+    expect(result.current.history).toEqual([])
+    warn.mockRestore()
+  })
+
+  it('shows what this phone has when there is no internet, and asks again when it is back', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const ask = { id: 'q', from: 'office', words: 'Is anybody hurt?', at: 5, kind: 'yes_no' }
+    mockRequestLookup.mockResolvedValue({ data: { history: [], talk: [ask] } })
+    const first = renderHook(() => useReportHistory('ABC123DE', 'verified'))
+    await waitFor(() => {
+      expect(first.result.current.talk).toHaveLength(1)
+    })
+    act(() => {
+      first.result.current.add({ id: 'm', from: 'citizen', words: 'Yes', at: 6, kind: 'words' })
+    })
+    first.unmount()
+
+    mockRequestLookup.mockRejectedValue(new Error('offline'))
+    const { result } = renderHook(() => useReportHistory('ABC123DE', 'verified'))
+    expect(result.current.talk.map(({ words }) => words)).toEqual(['Is anybody hurt?', 'Yes'])
+    await waitFor(() => {
+      expect(result.current.hasFailed).toBe(true)
+    })
+
+    mockRequestLookup.mockResolvedValue({ data: { history: [], talk: [ask], officeSeenAt: 9 } })
+    act(() => {
+      window.dispatchEvent(new Event('online'))
+    })
+    await waitFor(() => {
+      expect(result.current.officeSeenAt).toBe(9)
+    })
+    // What was written here is never dropped by an answer that is older.
+    expect(result.current.talk).toHaveLength(2)
+    expect(result.current.hasFailed).toBe(false)
+
+    // The server could not read the words. That is not the same as none.
+    mockRequestLookup.mockResolvedValue({ data: { history: [] } })
+    act(() => {
+      result.current.retry()
+    })
+    await waitFor(() => {
+      expect(result.current.hasFailed).toBe(true)
+    })
+    expect(result.current.talk).toHaveLength(2)
     warn.mockRestore()
   })
 })

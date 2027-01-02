@@ -236,6 +236,7 @@ async function nullPrivateDetails({ db, reportIds, citizenUid }: StepContext): P
     gpsExact: null,
     addressText: null,
     exactLocation: null,
+    talk: null,
   })
   for (const reportId of reportIds) {
     await eraseReporterDetails(db, reportId)

@@ -1,12 +1,17 @@
-import { createHash } from 'node:crypto'
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { getFirestore, type Firestore, Timestamp } from 'firebase-admin/firestore'
 import { z } from 'zod'
-import { BantayogError, BantayogErrorCode } from '@bantayog/shared-validators'
+import {
+  BantayogError,
+  BantayogErrorCode,
+  talkOf,
+  type TalkMessage,
+} from '@bantayog/shared-validators'
 import { bantayogErrorToHttps } from '../shared/https-error.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
 import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
 import { getCitizenCallableCorsOrigins } from '../shared/callable-config.js'
+import { hashSecret, reportIdFor } from './report-secret.js'
 
 const payloadSchema = z.union([
   z
@@ -43,6 +48,11 @@ export interface RequestLookupResult {
   municipalityLabel: string
   /** When each status was reached, oldest first. Lets the citizen see "Seen at 14:02". */
   history: StatusHistoryEntry[]
+  /** What the office and the citizen wrote, oldest first. Only the tracking screen asks.
+   *  Left out when it could not be read. */
+  talk?: TalkMessage[]
+  /** When the office last read or answered it. */
+  officeSeenAt?: number
 }
 
 // A report has a handful of transitions (every report_events write is one);
@@ -109,6 +119,28 @@ async function readStatusHistory(db: Firestore, reportId: string): Promise<Statu
   }
 }
 
+/** What they wrote. Who at the office wrote it, and whether a phone rang, is for staff. */
+async function readTalk(
+  db: Firestore,
+  reportId: string,
+): Promise<Pick<RequestLookupResult, 'talk' | 'officeSeenAt'>> {
+  const snap = await db
+    .collection('report_private')
+    .doc(reportId)
+    .get()
+    .catch((err: unknown) => {
+      console.error('[requestLookup] could not read what was written', err)
+    })
+  // Left out, the phone keeps what it has. An empty list would say that nobody wrote.
+  if (!snap) return {}
+  const known = snap.data()
+  const seen: unknown = known?.officeSeenAt
+  return {
+    talk: talkOf(known?.talk).map(({ noRing: _, ...message }) => message),
+    ...(typeof seen === 'number' && { officeSeenAt: seen }),
+  }
+}
+
 export async function requestLookupImpl(input: RequestLookupInput): Promise<RequestLookupResult> {
   const parsed = payloadSchema.safeParse(input.data)
   if (!parsed.success) {
@@ -118,12 +150,12 @@ export async function requestLookupImpl(input: RequestLookupInput): Promise<Requ
   const data = parsed.data
   const secretOnlyPath = !('publicRef' in data)
   const includeHistory = 'includeHistory' in data && data.includeHistory === true
-  const secretHash = createHash('sha256').update(data.secret).digest('hex')
 
   let resolvedPublicRef: string
   let reportId: string
 
   if (secretOnlyPath) {
+    const secretHash = hashSecret(data.secret)
     if (input.auth === undefined) {
       throw new BantayogError(
         BantayogErrorCode.UNAUTHORIZED,
@@ -156,24 +188,7 @@ export async function requestLookupImpl(input: RequestLookupInput): Promise<Requ
     const { publicRef } = data
     resolvedPublicRef = publicRef
 
-    const lookupSnap = await input.db.collection('report_lookup').doc(publicRef).get()
-    if (!lookupSnap.exists) {
-      throw new BantayogError(BantayogErrorCode.NOT_FOUND, 'Unknown reference.')
-    }
-
-    const lookup = lookupSnap.data() as {
-      reportId: string
-      tokenHash: string
-      expiresAt: number
-    }
-    if (lookup.expiresAt < Date.now()) {
-      throw new BantayogError(BantayogErrorCode.NOT_FOUND, 'Reference expired.')
-    }
-    if (secretHash !== lookup.tokenHash) {
-      throw new BantayogError(BantayogErrorCode.FORBIDDEN, 'Secret mismatch.')
-    }
-
-    reportId = lookup.reportId
+    reportId = await reportIdFor(input.db, { publicRef, secret: data.secret })
   }
 
   const reportSnap = await input.db.collection('reports').doc(reportId).get()
@@ -188,14 +203,20 @@ export async function requestLookupImpl(input: RequestLookupInput): Promise<Requ
     updatedAt?: number
   }
 
+  const [history, words] = includeHistory
+    ? await Promise.all([
+        withTimeout(readStatusHistory(input.db, reportId), HISTORY_READ_TIMEOUT_MS, []),
+        withTimeout(readTalk(input.db, reportId), HISTORY_READ_TIMEOUT_MS, {}),
+      ])
+    : [[], { talk: [] }]
+
   return {
     publicRef: resolvedPublicRef,
     status: report.status ?? 'unknown',
     lastStatusAt: report.updatedAt ?? report.submittedAt ?? 0,
     municipalityLabel: report.municipalityLabel ?? 'Unknown',
-    history: includeHistory
-      ? await withTimeout(readStatusHistory(input.db, reportId), HISTORY_READ_TIMEOUT_MS, [])
-      : [],
+    history,
+    ...words,
   }
 }
 

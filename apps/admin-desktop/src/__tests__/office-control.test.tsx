@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { historyWords } from '../lib/history'
 import { AGENCY, incident, live, open, PROVINCE, team, TOWN } from './office'
@@ -48,7 +48,9 @@ vi.mock('../data/useIncident', () => ({
   useWhereabouts: () => new Map(),
   useJoined: () => [],
 }))
-vi.mock('../hooks/useReporterContact', () => ({ useReporterContact: () => ({ value: null }) }))
+vi.mock('../hooks/useReporterContact', () => ({
+  useReporterContact: () => ({ value: '+639171234567' }),
+}))
 vi.mock('../screens/incidents/IncidentMap', () => ({ default: () => null }))
 vi.mock('../screens/incidents/PlaceMap', () => ({
   default: ({ onMove }: { onMove: (place: { lat: number; lng: number }) => void }) => (
@@ -421,4 +423,205 @@ it('says who wrote down what a team told by radio', () => {
   expect(words('Dina Cruz')).toBe('Carlo Nieva reached the scene (written down by Dina Cruz)')
   expect(words('Carlo Nieva')).toBe('Carlo Nieva reached the scene')
   expect(words()).toBe('Carlo Nieva reached the scene')
+})
+
+describe('the citizen who reported', () => {
+  const MINUTE = 60_000
+  const wrote = (words: string, more: object = {}) => ({
+    ...{ id: words, from: 'citizen', words, at: Date.now() - MINUTE, kind: 'words' },
+    ...more,
+  })
+  const knows = (known: object) => {
+    data.lists['talk:i1'] = [['i1', known]]
+  }
+
+  it('is asked with one press', async () => {
+    data.live = live(TOWN, { incidents: [incident()] })
+    knows({})
+    const { user } = open('/incidents/i1')
+    await user.click(await button('Call does not get through? Write'))
+    await user.click(await button('Is anybody hurt?'))
+    await waitFor(() => {
+      expect(sent('writeToCitizen')).toEqual([
+        expect.objectContaining({ reportId: 'i1', say: { ready: 'hurt' } }),
+      ])
+    })
+    await button('Call does not get through? Write')
+  })
+
+  it('stands at the top until somebody has read what they wrote', async () => {
+    const citizen = { since: Date.now() - MINUTE, from: ['i1'] }
+    data.live = live(TOWN, { incidents: [incident({ status: 'assigned', citizen })] })
+    const words = wrote('The water is rising')
+    knows({ talk: [words] })
+    const { user } = open('/incidents/i1')
+    const box = within(await screen.findByRole('region', { name: 'Messages with the citizen' }))
+    expect(box.getByText('The water is rising')).toBeVisible()
+    const list = within(screen.getByRole('region', { name: /Act now/ }))
+    expect(list.getByText(/The citizen wrote to you/)).toBeVisible()
+    expect(list.getByText('“The water is rising”')).toBeVisible()
+    // Calling comes first. Writing is for when they do not pick up.
+    const [first] = [...box.getAllByRole('link'), ...box.getAllByRole('button')]
+    expect(first).toHaveAttribute('href', 'tel:+639171234567')
+    await user.click(box.getByRole('button', { name: 'We read it' }))
+    await waitFor(() => {
+      expect(sent('writeToCitizen')).toEqual([
+        expect.objectContaining({ say: null, readUpTo: words.at }),
+      ])
+    })
+  })
+
+  it('is not said to have heard it when their phone did not ring', async () => {
+    data.live = live(TOWN, { incidents: [incident()] })
+    const told = { id: 't', from: 'office', words: 'Leave the house now.', kind: 'tell' }
+    knows({ talk: [{ ...told, at: Date.now(), noRing: true, office: 'Daet MDRRMO' }] })
+    call.mockResolvedValue({ hasRung: false })
+    const { user } = open('/incidents/i1')
+    const box = within(await screen.findByRole('region', { name: 'Messages with the citizen' }))
+    expect(box.getByText(/Daet MDRRMO wrote/)).toBeVisible()
+    expect(box.getByText(/Their phone did not ring/)).toBeVisible()
+    await user.click(box.getByRole('button', { name: 'Write to them' }))
+    await user.click(box.getByRole('button', { name: 'Is anybody hurt?' }))
+    expect(await screen.findByText(/Written down, but their phone did not ring/)).toBeVisible()
+  })
+
+  it('gets one message when it is sent again after an error, and a draft waits', async () => {
+    data.live = live(TOWN, { incidents: [incident()] })
+    knows({})
+    const first = open('/incidents/i1')
+    await first.user.click(await button('Call does not get through? Write'))
+    await first.user.type(await screen.findByLabelText(/Or write it yourself/), 'Stay there')
+    cleanup()
+
+    const { user } = open('/incidents/i1')
+    expect(await screen.findByLabelText(/Or write it yourself/)).toHaveValue('Stay there')
+    call.mockRejectedValueOnce({ code: 'functions/failed-precondition' })
+    await user.click(await button('Send to the citizen'))
+    await waitFor(() => {
+      expect(sent('writeToCitizen')).toHaveLength(1)
+    })
+    await user.click(await button('Send to the citizen'))
+    await button('Call does not get through? Write')
+    const keys = sent('writeToCitizen').map(
+      (one) => (one as { idempotencyKey: string }).idempotencyKey,
+    )
+    expect(keys).toHaveLength(2)
+    expect(new Set(keys).size).toBe(1)
+  })
+
+  it('is heard before the incident is closed over their words', async () => {
+    const citizen = { since: Date.now() - MINUTE, from: ['i1'] }
+    data.live = live(TOWN, { incidents: [incident({ status: 'resolved', citizen })] })
+    knows({ talk: [wrote('There is a live wire in the water')] })
+    const { user } = open('/incidents/i1')
+    await user.click(await button(/^Close/))
+    const dialog = within(await screen.findByRole('dialog'))
+    expect(dialog.getByText('“There is a live wire in the water”')).toBeVisible()
+  })
+
+  it('never hides the worst words behind the newest', async () => {
+    const citizen = { since: Date.now() - MINUTE, from: ['i1'] }
+    data.live = live(TOWN, { incidents: [incident({ citizen })] })
+    knows({ talk: [wrote('My child fell in the water'), wrote('Hello? Please hurry')] })
+    const { user } = open('/incidents/i1')
+    const list = within(await screen.findByRole('region', { name: /Act now/ }))
+    expect(list.getByText('“My child fell in the water”')).toBeVisible()
+    await user.click(await button(/^Not real/))
+    const dialog = within(await screen.findByRole('dialog'))
+    expect(dialog.getByText('“My child fell in the water”')).toBeVisible()
+    expect(dialog.getByText('“Hello? Please hurry”')).toBeVisible()
+  })
+
+  it('is on the bar of every page, also when something older is worse', async () => {
+    const citizen = { since: Date.now() - MINUTE, from: ['i1'] }
+    const older = { status: 'verified', severity: 'high', changedAt: Date.now() - 60 * MINUTE }
+    data.live = live(TOWN, {
+      incidents: [
+        incident({ id: 'old', type: 'medical', ...older } as Parameters<typeof incident>[0]),
+        incident({ citizen }),
+      ],
+    })
+    knows({ talk: [wrote('First'), wrote('My father is under the roof')] })
+    open('/responders')
+    const bars = await screen.findAllByRole('status')
+    const bar = bars.find((one) => one.textContent.includes('A citizen wrote.'))
+    expect(bar).toHaveTextContent('1 more message before this:“My father is under the roof”')
+    expect(within(bar!).getByRole('link', { name: 'Open' })).toHaveAttribute(
+      'href',
+      '/incidents/i1',
+    )
+  })
+
+  it('tells where they are, and the words go to the team with one press', async () => {
+    data.live = live(TOWN, { incidents: [incident({ doubt: 'caller' })] })
+    knows({ talk: [wrote('Behind the blue church, second house'), wrote('Yes')] })
+    const { user } = open('/incidents/i1')
+    await user.click(await button(/Set the place/))
+    const dialog = within(await screen.findByRole('dialog'))
+    await user.click(dialog.getByRole('button', { name: /Use these words/ }))
+    expect(dialog.getByLabelText('What is near them?')).toHaveValue(
+      'Behind the blue church, second house',
+    )
+  })
+
+  it('keeps every unread word in sight while who is in danger is written down', async () => {
+    const citizen = { since: Date.now() - MINUTE, from: ['i1'] }
+    data.live = live(TOWN, { incidents: [incident({ citizen })] })
+    const words = ['Nalulunod!', 'Hello? please hurry', 'Where are you', 'We are on the roof']
+    knows({ talk: [...words.map((one) => wrote(one)), wrote('Yes')] })
+    const { user } = open('/incidents/i1')
+    await user.click(await button(/Write down who is in danger/))
+    const list = within(await screen.findByRole('list', { name: 'What the citizen wrote' }))
+    expect(list.getAllByRole('listitem').map((one) => one.textContent)).toEqual(
+      words.map((one) => `“${one}”`),
+    )
+  })
+
+  it('counts what was read before, where it does not show it', async () => {
+    data.live = live(TOWN, { incidents: [incident({ doubt: 'caller' })] })
+    const talk = ['One', 'Two', 'Three', 'Four'].map((one) => wrote(one))
+    knows({ talk, officeSeenAt: Date.now() })
+    const { user } = open('/incidents/i1')
+    await user.click(await button(/Set the place/))
+    const list = within(await screen.findByRole('list', { name: 'What the citizen wrote' }))
+    expect(list.getByText(/1 more message before this, which you have read/)).toBeVisible()
+    expect(list.queryByText('“One”')).toBeNull()
+  })
+
+  it('is called about it, and then it stays closed without any typing', async () => {
+    const citizen = { since: Date.now() - MINUTE, from: ['i1'], isNotSolved: true }
+    data.live = live(TOWN, { incidents: [incident({ status: 'closed', citizen })] })
+    knows({ talk: [wrote('No, not yet', { isSolved: false })] })
+    const { user } = open('/incidents/i1')
+    await user.click(await button('We called. It stays closed'))
+    await waitFor(() => {
+      expect(sent('writeToCitizen')).toEqual([expect.objectContaining({ say: 'called' })])
+    })
+  })
+
+  it('can say that it is not solved after it was closed, and it is opened again', async () => {
+    const citizen = { since: Date.now() - MINUTE, from: ['i1'], isNotSolved: true }
+    const closed = incident({ status: 'closed', citizen })
+    data.live = live(TOWN, { incidents: [closed] })
+    knows({ talk: [wrote('No, not yet', { isSolved: false })] })
+    const { user } = open('/incidents/i1')
+    const box = within(await screen.findByRole('region', { name: 'Messages with the citizen' }))
+    await user.click(box.getByRole('button', { name: 'Open it again' }))
+    await waitFor(() => {
+      expect(sent('writeToCitizen')).toHaveLength(1)
+    })
+    expect(sent('reopenReport')).toEqual([
+      expect.objectContaining({ reason: 'The citizen says that it is not solved' }),
+    ])
+  })
+
+  it('has to be called when they called, or when their phone did not ring', async () => {
+    data.live = live(TOWN, { incidents: [incident()] })
+    knows({ talk: [wrote('Is anybody hurt?', { from: 'office', kind: 'yes_no', noRing: true })] })
+    open('/incidents/i1')
+    expect(await screen.findByText(/Their phone did not ring/)).toBeVisible()
+    knows({ takenBy: 'admin' })
+    open('/incidents/i1')
+    expect(await screen.findByText(/you cannot write to them/)).toBeVisible()
+  })
 })

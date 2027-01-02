@@ -4,7 +4,7 @@ import { AlertTriangle, Check, CheckCircle2, Copy, HandHelping, Siren, XCircle }
 import {
   confirmReal,
   markHandled,
-  openForHelp,
+  openAgain,
   separateReport,
   takeBackRequest,
 } from '../../data/actions'
@@ -455,7 +455,8 @@ function DoneCard({ incident, onReopen }: { incident: Incident; onReopen: () => 
   if (incident.status === 'closed' || incident.status === 'cancelled_false_report') {
     return (
       <Card title={title}>
-        <Button onClick={onReopen}>Open it again</Button>
+        {/* Then that button stands with what the citizen wrote. */}
+        {!incident.citizen?.isNotSolved && <Button onClick={onReopen}>Open it again</Button>}
       </Card>
     )
   }
@@ -623,7 +624,10 @@ function HelpAfterEnd({
           className="w-full"
           busy={busy}
           onClick={() => {
-            void run(() => openForHelp(incident, what), 'Open again. Now choose who should go.')
+            void run(
+              () => openAgain(incident, `The team asked for more help: ${what}`),
+              'Open again. Now choose who should go.',
+            )
           }}
         >
           <Siren size={20} aria-hidden="true" /> Open it again to send help

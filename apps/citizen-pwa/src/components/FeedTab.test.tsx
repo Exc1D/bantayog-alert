@@ -75,11 +75,14 @@ const INCIDENT = {
   submittedAt: Date.now() - 5 * 60_000,
 }
 
+/** One moment for all: a clock that ticks between two posts would change their order. */
+const POSTED_AT = Date.now() - 60_000
+
 function post(overrides: Record<string, unknown> = {}) {
   return {
     id: 'u1',
     authorUid: 'someone',
-    createdAt: Date.now() - 60_000,
+    createdAt: POSTED_AT,
     municipalityId: 'daet',
     municipalityLabel: 'Daet',
     barangayLabel: 'Bagasbas',

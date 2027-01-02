@@ -37,6 +37,7 @@ import { useWide } from '../../ui/useWide'
 import { CallTown } from '../CallTown'
 import { useOffice, useSeeSos } from '../office'
 import { AskNearby, EyesNearby } from './AskNearby'
+import { CitizenTalk } from './CitizenTalk'
 import { GoingLine } from './GoingLine'
 import IncidentMap from './IncidentMap'
 import { IncidentWindow, type Ask, type Question } from './IncidentWindow'
@@ -296,6 +297,19 @@ function MoreActions({ incident, teams, ask }: { incident: Incident; teams: Team
   )
 }
 
+const canCorrect = ({ partial, status }: Incident) => !partial && !DONE_STATUSES.includes(status)
+
+/** Words nobody has read may change everything below them. */
+function UnreadTalk({ incident, ask }: { incident: Incident; ask: Ask }) {
+  if (!incident.citizen) return null
+  return (
+    <CitizenTalk incident={incident} onCorrect={canCorrect(incident) ? ask('facts') : undefined} />
+  )
+}
+
+const ReadTalk = ({ incident }: { incident: Incident }) =>
+  incident.citizen ? null : <CitizenTalk incident={incident} />
+
 export function Detail({ id }: { id: string }) {
   const { scope } = useLive()
   const incident = useIncident(id)
@@ -346,6 +360,7 @@ export function Detail({ id }: { id: string }) {
         <Steps at={stepOf(incident, teams)} />
         <GoingLine teams={teams} />
       </div>
+      <UnreadTalk incident={incident} ask={ask} />
       {incident.partial && (
         <p role="status" className="rounded-xl border border-warn/50 bg-warn/10 px-4 py-3">
           <strong className="text-warn">Getting the details…</strong> We do not know yet if people
@@ -366,6 +381,7 @@ export function Detail({ id }: { id: string }) {
             <CallTown townId={incident.townId} label={incident.town} />
           )}
         </div>
+        <ReadTalk incident={incident} />
         <Photos incidentId={id} />
       </div>
       <NextStep incident={incident} teams={teams} ask={ask} />

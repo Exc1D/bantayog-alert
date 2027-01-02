@@ -199,6 +199,16 @@ async function namesOf(db: Firestore, uids: string[]): Promise<Map<string, strin
   return names
 }
 
+/** What the office and the citizen wrote to each other. */
+const wordEntries = (talk: unknown): Entry[] =>
+  (Array.isArray(talk) ? (talk as DocumentData[]) : []).map((one) =>
+    entry(
+      { at: one.at, reason: one.words },
+      one.from === 'office' ? 'office_wrote' : 'citizen_wrote',
+      { whoUid: one.byUid },
+    ),
+  )
+
 function mayRead(claims: AdminClaims, report: DocumentData, agencyIds: unknown[]): boolean {
   return claims.role === 'agency_admin'
     ? Boolean(claims.agencyId) && agencyIds.includes(claims.agencyId)
@@ -216,9 +226,10 @@ export async function incidentHistoryCore(
 ): Promise<{ lines: HistoryLine[] }> {
   const about = (collection: string) =>
     db.collection(collection).where('reportId', '==', reportId).get()
-  const [report, ops, reportEvents, dispatches, requests] = await Promise.all([
+  const [report, ops, known, reportEvents, dispatches, requests] = await Promise.all([
     db.collection('reports').doc(reportId).get(),
     db.collection('report_ops').doc(reportId).get(),
+    db.collection('report_private').doc(reportId).get(),
     about('report_events'),
     about('dispatches'),
     about('agency_assistance_requests'),
@@ -273,6 +284,7 @@ export async function incidentHistoryCore(
             ...(cameIn && { putBack: cameIn }),
           },
           ...all,
+          ...wordEntries(known.data()?.talk),
         ]
   const names = await namesOf(db, [
     ...new Set(

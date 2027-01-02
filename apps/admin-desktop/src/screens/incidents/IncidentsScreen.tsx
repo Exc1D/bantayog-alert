@@ -18,7 +18,7 @@ import {
   toIncident,
   type Incident,
 } from '../../lib/incidents'
-import { GROUPS, isSos } from '../../lib/troubles'
+import { GROUPS, isSos, troubleKey } from '../../lib/troubles'
 import { TOWNS } from '../../lib/scope'
 import { saveFile, toSpreadsheet } from '../../lib/spreadsheet'
 import { ago, count, doneStatus, headline, teamNow } from '../../lib/words'
@@ -30,6 +30,7 @@ import { useOffice } from '../office'
 import IncidentMap from './IncidentMap'
 import { AgencyCases } from './AgencyCases'
 import { CallDialog } from './CallDialog'
+import { CitizenWords } from './CitizenWords'
 import { Detail } from './Detail'
 import { ListLayout } from './ListLayout'
 import { Alike, QueueGroup, QueueItem } from './Queue'
@@ -72,15 +73,23 @@ function useProgress(now: number) {
   }
 }
 
+/** Words about something that is over stand among what is open. */
+const alsoOver = (incident: Incident, problem: string | null) =>
+  DONE_STATUSES.includes(incident.status)
+    ? [doneStatus(incident.status), problem].filter(Boolean).join('. ')
+    : problem
+
 function OpenList({ townId, selectedId }: { townId: string | undefined; selectedId?: string }) {
-  const { incidents, teamsOn } = useLive()
+  const { incidents, writtenAfter, teamsOn } = useLive()
   const { isSeen } = useOffice()
   const now = useNow()
   const look = useLook(now)
   const names = useNames()
   const progress = useProgress(now)
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set())
-  const shown = incidents.filter((incident) => !townId || incident.townId === townId)
+  const shown = [...incidents, ...writtenAfter].filter(
+    (incident) => !townId || incident.townId === townId,
+  )
   if (shown.length === 0) {
     return (
       <div className="mb-5">
@@ -90,12 +99,17 @@ function OpenList({ townId, selectedId }: { townId: string | undefined; selected
       </div>
     )
   }
+  // Nobody has opened what they wrote. It may be worse than what the report says.
+  const isUnheard = (incident: Incident) =>
+    incident.citizen !== undefined &&
+    !isSeen(troubleKey(incident.id, { kind: 'citizen', at: incident.citizen.since }))
   const looked = shown
     .map((incident) => ({ incident, look: look(incident) }))
     .sort(
       (a, b) =>
         // Our own person in danger comes before everything, as on the bar.
-        Number(isSos(b.look)) - Number(isSos(a.look)) || byDanger(a.incident, b.incident),
+        Number(isSos(b.look)) - Number(isSos(a.look)) ||
+        byDanger(a.incident, b.incident, isUnheard),
     )
   return GROUPS.map((group) => {
     const rows = looked
@@ -111,9 +125,10 @@ function OpenList({ townId, selectedId }: { townId: string | undefined; selected
         row={{
           ...incident,
           when: ago(incident.reportedAt, now),
-          problem,
+          problem: alsoOver(incident, problem),
           unread: group.id === 'check' && !isSeen(incident.id),
           note: progress(incident),
+          words: incident.citizen && <CitizenWords incident={incident} atMost={3} />,
           hasCamera: teamsOn(incident.id).some(hasCamera),
         }}
       />

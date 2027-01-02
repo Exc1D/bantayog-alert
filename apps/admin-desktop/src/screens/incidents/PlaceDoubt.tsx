@@ -10,6 +10,7 @@ import { MapGuard } from '../../providers/ErrorBoundary'
 import { Button, Dialog, DialogButtons, TextArea, Tick } from '../../ui/ui'
 import { useNotices } from '../../ui/Notices'
 import { useWindow } from '../../ui/useWindow'
+import { WhatTheyWrote } from './CitizenWords'
 import PlaceMap from './PlaceMap'
 
 /** The place as it was when the window opened, to notice that someone else changed it. */
@@ -92,6 +93,12 @@ function PinIsRight({ isSure, onToggle }: { isSure: boolean; onToggle: () => voi
   )
 }
 
+/** What they wrote is added once, and never takes away what stands there. */
+const withWords = (landmark: string, words: string) =>
+  landmark.includes(words)
+    ? landmark
+    : [landmark.trim(), words.trim()].filter(Boolean).join('. ').slice(0, MAX_LANDMARK)
+
 function whatIsMissing(isUnsaid: boolean, canSave: boolean) {
   if (isUnsaid) return 'Tick the box if the pin is right. If not, the pin stays where it was.'
   return canSave ? undefined : 'Write what is near them, or move the map.'
@@ -137,6 +144,12 @@ export function SetPlaceDialog({ incident, onClose }: { incident: Incident; onCl
   }
   return (
     <Dialog title="Where are they?" onClose={onClose}>
+      <WhatTheyWrote
+        incident={incident}
+        onUse={(words) => {
+          setLandmark(withWords(landmark, words))
+        }}
+      />
       <TextArea
         label="What is near them?"
         hint="Everyone who is sent will read this."

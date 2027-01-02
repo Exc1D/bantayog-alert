@@ -135,6 +135,18 @@ export function Field({
   )
 }
 
+/** Words past the end are not taken, so say it before that happens. */
+function LettersLeft({ value, maxLength }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  if (maxLength === undefined || typeof value !== 'string') return null
+  const left = maxLength - value.length
+  if (left > maxLength / 5) return null
+  return (
+    <p role="status" className="mt-1 text-[14px] font-semibold text-warn">
+      {left > 0 ? `${String(left)} letters left` : 'Full. What you type now is not added.'}
+    </p>
+  )
+}
+
 export function TextArea({
   label,
   hint,
@@ -147,6 +159,7 @@ export function TextArea({
         {label}
       </label>
       <textarea id={id} rows={3} {...rest} className={`${FIELD} py-2`} />
+      <LettersLeft {...rest} />
       {hint && <p className="mt-1 text-[13px] text-quiet">{hint}</p>}
     </div>
   )

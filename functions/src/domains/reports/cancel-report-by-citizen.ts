@@ -1,5 +1,5 @@
 import { onCall, type CallableRequest, HttpsError } from 'firebase-functions/v2/https'
-import { Firestore, Timestamp } from 'firebase-admin/firestore'
+import { FieldValue, Firestore, Timestamp } from 'firebase-admin/firestore'
 import { z } from 'zod'
 import { BantayogError, BantayogErrorCode, logDimension } from '@bantayog/shared-validators'
 import { adminDb } from '../../admin-init.js'
@@ -76,6 +76,8 @@ export async function cancelReportByCitizenCore(
           status: 'cancelled',
           cancelReason: 'citizen_withdrew',
           visibilityClass: 'internal',
+          // They need no answer any more.
+          ...(report.citizen !== undefined && { citizen: FieldValue.delete() }),
           withdrawnAt: nowMs,
           withdrawnBy: deps.actor.uid,
           cancelledAt: nowMs,

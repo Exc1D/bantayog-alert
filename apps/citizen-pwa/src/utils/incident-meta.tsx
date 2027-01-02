@@ -107,7 +107,7 @@ const STATUS_META: Record<string, { labelKey: MessageKey; bg: string; color: str
     color: 'text-surface-600',
   },
   cancelled_false_report: {
-    labelKey: 'reportStatus.cancelled',
+    labelKey: 'reportStatus.notAccepted',
     bg: 'bg-surface-200',
     color: 'text-surface-600',
   },

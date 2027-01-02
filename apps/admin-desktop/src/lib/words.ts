@@ -128,7 +128,7 @@ const needs = (who: string, what = '') =>
 
 /** One thing that went wrong, in a sentence that names who. */
 export function troubleText(trouble: Trouble, names: Names): string {
-  const { kind, team, request } = trouble
+  const { kind, team, request, isNotSolved } = trouble
   const who = team ? names.team(team) : request ? names.agency(request.agencyId) : ''
   if (isUnheard(trouble)) return notHeard(who)
   return {
@@ -143,6 +143,7 @@ export function troubleText(trouble: Trouble, names: Names): string {
     agency_no: `${who} said no`,
     agency_silent: `${who} did not answer`,
     no_team: 'Nobody has been sent',
+    citizen: isNotSolved ? 'The citizen says it is not solved' : 'The citizen wrote to you',
   }[kind]
 }
 
@@ -175,7 +176,7 @@ export function headline(troubles: Trouble[], names: Names): string | null {
     ...lost,
     ...(unheard.length > 0 ? [notHeard(listOf(unheard))] : []),
     ...tellText(troubles, names),
-    ...said(['agency_no', 'agency_silent', 'no_team']),
+    ...said(['agency_no', 'agency_silent', 'no_team', 'citizen']),
   ]
   return all.length > 0 ? all.join('. ') : null
 }

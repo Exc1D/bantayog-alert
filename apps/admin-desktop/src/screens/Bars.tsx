@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { AlertTriangle, Siren } from 'lucide-react'
 import { answerSos } from '../data/actions'
@@ -10,6 +10,7 @@ import { ago, count, headline, placeLine, typeName } from '../lib/words'
 import { Button, Dialog } from '../ui/ui'
 import { useWindow } from '../ui/useWindow'
 import { useOffice } from './office'
+import { CitizenWords } from './incidents/CitizenWords'
 import { CallResponder } from './incidents/CallResponder'
 
 /** The two bars above every page: an SOS, and an incident that is stuck. */
@@ -135,7 +136,39 @@ export function SosBar() {
   )
 }
 
-/** The worst incident that is waiting for a decision, from any page. */
+type Troubled = ReturnType<typeof useTroubled>[number]
+
+function BarLine({ about, children }: { about: Troubled; children: ReactNode }) {
+  return (
+    <div
+      role="status"
+      className="flex items-center gap-3 border-b border-warn bg-warn/15 px-4 py-2 text-[15px]"
+    >
+      <AlertTriangle size={20} className="shrink-0 text-warn" aria-hidden="true" />
+      <p className="min-w-0 flex-1">{children}</p>
+      <Link
+        to={`/incidents/${about.id}`}
+        className="grid min-h-11 shrink-0 place-items-center rounded-lg bg-warn px-5 font-bold text-black"
+      >
+        Open
+      </Link>
+    </div>
+  )
+}
+
+const Where = ({ incident }: Pick<Troubled, 'incident'>) => (
+  <>
+    {typeName(incident.type)}, {placeLine(incident)}
+  </>
+)
+
+/** Whoever wrote last. An older problem at the top must not keep their words out of sight. */
+const newestWords = (all: Troubled[]) =>
+  all
+    .filter(({ written }) => written !== undefined)
+    .sort((a, b) => (b.written?.citizen?.since ?? 0) - (a.written?.citizen?.since ?? 0))[0]
+
+/** The worst incident that is waiting for a decision, and the newest words, from any page. */
 export function TroubleBar() {
   const now = useNow()
   const names = useNames()
@@ -146,26 +179,23 @@ export function TroubleBar() {
   )
   const [worst] = others
   if (!worst) return null
-  const { incident, troubles } = worst
+  const wrote = newestWords(others)
+  const left = others.length - (wrote && wrote !== worst ? 2 : 1)
   return (
-    <div
-      role="status"
-      className="flex items-center gap-3 border-b border-warn bg-warn/15 px-4 py-2 text-[15px]"
-    >
-      <AlertTriangle size={20} className="shrink-0 text-warn" aria-hidden="true" />
-      <p className="min-w-0 flex-1">
-        <strong className="text-warn">{headline(troubles, names)}.</strong>{' '}
-        {typeName(incident.type)}, {placeLine(incident)}
-        {others.length > 1 && (
-          <span className="text-soft"> And {count(others.length - 1, 'other')} to act on.</span>
-        )}
-      </p>
-      <Link
-        to={`/incidents/${worst.id}`}
-        className="grid min-h-11 shrink-0 place-items-center rounded-lg bg-warn px-5 font-bold text-black"
-      >
-        Open
-      </Link>
-    </div>
+    <>
+      <BarLine about={worst}>
+        <strong className="text-warn">{headline(worst.troubles, names)}.</strong>{' '}
+        <Where incident={worst.incident} />
+        {worst.written && <CitizenWords incident={worst.written} atMost={1} />}
+        {left > 0 && <span className="text-soft"> And {count(left, 'other')} to act on.</span>}
+      </BarLine>
+      {wrote?.written && wrote !== worst && (
+        <BarLine about={wrote}>
+          <strong className="text-warn">A citizen wrote.</strong>{' '}
+          <Where incident={wrote.incident} />
+          <CitizenWords incident={wrote.written} atMost={1} />
+        </BarLine>
+      )}
+    </>
   )
 }

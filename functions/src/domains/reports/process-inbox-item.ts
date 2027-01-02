@@ -205,6 +205,8 @@ export async function materializeCitizenReportCore(
       createdAt,
       schemaVersion: 1,
       ...(exactLocation != null ? { exactLocation } : {}),
+      // Somebody in the office wrote it down, so there is no phone to write to.
+      ...(input.takenBy !== undefined && { takenBy: input.takenBy }),
     })
 
     tx.set(

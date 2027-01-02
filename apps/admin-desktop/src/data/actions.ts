@@ -1,7 +1,12 @@
 import { collection, getDocsFromServer, query, where } from 'firebase/firestore'
 import { sendPasswordResetEmail } from 'firebase/auth'
 import { auth, db } from '../app/firebase'
-import { callables, type CancelDispatchReason, type IdempotencyKey } from '../services/callables'
+import {
+  callables,
+  type CancelDispatchReason,
+  type IdempotencyKey,
+  type Say,
+} from '../services/callables'
 import type { Incident, Place, Team } from '../lib/incidents'
 import type { Scope } from '../lib/scope'
 import { isUnknown } from '../lib/words'
@@ -289,10 +294,27 @@ export const reopenIncident = (reportId: string, reason: string) =>
   once((key) => callables.reopenReport({ reportId, reason, ...key }))
 
 /** A finished incident cannot take a team. It is closed first, and then opened again. */
-export async function openForHelp({ id, status }: Pick<Incident, 'id' | 'status'>, what: string) {
+export async function openAgain({ id, status }: Pick<Incident, 'id' | 'status'>, why: string) {
   if (status === 'resolved') await closeIncident(id, '')
-  await reopenIncident(id, `The team asked for more help: ${what}`)
+  await reopenIncident(id, why)
 }
+
+/** `readUpTo` is the newest that stood on our screen: later words still ring. */
+export const writeToCitizen = (
+  reportId: string,
+  readUpTo: number,
+  say: Say,
+  idempotencyKey: IdempotencyKey,
+) =>
+  once((key) => callables.writeToCitizen({ reportId, readUpTo, say, ...key }), { idempotencyKey })
+
+/** The citizen sees that we read it, and nobody here is told about it any more. */
+export const readCitizen = (reportId: string, readUpTo: number) =>
+  once((key) => callables.writeToCitizen({ reportId, readUpTo, say: null, ...key }))
+
+/** The same after a call, and the history says who made it. */
+export const calledCitizen = (reportId: string, readUpTo: number) =>
+  once((key) => callables.writeToCitizen({ reportId, readUpTo, say: 'called', ...key }))
 
 export const takeOffMap = (reportId: string) =>
   once((key) => callables.unpublishReport({ reportId, reason: 'sensitive_content', ...key }))

@@ -1,12 +1,14 @@
 import { skyForHour, type Sky } from '@bantayog/shared-ui/sky'
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { Check, Phone, WifiOff } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { LIFE_THREAT_LINE, WHILE_YOU_WAIT } from '../../content/while-you-wait.js'
 import { useLanguage } from '../../hooks/useLanguage.js'
 import { useOnlineStatus } from '../../hooks/useOnlineStatus.js'
 import { useMyActiveReports } from '../../hooks/useMyActiveReports.js'
-import { useReportHistory } from '../../hooks/useReportHistory.js'
+import { markOfficeWordsSeen } from '../../lib/notice-seen.js'
+import { useReportHistory, type LiveStory } from '../../hooks/useReportHistory.js'
+import { canTalk, isWordMissing, solvedAnswer, isFinished } from '../../lib/report-talk.js'
 import {
   getHazardTypePresentation,
   getOperationalStagePresentation,
@@ -15,6 +17,7 @@ import {
   buildTrackingTimeline,
   type TrackingNarrativeEvent,
   type TrackingStage,
+  type TrackingTimeline,
 } from '../../utils/tracking-timeline.js'
 import type { MessageKey } from '../../utils/translations.js'
 import { DeleteSheet } from '../DeleteSheet.js'
@@ -24,6 +27,7 @@ import { BackButton } from '../BackButton.js'
 import type { BantayMood } from '@bantayog/shared-ui/bantay'
 import type { MyReport } from '../MapTab/types.js'
 import { SceneHeader } from '../SceneHeader.js'
+import { Talk } from './Talk.js'
 
 // Safety advice stays until the danger is over or the reporter withdrew. A
 // merged or rejected report can still describe a live hazard, so keep it there.
@@ -42,11 +46,27 @@ const STATE_LABELS: Record<TrackingStage['state'], MessageKey> = {
   upcoming: 'track.stateUpcoming',
 }
 
-/** Bantay stays on duty until the trouble is dealt with. */
-function sceneFor(report: MyReport): { sky: Sky; mood: BantayMood } {
-  if (report.status === 'resolved' || report.status === 'closed')
-    return { sky: skyForHour(new Date().getHours()), mood: 'happy' }
-  return { sky: 'active', mood: 'alert' }
+interface Header {
+  sky: Sky
+  mood: BantayMood
+  title: MessageKey
+  body: MessageKey[]
+}
+
+/** Bantay stays on duty until the person who reported says that the trouble is over. */
+function headerFor(
+  report: MyReport,
+  { headline, explanation, nextStep }: TrackingTimeline,
+  isSolved: boolean | undefined,
+): Header {
+  if (!isFinished(report)) {
+    return { sky: 'active', mood: 'alert', title: headline, body: [explanation, nextStep] }
+  }
+  const sky = skyForHour(new Date().getHours())
+  if (isSolved) return { sky, mood: 'happy', title: headline, body: [explanation, nextStep] }
+  return isSolved === undefined
+    ? { sky, mood: 'alert', title: 'talk.over', body: [] }
+    : { sky, mood: 'alert', title: 'talk.overStill', body: ['talk.overStillBody'] }
 }
 
 /** Loading, not found and failed: a header that says which, and a way on. */
@@ -278,20 +298,67 @@ function LastKnown({ at }: { at: number }) {
   )
 }
 
+/** Once the words are on the screen, no other screen has to say that there is a message. */
+function useMarkRead(report: MyReport, { talk }: LiveStory) {
+  const isMissing = isWordMissing(report, talk)
+  useEffect(() => {
+    if (!isMissing) markOfficeWordsSeen(report)
+  }, [report, isMissing])
+}
+
+/** What to do in danger, unless it is over. */
+function Help({ report }: { report: MyReport }) {
+  return ADVICE_ENDS.has(report.status) ? null : <CallForHelp />
+}
+
+/**
+ * What the office asks comes first. Else people come here to see how far it is. The
+ * order hangs on what the phone knows at once, so nothing moves under a thumb later.
+ */
+function TalkAndProgress({
+  report,
+  story,
+  stages,
+}: {
+  report: MyReport
+  story: LiveStory
+  stages: TrackingStage[]
+}) {
+  const talk = canTalk(report) ? (
+    <Talk key={report.publicRef} report={report} story={story} />
+  ) : null
+  const isAsked =
+    isFinished(report) ||
+    report.officeWroteAt !== undefined ||
+    report.status === 'cancelled_false_report'
+  return (
+    <>
+      {isAsked ? talk : null}
+      <Help report={report} />
+      <Progress stages={stages} since={report.lastStatusAt ?? report.submittedAt} />
+      {isAsked ? null : talk}
+    </>
+  )
+}
+
 function Followed({ report }: { report: MyReport }) {
   const { language, t } = useLanguage()
   const navigate = useNavigate()
   // Without a time the status is only our own first guess: not worth a server call.
-  const history = useReportHistory(
+  const story = useReportHistory(
     report.publicRef,
     report.lastStatusAt ? report.status : undefined,
+    report.talkAt,
   )
+  useMarkRead(report, story)
   const withdrawal = useWithdrawReport(() => {
     void navigate('/profile', { replace: true })
   })
 
   const isOver = ADVICE_ENDS.has(report.status)
-  const timeline = buildTrackingTimeline(report, history)
+  const timeline = buildTrackingTimeline(report, story.history)
+  const isSolved = solvedAnswer(story.talk, report)?.isSolved
+  const header = headerFor(report, timeline, isSolved)
   const hazard = t(getHazardTypePresentation(report.reportType).labelKey)
 
   return (
@@ -299,8 +366,9 @@ function Followed({ report }: { report: MyReport }) {
       <div className="mx-auto max-w-lg pb-12">
         <LastKnown at={report.lastStatusAt ?? report.submittedAt} />
         <SceneHeader
-          title={t(timeline.headline)}
-          {...sceneFor(report)}
+          title={t(header.title)}
+          sky={header.sky}
+          mood={header.mood}
           isCompact
           controls={<BackButton />}
         >
@@ -317,12 +385,14 @@ function Followed({ report }: { report: MyReport }) {
               <span className="font-mono font-bold">{report.publicRef}</span>
             </span>
           </p>
-          <p>{t(timeline.explanation)}</p>
-          <p className="mt-1.5 font-bold">{t(timeline.nextStep)}</p>
+          {header.body.map((line) => (
+            <p key={line} className="mt-1.5 last:font-bold">
+              {t(line)}
+            </p>
+          ))}
         </SceneHeader>
         <div className="grid grid-cols-1 gap-7 px-4 pt-5">
-          {isOver ? null : <CallForHelp />}
-          <Progress stages={timeline.stages} since={report.lastStatusAt ?? report.submittedAt} />
+          <TalkAndProgress report={report} story={story} stages={timeline.stages} />
           {isOver ? null : <WhileYouWait reportType={report.reportType} />}
           <DatedUpdates events={timeline.events} />
           {canWithdraw(report) ? (

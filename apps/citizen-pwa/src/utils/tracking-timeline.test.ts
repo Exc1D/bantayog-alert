@@ -32,7 +32,7 @@ describe('buildTrackingTimeline', () => {
     ['resolved', 'addressed', ['received', 'being_reviewed', 'response_coordinated']],
     ['closed', 'addressed', ['received', 'being_reviewed', 'response_coordinated']],
     ['cancelled', 'addressed', ['received']],
-    ['cancelled_false_report', 'addressed', ['received']],
+    ['cancelled_false_report', 'not_accepted', ['received', 'being_reviewed']],
     ['merged_as_duplicate', 'addressed', ['received', 'being_reviewed']],
   ] as const)(
     'maps %s to %s without marking a later stage reached',
@@ -113,10 +113,11 @@ describe('buildTrackingTimeline', () => {
     ])
   })
 
-  it('shows a repeated status once, at the first time it was reached', () => {
+  it('ends with what is true now, also when a status comes back', () => {
     const t0 = baseReport.submittedAt
     const timeline = buildTrackingTimeline({ ...baseReport, status: 'verified' }, [
       { status: 'verified', at: t0 + 100 },
+      { status: 'verified', at: t0 + 150 },
       { status: 'reopened', at: t0 + 200 },
       { status: 'verified', at: t0 + 300 },
     ])
@@ -125,7 +126,20 @@ describe('buildTrackingTimeline', () => {
       ['Report received', t0],
       ['Verified by MDRRMO', t0 + 100],
       ['Your report is under review again', t0 + 200],
+      ['Verified by MDRRMO', t0 + 300],
     ])
+  })
+
+  it('dates a second closing from the report when the history only has the first', () => {
+    const t0 = baseReport.submittedAt
+    const timeline = buildTrackingTimeline(
+      { ...baseReport, status: 'closed', lastStatusAt: t0 + 900 },
+      [
+        { status: 'closed', at: t0 + 100 },
+        { status: 'reopened', at: t0 + 200 },
+      ],
+    )
+    expect(timeline.events.at(-1)).toMatchObject({ at: t0 + 900, title: 'track.head.resolved' })
   })
 
   it('dates the current status from the report when the history has not caught up', () => {

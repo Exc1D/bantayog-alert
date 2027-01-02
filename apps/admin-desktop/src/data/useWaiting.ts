@@ -7,7 +7,7 @@ import { useNow } from './useNow'
 
 /** What is waiting for a person, and what should ring until someone looks. */
 export function useWaiting(): { waiting: number; keys: string[]; arrivals: string[] } {
-  const { scope, incidents, requests } = useLive()
+  const { scope, incidents, writtenAfter, requests } = useLive()
   const now = useNow()
   const look = useLook(now)
   const troubled = useTroubled(now)
@@ -27,12 +27,15 @@ export function useWaiting(): { waiting: number; keys: string[]; arrivals: strin
       ])
       return { waiting: waiting.size, keys, arrivals: [] }
     }
-    const looked = incidents.map((incident) => ({ incident, look: look(incident) }))
+    const looked = [...incidents, ...writtenAfter].map((incident) => ({
+      incident,
+      look: look(incident),
+    }))
     return {
       waiting: looked.filter(({ look: { group } }) => ['act', 'check', 'send'].includes(group))
         .length,
       keys: looked.flatMap((one) => alarmKeys(one.incident, one.look, watch)),
       arrivals: scope.level === 'town' ? incidents.map((incident) => incident.id) : [],
     }
-  }, [scope, incidents, requests, troubled, look, watch, now])
+  }, [scope, incidents, writtenAfter, requests, troubled, look, watch, now])
 }

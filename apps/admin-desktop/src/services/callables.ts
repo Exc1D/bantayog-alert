@@ -4,7 +4,7 @@ import type { OfficesSeen } from '../data/useOfficeSeen'
 import type { Kind } from '../lib/kinds'
 import type { HistoryLine } from '../lib/history'
 import type { OfficeRole } from '../lib/offices'
-import type { ReadyAsk } from '@bantayog/shared-validators'
+import type { CitizenAsk, ReadyAsk } from '@bantayog/shared-validators'
 import type { ReportStatus, DispatchStatus } from '@bantayog/shared-types'
 import type {
   ShelterInput,
@@ -41,6 +41,9 @@ interface AccountInput {
 
 // Backend-only operations (erasure, retention, ...) have no frontend
 // wrapper by design; see docs/runbooks/pilot-demo.md#backend-only-operations.
+/** A ready question, or words of our own. */
+export type Say = { ready: CitizenAsk } | { words: string; needsAnswer: boolean }
+
 export const callables = {
   suspendResponder: callable<
     { uid: string; idempotencyKey: IdempotencyKey },
@@ -79,6 +82,15 @@ export const callables = {
     { reportId: string; reason: string; idempotencyKey: IdempotencyKey },
     { reportId: string; status: 'reopened' | 'new' }
   >('reopenReport'),
+  writeToCitizen: callable<
+    {
+      reportId: string
+      say: Say | 'called' | null
+      readUpTo: number
+      idempotencyKey: IdempotencyKey
+    },
+    { hasRung: boolean }
+  >('writeToCitizen'),
   // Backend core returns expected domain failures as data; transport/auth failures still reject.
   mergeDuplicates: callable<
     {
