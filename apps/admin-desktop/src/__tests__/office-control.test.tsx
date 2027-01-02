@@ -498,6 +498,65 @@ it('says who wrote down what a team told by radio', () => {
   expect(words()).toBe('Carlo Nieva reached the scene')
 })
 
+describe('everybody who waits', () => {
+  const three = ['i1', 'i2', 'i3'].map((id) => incident({ id, barangay: 'Lag-on' }))
+  const groups = [
+    { types: ['flood'], people: 3 },
+    { types: ['fire'], people: 1 },
+  ]
+  const counted = { people: 4, groups, called: ['i2'], silent: 0, missed: 0 }
+
+  it('gets one message, and the office sees first how many they are', async () => {
+    data.live = live(TOWN, { incidents: [...three, incident({ id: 'i4', barangay: '' })] })
+    call.mockResolvedValue(counted)
+    const { user } = open('/incidents')
+    await user.click(await button('Write to all waiting'))
+    expect(await screen.findByText('4 people get it: Fire 1, Flood 3.')).toBeVisible()
+    expect(screen.getByText(/^1 person called and cannot read it/)).toBeVisible()
+    expect(
+      within(screen.getByRole('dialog')).getByRole('link', { name: /Lag-on/ }),
+    ).toHaveAttribute('href', '/incidents/i2')
+    expect(await button('Send to 4 people')).toBeDisabled()
+    await user.selectOptions(screen.getByLabelText('Where'), 'Lag-on (3 incidents)')
+    expect(screen.getByText(/1 incident do(es)? not say the barangay/)).toBeVisible()
+    await user.click(screen.getByLabelText(/Call 911 at once/))
+
+    call.mockResolvedValue({ ...counted, missed: 2 })
+    await user.click(await button('Send to 4 people'))
+    expect(await screen.findByText(/2 people did not get it. Press Send again/)).toBeVisible()
+    call.mockResolvedValue({ ...counted, silent: 1 })
+    await user.click(await button('Send to 4 people'))
+    expect(await screen.findByText(/Sent to 4 people. 1 phone did not ring/)).toBeVisible()
+    const [first, second] = sent('writeToWaiting').filter(
+      (one) => (one as { say: unknown }).say !== null,
+    )
+    expect(first).toMatchObject({ townId: 'daet', barangay: 'Lag-on', say: { ready: 'worse' } })
+    // The same key, so nobody gets it twice.
+    expect(second).toEqual(first)
+  })
+
+  it('says whom dangerous words leave out, and does not count them', async () => {
+    data.live = live(TOWN, { incidents: three })
+    call.mockResolvedValue(counted)
+    const { user } = open('/incidents')
+    await user.click(await button('Write to all waiting'))
+    await user.click(screen.getByLabelText(/go to a higher place now/))
+    expect(await screen.findByText('3 people get it: Flood 3.')).toBeVisible()
+    expect(screen.getByText(/^1 person does not get it: Fire 1/)).toBeVisible()
+    expect(await button('Send to 3 people')).toBeEnabled()
+    await user.click(screen.getByLabelText(/Stay inside/))
+    expect(screen.getByText('Nobody here gets it.')).toBeVisible()
+    expect(await button('Send to 0 people')).toBeDisabled()
+  })
+
+  it('is no button while there are only a few, or somebody is on the way', async () => {
+    data.live = live(TOWN, { incidents: three, teams: [team({ incidentId: 'i1' })] })
+    open('/incidents')
+    await button('Write down a call')
+    expect(screen.queryByRole('button', { name: 'Write to all waiting' })).toBeNull()
+  })
+})
+
 describe('the citizen who reported', () => {
   const MINUTE = 60_000
   const wrote = (words: string, more: object = {}) => ({

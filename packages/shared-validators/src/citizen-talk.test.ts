@@ -30,6 +30,12 @@ describe('what the office and the citizen wrote', () => {
     expect(unreadOf(talkOf([answer, more, { ...told, at: 5 }]))).toEqual([])
   })
 
+  it('never takes a message to everybody for an answer', () => {
+    const toAll = { ...told, id: 'all', at: 9, toAll: true, ready: 'listed' }
+    expect(unreadOf(talkOf([ask, answer, toAll]))).toHaveLength(1)
+    expect(saidDanger(talkOf([{ ...ask, ready: 'hurt' }, answer, toAll]))).toBe(true)
+  })
+
   it('knows that somebody is in danger until the office writes again', () => {
     const hurt = { ...ask, ready: 'hurt' }
     const later = { ...answer, id: 'd', words: 'He is bleeding', at: 4 }
