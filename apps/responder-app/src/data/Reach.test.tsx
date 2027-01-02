@@ -1,11 +1,12 @@
 import '@testing-library/jest-dom/vitest'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi, type Mock } from 'vitest'
 import { render, screen } from '@testing-library/react'
 
-const fake = vi.hoisted(() => ({
-  record: {} as Record<string, unknown>,
-  saved: vi.fn<(data: Record<string, unknown>) => Promise<void>>(),
-}))
+interface Fake {
+  record: Record<string, unknown>
+  saved: Mock<(data: Record<string, unknown>) => Promise<void>>
+}
+const fake = vi.hoisted<Fake>(() => ({ record: {}, saved: vi.fn() }))
 vi.mock('../app/firebase', () => ({ db: {} }))
 vi.mock('./Jobs', () => ({ useJobs: () => ({ line: 'live' }) }))
 vi.mock('../services/push-client', () => ({
