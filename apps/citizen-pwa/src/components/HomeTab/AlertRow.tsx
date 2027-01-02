@@ -23,7 +23,7 @@ function AlertRow({
   return (
     <Link
       to="/alerts"
-      className={`flex min-h-[52px] items-center gap-2.5 px-3 py-2 leading-tight text-surface-900 no-underline ${isNews ? 'bg-surface-100' : 'bg-[#FFE9E3]'}`}
+      className={`flex min-h-[52px] items-center gap-2.5 px-3 py-2 large:px-2 leading-tight text-surface-900 no-underline ${isNews ? 'bg-surface-100' : 'bg-[#FFE9E3]'}`}
     >
       <Icon
         size={22}

@@ -233,7 +233,7 @@ function StatusBubble({
     <div
       role="status"
       data-status={status.kind}
-      className="relative mx-4 mt-3 rounded-[26px] bg-white px-5 pb-4 pt-3.5"
+      className="relative mx-4 mt-3 rounded-[26px] bg-white px-5 pb-4 pt-3.5 large:mx-2 large:px-3.5"
     >
       <Eyebrow status={status} now={now} />
       <h1 className="m-0 mt-1 font-display text-[min(1.6875rem,8vw)] font-extrabold leading-[1.08] text-surface-900 short:text-[min(1.5rem,8vw)] large:!text-[10vw]">
