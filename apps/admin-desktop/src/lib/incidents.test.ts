@@ -256,9 +256,9 @@ describe('who should go', () => {
       ],
       { places, incident: incident({ type: 'accident', place: here }) },
     )
-    expect(ranked.map(({ responder, fits }) => [responder.uid, fits])).toEqual([
-      ['cutter', true],
-      ['own', true],
+    expect(ranked.map(({ responder, fits, canDoIt }) => [responder.uid, fits, canDoIt])).toEqual([
+      ['cutter', false, true],
+      ['own', true, false],
     ])
   })
 
@@ -272,11 +272,12 @@ describe('who should go', () => {
     const nurse = person('nurse', { agencyId: 'mdrrmo-daet', skills: ['medical'] })
     const three = rank([person('fire'), rescue, nurse], { places, need: 'Ambulance' })
     expect(three.map(({ responder }) => responder.uid)).toEqual(['nurse', 'rescue', 'fire'])
-    expect(safeToSuggest(three)).toBe('nurse')
+    // Somebody who knows first aid may still come without the ambulance.
+    expect(safeToSuggest(three)).toBeUndefined()
     expect(safeToSuggest(rank([person('fire')], { places, need: 'Firefighters' }))).toBe('fire')
     expect(safeToSuggest(rank([rescue], { places, need: 'Rescue boat or tools' }))).toBeUndefined()
     const boat = { ...rescue, skills: ['water' as const] }
-    expect(safeToSuggest(rank([boat], { places, need: 'Rescue boat or tools' }))).toBe('rescue')
+    expect(safeToSuggest(rank([boat], { places, need: 'Rescue boat or tools' }))).toBeUndefined()
     expect(safeToSuggest(rank([person('fire')], { places, need: 'A crane' }))).toBeUndefined()
     expect(safeToSuggest(rank([person('fire')], { places, need: 'More people' }))).toBe('fire')
   })

@@ -61,9 +61,10 @@ export function useChoices(
 }
 
 /** Why this person is first, so nobody has to trust the app blindly. */
-function reasonFor({ nearest, code, fits, before }: Choice, level: Scope['level']) {
+function reasonFor({ nearest, code, fits, canDoIt, before }: Choice, level: Scope['level']) {
   if (before) return null
   if (nearest) return 'Nearest'
+  if (canDoIt) return 'Can do what is needed'
   if (level === 'agency') return null
   if (level === 'town' && code === 'MDRRMO') return 'Your own team'
   return fits ? 'Right agency for this' : null

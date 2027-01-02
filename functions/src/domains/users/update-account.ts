@@ -54,6 +54,9 @@ async function readAllowed(db: Firestore, deps: Deps): Promise<{ account: Accoun
   if (account.role === 'provincial_superadmin' && hasAny(post)) {
     throw new BantayogError(BantayogErrorCode.INVALID_ARGUMENT, 'the province has no town')
   }
+  if (deps.specializations && account.role !== 'responder') {
+    throw new BantayogError(BantayogErrorCode.INVALID_ARGUMENT, 'only a responder has skills')
+  }
   if (deps.agencyId) await requireAgency(db, deps.agencyId)
   return { account, post }
 }

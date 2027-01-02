@@ -18,6 +18,7 @@ const choice = (uid: string, change: Partial<Choice> = {}): Choice => ({
   responder: person(uid),
   code: 'BFP',
   fits: true,
+  canDoIt: false,
   local: true,
   nearest: false,
   ...change,

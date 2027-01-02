@@ -239,6 +239,10 @@ describe('changing somebody', () => {
     await expect(change(uid, { email: 'x@example.com' })).rejects.toThrow('not one of yours')
     await change(uid, { displayName: 'New chief' }, province)
     expect(await read(`users/${uid}`)).toMatchObject({ displayName: 'New chief' })
+    // It would say "saved", and nothing would be.
+    await expect(change(uid, { specializations: ['medical'] }, province)).rejects.toThrow(
+      'only a responder',
+    )
   })
 
   test('puts the old email back when the rest could not be saved', async () => {
