@@ -37,19 +37,33 @@ describe('what the office and the citizen wrote', () => {
   })
 
   it('counts one tap on a question to everybody, and leaves it out of what is unread', () => {
-    const still = { ...ask, id: 'all', at: 5, toAll: true, ready: 'still' }
-    const yes = { ...answer, id: 'yes', at: 6 }
+    const needed = { ...ask, id: 'all', at: 5, toAll: true, ready: 'needed' }
+    const yes = { ...answer, id: 'yes', at: 6, answers: 'all' }
     const hurt = { ...ask, ready: 'hurt' }
-    expect(openQuestion(talkOf([still]))?.ready).toBe('still')
-    expect(unreadOf(talkOf([still, yes]))).toEqual([])
-    const [, tapped] = talkOf([still, yes])
-    expect(tapped && isCounted(talkOf([still, yes]), tapped)).toBe(true)
+    expect(openQuestion(talkOf([needed]))?.ready).toBe('needed')
+    expect(openQuestion(talkOf([needed, yes]))).toBeUndefined()
+    expect(unreadOf(talkOf([needed, yes]))).toEqual([])
+    const [, tapped] = talkOf([needed, yes])
+    expect(tapped && isCounted(talkOf([needed, yes]), tapped)).toBe(true)
     // Their own words have to be read, whatever was asked.
-    expect(unreadOf(talkOf([still, { ...yes, words: 'The water is at the roof' }]))).toHaveLength(1)
-    // "Yes, it still happens" does not say that somebody is hurt, and that question stays open.
-    expect(saidDanger(talkOf([hurt, still, yes]))).toBe(false)
-    expect(openQuestion(talkOf([hurt, still, yes]))?.ready).toBe('hurt')
-    expect(saidDanger(talkOf([hurt, still, yes, { ...yes, id: 'z', at: 7 }]))).toBe(true)
+    expect(unreadOf(talkOf([needed, { ...yes, words: 'Water at the roof' }]))).toHaveLength(1)
+    // "Yes, we need help" does not say that somebody is hurt, and that question stays open.
+    expect(saidDanger(talkOf([hurt, needed, yes]))).toBe(false)
+    expect(openQuestion(talkOf([hurt, needed, yes]))?.ready).toBe('hurt')
+    const isHurt = { ...yes, id: 'z', at: 7, answers: hurt.id }
+    expect(saidDanger(talkOf([hurt, needed, yes, isHurt]))).toBe(true)
+  })
+
+  it('knows which question an answer is for, also when a newer one came between', () => {
+    const safe = { ...ask, ready: 'safe' }
+    const needed = { ...ask, id: 'all', at: 5, toAll: true, ready: 'needed' }
+    const no = { ...answer, words: 'No', at: 6, answers: safe.id }
+    const talk = talkOf([safe, needed, no])
+    expect(saidDanger(talk)).toBe(true)
+    expect(unreadOf(talk)).toHaveLength(1)
+    expect(openQuestion(talk)?.id).toBe('all')
+    // An old app does not say it. Then nothing is counted, and somebody has to read it.
+    expect(unreadOf(talkOf([needed, { ...no, answers: undefined }]))).toHaveLength(1)
   })
 
   it('knows that somebody is in danger until the office writes again', () => {

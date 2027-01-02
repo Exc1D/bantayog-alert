@@ -5,10 +5,10 @@ import type {
   Skill,
   TeamNews,
 } from '@bantayog/shared-validators'
+import { toAskedAll, type AskedAll } from './asked-all'
 import { toAsk, toPhotos, type Ask, type TeamPhoto } from './asks'
 import type { Unheard } from './line'
 import { SKILLED_FOR } from './skills'
-import { toStillGoing, type StillGoing } from './still-going'
 import {
   isOnePlace,
   kmBetween,
@@ -71,8 +71,8 @@ export interface Incident extends What {
     from: string[]
     isNotSolved?: boolean
   }
-  /** What they answered to "Is it still happening?" */
-  stillGoing?: StillGoing
+  /** What they answered to "Do you still need help there?", and who did not. */
+  askedAll?: AskedAll
 }
 
 /** What their phone said to one try to see its picture. */
@@ -277,7 +277,7 @@ export function toIncident(
   const mergedInto = text(doc.mergedInto)
   // The first call counts, also when it was joined into this report later.
   const reportedAt = toMillis(doc.firstReportedAt ?? doc.submittedAt ?? doc.createdAt)
-  const stillGoing = toStillGoing(doc.stillGoing)
+  const askedAll = toAskedAll(doc.askedAll)
   return {
     id,
     type: text(doc.reportType) || 'other',
@@ -296,7 +296,7 @@ export function toIncident(
     ...(mergedInto && { mergedInto }),
     ...(doc.reporterRole === 'responder' && { isFromTeam: true as const }),
     ...toCitizen(doc.citizen),
-    ...(stillGoing && { stillGoing }),
+    ...(askedAll && { askedAll }),
   }
 }
 

@@ -12,8 +12,7 @@ import {
   CITIZEN_ASKS,
   MAX_TALK_WORDS,
   MAX_UNREAD,
-  isTapped,
-  openQuestion,
+  isCounted,
   READY_TALK,
   talkOf,
   unreadOf,
@@ -31,7 +30,8 @@ import { bantayogErrorToHttps } from '../shared/https-error.js'
 import { writeReportEvent } from './report-event.js'
 import { reportIdFor } from './report-secret.js'
 import { reportInTown } from './town-report.js'
-import { stillGoingFrom, withoutWaiting, withWords } from './waiting.js'
+import { answered } from './asked-all.js'
+import { withoutWaiting, withWords } from './waiting.js'
 
 /**
  * The words stand in `report_private`, which only the town and the province can
@@ -82,7 +82,7 @@ function toOfficeMessage(
 }
 
 /** Where the office looks: a joined report is shown with the one it was joined into. */
-const shownWith = (reportId: string, report: DocumentData) =>
+export const shownWith = (reportId: string, report: DocumentData) =>
   typeof report.mergedInto === 'string' ? report.mergedInto : reportId
 
 /** Far more than anybody reads, and still small enough for one document. */
@@ -214,6 +214,8 @@ const citizenSchema = z
     words,
     /** Their answer to "Is the problem solved?" */
     isSolved: z.boolean().optional(),
+    /** The question they were looking at. The office may have asked another one meanwhile. */
+    answers: z.string().min(1).max(64).optional(),
   })
   .strict()
 
@@ -247,27 +249,22 @@ async function readTheirs(tx: Transaction, db: Firestore, reportId: string) {
 /** What the incident shows from now on. */
 function newsFor(
   shown: DocumentData,
-  {
-    reportId,
-    message,
-    asked,
-  }: { reportId: string; message: TalkMessage; asked?: TalkMessage | undefined },
+  said: { reportId: string; talk: TalkMessage[]; message: TalkMessage },
 ): DocumentData {
+  const { reportId, talk, message } = said
   const { at, isSolved } = message
-  const is = asked?.ready === 'still' ? stillGoingFrom(message.words) : undefined
-  const counted = is === undefined ? {} : { [`stillGoing.${reportId}`]: { is, at } }
   // Eighty people were asked at once. Their one tap is counted, and nobody has to read it.
-  if (asked?.toAll && isTapped(message)) return counted
+  if (isCounted(talk, message)) return answered(shown, said)
   // Good news waits for nobody, and ends the waiting.
   const citizen = isSolved
     ? withoutWaiting(reportId, shown)
     : withWords(shown, { reportId, at, isSolved })
-  return { ...counted, citizen }
+  return { ...answered(shown, said), citizen }
 }
 
 export async function writeToOfficeCore(
   db: Firestore,
-  { publicRef, secret, id, words: said, isSolved, now }: CitizenWords & { now: number },
+  { publicRef, secret, id, words: said, isSolved, answers, now }: CitizenWords & { now: number },
 ): Promise<{ at: number }> {
   const reportId = await reportIdFor(db, { publicRef, secret })
   return db.runTransaction(async (tx) => {
@@ -283,11 +280,12 @@ export async function writeToOfficeCore(
     const message: TalkMessage = {
       ...{ id, from: 'citizen', words: said, at, kind: 'words' },
       ...(isSolved !== undefined && { isSolved }),
+      ...(answers !== undefined && { answers }),
     }
     tx.update(db.collection('report_private').doc(reportId), {
       talk: withMessage(known, message),
     })
-    const news = newsFor(shown, { reportId, message, asked: openQuestion(talk) })
+    const news = newsFor(shown, { reportId, talk, message })
     if (Object.keys(news).length > 0) tx.update(shownRef, news)
     return { at }
   })

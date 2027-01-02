@@ -426,10 +426,11 @@ describe('undoing a mistake', () => {
   })
 
   test('a joined report becomes its own incident again and takes its photos along', async () => {
-    const over = { r2: { is: false, at: START } }
-    await seedReport('r1', 'verified', { mediaRefs: ['a'] })
+    const no = { question: 'q', at: START, is: 'no' }
+    await seedReport('r1', 'verified', { mediaRefs: ['a'], reporterRole: 'citizen' })
     await seedReport('r2', 'new', {
-      ...{ mediaRefs: ['b'], submittedAt: START - 900_000, stillGoing: over },
+      ...{ mediaRefs: ['b'], submittedAt: START - 900_000 },
+      ...{ reporterRole: 'citizen', askedAll: { r2: no } },
     })
     await mergeDuplicatesCore(
       db,
@@ -442,20 +443,21 @@ describe('undoing a mistake', () => {
     expect(await read('reports/r1')).toMatchObject({
       mediaRefs: ['a', 'b'],
       firstReportedAt: START - 900_000,
-      stillGoing: over,
+      // One person does not speak for the other, who was never asked.
+      askedAll: { r1: { is: 'waiting' }, r2: no },
     })
     const separate = (actor: typeof ana) =>
       separateReportCore(db, { reportId: 'r2', actor, ...key() })
     await expect(separate(labo)).rejects.toMatchObject({ code: 'FORBIDDEN' })
     await separate(ana)
     const report = await read('reports/r2')
-    expect(report).toMatchObject({ status: 'new', mediaRefs: ['b'], stillGoing: over })
+    expect(report).toMatchObject({ status: 'new', mediaRefs: ['b'], askedAll: { r2: no } })
     expect(report).not.toHaveProperty('mergedInto')
     expect(await read('report_ops/r2')).toMatchObject({ status: 'new' })
     expect(await read('reports/r1')).toMatchObject({
       mediaRefs: ['a'],
       firstReportedAt: START - 60_000,
-      stillGoing: {},
+      askedAll: { r1: { is: 'waiting' } },
     })
     await expect(separate(ana)).rejects.toMatchObject({ code: 'FAILED_PRECONDITION' })
   })

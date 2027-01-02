@@ -184,6 +184,7 @@ export {
   MAX_TALK_WORDS,
   MAX_UNREAD,
   openQuestion,
+  questionOf,
   saidDanger,
   talkOf,
   unreadOf,

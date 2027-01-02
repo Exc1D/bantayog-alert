@@ -86,12 +86,22 @@ it('reaches everybody who has no team, and nobody else', async () => {
   expect((await db.doc('report_lookup/ref-waits').get()).data()).toHaveProperty('officeWroteAt')
 })
 
-it('asks everybody if it still happens, in a way that one tap answers', async () => {
-  await Promise.all([report('fire', { reportType: 'fire' }), report('flood')])
-  expect(await write({ ready: 'still' })).toMatchObject({ people: 2 })
-  expect(talkOf((await known('fire')).talk)).toMatchObject([
-    { ready: 'still', kind: 'yes_no', toAll: true },
+it('asks who still needs help, and every incident shows who has not answered', async () => {
+  const old = { question: 'old', at: 1, is: 'no' }
+  await Promise.all([
+    report('fire', { reportType: 'fire', askedAll: { fire: old } }),
+    report('joined', { status: 'merged_as_duplicate', mergedInto: 'fire' }),
+    report('called', {}, { takenBy: 'dina' }),
   ])
+  expect(await write({ ready: 'needed' })).toMatchObject({ people: 2, called: ['called'] })
+  const [message] = talkOf((await known('fire')).talk)
+  expect(message).toMatchObject({ ready: 'needed', kind: 'yes_no', toAll: true })
+  const asked = async (id: string) =>
+    (await db.collection('reports').doc(id).get()).data()?.askedAll as unknown
+  const waiting = expect.objectContaining({ question: message?.id, is: 'waiting' }) as unknown
+  expect(await asked('fire')).toEqual({ fire: waiting, joined: waiting })
+  // They reported by phone call, so nobody can read the question there.
+  expect(await asked('called')).toMatchObject({ called: { is: 'called' } })
 })
 
 it('does not count as having read what somebody wrote', async () => {

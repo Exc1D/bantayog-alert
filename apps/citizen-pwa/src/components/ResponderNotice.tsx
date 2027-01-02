@@ -89,7 +89,9 @@ function OfficeWords({ report }: { report: MyReport }) {
         question={wordsOf(shown)}
         answers={answersTo(shown)}
         isSending={isSending}
-        onAnswer={(key) => void write({ words: english(key) })}
+        onAnswer={(key) =>
+          void write({ words: english(key), ...(question && { answers: question.id }) })
+        }
       />
       {problem ? <ErrorNote message={problem} /> : null}
     </div>

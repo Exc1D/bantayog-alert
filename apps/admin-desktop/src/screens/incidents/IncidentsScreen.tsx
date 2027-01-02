@@ -35,10 +35,10 @@ import { AgencyCases } from './AgencyCases'
 import { CallDialog } from './CallDialog'
 import { CitizenWords } from './CitizenWords'
 import { Detail } from './Detail'
+import { HelpNeededLine, useHelpNeeded } from './HelpNeeded'
 import { ListLayout } from './ListLayout'
 import { Alike, QueueGroup, QueueItem } from './Queue'
 import { LeaveNote, NotesForMe } from './ShiftNotes'
-import { StillGoingLine, useStillGoing } from './StillGoing'
 import { WriteToWaiting } from './WriteToWaiting'
 
 const SHOWN_TEAMS = 2
@@ -93,7 +93,7 @@ function OpenList({ townId, selectedId }: { townId: string | undefined; selected
   const names = useNames()
   const progress = useProgress(now)
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set())
-  const { some: shown, buttons } = useStillGoing(
+  const { some: shown, buttons } = useHelpNeeded(
     [...incidents, ...writtenAfter].filter((incident) => !townId || incident.townId === townId),
   )
   if (shown.length === 0) {
@@ -134,7 +134,7 @@ function OpenList({ townId, selectedId }: { townId: string | undefined; selected
           problem: alsoOver(incident, problem),
           unread: group.id === 'check' && !isSeen(incident.id),
           note: progress(incident),
-          says: incident.stillGoing && <StillGoingLine incident={incident} />,
+          says: incident.askedAll && <HelpNeededLine incident={incident} />,
           words: incident.citizen && <CitizenWords incident={incident} atMost={3} />,
           hasCamera: teamsOn(incident.id).some(hasCamera),
         }}

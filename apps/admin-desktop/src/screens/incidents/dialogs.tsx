@@ -30,7 +30,7 @@ import {
   type Incident,
 } from '../../lib/incidents'
 import { alreadyOver, alreadyReal, CLOSED_ALREADY, NOT_REAL_ALREADY } from '../../lib/over'
-import { saysNow } from '../../lib/says-now'
+import { helpNeeded } from '../../lib/help-needed'
 import { needOf, needsIn, troublesWith } from '../../lib/troubles'
 import { ago, distance, peopleAtRisk, placeLine, typeName } from '../../lib/words'
 import { Options } from '../../ui/Options'
@@ -600,7 +600,7 @@ export function CloseDialog({ incident, onClose }: Props) {
   const names = useNames()
   // They said so themselves. The office can still write something else.
   const [note, setNote] = useState(() =>
-    saysNow(incident) === 'over' ? 'The people there say it is over.' : '',
+    helpNeeded(incident) === 'over' ? 'The people there say they need no help.' : '',
   )
   const { act, busy, isOver } = useWindow(onClose, alreadyOver(incident))
   const finished = incident.status === 'resolved'

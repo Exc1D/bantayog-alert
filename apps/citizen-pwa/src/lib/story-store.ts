@@ -71,12 +71,16 @@ export const useSavedStories = () => useSyncExternalStore(subscribe, () => versi
 export interface Tried {
   words: string
   id: string
+  answers?: string
 }
 
 export function savedTry(publicRef: string): Tried | null {
   const tried = readFromPhone(tryOf(publicRef)) as Partial<Tried> | null
   return typeof tried?.words === 'string' && typeof tried.id === 'string'
-    ? { words: tried.words, id: tried.id }
+    ? {
+        ...{ words: tried.words, id: tried.id },
+        ...(typeof tried.answers === 'string' && { answers: tried.answers }),
+      }
     : null
 }
 

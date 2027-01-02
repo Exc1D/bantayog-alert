@@ -76,28 +76,3 @@ export function waitingApart(
     stays: { citizen: withoutWaiting(reportId, kept) },
   }
 }
-
-/** By report: does the person who sent it say that it still happens? */
-type StillGoing = Record<string, { is: boolean; at: number }>
-const stillGoingOn = (report: DocumentData | undefined) => (report?.stillGoing ?? {}) as StillGoing
-
-/** What "Is it still happening?" was answered with. Nothing for "I don't know". */
-export const stillGoingFrom = (words: string): boolean | undefined =>
-  words === 'Yes' ? true : words === 'No' ? false : undefined
-
-/** One incident, and what everybody who reported it says. */
-export function stillGoingTogether(reports: DocumentData[]): { stillGoing?: StillGoing } {
-  const stillGoing = Object.assign({}, ...reports.map(stillGoingOn)) as StillGoing
-  return Object.keys(stillGoing).length > 0 ? { stillGoing } : {}
-}
-
-/** A report that stands on its own again takes its own answer along. */
-export function stillGoingApart(
-  reportId: string,
-  kept: DocumentData | undefined,
-): { its: { stillGoing?: StillGoing }; stays: { stillGoing?: StillGoing } } {
-  const { [reportId]: own, ...others } = stillGoingOn(kept)
-  return own
-    ? { its: { stillGoing: { [reportId]: own } }, stays: { stillGoing: others } }
-    : { its: {}, stays: {} }
-}

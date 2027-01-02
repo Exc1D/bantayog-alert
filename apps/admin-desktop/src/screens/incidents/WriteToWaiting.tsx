@@ -58,10 +58,10 @@ function ChooseWords({ say, onChange }: { say: SayToAll; onChange: (say: SayToAl
           </label>
         ))}
       </fieldset>
-      {chosen === 'still' && (
+      {chosen === 'needed' && (
         <p className="font-semibold">
-          They answer with one press. You see it on each incident, and above the list how many are
-          over.
+          They answer with one press. Above the list you see who still needs help, who needs no
+          help, and who did not answer.
         </p>
       )}
       <TextArea

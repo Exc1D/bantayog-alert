@@ -25,7 +25,10 @@ const office = (say: Say, actor = daet, readUpTo = START + tick) =>
     ...{ reportId: 'r1', say, actor, readUpTo, idempotencyKey: crypto.randomUUID() },
     now: Timestamp.fromMillis(later()),
   })
-const citizen = (words: string, more: { id?: string; isSolved?: boolean; wait?: number } = {}) => {
+const citizen = (
+  words: string,
+  more: { id?: string; isSolved?: boolean; answers?: string; wait?: number } = {},
+) => {
   const { wait, ...rest } = more
   return writeToOfficeCore(db, {
     ...{ ...key, id: crypto.randomUUID(), words, now: later(wait) },
@@ -69,25 +72,51 @@ describe('the office and the person who reported', () => {
     expect(await talk()).toHaveLength(2)
   })
 
+  /** As writeToWaiting does it. */
+  const askAll = async (id = 'all') => {
+    const at = later()
+    const known = (await db.doc('report_private/r1').get()).data()?.talk as object[] | undefined
+    const question = { id, from: 'office', at, kind: 'yes_no', ready: 'needed', toAll: true }
+    await db
+      .doc('report_private/r1')
+      .update({ talk: [...(known ?? []), { ...question, words: 'Do you still need help there?' }] })
+    await db.doc('reports/r1').update({ 'askedAll.r1': { question: id, at, is: 'waiting' } })
+  }
+  const says = async () =>
+    ((await report())?.askedAll as Record<string, { is: string }> | undefined)?.r1?.is
+
   it('count what people tap on a question to everybody, without a word to read', async () => {
-    const toAll = { id: 'all', from: 'office', at: START, kind: 'yes_no', ready: 'still' }
-    await db.doc('report_private/r1').update({
-      talk: [{ ...toAll, words: 'Is it still happening?', toAll: true }],
-    })
-    await citizen('No')
+    await askAll()
+    await citizen('No', { answers: 'all' })
     expect(await report()).not.toHaveProperty('citizen')
-    expect(await report()).toMatchObject({ stillGoing: { r1: { is: false } } })
-    // Whatever they write after it has to be read.
-    await citizen('The water came back')
+    expect(await says()).toBe('no')
+    // "No", and then this: nobody may go on thinking that they need no help.
+    await citizen('It came back, water at the chest')
     expect((await report())?.citizen).toMatchObject({ waits: true, from: ['r1'] })
+    expect(await says()).toBe('wrote')
   })
 
-  it('remember what one person says to the same question, and the office reads it', async () => {
-    await office({ ready: 'still' })
-    await citizen('Yes')
-    expect(await report()).toMatchObject({
-      ...{ stillGoing: { r1: { is: true } }, citizen: { waits: true } },
-    })
+  it('never take "I am not safe" for "we need no help", however late it gets here', async () => {
+    await office({ ready: 'safe' })
+    const [safe] = await talk()
+    await askAll()
+    await citizen('No', { answers: safe?.id ?? '' })
+    expect((await report())?.citizen).toMatchObject({ waits: true })
+    expect(await says()).toBe('wrote')
+    // An old app does not say which question it answers. Then somebody has to read it.
+    await askAll('again')
+    await citizen('No')
+    expect(await says()).toBe('wrote')
+  })
+
+  it('clear an old answer with a new question, and take "I do not know" for what it is', async () => {
+    await askAll()
+    await citizen('No', { answers: 'all' })
+    await askAll('again')
+    await citizen('No', { answers: 'all' })
+    expect(await says()).toBe('waiting')
+    await citizen("I don't know", { answers: 'again' })
+    expect(await says()).toBe('unknown')
   })
 
   it('stop waiting after a call too, and the history says who called', async () => {
