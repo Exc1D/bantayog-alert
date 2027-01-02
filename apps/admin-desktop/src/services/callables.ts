@@ -4,7 +4,7 @@ import type { OfficesSeen } from '../data/useOfficeSeen'
 import type { Kind } from '../lib/kinds'
 import type { HistoryLine } from '../lib/history'
 import type { OfficeRole } from '../lib/offices'
-import type { CitizenAsk, ReadyAsk } from '@bantayog/shared-validators'
+import type { CitizenAsk, ReadyAsk, StopReason } from '@bantayog/shared-validators'
 import type { ReportStatus, DispatchStatus } from '@bantayog/shared-types'
 import type {
   ShelterInput,
@@ -44,7 +44,36 @@ interface AccountInput {
 /** A ready question, or words of our own. */
 export type Say = { ready: CitizenAsk } | { words: string; needsAnswer: boolean }
 
+/** What the office says about a post, or does with it. */
+export type PostChange =
+  | { kind: 'verdict'; isTrue: boolean; words: string }
+  | { kind: 'no_verdict' | 'keep' }
+  | { kind: 'pin'; isPinned: boolean }
+
+export interface PostingBan {
+  why: StopReason
+  /** Null is until somebody allows it again. */
+  days: 1 | 7 | null
+}
+
 export const callables = {
+  postAsOffice: callable<
+    { where: string; words: string; isPinned: boolean; idempotencyKey: IdempotencyKey },
+    { postId: string }
+  >('postAsOffice'),
+  judgePost: callable<
+    { postId: string; change: PostChange; idempotencyKey: IdempotencyKey },
+    { postId: string }
+  >('judgePost'),
+  stopPosting: callable<
+    {
+      postId: string
+      stop: PostingBan | null
+      where?: string
+      idempotencyKey: IdempotencyKey
+    },
+    { until: number | null }
+  >('stopPosting'),
   suspendResponder: callable<
     { uid: string; idempotencyKey: IdempotencyKey },
     { uid: string; status: 'suspended' }

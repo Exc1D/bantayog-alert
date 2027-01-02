@@ -4,6 +4,7 @@ import { BellOff, BellRing, LogOut, Megaphone, Search, WifiOff } from 'lucide-re
 import { useAuth } from '@bantayog/shared-ui'
 import { answerSos } from '../data/actions'
 import { useAlarm } from '../data/useAlarm'
+import { useFlagged } from '../data/useCommunity'
 import { useHeard } from '../data/useHeard'
 import { useLive } from '../data/LiveData'
 import { useNow } from '../data/useNow'
@@ -76,7 +77,27 @@ function AlarmButton({ alarm, ringing }: { alarm: ReturnType<typeof useAlarm>; r
   )
 }
 
-function Tabs({ waiting, place }: { waiting: number; place: 'top' | 'bottom' }) {
+/** How many things on a tab need somebody. Red is urgent, amber can wait a little. */
+interface Marks {
+  waiting: number
+  flagged: number
+}
+
+function Mark({ to, marks, place }: { to: string; marks: Marks; place: 'top' | 'bottom' }) {
+  const isUrgent = to === '/incidents'
+  const n = isUrgent ? marks.waiting : to === '/public' ? marks.flagged : 0
+  if (n === 0) return null
+  return (
+    <span
+      className={`tnum grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[12px] font-bold ${isUrgent ? 'bg-stop text-white' : 'bg-warn text-base'} ${place === 'bottom' ? 'absolute left-1/2 top-1.5 ml-2' : ''}`}
+    >
+      {n}
+      <span className="sr-only">{isUrgent ? ' waiting' : ' posts flagged by citizens'}</span>
+    </span>
+  )
+}
+
+function Tabs({ marks, place }: { marks: Marks; place: 'top' | 'bottom' }) {
   const { scope } = useLive()
   return (
     <nav
@@ -107,14 +128,7 @@ function Tabs({ waiting, place }: { waiting: number; place: 'top' | 'bottom' }) 
             aria-hidden="true"
           />
           {label}
-          {to === '/incidents' && waiting > 0 && (
-            <span
-              className={`tnum grid h-5 min-w-5 place-items-center rounded-full bg-stop px-1.5 text-[12px] font-bold text-white ${place === 'bottom' ? 'absolute left-1/2 top-1.5 ml-2' : ''}`}
-            >
-              {waiting}
-              <span className="sr-only"> waiting</span>
-            </span>
-          )}
+          <Mark to={to} marks={marks} place={place} />
         </NavLink>
       ))}
     </nav>
@@ -158,14 +172,14 @@ function NoLineBar() {
 function TopBar({
   alarm,
   ringing,
-  waiting,
+  marks,
   onFind,
   onWarn,
   onLeave,
 }: {
   alarm: ReturnType<typeof useAlarm>
   ringing: boolean
-  waiting: number
+  marks: Marks
   onFind: () => void
   onWarn: () => void
   onLeave: () => void
@@ -180,7 +194,7 @@ function TopBar({
         <p className="truncate text-[16px] font-bold">{name}</p>
         <p className="truncate text-[13px] text-quiet">{level}</p>
       </div>
-      <Tabs waiting={waiting} place="top" />
+      <Tabs marks={marks} place="top" />
       <div className="ml-auto flex items-center gap-1 sm:gap-2">
         <button
           type="button"
@@ -307,6 +321,7 @@ export function Shell() {
   const { waiting, alarm, isRinging, isSeen, markSeen } = useRinging()
   const { searching, search, stopSearch, warning, warnPublic, stopWarning } = useWindows()
   useWaitingTitle(waiting)
+  const marks = { waiting, flagged: useFlagged().length }
   useHeard()
   useFindKey(search)
   const seeSos = useSosSeen()
@@ -329,7 +344,7 @@ export function Shell() {
         <TopBar
           alarm={alarm}
           ringing={isRinging}
-          waiting={waiting}
+          marks={marks}
           onFind={search}
           onWarn={() => {
             warnPublic()
@@ -344,7 +359,7 @@ export function Shell() {
           {ready ? <Outlet /> : <NotLoaded />}
         </div>
         <NoticeBar />
-        <Tabs waiting={waiting} place="bottom" />
+        <Tabs marks={marks} place="bottom" />
       </div>
       {searching && <FindWindow onClose={stopSearch} onLeave={leave} />}
       {warning && <WarnWindow about={warning} onClose={stopWarning} />}

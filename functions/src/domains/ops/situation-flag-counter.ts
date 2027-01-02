@@ -14,7 +14,8 @@ export async function situationFlagCounterCore(db: Firestore, updateId: string):
     // Concrete read-then-write instead of FieldValue.increment — Admin
     // transforms break under @firebase/rules-unit-testing client contexts.
     const count = typeof current === 'number' && Number.isFinite(current) ? current : 0
-    tx.update(ref, { reportedCount: count + 1 })
+    // `isFlagged` waits for a moderator; the count stays after they decided.
+    tx.update(ref, { reportedCount: count + 1, isFlagged: true })
   })
 }
 

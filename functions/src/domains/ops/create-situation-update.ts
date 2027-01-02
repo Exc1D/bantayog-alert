@@ -1,16 +1,22 @@
 import { onCall, HttpsError } from 'firebase-functions/v2/https'
 import { Timestamp, type Firestore } from 'firebase-admin/firestore'
 import { z } from 'zod'
+import { CAMARINES_NORTE_MUNICIPALITIES } from '@bantayog/shared-validators'
 import { adminDb } from '../../admin-init.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
 import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
 import { getCitizenCallableCorsOrigins } from '../shared/callable-config.js'
+import { findPostingStop } from './posting-stops.js'
 
 // Mirrors the retired validSituationUpdate() client-write rule; direct
 // client creates on situation_updates are now `allow create: if false`.
 export const inputSchema = z
   .object({
-    municipalityId: z.string().trim().min(2).max(80),
+    // A real town: posts for the whole province are the office's alone.
+    municipalityId: z
+      .string()
+      .trim()
+      .refine((value) => CAMARINES_NORTE_MUNICIPALITIES.some(({ id }) => id === value)),
     municipalityLabel: z.string().trim().min(2).max(80),
     barangayLabel: z.string().trim().max(80).optional(),
     hazardType: z.enum([
@@ -93,10 +99,12 @@ export const createSituationUpdate = onCall(
       'Too many posts. Try again in a few minutes.',
     )
 
-    return createSituationUpdateCore(adminDb, {
-      uid: request.auth.uid,
-      input: parsed.data,
-      now: Date.now(),
-    })
+    const { uid } = request.auth
+    const now = Date.now()
+    const stop = await findPostingStop(adminDb, { uid, townId: parsed.data.municipalityId, now })
+    // The app tells them who stopped it, why, and until when.
+    if (stop) throw new HttpsError('failed-precondition', 'posting_stopped', stop)
+
+    return createSituationUpdateCore(adminDb, { uid, input: parsed.data, now })
   },
 )

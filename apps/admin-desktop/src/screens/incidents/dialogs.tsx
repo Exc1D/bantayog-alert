@@ -31,6 +31,7 @@ import {
 import { alreadyOver, alreadyReal, CLOSED_ALREADY, NOT_REAL_ALREADY } from '../../lib/over'
 import { needOf, needsIn, troublesWith } from '../../lib/troubles'
 import { ago, distance, peopleAtRisk, placeLine, typeName } from '../../lib/words'
+import { Options } from '../../ui/Options'
 import { Button, Dialog, DialogButtons, Select, TextArea, Tick } from '../../ui/ui'
 import { usePaused } from '../../ui/usePaused'
 import { useWindow } from '../../ui/useWindow'
@@ -41,43 +42,6 @@ import { PlaceNotSure } from './PlaceNotSure'
 interface Props {
   incident: Incident
   onClose: () => void
-}
-
-function Options<T extends string>({
-  name,
-  options,
-  value,
-  onChange,
-}: {
-  name: string
-  options: { value: T; label: string; hint?: string }[]
-  value: T | undefined
-  onChange: (value: T) => void
-}) {
-  return (
-    <fieldset className="space-y-2">
-      <legend className="mb-2 text-soft">{name}</legend>
-      {options.map((option) => (
-        <label
-          key={option.value}
-          className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 ${option.value === value ? 'border-info bg-info/10' : 'border-line hover:bg-raised'}`}
-        >
-          <Tick
-            type="radio"
-            name={name}
-            checked={option.value === value}
-            onChange={() => {
-              onChange(option.value)
-            }}
-          />
-          <span>
-            <span className="block font-semibold">{option.label}</span>
-            {option.hint && <span className="block text-[14px] text-soft">{option.hint}</span>}
-          </span>
-        </label>
-      ))}
-    </fieldset>
-  )
 }
 
 const NOT_REAL: { value: NotRealReason; label: string }[] = [

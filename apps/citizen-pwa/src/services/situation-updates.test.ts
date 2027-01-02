@@ -177,9 +177,9 @@ describe('situation updates service', () => {
       },
     )
 
-    const result = subscribeSituationUpdates(onNext)
+    subscribeSituationUpdates(onNext)()
 
-    expect(result).toBe(unsubscribe)
+    expect(unsubscribe).toHaveBeenCalledTimes(2)
     expect(mockWhere).toHaveBeenCalledWith('visibility', '==', 'public')
     expect(mockOrderBy).toHaveBeenCalledWith('createdAt', 'desc')
     expect(errorSpy).toHaveBeenCalledWith('Skipping invalid situation update document', 'bad')
@@ -187,5 +187,58 @@ describe('situation updates service', () => {
       expect.objectContaining({ id: 'new', body: 'Newer update' }),
       expect.objectContaining({ id: 'old', body: 'Older update' }),
     ])
+  })
+
+  describe('what the office wrote', () => {
+    type Next = (snap: unknown) => void
+    const row = (id: string, more: Record<string, unknown> = {}) => ({
+      id,
+      data: () => ({
+        ...{ authorUid: 'office:daet', createdAt: 100, municipalityId: 'daet' },
+        ...{ municipalityLabel: 'Daet', hazardType: 'other', condition: 'other' },
+        ...{ body: 'The evacuation center is open.', visibility: 'public', ...more },
+      }),
+    })
+    const snap = (...docs: unknown[]) => ({ metadata: { fromCache: false }, docs })
+    const start = () => {
+      const onNext = vi.fn()
+      const onError = vi.fn()
+      mockOnSnapshot.mockReturnValue(vi.fn())
+      subscribeSituationUpdates(onNext, onError)
+      const [recent, kept] = mockOnSnapshot.mock.calls.map((call) => ({
+        next: call[2] as Next,
+        fail: call[3] as (error: unknown) => void,
+      }))
+      return { onNext, onError, recent: recent!, kept: kept! }
+    }
+
+    it('keeps a pinned post that is older than the newest hundred, once', () => {
+      const { onNext, recent, kept } = start()
+      kept.next(snap(row('old', { office: 'Daet MDRRMO', isPinned: true }), row('new')))
+      expect(onNext).not.toHaveBeenCalled()
+      recent.next(snap(row('new', { createdAt: 300 })))
+      expect(onNext).toHaveBeenLastCalledWith([
+        expect.objectContaining({ id: 'new', createdAt: 300 }),
+        expect.objectContaining({ id: 'old', office: 'Daet MDRRMO', isPinned: true }),
+      ])
+    })
+
+    it('still shows what is new when the pinned ones cannot be read', () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined)
+      const { onNext, onError, recent, kept } = start()
+      kept.fail(new Error('no'))
+      recent.next(snap(row('new')))
+      expect(onError).not.toHaveBeenCalled()
+      expect(onNext).toHaveBeenCalledWith([expect.objectContaining({ id: 'new' })])
+    })
+
+    it('reads what the office says about a post, and leaves out half a verdict', () => {
+      const { onNext, recent } = start()
+      const verdict = { isTrue: false, words: 'The bridge is open.', office: 'Daet MDRRMO', at: 5 }
+      recent.next(snap(row('a', { verdict }), row('b', { verdict: { isTrue: false } })))
+      const [a, b] = onNext.mock.calls[0]?.[0] as Record<string, unknown>[]
+      expect(a).toMatchObject({ verdict })
+      expect(b).not.toHaveProperty('verdict')
+    })
   })
 })

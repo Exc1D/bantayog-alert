@@ -4,6 +4,8 @@ import { auth, db } from '../app/firebase'
 import {
   callables,
   type CancelDispatchReason,
+  type PostChange,
+  type PostingBan,
   type IdempotencyKey,
   type Say,
 } from '../services/callables'
@@ -329,6 +331,21 @@ export const showToCitizens = (surface: 'feed' | 'alerts', contentId: string, vi
       ...key,
     }),
   )
+
+/** A post in the community feed, in the name of the office. */
+export const postAsOffice = (post: { where: string; words: string; isPinned: boolean }) =>
+  once((key) => callables.postAsOffice({ ...post, ...key }))
+
+export const judgePost = (postId: string, change: PostChange) =>
+  once((key) => callables.judgePost({ postId, change, ...key }))
+
+/** Who wrote this post may not post for a while. Null allows it again. */
+export const stopPosting = (postId: string, stop: PostingBan) =>
+  once((key) => callables.stopPosting({ postId, stop, ...key }))
+
+/** `where` is the town that stopped them, or the province. */
+export const allowPosting = (postId: string, where: string) =>
+  once((key) => callables.stopPosting({ postId, stop: null, where, ...key }))
 
 export const setDuty = (uid: string, onDuty: boolean) =>
   once((key) =>

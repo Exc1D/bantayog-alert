@@ -45,6 +45,18 @@ describe('groupPosts', () => {
     expect(groups.map(({ voices }) => voices)).toEqual([2, 1, 1])
   })
 
+  it('leaves a post the office called untrue alone, also when it was one tap', () => {
+    const verdict = { isTrue: false, words: 'It is dry.', office: 'Daet MDRRMO', at: 9 }
+    const groups = groupPosts([
+      post({}),
+      post({ id: 'b', authorUid: 'ben', body: 'Baha', verdict }),
+    ])
+    expect(groups.map(({ lead, voices }) => [lead.id, voices])).toEqual([
+      ['a', 1],
+      ['b', 1],
+    ])
+  })
+
   it('never folds away someone who needs help, or another town', () => {
     const groups = groupPosts([
       post({ condition: 'needs_help', body: 'Needs help' }),

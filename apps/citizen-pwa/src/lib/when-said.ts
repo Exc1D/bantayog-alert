@@ -8,3 +8,8 @@ export function whenSaid(at: number): string {
     ...(!isToday && { month: 'short', day: 'numeric' }),
   }).format(at)
 }
+
+const DAY_AND_TIME = new Intl.DateTimeFormat('en-PH', { month: 'short', day: 'numeric', ...TIME })
+
+/** "Jan 2, 8:05 AM", for words that are passed on or read on another day. */
+export const dayAndTime = (at: number): string => DAY_AND_TIME.format(at)

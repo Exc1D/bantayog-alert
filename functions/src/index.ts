@@ -167,6 +167,7 @@ export { dispatchMirrorToReport } from './domains/reports/dispatch-mirror-to-rep
 export { everyMinuteJobs, everyFiveMinutesJobs, dailyJobs } from './scheduled.js'
 export { situationFlagCounter } from './domains/ops/situation-flag-counter.js'
 export { createSituationUpdate } from './domains/ops/create-situation-update.js'
+export { judgePost, postAsOffice, stopPosting } from './domains/ops/community.js'
 export { declareAlert, endAlert } from './domains/alerts/callables.js'
 export { setRetentionExempt } from './domains/erasure/set-retention-exempt.js'
 export { approveErasureRequest } from './domains/erasure/approve-erasure-request.js'

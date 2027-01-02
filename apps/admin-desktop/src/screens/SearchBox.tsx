@@ -158,7 +158,11 @@ function useEverything(onSignOut: () => void): Found[] {
           'evacuation centers shelters open full school gym lumikas evacuate',
         ],
         ['hotline', 'Phone numbers', 'town hotline emergency contact police fire hospital'],
-        ['posts', 'Community posts', 'hide post feed author'],
+        [
+          'posts',
+          'Community posts',
+          'hide post feed author write rumour fake news true flagged pin stop ban person',
+        ],
         ['warnings', 'Warnings sent', 'alerts retire'],
         ['map', 'On the citizens’ map', 'public incidents take down'],
       ] as const

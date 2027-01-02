@@ -167,3 +167,14 @@ export {
   type TalkKind,
   type TalkMessage,
 } from './citizen-talk.js'
+export {
+  MAX_POST_WORDS,
+  MAX_VERDICT_WORDS,
+  postingStopOf,
+  STOP_REASONS,
+  verdictOf,
+  WHOLE_PROVINCE,
+  type PostingStop,
+  type StopReason,
+  type Verdict,
+} from './community.js'

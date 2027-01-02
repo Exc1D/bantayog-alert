@@ -1,7 +1,9 @@
 import { useEffect, useState, type SyntheticEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { Send, X } from 'lucide-react'
+import type { PostingStop } from '@bantayog/shared-validators'
 import { useLanguage } from '../../hooks/useLanguage.js'
+import { stopFrom } from '../../lib/posting-stop.js'
 import { createSituationUpdate, type SituationCondition } from '../../services/situation-updates.js'
 import type { MessageKey } from '../../utils/translations.js'
 import { MUNI_LABELS_SORTED, MUNICIPALITY_LABELS } from '../SubmitReportForm/location-constants.js'
@@ -11,6 +13,7 @@ import { pointToMissing } from '../point-to-missing.js'
 import { FIELD_CLASS } from '../field-class.js'
 import { AccountChoices } from './AccountSheet.js'
 import { CONDITION_ORDER, CONDITIONS } from './conditions.js'
+import { PostingStopped } from './PostingStopped.js'
 import {
   loadDraft,
   MAX_BARANGAY,
@@ -118,19 +121,24 @@ function PlaceAndWords({
   )
 }
 
+/** Why a post did not go through: the office stopped this person, or the line failed. */
+type Failure = PostingStop | 'failed' | null
+
 function PostButton({
   missing,
-  hasFailed,
+  failure,
   isPosting,
 }: {
   missing: MessageKey | null
-  hasFailed: boolean
+  failure: Failure
   isPosting: boolean
 }) {
   const { t } = useLanguage()
+  // To press it again would only be refused again. Another town brings it back.
+  if (failure && failure !== 'failed') return <PostingStopped stop={failure} />
   return (
     <>
-      {hasFailed ? (
+      {failure ? (
         <div className="mt-3">
           <ErrorNote message="feed.notice.postFailed" />
         </div>
@@ -281,7 +289,7 @@ export function Composer({
   const { t } = useLanguage()
   const [draft, setDraft] = useState(() => draftToStart(townId, startWith))
   const [isPosting, setIsPosting] = useState(false)
-  const [hasFailed, setHasFailed] = useState(false)
+  const [failure, setFailure] = useState<Failure>(null)
   const options = CONDITION_ORDER.filter((condition) => canSaySafe || condition !== 'safe')
   const condition = options.find((option) => option === draft.condition) ?? ''
   const missing = nextStep({ ...draft, condition }, isOnline, isAvailable)
@@ -291,6 +299,7 @@ export function Composer({
   }, [draft])
 
   function change(part: Partial<ComposerDraft>): void {
+    if (part.townId !== undefined) setFailure(null)
     setDraft((current) => ({ ...current, ...part }))
   }
 
@@ -302,7 +311,7 @@ export function Composer({
     }
     if (isPosting || !condition) return
     setIsPosting(true)
-    setHasFailed(false)
+    setFailure(null)
     const barangayLabel = draft.barangayLabel.trim()
     try {
       await createSituationUpdate({
@@ -319,7 +328,7 @@ export function Composer({
     } catch (err: unknown) {
       console.error('Failed to post situation update', err)
       setIsPosting(false)
-      setHasFailed(true)
+      setFailure(stopFrom(err) ?? 'failed')
     }
   }
 
@@ -348,7 +357,7 @@ export function Composer({
           <p className="m-0 mt-3 text-sm leading-snug text-surface-700">
             {t('feed.composer.public')}
           </p>
-          <PostButton missing={missing} hasFailed={hasFailed} isPosting={isPosting} />
+          <PostButton missing={missing} failure={failure} isPosting={isPosting} />
         </>
       ) : null}
     </form>
