@@ -16,7 +16,7 @@ vi.mock('../services/firebase.js', () => ({
 vi.mock('firebase/auth', () => ({ signOut: mockSignOut }))
 
 import { deleteGuestAndSignOut, requestDataErasureAndSignOut } from '../services/erasure.js'
-import { loadReports, saveReport } from '../services/localForageReports.js'
+import { loadReports, saveReport, type StoredReport } from '../services/localForageReports.js'
 
 beforeEach(() => {
   mockCallable.mockClear()
@@ -48,10 +48,10 @@ describe('requestDataErasureAndSignOut', () => {
 })
 
 describe('deleteGuestAndSignOut', () => {
-  const SENT = {
+  const SENT: StoredReport = {
     ...{ publicRef: 'abcd1234', secret: 's', reportType: 'flood', severity: 'high' },
     ...{ lat: 14.1, lng: 122.9, submittedAt: 1 },
-  } as const
+  }
 
   it('forgets the sent reports on the phone, and says if the office looks first', async () => {
     await saveReport(SENT)
