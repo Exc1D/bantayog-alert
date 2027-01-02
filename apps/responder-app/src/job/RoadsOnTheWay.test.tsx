@@ -1,5 +1,8 @@
+import '@testing-library/jest-dom/vitest'
 import { act, render, screen } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
+import { saysRoadBlocked } from '@bantayog/shared-validators'
+import { CANNOT_GO_ON, TO_SAY } from '../lib/words'
 import type { Job } from '../data/job'
 import { keepBeeping } from '../lib/alarm'
 import { RoadsOnTheWay } from './RoadsOnTheWay'
@@ -47,4 +50,9 @@ it('does not call an old word certain', () => {
   town.roads = { b: { ...bridge, updatedAt: Date.now() - 13 * 3_600_000 } }
   render(<RoadsOnTheWay job={job} />)
   expect(screen.getByText(/was closed 13 h ago. Ask the office/)).toBeInTheDocument()
+})
+
+it('has words that let the office mark the road', () => {
+  expect(CANNOT_GO_ON.filter(saysRoadBlocked)).toHaveLength(1)
+  expect(TO_SAY.filter(saysRoadBlocked)).toHaveLength(1)
 })

@@ -70,12 +70,12 @@ function NoJob({ uid }: { uid: string }) {
         isEnding={isEnding}
         onTurnOn={turnOn}
       />
+      <WorstWarning />
       {/* Nobody jokes while somebody may be in danger. */}
       {sos.length === 0 && <Home known={{ me, isKnown, line, reach, isEnding }} uid={uid} />}
       <ButtonLink start look="call" icon={Phone} href={`tel:${office.phone}`}>
         {t('Call {office}', { office: translated(office.name) })}
       </ButtonLink>
-      <WorstWarning />
       <Button start icon={Eye} onClick={() => void navigate('/report')}>
         {t('I see an emergency')}
       </Button>
@@ -317,7 +317,7 @@ function WorstWarning() {
         ))}
         <p className={styles.text}>{worst.message}</p>
         {more.length > 0 && (
-          <p>
+          <p className={styles.towns}>
             <strong>
               {more.length === 1 ? t('1 more warning') : t('{n} more warnings', { n: more.length })}
             </strong>

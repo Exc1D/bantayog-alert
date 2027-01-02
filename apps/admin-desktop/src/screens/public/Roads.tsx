@@ -56,6 +56,7 @@ export function RoadDialog({
   roads,
   editing,
   start,
+  about,
   onClose,
 }: {
   townId: string
@@ -64,6 +65,8 @@ export function RoadDialog({
   editing?: ClosedRoad | undefined
   /** Where somebody told of it. */
   start?: Place | undefined
+  /** Where the pin stands, and why. */
+  about?: string | undefined
   onClose: () => void
 }) {
   const [draft, setDraft] = useState<Draft>({
@@ -86,6 +89,7 @@ export function RoadDialog({
       onClose={onClose}
     >
       <div className="space-y-4">
+        {about && <p className="text-soft">{about}</p>}
         <PickPlace
           {...{ townId, place }}
           start={editing?.location ?? start}

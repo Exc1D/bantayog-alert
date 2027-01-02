@@ -42,6 +42,9 @@ export const closedRoadsOf = (town: Record<string, unknown> | undefined): Closed
     a.name.localeCompare(b.name),
   )
 
+/** What a team presses when it stands before one: "The road is blocked. We look for another way". */
+export const saysRoadBlocked = (words: string): boolean => words.startsWith('The road is blocked')
+
 export const isOldRoadWord = ({ updatedAt }: Pick<Kept, 'updatedAt'>, now: number): boolean =>
   now - updatedAt > OLD_MS
 

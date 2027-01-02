@@ -111,7 +111,7 @@ const POSITION_MAX_AGE_MS = 60 * 60_000
 const ASK_AGAIN_MS = 2_000
 
 /** Null when they do not share it. Without a line it fails: that is not a "no". */
-async function readPlace(uid: string): Promise<Place | null> {
+export async function readPlace(uid: string): Promise<Place | null> {
   try {
     const value: unknown = (await get(ref(rtdb, `responder_locations/${uid}`))).val()
     const { lat, lng, capturedAt } = (value ?? {}) as Partial<Place & { capturedAt: number }>

@@ -134,6 +134,7 @@ export {
   MAX_ROAD_NOTE,
   ROAD_STATES,
   roadsNearWay,
+  saysRoadBlocked,
   type ClosedRoad,
   type ClosedRoadInput,
   type RoadState,

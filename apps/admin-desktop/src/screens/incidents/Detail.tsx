@@ -7,7 +7,7 @@ import {
   type ReactNode,
 } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, Ban, Eye, MapPin, Megaphone, PencilLine } from 'lucide-react'
+import { ArrowLeft, Eye, MapPin, Megaphone, PencilLine } from 'lucide-react'
 import { useClosedRoads } from '../../data/useClosedRoads'
 import { useLive } from '../../data/LiveData'
 import { useNow } from '../../data/useNow'
@@ -19,7 +19,6 @@ import {
   stageOf,
   type Incident,
   type LifeSafety,
-  type Place,
   type Team,
   type What,
 } from '../../lib/incidents'
@@ -38,8 +37,8 @@ import { Button, DangerWord, Dialog, Empty, Getting, TypeIcon } from '../../ui/u
 import { useWide } from '../../ui/useWide'
 import { CallTown } from '../CallTown'
 import { useOffice, useSeeSos } from '../office'
-import { RoadDialog } from '../public/Roads'
 import { AskNearby, EyesNearby } from './AskNearby'
+import { CloseRoadHere } from './CloseRoad'
 import { CitizenTalk } from './CitizenTalk'
 import { GoingLine } from './GoingLine'
 import IncidentMap from './IncidentMap'
@@ -267,27 +266,6 @@ function useAttention(incident: Incident | null | undefined) {
     seeSos()
   }, [id, markSeen, seeSos])
   return { acknowledge, attention: { onPointerDown: acknowledge, onKeyDown: acknowledge } }
-}
-
-/** The caller or the team says that nobody gets through: then others should not drive there. */
-function CloseRoadHere({ townId, place }: { townId: string; place: Place }) {
-  const [isOpen, setIsOpen] = useState(false)
-  const roads = useClosedRoads(isOpen ? [townId] : [])
-  const close = useCallback(() => {
-    setIsOpen(false)
-  }, [])
-  return (
-    <>
-      <Button
-        onClick={() => {
-          setIsOpen(true)
-        }}
-      >
-        <Ban size={18} aria-hidden="true" /> Mark a closed road here
-      </Button>
-      {isOpen && <RoadDialog {...{ townId, roads }} start={place} onClose={close} />}
-    </>
-  )
 }
 
 function MoreActions({ incident, teams, ask }: { incident: Incident; teams: Team[]; ask: Ask }) {

@@ -16,6 +16,7 @@ import { ago, countdown, isGoingAgain, teamNow } from '../../lib/words'
 import { Button, Dialog, DialogButtons, Tag, type Tone } from '../../ui/ui'
 import { useWindow } from '../../ui/useWindow'
 import { CallResponder } from './CallResponder'
+import { RoadFromTeam } from './CloseRoad'
 import { ChooseTeam, useChoices } from './ChooseTeam'
 import { SentUnsure, type Going } from './SentUnsure'
 import { TeamCamera } from './TeamCamera'
@@ -172,7 +173,12 @@ function TeamWarnings({ team }: { team: Team }) {
   )
 }
 
-function TeamRow({ team, next, ...buttons }: RowProps & { next: string | undefined }) {
+function TeamRow({
+  team,
+  incident,
+  next,
+  ...buttons
+}: RowProps & { incident: About; next: string | undefined }) {
   const names = useNames()
   const now = useNow()
   const late = isLate(team, now)
@@ -196,6 +202,7 @@ function TeamRow({ team, next, ...buttons }: RowProps & { next: string | undefin
           <span className="text-[13px] text-quiet">{ago(team.says.at, now)}</span>
         </p>
       )}
+      <RoadFromTeam {...{ team, incident }} name={names.team(team)} />
       {isWorking(team) && <TeamCamera team={team} name={names.team(team)} />}
       <TeamPhotos photos={team.photos} name={names.team(team)} />
       {team.sawNewsAt !== undefined && (
@@ -246,7 +253,7 @@ export function Teams({ teams, incident }: { teams: Team[]; incident: About }) {
         {rows.map((team) => (
           <TeamRow
             key={team.dispatchId}
-            team={team}
+            {...{ team, incident }}
             next={nextOf(team)}
             onReplace={ask(ReplaceDialog, team)}
             onStop={ask(StopDialog, team)}
