@@ -166,6 +166,7 @@ export {
   CITIZEN_ASKS,
   READY_TALK,
   WORDS_TO_ALL,
+  isRightFor,
   MAX_TALK_WORDS,
   MAX_UNREAD,
   openQuestion,

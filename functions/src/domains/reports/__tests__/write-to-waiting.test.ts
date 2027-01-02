@@ -27,6 +27,7 @@ async function report(id: string, more: object = {}, known: object = {}) {
       .doc(id)
       .set({
         ...{ municipalityId: 'daet', status: 'verified', reporterRole: 'citizen' },
+        reportType: 'flood',
         ...{ barangayId: 'Lag-on', ...more },
       }),
     db
@@ -69,7 +70,10 @@ it('reaches everybody who has no team, and nobody else', async () => {
     db.collection('dispatches').doc('d1').set({ reportId: 'helped', status: 'pending' }),
     db.collection('dispatches').doc('d2').set({ reportId: 'refused', status: 'declined' }),
   ])
-  expect(await write(null)).toEqual({ people: 3, noApp: 1, silent: 0, missed: 0 })
+  expect(await write(null)).toEqual({
+    ...{ people: 3, silent: 0, missed: 0, called: ['called'] },
+    groups: [{ types: ['flood'], people: 3 }],
+  })
   expect(rang()).toEqual([])
   const before = (await db.doc('reports/waits').get()).data()
 
@@ -113,6 +117,24 @@ it('can be for one barangay, and says whose phone did not ring', async () => {
   })
   expect(talkOf((await known('here')).talk)).toMatchObject([{ noRing: true, toAll: true }])
   expect(await wordsIn('there')).toEqual([])
+})
+
+it('never tells somebody in a fire or in a flood to stay inside', async () => {
+  await Promise.all([
+    report('fire', { reportType: 'fire' }),
+    report('flood'),
+    report('wind', { reportType: 'typhoon' }),
+    report('both1', { reportType: 'typhoon' }, { reporterUid: 'ana' }),
+    report('both2', { reportType: 'fire' }, { reporterUid: 'ana' }),
+  ])
+  const { people, groups } = await write({ ready: 'inside' })
+  expect(people).toBe(1)
+  expect(groups).toContainEqual({ types: ['fire', 'typhoon'], people: 1 })
+  expect(rang()).toEqual(['wind'])
+  for (const id of ['fire', 'flood', 'both1', 'both2']) expect(await wordsIn(id)).toEqual([])
+
+  expect(await write({ ready: 'listed' })).toMatchObject({ people: 4 })
+  expect(await wordsIn('fire')).toHaveLength(1)
 })
 
 it('is refused for another town', async () => {

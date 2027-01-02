@@ -56,6 +56,21 @@ export const WORDS_TO_ALL = {
 
 export type WordsToAll = keyof typeof WORDS_TO_ALL
 
+/**
+ * "Stay inside" kills in a burning house, and in rising water. Such words only go to the
+ * kinds of report that they are right for. A kind that is not here does not get them.
+ */
+const ONLY_FOR: Partial<Record<WordsToAll, readonly string[]>> = {
+  higher: ['flood', 'storm_surge', 'typhoon'],
+  inside: ['typhoon', 'medical', 'security'],
+}
+
+/** Whether somebody who reported all of these may be told this. */
+export const isRightFor = (ready: WordsToAll, types: readonly string[]): boolean => {
+  const only = ONLY_FOR[ready]
+  return only === undefined || types.every((type) => only.includes(type))
+}
+
 /** All that a phone has in its own language. */
 export const READY_TALK = { ...CITIZEN_ASKS, ...WORDS_TO_ALL }
 export type ReadyTalk = keyof typeof READY_TALK

@@ -1,12 +1,18 @@
 import { useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { MessagesSquare, Send } from 'lucide-react'
-import { MAX_TALK_WORDS, WORDS_TO_ALL, type WordsToAll } from '@bantayog/shared-validators'
+import {
+  isRightFor,
+  MAX_TALK_WORDS,
+  WORDS_TO_ALL,
+  type WordsToAll,
+} from '@bantayog/shared-validators'
 import { countWaiting, writeToWaiting } from '../../data/actions'
 import { useLive } from '../../data/LiveData'
 import { useRead } from '../../data/useRead'
 import { isWorking, type Incident } from '../../lib/incidents'
 import { TOWNS, townName } from '../../lib/scope'
-import { count } from '../../lib/words'
+import { count, placeLine, typeName } from '../../lib/words'
 import type { IdempotencyKey, SayToAll, WrittenToAll } from '../../services/callables'
 import { useAction, useNotices } from '../../ui/Notices'
 import { Button, Dialog, DialogButtons, Select, TextArea, Tick } from '../../ui/ui'
@@ -65,7 +71,65 @@ function ChooseWords({ say, onChange }: { say: SayToAll; onChange: (say: SayToAl
   )
 }
 
-function Who({ counted, failing }: { counted: WrittenToAll | undefined; failing: boolean }) {
+type Groups = WrittenToAll['groups']
+const isFor = (say: SayToAll, { types }: Groups[number]) =>
+  'words' in say || isRightFor(say.ready, types)
+const sumOf = (groups: Groups) => groups.reduce((sum, { people }) => sum + people, 0)
+
+/** "Fire 2, Flood 5". Somebody who reported two things counts under both. */
+function kindsOf(groups: Groups): string {
+  const each = new Map<string, number>()
+  for (const { types, people } of groups) {
+    for (const type of types) each.set(type, (each.get(type) ?? 0) + people)
+  }
+  return [...each]
+    .map(([type, n]) => `${typeName(type)} ${String(n)}`)
+    .sort()
+    .join(', ')
+}
+
+/** They wait too, and only a call reaches them. */
+function CallThem({ ids, onClose }: { ids: string[]; onClose: () => void }) {
+  const { incidents } = useLive()
+  if (ids.length === 0) return null
+  return (
+    <div className="rounded-lg border border-warn/50 bg-warn/10 px-3 py-2">
+      <p className="font-semibold">
+        {ids.length === 1
+          ? '1 person called and cannot read it. Call them back:'
+          : `${String(ids.length)} people called and cannot read it. Call them back:`}
+      </p>
+      <ul>
+        {ids.map((id) => {
+          const incident = incidents.find((one) => one.id === id)
+          return (
+            <li key={id}>
+              <Link
+                to={`/incidents/${id}`}
+                onClick={onClose}
+                className="inline-flex min-h-11 items-center font-semibold text-info underline"
+              >
+                {incident ? `${typeName(incident.type)}, ${placeLine(incident)}` : 'Open it'}
+              </Link>
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
+function Who({
+  counted,
+  failing,
+  say,
+  onClose,
+}: {
+  counted: WrittenToAll | undefined
+  failing: boolean
+  say: SayToAll
+  onClose: () => void
+}) {
   if (!counted) {
     return (
       <p role="status" className="text-soft">
@@ -73,19 +137,32 @@ function Who({ counted, failing }: { counted: WrittenToAll | undefined; failing:
       </p>
     )
   }
+  const { groups, called } = counted
+  const gets = groups.filter((group) => isFor(say, group))
+  const left = groups.filter((group) => !isFor(say, group))
+  const isNobody = groups.length === 0 && called.length === 0
   return (
-    <p role="status">
-      <strong>
-        {counted.people === 0
-          ? 'Nobody waits here.'
-          : `${count(counted.people, 'person', 'people')} get it.`}
-      </strong>{' '}
-      <span className="text-soft">
-        Their report is open and no team was sent yet.
-        {counted.noApp > 0 &&
-          ` ${count(counted.noApp, 'report')} came by phone call. Those people cannot read it.`}
-      </span>
-    </p>
+    <div className="space-y-2">
+      <div role="status">
+        <p>
+          <strong>
+            {isNobody
+              ? 'Nobody waits here.'
+              : gets.length === 0
+                ? 'Nobody here gets it.'
+                : `${count(sumOf(gets), 'person', 'people')} ${sumOf(gets) === 1 ? 'gets' : 'get'} it: ${kindsOf(gets)}.`}
+          </strong>{' '}
+          <span className="text-soft">Their report is open and no team was sent yet.</span>
+        </p>
+        {left.length > 0 && (
+          <p className="mt-1 font-semibold text-warn">
+            {count(sumOf(left), 'person', 'people')} {sumOf(left) === 1 ? 'does' : 'do'} not get it:{' '}
+            {kindsOf(left)}. These words can be dangerous for them.
+          </p>
+        )}
+      </div>
+      <CallThem ids={called} onClose={onClose} />
+    </div>
   )
 }
 
@@ -120,6 +197,7 @@ function WriteDialog({
   const { value: counted, failing } = useRead(townId && `waiting:${townId}:${barangay}`, () =>
     countWaiting(who),
   )
+  const people = counted && sumOf(counted.groups.filter((group) => isFor(say, group)))
   const isEmpty = 'words' in say && say.words.trim() === ''
 
   const send = () => {
@@ -179,22 +257,17 @@ function WriteDialog({
               : `${String(unknown)} incidents do not say the barangay. They do not get it.`}
           </p>
         )}
-        <Who counted={counted} failing={failing} />
         <ChooseWords say={say} onChange={setSay} />
+        <Who {...{ counted, failing, say, onClose }} />
         <p className="text-[14px] text-soft">
           Every incident stays where it is. What people wrote to you still waits for an answer.
         </p>
       </div>
       <DialogButtons missing={isEmpty && 'Choose what to say, or write it.'}>
         <Button onClick={onClose}>Go back</Button>
-        <Button
-          look="act"
-          busy={busy}
-          disabled={isEmpty || !counted || counted.people === 0}
-          onClick={send}
-        >
+        <Button look="act" busy={busy} disabled={isEmpty || !people} onClick={send}>
           <Send size={18} aria-hidden="true" />
-          {counted ? `Send to ${count(counted.people, 'person', 'people')}` : 'Send'}
+          {people === undefined ? 'Send' : `Send to ${count(people, 'person', 'people')}`}
         </Button>
       </DialogButtons>
     </Dialog>

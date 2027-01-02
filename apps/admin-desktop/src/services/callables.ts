@@ -56,8 +56,10 @@ export type SayToAll = { ready: WordsToAll } | { words: string }
 
 export interface WrittenToAll {
   people: number
-  /** They reported by phone call, and cannot read it. */
-  noApp: number
+  /** What they reported. */
+  groups: { types: string[]; people: number }[]
+  /** Incidents of people who reported by phone call, and cannot read it. */
+  called: string[]
   /** It is written, but their phones did not ring. */
   silent: number
   missed: number

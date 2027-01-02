@@ -5,6 +5,7 @@ import {
   BantayogErrorCode,
   MAX_TALK_WORDS,
   WORDS_TO_ALL,
+  isRightFor,
   talkOf,
   type TalkMessage,
   type WordsToAll,
@@ -103,32 +104,37 @@ async function readWaiting(db: Firestore, { townId, barangay }: Deps): Promise<D
 }
 
 interface Person {
-  reports: { id: string; ref: string }[]
+  reports: { id: string; ref: string; type: string }[]
 }
 
-/** Everybody once, however often they reported. `noApp` reports came by phone call. */
+const typesOf = ({ reports }: Person) => [...new Set(reports.map(({ type }) => type))].sort()
+
+/** Everybody once, however often they reported. `called`: incidents that came by phone call. */
 async function peopleOf(
   db: Firestore,
   reports: DocumentSnapshot[],
-): Promise<{ people: Person[]; noApp: number }> {
-  if (reports.length === 0) return { people: [], noApp: 0 }
+): Promise<{ people: Person[]; called: string[] }> {
+  if (reports.length === 0) return { people: [], called: [] }
   const known = await db.getAll(...reports.map(({ id }) => db.collection('report_private').doc(id)))
   const people = new Map<string, Person>()
-  let noApp = 0
+  const called = new Set<string>()
   reports.forEach((report, i) => {
     const its = known[i]?.data()
     const ref = appRefOf(report.data() ?? {}, its)
     if (ref === undefined) {
       // A responder who reported it knows already. A caller does not.
-      if (report.get('reporterRole') === 'citizen') noApp += 1
+      if (report.get('reporterRole') === 'citizen') {
+        called.add((report.get('mergedInto') as string | undefined) ?? report.id)
+      }
       return
     }
     const who = typeof its?.reporterUid === 'string' ? its.reporterUid : report.id
     const person = people.get(who) ?? { reports: [] }
-    person.reports.push({ id: report.id, ref })
+    const type: unknown = report.get('reportType')
+    person.reports.push({ id: report.id, ref, type: typeof type === 'string' ? type : 'other' })
     people.set(who, person)
   })
-  return { people: [...people.values()], noApp }
+  return { people: [...people.values()], called: [...called] }
 }
 
 /** False when it stands there already, from a try whose answer was lost. */
@@ -178,12 +184,25 @@ function toMessage(say: NonNullable<Deps['say']>, { idempotencyKey: id, actor, n
 
 export interface WrittenToAll {
   people: number
-  /** They reported by phone call, and cannot read it. */
-  noApp: number
+  /** What they reported. The office has to see that a fire is among them. */
+  groups: { types: string[]; people: number }[]
+  /** Incidents of people who reported by phone call, and cannot read it. */
+  called: string[]
   /** Written, but no alert went out. */
   silent: number
   /** Not written. Trying again reaches only these. */
   missed: number
+}
+
+function groupsByType(people: Person[]): WrittenToAll['groups'] {
+  const groups = new Map<string, { types: string[]; people: number }>()
+  for (const person of people) {
+    const types = typesOf(person)
+    const group = groups.get(types.join()) ?? { types, people: 0 }
+    group.people += 1
+    groups.set(types.join(), group)
+  }
+  return [...groups.values()]
 }
 
 export async function writeToWaitingCore(db: Firestore, deps: Deps): Promise<WrittenToAll> {
@@ -191,8 +210,13 @@ export async function writeToWaitingCore(db: Firestore, deps: Deps): Promise<Wri
   if (!coversTown(actor.claims, townId)) {
     throw new BantayogError(BantayogErrorCode.FORBIDDEN, 'Not your municipality')
   }
-  const { people, noApp } = await peopleOf(db, await readWaiting(db, deps))
-  const counted = { people: people.length, noApp, silent: 0, missed: 0 }
+  const { people: all, called } = await peopleOf(db, await readWaiting(db, deps))
+  const people =
+    say && 'ready' in say ? all.filter((one) => isRightFor(say.ready, typesOf(one))) : all
+  const counted = {
+    ...{ people: people.length, groups: groupsByType(all), called },
+    ...{ silent: 0, missed: 0 },
+  }
   if (say === null) return counted
   const words = { message: toMessage(say, deps), byUid: actor.uid }
   for (const some of groupsOf(people, AT_ONCE)) {
