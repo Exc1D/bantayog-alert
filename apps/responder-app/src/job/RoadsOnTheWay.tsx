@@ -69,7 +69,7 @@ export function RoadJustClosed() {
     <Link
       to="/"
       role="alert"
-      className={`${styles.other ?? ''} ${styles.strip ?? ''} ${styles.closed ?? ''}`}
+      className={`${styles.other ?? ''} ${styles.strip ?? ''} ${styles.roadAhead ?? ''}`}
     >
       <Ban size={24} aria-hidden="true" />
       <strong className={styles.first}>{roadWords(road, now)}</strong>

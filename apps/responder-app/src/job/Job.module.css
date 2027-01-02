@@ -345,8 +345,14 @@
 }
 
 /* A closed road ahead, in the colour that it has on the job. */
-.strip.closed {
+.roadAhead {
+  background: var(--warn-tint);
   color: var(--warn);
+  text-decoration: none;
+}
+
+.roadAhead > .first {
+  flex: 1;
 }
 
 .strip.ringing {
