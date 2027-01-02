@@ -597,7 +597,7 @@ describe('everybody who waits', () => {
     data.live = live(TOWN, { incidents: answered })
     call.mockResolvedValue(counted)
     const { user } = open('/incidents')
-    await user.click(await button('No help needed, they say: 1'))
+    await user.click(await button('Need no help: 1'))
     expect(screen.getByText('They say no help is needed, 5 min ago')).toBeVisible()
     expect(screen.getByText('Showing 1 of 3 incidents.')).toBeVisible()
     await user.click(await button('Still need help: 1'))

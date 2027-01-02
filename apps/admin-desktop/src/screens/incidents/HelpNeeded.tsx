@@ -53,7 +53,7 @@ export function HelpNeededBox({
 const WORDS: [HelpNeeded, string][] = [
   ['needed', 'Still need help'],
   ['unclear', 'No clear answer'],
-  ['over', 'No help needed, they say'],
+  ['over', 'Need no help'],
 ]
 
 /** After everybody was asked: one press shows who needs help, whom to call, or what is over. */
