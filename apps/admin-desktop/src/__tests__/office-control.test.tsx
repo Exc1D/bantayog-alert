@@ -893,7 +893,7 @@ describe('the citizen who reported', () => {
     expect(dialog.getByText('“Hello? Please hurry”')).toBeVisible()
   })
 
-  it('never shows a bare "No": it can mean that they are not safe', async () => {
+  const notSafe = () => {
     const at = Date.now() - 3 * MINUTE
     const citizen = { since: Date.now() - MINUTE, from: ['i1'] }
     data.live = live(TOWN, { incidents: [incident({ citizen })] })
@@ -903,8 +903,13 @@ describe('the citizen who reported', () => {
         { ...ask, id: 'q1', ready: 'safe' },
         { ...ask, id: 'q2', ready: 'needed', toAll: true, at: at + 1000, words: 'Help there?' },
         wrote('No', { answers: 'q1' }),
+        wrote('Please', { at: Date.now() - 1000 }),
       ],
     })
+  }
+
+  it('never shows a bare "No": it can mean that they are not safe', async () => {
+    notSafe()
     open('/incidents/i1')
     const talk = within(await screen.findByRole('region', { name: 'Messages with the citizen' }))
     const said = 'They say that they are not safe'
@@ -915,6 +920,14 @@ describe('the citizen who reported', () => {
     expect(screen.queryByText('“No”')).toBeNull()
   })
 
+  it('says danger first on the bar, also when they wrote again after it', async () => {
+    notSafe()
+    open('/responders')
+    const link = await screen.findByRole('link', { name: 'Open' })
+    expect(link.parentElement).toHaveTextContent(
+      '1 more message with this:They say that they are not safe. Are you safe where you are? No',
+    )
+  })
   it('is on the bar of every page, also when something older is worse', async () => {
     const citizen = { since: Date.now() - MINUTE, from: ['i1'] }
     const older = { status: 'verified', severity: 'high', changedAt: Date.now() - 60 * MINUTE }

@@ -32,13 +32,16 @@ function Said({ message, messages }: { message: TalkMessage; messages: TalkMessa
 /** "Hurry, please" must never hide "my child fell in the water": what is left out is counted. */
 function UnreadOf({ id, townId, atMost = Infinity }: OfOne) {
   const { messages = [], unread = [] } = useTalk({ id, townId }) ?? {}
-  const shown = unread.slice(-atMost)
+  const newest = unread.slice(-atMost)
+  // "No, I am not safe", and then "please": the bar on the other pages shows only one of them.
+  const worst = unread.find((one) => dangerIn(messages, one))
+  const shown = worst && !newest.includes(worst) ? [worst, ...newest.slice(1)] : newest
   const before = unread.length - shown.length
   return (
     <>
       {before > 0 && (
         <span className="block font-semibold text-warn">
-          {count(before, 'more message')} before this:
+          {count(before, 'more message')} {shown === newest ? 'before this' : 'with this'}:
         </span>
       )}
       {shown.map((message) => (
