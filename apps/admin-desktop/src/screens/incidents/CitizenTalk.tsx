@@ -39,7 +39,8 @@ function Words({ message, state }: { message: TalkMessage; state?: string | unde
   return (
     <li className={`max-w-[88%] rounded-xl px-3 py-2 ${isOurs ? 'ml-auto bg-info/15' : 'bg-base'}`}>
       <p className="text-[13px] font-semibold text-soft">
-        {who} wrote {ago(message.at, now)}
+        {who} wrote {message.toAll && 'to everyone who waits, '}
+        {ago(message.at, now)}
       </p>
       <p className="whitespace-pre-wrap break-words text-[16px]">{message.words}</p>
       {state && <p className="text-[14px] font-semibold text-warn">{state}</p>}

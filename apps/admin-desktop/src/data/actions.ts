@@ -9,6 +9,7 @@ import {
   type PostingBan,
   type IdempotencyKey,
   type Say,
+  type SayToAll,
   type RollCallInput,
   type WarningChange,
 } from '../services/callables'
@@ -316,6 +317,20 @@ export const writeToCitizen = (
   idempotencyKey: IdempotencyKey,
 ) =>
   once((key) => callables.writeToCitizen({ reportId, readUpTo, say, ...key }), { idempotencyKey })
+
+interface WhoWaits {
+  townId: string
+  barangay?: string
+}
+
+export const countWaiting = (who: WhoWaits) =>
+  once((key) => callables.writeToWaiting({ ...who, say: null, ...key }))
+
+/** With the same key again it only reaches who was missed. */
+export const writeToWaiting = (
+  what: WhoWaits & { say: SayToAll },
+  idempotencyKey: IdempotencyKey,
+) => once((key) => callables.writeToWaiting({ ...what, ...key }), { idempotencyKey })
 
 /** The citizen sees that we read it, and nobody here is told about it any more. */
 export const readCitizen = (reportId: string, readUpTo: number) =>

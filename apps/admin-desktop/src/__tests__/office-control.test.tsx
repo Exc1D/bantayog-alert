@@ -498,6 +498,44 @@ it('says who wrote down what a team told by radio', () => {
   expect(words()).toBe('Carlo Nieva reached the scene')
 })
 
+describe('everybody who waits', () => {
+  const three = ['i1', 'i2', 'i3'].map((id) => incident({ id, barangay: 'Lag-on' }))
+  const counted = { people: 4, noApp: 1, silent: 0, missed: 0 }
+
+  it('gets one message, and the office sees first how many they are', async () => {
+    data.live = live(TOWN, { incidents: [...three, incident({ id: 'i4', barangay: '' })] })
+    call.mockResolvedValue(counted)
+    const { user } = open('/incidents')
+    await user.click(await button('Write to all waiting'))
+    expect(await screen.findByText('4 people get it.')).toBeVisible()
+    expect(screen.getByText(/1 report came by phone call/)).toBeVisible()
+    expect(await button('Send to 4 people')).toBeDisabled()
+    await user.selectOptions(screen.getByLabelText('Where'), 'Lag-on (3 incidents)')
+    expect(screen.getByText(/1 incident do(es)? not say the barangay/)).toBeVisible()
+    await user.click(screen.getByLabelText(/Call 911 at once/))
+
+    call.mockResolvedValue({ ...counted, missed: 2 })
+    await user.click(await button('Send to 4 people'))
+    expect(await screen.findByText(/2 people did not get it. Press Send again/)).toBeVisible()
+    call.mockResolvedValue({ ...counted, silent: 1 })
+    await user.click(await button('Send to 4 people'))
+    expect(await screen.findByText(/Sent to 4 people. 1 phone did not ring/)).toBeVisible()
+    const [first, second] = sent('writeToWaiting').filter(
+      (one) => (one as { say: unknown }).say !== null,
+    )
+    expect(first).toMatchObject({ townId: 'daet', barangay: 'Lag-on', say: { ready: 'worse' } })
+    // The same key, so nobody gets it twice.
+    expect(second).toEqual(first)
+  })
+
+  it('is no button while there are only a few, or somebody is on the way', async () => {
+    data.live = live(TOWN, { incidents: three, teams: [team({ incidentId: 'i1' })] })
+    open('/incidents')
+    await button('Write down a call')
+    expect(screen.queryByRole('button', { name: 'Write to all waiting' })).toBeNull()
+  })
+})
+
 describe('the citizen who reported', () => {
   const MINUTE = 60_000
   const wrote = (words: string, more: object = {}) => ({

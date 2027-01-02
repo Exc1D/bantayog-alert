@@ -6,6 +6,7 @@ import type { HistoryLine } from '../lib/history'
 import type { OfficeRole } from '../lib/offices'
 import type {
   CitizenAsk,
+  WordsToAll,
   ReadyAsk,
   RollCallKind,
   RollCallWho,
@@ -50,6 +51,18 @@ interface AccountInput {
 // Backend-only operations (erasure, retention, ...) have no frontend
 // wrapper by design; see docs/runbooks/pilot-demo.md#backend-only-operations.
 /** A ready question, or words of our own. */
+/** To everybody who waits: nobody has to answer it. */
+export type SayToAll = { ready: WordsToAll } | { words: string }
+
+export interface WrittenToAll {
+  people: number
+  /** They reported by phone call, and cannot read it. */
+  noApp: number
+  /** It is written, but their phones did not ring. */
+  silent: number
+  missed: number
+}
+
 export type Say = { ready: CitizenAsk } | { words: string; needsAnswer: boolean }
 
 /** What the office says about a post, or does with it. */
@@ -161,6 +174,16 @@ export const callables = {
     },
     { hasRung: boolean }
   >('writeToCitizen'),
+  writeToWaiting: callable<
+    {
+      townId: string
+      barangay?: string
+      /** Null only counts them. */
+      say: SayToAll | null
+      idempotencyKey: IdempotencyKey
+    },
+    WrittenToAll
+  >('writeToWaiting'),
   // Backend core returns expected domain failures as data; transport/auth failures still reject.
   mergeDuplicates: callable<
     {

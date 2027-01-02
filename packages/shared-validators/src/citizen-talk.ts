@@ -30,6 +30,36 @@ export const CITIZEN_ASKS = {
 
 export type CitizenAsk = keyof typeof CITIZEN_ASKS
 
+/** For everybody who still waits for a team. Nothing here promises that one is coming. */
+export const WORDS_TO_ALL = {
+  listed: {
+    kind: 'tell',
+    en: 'Many people need help right now. We have your report. Keep your phone near you.',
+    fil: 'Maraming nangangailangan ng tulong ngayon. Nasa amin ang report mo. Ilagay ang phone sa tabi mo.',
+  },
+  worse: {
+    kind: 'tell',
+    en: 'Is it worse now, or is somebody hurt? Call 911 at once.',
+    fil: 'Lumala ba, o may nasaktan? Tumawag agad sa 911.',
+  },
+  higher: {
+    kind: 'tell',
+    en: 'If the water rises, go to a higher place now. Do not walk through the flood.',
+    fil: 'Kung tumataas ang tubig, pumunta na sa mas mataas na lugar. Huwag lumusong sa baha.',
+  },
+  inside: {
+    kind: 'tell',
+    en: 'We cannot travel while the wind is this strong. Stay inside, away from the windows.',
+    fil: 'Hindi kami makabiyahe habang ganito kalakas ang hangin. Manatili sa loob, malayo sa mga bintana.',
+  },
+} as const satisfies Record<string, { kind: TalkKind; en: string; fil: string }>
+
+export type WordsToAll = keyof typeof WORDS_TO_ALL
+
+/** All that a phone has in its own language. */
+export const READY_TALK = { ...CITIZEN_ASKS, ...WORDS_TO_ALL }
+export type ReadyTalk = keyof typeof READY_TALK
+
 /** How it can be answered. Something that is only told needs no answer. */
 export type TalkKind = 'yes_no' | 'how_many' | 'words' | 'tell'
 const KINDS: readonly unknown[] = ['yes_no', 'how_many', 'words', 'tell']
@@ -41,17 +71,19 @@ export interface TalkMessage {
   at: number
   kind: TalkKind
   /** Then the phone has it in Filipino too. */
-  ready?: CitizenAsk
+  ready?: ReadyTalk
   /** Their answer to "Is the problem solved?" */
   isSolved?: boolean
   /** Which office wrote it, like "Daet MDRRMO". */
   office?: string
   /** The alert did not get through, so somebody has to call them. */
   noRing?: true
+  /** It went to everybody who waits. Nobody had read what this person wrote. */
+  toAll?: true
 }
 
-const isAsk = (value: unknown): value is CitizenAsk =>
-  typeof value === 'string' && Object.hasOwn(CITIZEN_ASKS, value)
+const isReady = (value: unknown): value is ReadyTalk =>
+  typeof value === 'string' && Object.hasOwn(READY_TALK, value)
 
 const isWriter = (value: unknown): value is TalkMessage['from'] =>
   value === 'office' || value === 'citizen'
@@ -61,12 +93,17 @@ const extras = ({
   ready,
   isSolved,
   noRing,
+  toAll,
   office,
-}: Record<string, unknown>): Pick<TalkMessage, 'ready' | 'isSolved' | 'noRing' | 'office'> => ({
+}: Record<string, unknown>): Pick<
+  TalkMessage,
+  'ready' | 'isSolved' | 'noRing' | 'toAll' | 'office'
+> => ({
   ...(typeof office === 'string' && { office }),
-  ...(isAsk(ready) && { ready }),
+  ...(isReady(ready) && { ready }),
   ...(typeof isSolved === 'boolean' && { isSolved }),
   ...(noRing === true && { noRing: true as const }),
+  ...(toAll === true && { toAll: true as const }),
 })
 
 function toMessage(value: unknown): TalkMessage[] {
@@ -88,9 +125,15 @@ export function openQuestion(talk: TalkMessage[]): TalkMessage | undefined {
   return last?.from === 'office' ? last : undefined
 }
 
+/** What was written to this one person. A message to everybody is no answer to them. */
+const between = (talk: TalkMessage[]) => talk.filter(({ toAll }) => toAll !== true)
+
 /** What the office has not read: a word from the office means that it read what stood there. */
 export function unreadOf(talk: TalkMessage[], officeSeenAt = 0): TalkMessage[] {
-  const wroteAt = talk.filter(({ from }) => from === 'office').pop()?.at ?? 0
+  const wroteAt =
+    between(talk)
+      .filter(({ from }) => from === 'office')
+      .pop()?.at ?? 0
   return talk.filter(({ from, at }) => from === 'citizen' && at > Math.max(wroteAt, officeSeenAt))
 }
 
@@ -99,7 +142,8 @@ const isDanger = ({ ready }: TalkMessage, { words }: TalkMessage) =>
   (ready === 'safe' && words === 'No') || (ready === 'hurt' && words === 'Yes')
 
 /** They said that they are not safe, or that somebody is hurt, and the office has not answered. */
-export function saidDanger(talk: TalkMessage[]): boolean {
+export function saidDanger(all: TalkMessage[]): boolean {
+  const talk = between(all)
   const asked = talk.filter(({ from, kind }) => from === 'office' && kind !== 'tell').pop()
   if (!asked) return false
   const after = talk.slice(talk.indexOf(asked) + 1)

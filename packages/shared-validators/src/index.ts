@@ -164,6 +164,8 @@ export { logEvent, logDimension, LOG_DIMENSION_MAX } from './logging.js'
 export type { LogEntry, LogSeverity } from './logging.js'
 export {
   CITIZEN_ASKS,
+  READY_TALK,
+  WORDS_TO_ALL,
   MAX_TALK_WORDS,
   MAX_UNREAD,
   openQuestion,
@@ -173,6 +175,7 @@ export {
   type CitizenAsk,
   type TalkKind,
   type TalkMessage,
+  type WordsToAll,
 } from './citizen-talk.js'
 export {
   MAX_POST_WORDS,

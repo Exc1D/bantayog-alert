@@ -12,6 +12,7 @@ import {
   CITIZEN_ASKS,
   MAX_TALK_WORDS,
   MAX_UNREAD,
+  READY_TALK,
   talkOf,
   unreadOf,
   type CitizenAsk,
@@ -86,22 +87,27 @@ const shownWith = (reportId: string, report: DocumentData) =>
 const KEPT = 400
 
 /** Nobody else wrote at the same moment, so that each message is news once. */
-const momentFor = (now: number, known: DocumentData | undefined) =>
+export const momentFor = (now: number, known: DocumentData | undefined) =>
   Math.max(
     now,
     (talkOf(known?.talk).pop()?.at ?? 0) + 1,
     ((known?.officeSeenAt as number | undefined) ?? 0) + 1,
   )
 
-const withMessage = (known: DocumentData | undefined, message: object) =>
+export const withMessage = (known: DocumentData | undefined, message: object) =>
   [...((known?.talk ?? []) as object[]), message].slice(-KEPT)
 
-function assertHasApp(report: DocumentData, known: DocumentData | undefined): string {
+/** The public name of their report, or nothing when they cannot read what we write. */
+export function appRefOf(report: DocumentData, known: DocumentData | undefined) {
   const ref: unknown = known?.publicTrackingRef
   const isOwnPhone = report.reporterRole === 'citizen' && known?.takenBy === undefined
-  if (!isOwnPhone || typeof ref !== 'string' || report.submittedBy === 'citizen_deleted') {
-    throw no(FAILED_PRECONDITION, 'They did not report with the app')
-  }
+  const canRead = isOwnPhone && report.submittedBy !== 'citizen_deleted'
+  return canRead && typeof ref === 'string' ? ref : undefined
+}
+
+function assertHasApp(report: DocumentData, known: DocumentData | undefined): string {
+  const ref = appRefOf(report, known)
+  if (ref === undefined) throw no(FAILED_PRECONDITION, 'They did not report with the app')
   if (report.status === 'cancelled') throw no(FAILED_PRECONDITION, 'They took this report back')
   return ref
 }
@@ -152,7 +158,7 @@ async function putOfficeWords(db: Firestore, deps: OfficeDeps): Promise<TalkMess
   })
 }
 
-function noteSilence(db: Firestore, reportId: string, messageId: string): Promise<void> {
+export function noteSilence(db: Firestore, reportId: string, messageId: string): Promise<void> {
   const ref = db.collection('report_private').doc(reportId)
   return db.runTransaction(async (tx) => {
     const talk = ((await tx.get(ref)).data()?.talk ?? []) as TalkMessage[]
@@ -163,12 +169,15 @@ function noteSilence(db: Firestore, reportId: string, messageId: string): Promis
 }
 
 /** We do not know the language of their phone, so a ready question is in both. */
-async function ring(reportId: string, { ready, words, kind }: TalkMessage): Promise<boolean> {
+export async function ring(
+  reportId: string,
+  { ready, words, kind }: TalkMessage,
+): Promise<boolean> {
   const { warnings } = await sendFcmToCitizen({
     reportId,
     title:
       kind === 'tell' ? 'News about your report' : 'A question about your report (May tanong kami)',
-    body: ready ? `${words} ${CITIZEN_ASKS[ready].fil}` : words,
+    body: ready ? `${words} ${READY_TALK[ready].fil}` : words,
     data: { kind: 'talk', reportId, url: `/track/${reportId}` },
   })
   return warnings.length === 0

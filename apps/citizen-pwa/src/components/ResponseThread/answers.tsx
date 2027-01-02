@@ -1,6 +1,6 @@
 import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react'
 import { Check, Phone } from 'lucide-react'
-import { CITIZEN_ASKS, type TalkKind, type TalkMessage } from '@bantayog/shared-validators'
+import { READY_TALK, type TalkKind, type TalkMessage } from '@bantayog/shared-validators'
 import { useLanguage } from '../../hooks/useLanguage.js'
 import { MESSAGES, type MessageKey } from '../../utils/translations.js'
 
@@ -20,7 +20,7 @@ export const english = (key: MessageKey) => MESSAGES.en[key]
 export function useWordsOf() {
   const { language, t } = useLanguage()
   return ({ from, words, ready }: TalkMessage): string => {
-    if (ready) return CITIZEN_ASKS[ready][language === 'fil' ? 'fil' : 'en']
+    if (ready) return READY_TALK[ready][language === 'fil' ? 'fil' : 'en']
     const key = from === 'citizen' && READY_WORDS.find((one) => english(one) === words)
     return key ? t(key) : words
   }

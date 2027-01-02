@@ -36,6 +36,7 @@ import { Detail } from './Detail'
 import { ListLayout } from './ListLayout'
 import { Alike, QueueGroup, QueueItem } from './Queue'
 import { LeaveNote, NotesForMe } from './ShiftNotes'
+import { WriteToWaiting } from './WriteToWaiting'
 
 const SHOWN_TEAMS = 2
 const SHOWN_DONE = 50
@@ -359,14 +360,18 @@ function StaffIncidents() {
           room.list && (
             <>
               {scope.level === 'province' && <TownFilter townId={townId} onChange={setTownId} />}
-              <Button
-                className="mb-4 w-full"
-                onClick={() => {
-                  setCalling(true)
-                }}
-              >
-                <PhoneIncoming size={18} aria-hidden="true" /> Write down a call
-              </Button>
+              <div className="mb-4 flex gap-2">
+                <Button
+                  className="flex-1"
+                  onClick={() => {
+                    setCalling(true)
+                  }}
+                >
+                  <PhoneIncoming size={18} className="shrink-0" aria-hidden="true" /> Write down a
+                  call
+                </Button>
+                <WriteToWaiting key={townId} townId={townId} />
+              </div>
               <NotesForMe />
               <Lists {...shown} />
               <LeaveNote />
