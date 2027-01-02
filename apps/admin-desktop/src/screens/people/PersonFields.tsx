@@ -1,6 +1,8 @@
+import { SKILLS, type Skill } from '@bantayog/shared-validators'
 import { useLive } from '../../data/LiveData'
 import { TOWNS } from '../../lib/scope'
-import { Field, Select } from '../../ui/ui'
+import { SKILL } from '../../lib/skills'
+import { Field, Select, TickRow } from '../../ui/ui'
 import type { Needs, PersonForm } from './person'
 
 const CHOOSE = { value: '', label: 'Choose…' }
@@ -75,6 +77,36 @@ export function PersonFields({
           options={[CHOOSE, ...TOWNS.map(({ id, label }) => ({ value: id, label }))]}
         />
       )}
+      {form.skills && (
+        <Skills
+          skills={form.skills}
+          onChange={(skills) => {
+            set({ skills })
+          }}
+        />
+      )}
     </>
+  )
+}
+
+function Skills({ skills, onChange }: { skills: Skill[]; onChange: (skills: Skill[]) => void }) {
+  return (
+    <fieldset>
+      <legend className="text-[14px] font-semibold text-soft">What can they do?</legend>
+      {SKILLS.map((skill) => (
+        <TickRow
+          key={skill}
+          label={SKILL[skill].long}
+          checked={skills.includes(skill)}
+          onChange={() => {
+            const isOn = (one: Skill) => skills.includes(one) !== (one === skill)
+            onChange(SKILLS.filter(isOn))
+          }}
+        />
+      ))}
+      <p className="text-[13px] text-quiet">
+        The app puts them higher in the list when this is needed. Tick only what is sure.
+      </p>
+    </fieldset>
   )
 }

@@ -1,5 +1,6 @@
 import { collection, getDocsFromServer, query, where } from 'firebase/firestore'
 import { sendPasswordResetEmail } from 'firebase/auth'
+import type { Skill } from '@bantayog/shared-validators'
 import { auth, db } from '../app/firebase'
 import {
   callables,
@@ -383,6 +384,7 @@ export const addResponder = (person: {
   phone: string
   agencyId: string
   municipalityId: string
+  specializations?: Skill[]
 }) => once((key) => callables.createResponder({ ...person, ...key }))
 
 export const addOfficeAccount = (

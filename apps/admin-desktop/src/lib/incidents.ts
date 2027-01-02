@@ -1,6 +1,13 @@
-import type { DispatchLifeSafety, Pin, RollCall, TeamNews } from '@bantayog/shared-validators'
+import type {
+  DispatchLifeSafety,
+  Pin,
+  RollCall,
+  Skill,
+  TeamNews,
+} from '@bantayog/shared-validators'
 import { toAsk, toPhotos, type Ask, type TeamPhoto } from './asks'
 import type { Unheard } from './line'
+import { SKILLED_FOR } from './skills'
 import {
   isOnePlace,
   kmBetween,
@@ -9,6 +16,7 @@ import {
   placeFromOps,
   isCallingForHelp,
   rollCallsOf,
+  skillsOf,
   teamNewsSchema,
 } from '@bantayog/shared-validators'
 
@@ -142,7 +150,7 @@ export interface Responder {
   phone?: string
   /** They sign in with it. */
   email?: string
-  skills: string[]
+  skills: Skill[]
   /** What an office asked them while they were on no job. */
   ask?: Ask
   /** The answers they gave before that. */
@@ -429,7 +437,6 @@ export function toResponder(uid: string, doc: Record<string, unknown>): Responde
   const email = text(doc.email)
   const ask = toAsk(doc.ask)
   const calls = rollCallsOf(doc)
-  const skills = Array.isArray(doc.specializations) ? doc.specializations.map(text) : []
   return {
     uid,
     name: text(doc.displayName) || 'Unnamed responder',
@@ -448,7 +455,7 @@ export function toResponder(uid: string, doc: Record<string, unknown>): Responde
       toMillis(doc.lastTelemetryAt),
       toMillis(doc.updatedAt),
     ),
-    skills: skills.filter(Boolean),
+    skills: skillsOf(doc.specializations),
     photos: toPhotos(doc.photos),
     ...(ask && { ask }),
     ...(calls.length > 0 && { calls }),
@@ -676,12 +683,13 @@ function bestAgencies(type: string): string[] {
 
 const MORE_PEOPLE = 'More people'
 const AMBULANCE = 'Ambulance'
+const BOAT_OR_TOOLS = 'Rescue boat or tools'
 /** Who may bring what a team asks for, by the words of the buttons in their app. */
 const BRINGS: Partial<Record<string, string[]>> = {
   [AMBULANCE]: RESCUE,
   Firefighters: FIRE,
   Police: POLICE,
-  'Rescue boat or tools': RESCUE,
+  [BOAT_OR_TOOLS]: RESCUE,
 }
 const isAnyone = (need: string | undefined) => need === undefined || need === MORE_PEOPLE
 
@@ -690,13 +698,18 @@ export function rightAgencies(type: string, need: string | undefined): string[] 
   return isAnyone(need) ? bestAgencies(type) : (BRINGS[need] ?? [])
 }
 
+/** Who knows how to use what a team asks for. They may still come without it. */
+const SKILLED_WITH: Partial<Record<string, Skill[]>> = {
+  [AMBULANCE]: ['medical'],
+  [BOAT_OR_TOOLS]: ['water', 'tools'],
+}
+
 /**
  * Every fire officer is a firefighter. Not everyone at a rescue office has the
- * ambulance or the boat, so that has to be known of the person.
+ * ambulance or the boat, and no account says who does.
  */
-function surelyBrings(need: string | undefined, code: string, skills: string[]): boolean {
+function surelyBrings(need: string | undefined, code: string): boolean {
   if (isAnyone(need)) return true
-  if (need === AMBULANCE) return skills.includes('medical')
   return !RESCUE.includes(code) && rightAgencies('', need).includes(code)
 }
 
@@ -706,6 +719,8 @@ export interface Choice {
   km?: number
   /** Whose job this kind of incident is. */
   fits: boolean
+  /** Their office says that they can do what is needed here. */
+  canDoIt: boolean
   /** A team asked for something, and it is not known that this person brings it. */
   offNeed?: true
   /** How they answered when they were asked for this same incident. */
@@ -723,13 +738,26 @@ const LOCAL_KM = 6
 const AWAY_KM = 30
 // Only a call may find them: worth trying after someone who is known to be near.
 const OUT_OF_REACH = 25
+/** How much farther away somebody may be who knows how to do this. */
+const SKILLED_KM = 5
+
+const canDo = ({ skills }: Responder, type: string, need: string | undefined): boolean => {
+  const wanted = isAnyone(need) ? SKILLED_FOR[type] : SKILLED_WITH[need]
+  return skills.some((one) => wanted?.includes(one))
+}
+
+/** Who knows how to do it counts like the right agency, whatever it says on their shirt. */
+function agencyScore({ code, canDoIt }: Choice, order: string[]): number {
+  if (canDoIt) return -SKILLED_KM
+  const rank = order.indexOf(code)
+  return rank === -1 ? 40 : rank * 8
+}
 
 function choiceScore(choice: Choice, order: string[], now: number, isSure: boolean): number {
-  const rank = order.indexOf(choice.code)
   // Without a sure pin nobody has a distance, which says nothing about their phone.
   const outOfReach = isSure && choice.km === undefined && !choice.responder.canReceiveAlerts
   return (
-    (rank === -1 ? 40 : rank * 8) +
+    agencyScore(choice, order) +
     (choice.km ?? (choice.local ? LOCAL_KM : AWAY_KM)) +
     (choice.responder.canReceiveAlerts ? 0 : 25) +
     (outOfReach ? OUT_OF_REACH : 0) +
@@ -737,8 +765,12 @@ function choiceScore(choice: Choice, order: string[], now: number, isSure: boole
   )
 }
 
-/** Whoever surely brings it, then whoever may, then the rest. */
-const byNeed = ({ offNeed, fits }: Choice) => (offNeed ? (fits ? 1 : 2) : 0)
+/** Whoever surely brings it, then whoever knows how to use it, then whoever may, then the rest. */
+function byNeed({ offNeed, canDoIt, fits }: Choice): number {
+  if (!offNeed) return 0
+  if (canDoIt) return 1
+  return fits ? 2 : 3
+}
 
 /** Their own call for help: what they said, and when. */
 export const cryOf = ({ calls = [] }: Responder): RollCall | undefined =>
@@ -781,7 +813,8 @@ export function rankChoices(input: {
         responder,
         code,
         fits: order.includes(code),
-        ...(!surelyBrings(need, code, responder.skills) && { offNeed: true as const }),
+        canDoIt: canDo(responder, incident.type, need),
+        ...(!surelyBrings(need, code) && { offNeed: true as const }),
         local: responder.townId === incident.townId,
         nearest: false,
         // Distance to a pin that may be wrong would be a made-up number.

@@ -10,6 +10,7 @@ import type {
   RollCallKind,
   RollCallWho,
   ShiftNote,
+  Skill,
   StopReason,
 } from '@bantayog/shared-validators'
 import type { ReportStatus, DispatchStatus } from '@bantayog/shared-types'
@@ -351,7 +352,7 @@ export const callables = {
       phone: string
       agencyId: string
       municipalityId?: string
-      specializations?: string[]
+      specializations?: Skill[]
       idempotencyKey: IdempotencyKey
     },
     { uid: string }
@@ -376,6 +377,7 @@ export const callables = {
       phone?: string
       municipalityId?: string
       agencyId?: string
+      specializations?: Skill[]
       idempotencyKey: IdempotencyKey
     },
     { uid: string; isSignedOut: boolean }

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import type { Skill } from '@bantayog/shared-validators'
 import { resetSecondStep, sendPasswordLink } from '../../data/actions'
 import type { Notice } from '../../ui/Notices'
 import { useAction, useNotices } from '../../ui/Notices'
@@ -18,6 +19,8 @@ export interface Account {
   townId: string
   active: boolean
   paused: boolean
+  /** Only a responder has them. */
+  skills?: Skill[]
 }
 
 interface Control {
@@ -175,6 +178,7 @@ export function AccountDialog({
     const before: PersonForm = {
       ...{ name, email: account.email ?? '', mobile: account.phone?.replace(/^\+63/, '0') ?? '' },
       ...{ agencyId: account.agencyId, townId: account.townId },
+      ...(account.skills && { skills: account.skills }),
     }
     return <EditDialog uid={uid} before={before} ask={ask} onClose={onClose} />
   }

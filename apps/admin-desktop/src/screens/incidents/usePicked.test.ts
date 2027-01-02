@@ -8,7 +8,7 @@ vi.mock('../../app/firebase', () => ({ db: {}, rtdb: {}, auth: {}, functions: {}
 
 const choice = (uid: string, change: Partial<Choice> = {}): Choice => ({
   responder: person(uid),
-  ...{ code: 'BFP', fits: true, local: true, nearest: false },
+  ...{ code: 'BFP', fits: true, canDoIt: false, local: true, nearest: false },
   ...change,
 })
 const [ana, ramon] = [choice('ana'), choice('ramon')]

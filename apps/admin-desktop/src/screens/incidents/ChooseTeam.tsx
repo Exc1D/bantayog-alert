@@ -13,6 +13,7 @@ import {
   type Place,
 } from '../../lib/incidents'
 import { townName, type Scope } from '../../lib/scope'
+import { SKILL } from '../../lib/skills'
 import { distance, teamStatus } from '../../lib/words'
 import { Button, Tag, Tick } from '../../ui/ui'
 import { usePaused } from '../../ui/usePaused'
@@ -60,9 +61,10 @@ export function useChoices(
 }
 
 /** Why this person is first, so nobody has to trust the app blindly. */
-function reasonFor({ nearest, code, fits, before }: Choice, level: Scope['level']) {
+function reasonFor({ nearest, code, fits, canDoIt, before }: Choice, level: Scope['level']) {
   if (before) return null
   if (nearest) return 'Nearest'
+  if (canDoIt) return 'Can do what is needed'
   if (level === 'agency') return null
   if (level === 'town' && code === 'MDRRMO') return 'Your own team'
   return fits ? 'Right agency for this' : null
@@ -117,6 +119,7 @@ function ChoiceRow({
   const missing = located ? 'distance not known' : 'Getting the distance…'
   const where = [
     code,
+    ...responder.skills.map((skill) => SKILL[skill].short),
     km === undefined && !local && `from ${townName(responder.townId)}`,
     km === undefined ? !allFar && missing : `${distance(km)} away`,
   ]

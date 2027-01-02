@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { doc, onSnapshot } from 'firebase/firestore'
+import { skillsOf, type Skill } from '@bantayog/shared-validators'
 import { db } from '../app/firebase'
 import { recall, remember } from '../lib/remember'
 import { useJobs } from './Jobs'
@@ -11,7 +12,7 @@ export interface Me {
   name: string
   agency: string
   station: string
-  skills: string[]
+  skills: Skill[]
   townId: string | undefined
   duty: Duty
   reason: string
@@ -26,7 +27,7 @@ function toMe(data: Record<string, unknown>): Me {
     ...{ name: text(data.displayName), agency: text(data.agencyId) },
     ...{ station: text(data.stationLabel), reason: text(data.availabilityReason) },
     townId: text(data.municipalityId) || undefined,
-    skills: Array.isArray(data.specializations) ? data.specializations.map(String) : [],
+    skills: skillsOf(data.specializations),
     // "on_duty" is what the office used to write for the same thing.
     duty: DUTIES.includes(duty) ? (duty as Duty) : 'available',
   }

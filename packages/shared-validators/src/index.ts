@@ -195,3 +195,4 @@ export {
   type RollCallWho,
 } from './roll-call.js'
 export { MAX_SHIFT_NOTE, type ShiftNote } from './shift-note.js'
+export { SKILLS, skillsOf, type Skill } from './skills.js'
