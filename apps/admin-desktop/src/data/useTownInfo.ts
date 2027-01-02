@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import { doc, onSnapshot } from 'firebase/firestore'
 import {
+  closedRoadsOf,
   sheltersOf,
   townNumbersOf,
+  type ClosedRoad,
   type Shelter,
   type TownNumber,
 } from '@bantayog/shared-validators'
@@ -22,6 +24,8 @@ export interface TownInfo extends TownContact {
   shelters: Shelter[]
   /** Whom else they can call. */
   numbers: TownNumber[]
+  /** Where nobody should drive. */
+  roads: ClosedRoad[]
 }
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '')
@@ -47,6 +51,7 @@ export function useTownInfo(townId: string): TownInfo | undefined {
           info: {
             ...{ office: text(data?.mdrrmoLabel), hotline: text(data?.mdrrmoHotline) },
             ...{ shelters: sheltersOf(data), numbers: townNumbersOf(data) },
+            roads: closedRoadsOf(data),
           },
         })
       },

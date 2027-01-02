@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { useParams } from 'react-router-dom'
 import { XCircle } from 'lucide-react'
 import { declineRequest, markHandled } from '../../data/actions'
+import { useClosedRoads } from '../../data/useClosedRoads'
 import { useLive } from '../../data/LiveData'
 import { useNow } from '../../data/useNow'
 import { useTeamsSentTo } from '../../data/useIncident'
@@ -389,6 +390,10 @@ export function AgencyCases() {
   const desktop = useWide(1024)
   const found = cases.find((entry) => entry.id === id)
   const homeTown = scope.level === 'agency' ? scope.townId : undefined
+  const roads = useClosedRoads([
+    ...cases.map(({ townId }) => townId),
+    ...(homeTown ? [homeTown] : []),
+  ])
 
   return (
     <ListLayout
@@ -404,7 +409,7 @@ export function AgencyCases() {
       map={
         ((desktop && !id) || wide) && (
           <MapGuard>
-            <IncidentMap pins={cases} selectedId={id} townId={homeTown} />
+            <IncidentMap pins={cases} roads={roads} selectedId={id} townId={homeTown} />
           </MapGuard>
         )
       }

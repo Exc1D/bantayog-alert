@@ -304,6 +304,12 @@ export const FILIPINO = {
   'Another call: {what}': 'Isa pang tawag: {what}',
   Map: 'Mapa',
   'Confirmed emergencies': 'Mga kumpirmadong emergency',
+  '{name} is closed': 'Sarado ang {name}',
+  '{name}: only trucks get through': '{name}: trak lang ang nakakalusot',
+  '{name} was closed {ago}. Ask the office.': 'Sarado ang {name} {ago}. Magtanong sa opisina.',
+  'Closed roads in {town}': 'Mga saradong daan sa {town}',
+  'The office said so {ago}. Other roads may be closed too.':
+    'Sinabi ng opisina {ago}. Baka may iba pang saradong daan.',
   'Where to bring people': 'Saan dadalhin ang mga tao',
   'Open now': 'Bukas ngayon',
   'Full. Choose another one.': 'Puno na. Pumili ng iba.',

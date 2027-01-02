@@ -3,7 +3,9 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import L from 'leaflet'
 import { MapContainer, Marker, Tooltip, useMap, useMapEvents } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
-import { Navigation, User } from 'lucide-react'
+import { isOldRoadWord, type ClosedRoad } from '@bantayog/shared-validators'
+import { Ban, Navigation, Truck, User } from 'lucide-react'
+import { useNow } from '../../data/useNow'
 import { typeIcon } from '../../ui/type-icons'
 import {
   isLifeAtRisk,
@@ -14,6 +16,7 @@ import {
 } from '../../lib/incidents'
 import { groupNear, spreadAround } from '../../lib/pins'
 import { TOWNS } from '../../lib/scope'
+import { roadWords } from '../../lib/roads'
 import { count, DANGER, placeLine, typeName } from '../../lib/words'
 import { Tiles } from './Tiles'
 
@@ -128,6 +131,54 @@ const personIcon = (going: boolean) =>
     html: renderToStaticMarkup(<PersonMark going={going} />),
   })
 const PERSON = { going: personIcon(true), free: personIcon(false) }
+
+/** Round like the sign on the road. What may be open again is not filled in. */
+function RoadMark({ road, now }: { road: Pick<ClosedRoad, 'state' | 'updatedAt'>; now: number }) {
+  const Icon = road.state === 'closed' ? Ban : Truck
+  const color = road.state === 'closed' ? '#ff5a4f' : '#ffb84d'
+  const isOld = isOldRoadWord(road, now)
+  return (
+    <span
+      style={{
+        display: 'grid',
+        placeItems: 'center',
+        width: 28,
+        height: 28,
+        borderRadius: 14,
+        background: isOld ? '#0a0d13' : '#fff',
+        color: isOld ? color : '#7a0c05',
+        border: `3px ${isOld ? 'dashed' : 'solid'} ${color}`,
+      }}
+    >
+      <Icon size={17} strokeWidth={2.8} aria-hidden="true" />
+    </span>
+  )
+}
+
+const roadIcon = (road: ClosedRoad, now: number) =>
+  L.divIcon({
+    className: '',
+    iconSize: [28, 28],
+    iconAnchor: [14, 14],
+    html: renderToStaticMarkup(<RoadMark {...{ road, now }} />),
+  })
+
+function RoadPins({ roads }: { roads: ClosedRoad[] }) {
+  const now = useNow(60_000)
+  return roads.map((road) => (
+    <Marker
+      key={road.id}
+      position={[road.location.lat, road.location.lng]}
+      icon={roadIcon(road, now)}
+      zIndexOffset={-500}
+      alt={roadWords(road, now)}
+    >
+      <Tooltip direction="top" offset={[0, -12]}>
+        {roadWords(road, now)}
+      </Tooltip>
+    </Marker>
+  ))
+}
 
 /** Several incidents under one mark, in the colour of the worst. */
 function stackIcon(pins: Pin[]): L.DivIcon {
@@ -322,6 +373,13 @@ function MapKey() {
           <PersonMark going /> Responder, on a call
         </li>
         <li className="flex items-center gap-2">
+          <RoadMark road={{ state: 'closed', updatedAt: Infinity }} now={0} /> Closed road
+        </li>
+        <li className="flex items-center gap-2">
+          <RoadMark road={{ state: 'trucks', updatedAt: Infinity }} now={0} /> Only trucks get
+          through
+        </li>
+        <li className="flex items-center gap-2">
           <span
             aria-hidden="true"
             className="mx-0.5 grid h-[22px] w-[22px] place-items-center rounded-md border-2 border-soft text-[12px] font-bold"
@@ -340,12 +398,14 @@ const isPlaced = (pin: Pin): pin is Placed => pin.place !== undefined
 export default function IncidentMap({
   pins,
   people = [],
+  roads = [],
   selectedId,
   townId,
   onPick,
 }: {
   pins: Pin[]
   people?: PersonPin[]
+  roads?: ClosedRoad[]
   selectedId?: string | undefined
   townId?: string | undefined
   onPick?: (id: string) => void
@@ -381,6 +441,7 @@ export default function IncidentMap({
           </Marker>
         ))}
         <Pins pins={placed} selectedId={selectedId} onPick={onPick} />
+        <RoadPins roads={roads} />
         {people.map((person) => (
           <Marker
             key={person.uid}

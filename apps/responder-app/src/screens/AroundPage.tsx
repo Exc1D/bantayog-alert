@@ -3,17 +3,19 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { Bell, CloudOff } from 'lucide-react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { kmBetween } from '@bantayog/shared-validators'
+import { kmBetween, type ClosedRoad } from '@bantayog/shared-validators'
 import { MAP_TILES } from '@bantayog/shared-ui/map-tiles'
 import { Button, Notice } from '../components/ui'
 import { useJobs } from '../data/Jobs'
 import { isWorking } from '../data/job'
+import { roadWords, useClosedRoads } from '../hooks/useClosedRoads'
 import { useMyPlace, type Place } from '../hooks/useMyPlace'
 import { useNow } from '../hooks/useNow'
 import { usePublicFeed, type PublicFeedItem } from '../hooks/usePublicFeed'
 import { useTownHelp } from '../hooks/useTownHelp'
 import { useTownNow } from '../hooks/useTownNow'
 import { t } from '../lib/language'
+import { townName } from '../lib/towns'
 import { ago, distance, placeName, typeName } from '../lib/words'
 import { Frame } from './Frame'
 import { TownHelp } from './TownHelp'
@@ -24,7 +26,7 @@ const OVER = ['resolved', 'closed', 'rejected', 'cancelled']
 
 interface Pin extends Place {
   name: string
-  kind: 'me' | 'job' | 'shelter' | 'other'
+  kind: 'me' | 'job' | 'shelter' | 'road' | 'other'
 }
 
 /** What the province already made public, nearest first, and my own job. */
@@ -36,6 +38,8 @@ export function AroundPage() {
   const townId = useTownNow()
   const help = useTownHelp(townId)
   const { shelters } = help
+  const roads = useClosedRoads(townId)
+  const now = useNow()
   const helpAt = useRef<HTMLDivElement>(null)
   const { hash } = useLocation()
   // Again when the list is there: before that the page is too short to go so far.
@@ -71,8 +75,11 @@ export function AroundPage() {
       ...shelters.flatMap(({ location, name, state }) =>
         location && state === 'open' ? [{ ...location, name, kind: 'shelter' as const }] : [],
       ),
+      ...roads.map((road) => ({
+        ...{ ...road.location, name: roadWords(road, now), kind: 'road' as const },
+      })),
     ],
-    [here, open, seen, shelters],
+    [here, open, seen, shelters, roads, now],
   )
 
   return (
@@ -82,11 +89,35 @@ export function AroundPage() {
       <Button start icon={Bell} onClick={() => void navigate('/alerts')}>
         {t('Official warnings')}
       </Button>
+      {townId && <ClosedRoads {...{ townId, roads, now }} />}
       <div ref={helpAt} className={styles.part}>
         <TownHelp townId={townId} help={help} here={here} />
       </div>
       <Confirmed feed={feed} seen={seen} />
     </Frame>
+  )
+}
+
+/** Nothing is said when none is marked: that is not the same as "every road is open". */
+function ClosedRoads({ townId, roads, now }: { townId: string; roads: ClosedRoad[]; now: number }) {
+  if (roads.length === 0) return null
+  return (
+    <>
+      <h2>{t('Closed roads in {town}', { town: townName(townId) })}</h2>
+      <ul className={styles.list}>
+        {roads.map((road) => (
+          <li key={road.id} className={styles.item}>
+            <strong>{roadWords(road, now)}</strong>
+            {road.note && <span className={styles.text}>{road.note}</span>}
+            <span className={styles.soft}>
+              {t('The office said so {ago}. Other roads may be closed too.', {
+                ago: ago(road.updatedAt, now),
+              })}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </>
   )
 }
 
@@ -151,7 +182,25 @@ function Confirmed({ feed, seen }: { feed: ReturnType<typeof usePublicFeed>; see
 }
 
 /** The job is where to go, so it has the color of the next step. */
-const COLORS = { me: '#2f6db3', job: '#1f7a55', shelter: '#4a4f57', other: '#a8701a' }
+const COLORS: Record<Exclude<Pin['kind'], 'road'>, string> = {
+  me: '#2f6db3',
+  job: '#1f7a55',
+  shelter: '#4a4f57',
+  other: '#a8701a',
+}
+
+/** The sign that everybody knows, so its shape says it too. */
+const ROAD_SIGN = L.divIcon({
+  ...{ className: '', iconSize: [28, 28], iconAnchor: [14, 14] },
+  html: '<svg viewBox="0 0 28 28" width="28" height="28"><circle cx="14" cy="14" r="12" fill="#fff" stroke="#a3342a" stroke-width="4"/><path d="M6 14h16" stroke="#a3342a" stroke-width="4"/></svg>',
+})
+
+const markOf = ({ lat, lng, kind }: Pin): L.Layer =>
+  kind === 'road'
+    ? L.marker([lat, lng], { icon: ROAD_SIGN })
+    : L.circleMarker([lat, lng], {
+        ...{ radius: 11, weight: 3, color: '#ffffff', fillOpacity: 1, fillColor: COLORS[kind] },
+      })
 
 function PinMap({ pins }: { pins: Pin[] }) {
   const box = useRef<HTMLDivElement>(null)
@@ -180,10 +229,9 @@ function PinMap({ pins }: { pins: Pin[] }) {
 
   useEffect(() => {
     layer.current?.clearLayers()
-    for (const { lat, lng, name, kind } of pins) {
-      const style = { radius: 11, weight: 3, color: '#ffffff', fillOpacity: 1 }
-      L.circleMarker([lat, lng], { ...style, fillColor: COLORS[kind] })
-        .bindTooltip(name, { permanent: kind !== 'other', direction: 'top' })
+    for (const pin of pins) {
+      markOf(pin)
+        .bindTooltip(pin.name, { permanent: pin.kind !== 'other', direction: 'top' })
         .addTo(layer.current ?? L.layerGroup())
     }
     // Their own view stays, once they moved it.

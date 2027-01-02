@@ -8,6 +8,7 @@ import type { Incident } from '../data/incident'
 import type { Job } from '../data/job'
 import { dangerText, distance, peopleText, PIN_DOUBT, placeName, typeName } from '../lib/words'
 import { ReadAloud } from './ReadAloud'
+import { RoadsOnTheWay } from './RoadsOnTheWay'
 import styles from './Job.module.css'
 
 /** What it is and where. The first thing anyone needs, the same on every screen. */
@@ -25,6 +26,7 @@ export function JobFacts({ job, canRead = false }: { job: Job; canRead?: boolean
       </div>
       <PeopleAtRisk job={job} />
       <PlaceOf incident={job} />
+      <RoadsOnTheWay job={job} />
       {words && <p className={styles.near}>{t('Caller: “{words}”', { words })}</p>}
     </>
   )

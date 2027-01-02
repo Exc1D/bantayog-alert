@@ -16,6 +16,7 @@ import type {
 } from '@bantayog/shared-validators'
 import type { ReportStatus, DispatchStatus } from '@bantayog/shared-types'
 import type {
+  ClosedRoadInput,
   ShelterInput,
   TownNumberInput,
   UpdateMunicipalityContactInput,
@@ -386,6 +387,7 @@ export const callables = {
     } & (
       | { list: 'shelters'; entry: ShelterInput | null }
       | { list: 'numbers'; entry: TownNumberInput | null }
+      | { list: 'roads'; entry: ClosedRoadInput | null }
     ),
     { id: string }
   >('changeTownHelp'),

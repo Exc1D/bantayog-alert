@@ -1,6 +1,8 @@
 import { useId, useMemo, useState, type FocusEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { PhoneCall } from 'lucide-react'
+import { Ban, PhoneCall } from 'lucide-react'
+import { roadsNearWay } from '@bantayog/shared-validators'
+import { useClosedRoads } from '../../data/useClosedRoads'
 import { useLive } from '../../data/LiveData'
 import { useNow } from '../../data/useNow'
 import { useTeamsSentTo, useWhereabouts } from '../../data/useIncident'
@@ -43,7 +45,8 @@ export function useChoices(
   const places = useWhereabouts(free, Math.floor(now / 60_000))
   // Also those who were replaced, so someone who went silent is not suggested again.
   const before = useTeamsSentTo(incident.id)
-  const choices = useMemo(
+  const roads = useClosedRoads([incident.townId])
+  const ranked = useMemo(
     () =>
       rankChoices({
         ...{ incident, responders, agencies, now, need },
@@ -51,6 +54,16 @@ export function useChoices(
         teams: [...teams, ...before],
       }),
     [incident, responders, teams, before, agencies, places, now, need],
+  )
+  const { place } = incident
+  const choices = useMemo(
+    () =>
+      ranked.map((choice) => {
+        const from = places?.get(choice.responder.uid)
+        const near = from && place ? roadsNearWay(roads, from, place) : []
+        return near.length > 0 ? { ...choice, closedRoads: near.map(({ name }) => name) } : choice
+      }),
+    [ranked, roads, places, place],
   )
   return {
     choices,
@@ -138,6 +151,12 @@ function ChoiceRow({
       <span className="min-w-0 flex-1 basis-40">
         <span className="block truncate font-semibold">{responder.name}</span>
         <span className="block text-[14px] text-soft">{where.filter(Boolean).join(' · ')}</span>
+        {choice.closedRoads && (
+          <span className="block text-[14px] font-semibold text-warn">
+            <Ban size={14} aria-hidden="true" className="mr-1 inline align-[-2px]" />
+            Closed near the way: {choice.closedRoads.join(', ')}
+          </span>
+        )}
       </span>
       <ChoiceTags choice={choice} reason={reason} gone={gone} />
     </label>

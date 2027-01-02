@@ -5,6 +5,7 @@ import {
   BantayogError,
   BantayogErrorCode,
   CAMARINES_NORTE_MUNICIPALITIES,
+  closedRoadSchema,
   MAX_TOWN_ENTRIES,
   shelterSchema,
   townNumberSchema,
@@ -29,6 +30,7 @@ export const changeTownHelpSchema = z
   .discriminatedUnion('list', [
     z.object({ ...which, list: z.literal('shelters'), entry: shelterSchema.nullable() }).strict(),
     z.object({ ...which, list: z.literal('numbers'), entry: townNumberSchema.nullable() }).strict(),
+    z.object({ ...which, list: z.literal('roads'), entry: closedRoadSchema.nullable() }).strict(),
   ])
   .refine(({ id, seenAt, entry }) =>
     id === undefined ? entry !== null && seenAt === undefined : seenAt !== undefined,
@@ -72,7 +74,7 @@ function writeDown(
   })
 }
 
-/** Where people can go and whom they can call. Everybody can read it at once. */
+/** Where people can go, whom they can call, and which roads are closed. Everybody can read it at once. */
 export async function changeTownHelpCore(db: Firestore, deps: Deps): Promise<{ id: string }> {
   const { municipalityId, list, entry, actor } = deps
   if (!coversTown(actor.claims, municipalityId)) {

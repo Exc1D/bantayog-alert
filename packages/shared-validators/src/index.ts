@@ -128,6 +128,17 @@ export {
   type TownNumberInput,
 } from './town-help.js'
 export {
+  closedRoadSchema,
+  closedRoadsOf,
+  isOldRoadWord,
+  MAX_ROAD_NOTE,
+  ROAD_STATES,
+  roadsNearWay,
+  type ClosedRoad,
+  type ClosedRoadInput,
+  type RoadState,
+} from './closed-roads.js'
+export {
   WARNING_KINDS,
   byWarningDanger,
   isEmergencyWarning,

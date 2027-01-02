@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { Timestamp } from 'firebase-admin/firestore'
-import { sheltersOf, townNumbersOf } from '@bantayog/shared-validators'
+import { closedRoadsOf, sheltersOf, townNumbersOf } from '@bantayog/shared-validators'
 import { adminTestDb } from '../../../__tests__/helpers/admin-test-db.js'
 import { changeTownHelpCore, changeTownHelpSchema } from '../change-town-help.js'
 
@@ -72,6 +72,37 @@ describe('what a town says about help', () => {
     })
     expect(townNumbersOf(await town())).toMatchObject([{ name: 'Daet Fire Station' }])
     expect(sheltersOf(await town())).toHaveLength(1)
+  })
+
+  it('closes a road for everybody, and opens it again', async () => {
+    await save(gym)
+    const road = (entry: object | null, more: object = {}) =>
+      changeTownHelpCore(db, {
+        ...changeTownHelpSchema.parse({
+          ...{ municipalityId: 'daet', list: 'roads', entry, ...more },
+          idempotencyKey: crypto.randomUUID(),
+        }),
+        ...{ actor: daet, now: extra().now },
+      })
+    const bridge = { name: 'Bagasbas bridge', state: 'closed', location: { lat: 14.1, lng: 122.9 } }
+    const { id } = await road(bridge)
+    const [closed] = closedRoadsOf(await town())
+    expect(closed).toMatchObject({ id, ...bridge })
+    expect(sheltersOf(await town())).toHaveLength(1)
+
+    await road(null, { id, seenAt: closed?.updatedAt })
+    expect(closedRoadsOf(await town())).toEqual([])
+  })
+
+  it('wants to know where a closed road is', () => {
+    const entry = { name: 'Some road', state: 'closed' }
+    const input = {
+      municipalityId: 'daet',
+      list: 'roads',
+      entry,
+      idempotencyKey: crypto.randomUUID(),
+    }
+    expect(changeTownHelpSchema.safeParse(input).success).toBe(false)
   })
 
   it('works for a town that has no record yet', async () => {
