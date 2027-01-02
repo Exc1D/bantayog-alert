@@ -54,7 +54,8 @@ describe('changing a warning', () => {
       ...{ message: 'Leave now.', affectedBarangayIds: ['Lag-on'], effectiveUntil: LATER },
       ...{ declaredAt: SENT, publishedAt: NOW, changedAt: NOW },
     })
-    expect(send).toHaveBeenCalledTimes(1)
+    // Once in each language.
+    expect(send).toHaveBeenCalledTimes(2)
     expect(send).toHaveBeenCalledWith(
       expect.objectContaining({
         notification: {

@@ -261,6 +261,7 @@ export function ChangeWarning({ warning, onClose }: { warning: Warning; onClose:
   const done = tellAgain ? 'Changed. People were told.' : 'Changed.'
   const send = () =>
     sendAndRing(
+      done,
       (action) => act(action, done, SAID),
       () => changeWarning(changeOf(form, before, tellAgain)),
     )

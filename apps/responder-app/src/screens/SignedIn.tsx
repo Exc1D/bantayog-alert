@@ -57,9 +57,7 @@ function OpenFromAlert() {
     }
     const worker = navigator.serviceWorker as ServiceWorkerContainer | undefined
     worker?.addEventListener('message', onMessage)
-    const stop = onAlertTap((id) => {
-      go(`/dispatches/${encodeURIComponent(id)}`)
-    })
+    const stop = onAlertTap(go)
     return () => {
       worker?.removeEventListener('message', onMessage)
       stop()

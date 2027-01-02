@@ -25,6 +25,7 @@ vi.mock('firebase-functions/v2/https', () => ({
 
 import { declareAlertCore } from '../callables.js'
 import { ZodError } from 'zod'
+import { CAMARINES_NORTE_MUNICIPALITIES } from '@bantayog/shared-validators'
 
 function createMockDb() {
   const setFn = vi.fn().mockResolvedValue(undefined)
@@ -245,23 +246,39 @@ describe('declareAlertCore', () => {
     ).rejects.toMatchObject({ code: 'permission-denied' })
   })
 
-  it('sends FCM push to alerts topic', async () => {
+  it('rings once on each phone: only in its towns, and in its language', async () => {
     const result = await declareAlertCore(mockDb, validInput, { uid: 'admin-1' })
 
-    expect(mockSend).toHaveBeenCalledTimes(1)
-    expect(mockSend).toHaveBeenCalledWith(
+    const sent = mockSend.mock.calls.map(([message]) => message as Record<string, unknown>)
+    expect(sent).toEqual([
       expect.objectContaining({
-        topic: 'alerts',
-        notification: expect.objectContaining({
-          title: 'Typhoon warning: Daet, San Vicente',
-          body: validInput.message,
-        }),
-        data: expect.objectContaining({
-          alertId: result.alertId,
-          hazardType: validInput.hazardType,
-        }),
+        condition:
+          "'warnings-any-en' in topics || 'warnings-daet-en' in topics || 'warnings-san-vicente-en' in topics",
+        notification: { title: 'Typhoon warning: Daet, San Vicente', body: validInput.message },
+        data: { alertId: result.alertId, hazardType: validInput.hazardType },
       }),
+      expect.objectContaining({
+        condition: expect.stringContaining("'warnings-daet-fil' in topics") as unknown,
+        notification: {
+          title: 'Babala sa bagyo: Daet, San Vicente',
+          body: validInput.message,
+        },
+      }),
+    ])
+  })
+
+  it('reaches every town with no more than five topics in one message', async () => {
+    const all = CAMARINES_NORTE_MUNICIPALITIES.map(({ id }) => id)
+    const input = { ...validInput, affectedMunicipalityIds: all }
+    await declareAlertCore(mockDb, input, { uid: 'admin-1' })
+
+    const conditions = mockSend.mock.calls.map(
+      ([message]) => (message as { condition: string }).condition,
     )
+    const topics = conditions.flatMap((one) => one.split(' || '))
+    expect(Math.max(...conditions.map((one) => one.split(' || ').length))).toBeLessThanOrEqual(5)
+    expect(new Set(topics).size).toBe(topics.length)
+    expect(topics).toHaveLength((all.length + 1) * 2)
   })
 
   it('skips FCM push in the functions emulator', async () => {

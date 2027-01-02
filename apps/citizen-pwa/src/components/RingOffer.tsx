@@ -1,10 +1,12 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { BellRing } from 'lucide-react'
+import { useHomeTown } from '../hooks/useHomeTown.js'
 import { useLanguage } from '../hooks/useLanguage.js'
 import { useToast } from '../hooks/useToast.js'
 import { useTurnOnRinging, type TurningOn } from '../hooks/useTurnOnRinging.js'
 import { ringOnce } from '../lib/ringing.js'
+import { MUNICIPALITY_LABELS } from './SubmitReportForm/location-constants.js'
 import type { MessageKey } from '../utils/translations.js'
 
 const UNBLOCK_STEPS = ['settings.pushStep1', 'settings.pushStep2', 'settings.pushStep3'] as const
@@ -134,17 +136,24 @@ interface Offer {
   children?: ReactNode
 }
 
+/** As long as nobody says where they live, it rings for every town. */
+function useRingPlace(): string {
+  const homeTown = useHomeTown()
+  return (homeTown && MUNICIPALITY_LABELS[homeTown]) ?? 'Camarines Norte'
+}
+
 function Ask({ about, isQuiet = false, children, turning }: Offer & { turning: TurningOn }) {
   const { t } = useLanguage()
   const { ringing, isBusy, whyNot, busyWords, turnOn } = turning
   const words = whyNot ? 'common.tryAgain' : 'ring.yes'
+  const place = useRingPlace()
   return (
     <section className="rounded-3xl bg-brand-100 p-4 text-surface-900">
       <h2 className="m-0 flex items-start gap-2.5 font-display text-xl font-extrabold leading-tight large:flex-col">
         <BellRing size={24} aria-hidden="true" className="shrink-0 text-brand-600" />
         {t(TITLE[about])}
       </h2>
-      <p className="m-0 mt-2 text-base leading-snug">{t('ring.body')}</p>
+      <p className="m-0 mt-2 text-base leading-snug">{t('ring.body', { place })}</p>
       {whyNot ? (
         <p role="alert" className="m-0 mt-2 text-base font-bold leading-snug text-danger-600">
           {t(whyNot)}

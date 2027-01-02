@@ -113,6 +113,7 @@ function EndDialog({
           disabled={message.trim() === ''}
           onClick={() => {
             void sendAndRing(
+              'People were told that it is over.',
               (action) => act(action, 'People were told that it is over.', 'It was already ended.'),
               () => endWarning(warning.id, message),
             )

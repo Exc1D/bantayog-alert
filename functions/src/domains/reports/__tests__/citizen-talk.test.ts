@@ -61,7 +61,12 @@ describe('the office and the person who reported', () => {
   it('ask, answer, and stop waiting when the office has read it', async () => {
     await office({ ready: 'hurt' })
     expect(sendFcmToCitizen).toHaveBeenCalledWith(
-      expect.objectContaining({ body: 'Is anybody hurt? May nasaktan ba?' }),
+      expect.objectContaining({
+        words: {
+          en: { title: 'A question about your report', body: 'Is anybody hurt?' },
+          fil: { title: 'May tanong kami sa report mo', body: 'May nasaktan ba?' },
+        },
+      }),
     )
     await citizen('Yes')
     expect((await report())?.citizen).toMatchObject({ waits: true })

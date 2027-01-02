@@ -70,11 +70,14 @@ export async function dropPushToken(): Promise<void> {
 }
 
 /** Somebody tapped the alert. On the web the service worker does this. */
-export function onAlertTap(open: (dispatchId: string) => void): () => void {
+export function onAlertTap(open: (path: string) => void): () => void {
   if (!Capacitor.isNativePlatform()) return () => undefined
   const listener = PushNotifications.addListener('pushNotificationActionPerformed', (action) => {
-    const { dispatchId } = (action.notification.data ?? {}) as { dispatchId?: unknown }
-    if (typeof dispatchId === 'string' && dispatchId && !dispatchId.includes('/')) open(dispatchId)
+    const { dispatchId, alertId } = (action.notification.data ?? {}) as Record<string, unknown>
+    if (alertId) open('/alerts')
+    else if (typeof dispatchId === 'string' && dispatchId && !dispatchId.includes('/')) {
+      open(`/dispatches/${encodeURIComponent(dispatchId)}`)
+    }
   })
   return () => {
     void listener.then((one) => one.remove())

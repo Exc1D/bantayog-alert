@@ -37,7 +37,8 @@ export const team = (change: Partial<Team> = {}): Team => ({
   responderUid: 'ana',
   agencyId: 'bfp',
   townId: 'daet',
-  sentAt: Date.now(),
+  // Before anything that a test lets them say, also when the clock moves in between.
+  sentAt: Date.now() - 1_000,
   changedAt: Date.now(),
   answerBy: Date.now() + 5 * MIN,
   alertReached: true,

@@ -25,10 +25,11 @@ beforeEach(async () => {
 
 it('deletes somebody who never sent anything at once', async () => {
   await db.doc('users/guest').set({ displayName: 'Guest' })
-  await db.doc('phones/guest').set({ tokens: ['phone'] })
+  await db.doc('phones/p1').set({ token: 'phone', uids: ['guest'] })
   expect(await deleteOwnAnonymousAccountCore(db, signIn(), 'guest')).toEqual({ deleted: true })
   expect(deleteUser).toHaveBeenCalledWith('guest')
   expect((await db.doc('users/guest').get()).exists).toBe(false)
+  expect((await db.doc('phones/p1').get()).exists).toBe(false)
   expect(await requests()).toEqual([])
 })
 

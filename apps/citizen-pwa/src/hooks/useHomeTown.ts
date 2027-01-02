@@ -46,7 +46,7 @@ export function subscribeToHomeTown(onChange: () => void): () => void {
   }
 }
 
-/** The town this phone watches. Never leaves the phone. */
+/** The town this phone watches. It leaves the phone only to say whose warnings ring on it. */
 export function useHomeTown(): string | undefined {
   return useSyncExternalStore(subscribeToHomeTown, getHomeTown, getHomeTown)
 }

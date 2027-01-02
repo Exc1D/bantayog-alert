@@ -23,6 +23,18 @@ import { readTeamsInTrouble, writeMovedOn } from './moved-on.js'
 import { readResponderBrief, readSentPerson } from './responder-brief.js'
 import { ADMIN_ROLES, answerDeadlineMs, toAdminClaims } from './dispatch-scope.js'
 
+// DRAFT: the Filipino words have not yet been reviewed by a native speaker.
+const A_TEAM_WAS_SENT = {
+  en: {
+    title: 'Help is on the way',
+    body: 'A team was sent. Keep your phone on. They may call you.',
+  },
+  fil: {
+    title: 'May tulong na paparating',
+    body: 'May pinadala nang team. Panatilihing bukas ang phone mo. Baka tawagan ka nila.',
+  },
+}
+
 const InputSchema = z
   .object({
     reportId: z.string().min(1).max(128),
@@ -203,8 +215,7 @@ export async function dispatchResponderCore(
 
       const citizenFcm = await sendFcmToCitizen({
         reportId: deps.reportId,
-        title: 'Help is on the way',
-        body: `A response team from ${dispatchResult.responder.agencyId} has been assigned to your report.`,
+        words: A_TEAM_WAS_SENT,
         data: {
           reportId: deps.reportId,
         },
