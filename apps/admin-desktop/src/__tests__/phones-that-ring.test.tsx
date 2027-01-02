@@ -16,7 +16,9 @@ beforeEach(() => {
 
 it('says before it is sent how many phones ring, and that others must be told too', async () => {
   render(<WhoHearsIt townIds={['daet']} />)
-  expect(await screen.findByText(/^134 phones ring for it\..*call the barangays too/)).toBeVisible()
+  expect(
+    await screen.findByText(/^134 phones can ring for it\..*call the barangays too/),
+  ).toBeVisible()
 })
 
 it('warns when nobody would hear it', async () => {
@@ -25,21 +27,19 @@ it('warns when nobody would hear it', async () => {
   expect(await screen.findByText(/^Nobody there lets their phone ring yet/)).toBeVisible()
 })
 
-it('says nothing that it does not know', async () => {
+it('says so when it does not know, and what to do then', async () => {
   vi.spyOn(console, 'warn').mockImplementation(() => undefined)
   fake.phonesReady.mockRejectedValue(new Error('offline'))
-  const { container } = render(<WhoHearsIt townIds={['daet']} />)
-  await vi.waitFor(() => {
-    expect(fake.phonesReady).toHaveBeenCalled()
-  })
-  expect(container).toBeEmptyDOMElement()
+  render(<WhoHearsIt townIds={['daet']} />)
+  expect(screen.getByText('Counting the phones that can ring…')).toBeVisible()
+  expect(await screen.findByText(/^We do not know how many.*use the siren/)).toBeVisible()
 })
 
 it('counts a town for the town, and all of them for the province', async () => {
   const view = render(<PhonesInTown />)
-  expect(await screen.findByText('134 phones ring when you warn the public.')).toBeVisible()
+  expect(await screen.findByText('134 phones can ring when you warn the public.')).toBeVisible()
   view.unmount()
   fake.scope = { level: 'town', townId: 'labo' }
   render(<PhonesInTown />)
-  expect(await screen.findByText('4 phones ring when you warn the public.')).toBeVisible()
+  expect(await screen.findByText('4 phones can ring when you warn the public.')).toBeVisible()
 })

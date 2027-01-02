@@ -33,13 +33,18 @@ export function Readiness() {
 function AllTowns() {
   const { stale } = useLive()
   const offices = useOffices()
-  const phones = usePhonesReady()
+  const { value: phones, failing } = usePhonesReady()
   const isLost = stale || offices.failed
   if (isLost || !offices.ready) {
     return <Getting>{isLost ? 'We cannot see this right now.' : 'Looking at every town…'}</Getting>
   }
   return (
     <ul className="mt-3 divide-y divide-line">
+      {failing && (
+        <li className="py-2 font-semibold text-warn">
+          We do not know right now in which towns phones can ring.
+        </li>
+      )}
       {TOWNS.map(({ id }) => (
         <TownGaps key={id} townId={id} offices={offices.items} phones={phones?.towns[id]} />
       ))}

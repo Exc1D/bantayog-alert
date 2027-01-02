@@ -59,7 +59,10 @@ export function gapsOf(
       text: town.shelters.length > 0 ? undefined : 'No evacuation center',
       to: '/public?show=shelters',
     },
-    { text: phones === 0 ? 'No phone there rings for a warning yet' : undefined, to: '/public' },
+    {
+      text: phones === 0 ? 'No phone from that town rings for a warning yet' : undefined,
+      to: '/public',
+    },
   ]
   return gaps.flatMap(({ text, to }) => (text ? [{ text, to }] : []))
 }
