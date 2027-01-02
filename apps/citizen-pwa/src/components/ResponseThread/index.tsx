@@ -335,8 +335,8 @@ function TalkAndProgress({
   return (
     <>
       {isAsked ? talk : null}
-      {isFinished(report) || !canTalk(report) ? null : <RingOffer about="report" />}
       <Help report={report} />
+      {isFinished(report) || !canTalk(report) ? null : <RingOffer about="report" />}
       <Progress stages={stages} since={report.lastStatusAt ?? report.submittedAt} />
       {isAsked ? null : talk}
     </>

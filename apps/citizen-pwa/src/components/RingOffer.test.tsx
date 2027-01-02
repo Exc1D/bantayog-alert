@@ -130,3 +130,10 @@ it('stays on when the server could not be told to stop', async () => {
   expect(fake.deleteToken).toHaveBeenCalledOnce()
   expect(localStorage.getItem('bantayog_ring')).toBeNull()
 })
+
+it('can be turned off when it rings for somebody who has left this phone', async () => {
+  await turnOn()
+  fake.sent.mockRejectedValueOnce({ code: 'functions/permission-denied' })
+  await turnOffRinging()
+  expect(localStorage.getItem('bantayog_ring')).toBeNull()
+})

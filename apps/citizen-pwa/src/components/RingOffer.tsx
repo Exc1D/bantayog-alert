@@ -85,7 +85,7 @@ export function RingOffer({ about }: { about: keyof typeof TITLE }) {
         <BellRing size={24} aria-hidden="true" className="shrink-0 text-brand-600" />
         {t(TITLE[about])}
       </h2>
-      <p className="mt-1 text-base leading-snug">{t('ring.body')}</p>
+      <p className="mt-2 text-base leading-snug">{t('ring.body')}</p>
       {state === 'failed' ? (
         <p role="alert" className="mt-2 text-base font-bold text-danger-600">
           {t('ring.failed')}

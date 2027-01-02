@@ -114,7 +114,12 @@ export async function turnOnRinging(): Promise<boolean> {
 export async function turnOffRinging(): Promise<void> {
   const before = known()
   if (!before) return
-  await httpsCallable(fns(), 'unsubscribeFromAlerts')({ token: before.token })
+  try {
+    await httpsCallable(fns(), 'unsubscribeFromAlerts')({ token: before.token })
+  } catch (err: unknown) {
+    // It rings for nobody there any more, so only the browser has to forget it.
+    if (!String((err as { code?: unknown } | null)?.code).endsWith('permission-denied')) throw err
+  }
   forgetRinging()
   // eslint-disable-next-line @typescript-eslint/no-deprecated -- see issue 185
   const { deleteToken, getMessaging } = await import('firebase/messaging')
