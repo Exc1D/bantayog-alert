@@ -25,8 +25,11 @@ const MOST_KEPT = 3
 
 /** One slip must not lose the only way to reach somebody on a roof. */
 function changed({ contactPhone, phonesBefore }: Numbers, phone: string | null) {
-  const before = [contactPhone, ...(phonesBefore ?? [])].filter((one) => one && one !== phone)
-  return { contactPhone: phone, phonesBefore: [...new Set(before)].slice(0, MOST_KEPT) }
+  const all = [contactPhone, ...(phonesBefore ?? [])].filter((one) => one && one !== phone)
+  const before = [...new Set(all)]
+  // The oldest is the one they gave us themselves.
+  const kept = before.filter((_, i) => i < MOST_KEPT - 1 || i === before.length - 1)
+  return { contactPhone: phone, phonesBefore: kept }
 }
 
 /**

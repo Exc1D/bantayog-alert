@@ -33,7 +33,7 @@ export function Reporter({
       ) : before.length > 0 ? (
         <div className="tnum flex flex-wrap items-center gap-x-3 gap-y-2 text-soft">
           The number was taken out.
-          {before.map((number) => (
+          {before.map((number, i) => (
             <Button
               key={number}
               busy={busy}
@@ -42,6 +42,7 @@ export function Reporter({
               }}
             >
               Put {phoneNumber(number)} back
+              {before.length > 1 && i === 0 && ', just taken out'}
             </Button>
           ))}
         </div>

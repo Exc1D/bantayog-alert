@@ -768,7 +768,7 @@ describe('somebody who calls about what they reported', () => {
     data.caller = { value: null, before: ['+639987654321', NUMBER] }
     const { user } = open('/incidents/i1')
     // The newest one can be the wrong one, so the one before it is there too.
-    expect(await button('Put 0998 765 4321 back')).toBeVisible()
+    expect(await button('Put 0998 765 4321 back, just taken out')).toBeVisible()
     await user.click(await button('Put 0917 123 4567 back'))
     await waitFor(() => {
       expect(sent('setCallerNumber')).toEqual([expect.objectContaining({ phone: NUMBER })])

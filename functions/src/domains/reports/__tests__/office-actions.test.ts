@@ -262,6 +262,13 @@ describe('the number of the caller', () => {
     // The new one is a stranger's: the first one was right after all.
     await setNumber(reportId, null)
     expect((await known())?.phonesBefore).toEqual(['+639179999999', CALL.callerPhone])
+    for (const last of [1, 2, 3]) await setNumber(reportId, `+63917888888${String(last)}`)
+    // However often it is changed, the number they gave themselves is not lost.
+    expect((await known())?.phonesBefore).toEqual([
+      '+639178888882',
+      '+639178888881',
+      CALL.callerPhone,
+    ])
   })
 
   it('does not go to a team that has finished', async () => {
