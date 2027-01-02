@@ -119,6 +119,13 @@ function CallThem({ ids, onClose }: { ids: string[]; onClose: () => void }) {
   )
 }
 
+function getsLine(gets: Groups, all: number): string {
+  if (all === 0) return 'Nobody waits here.'
+  const sum = sumOf(gets)
+  if (sum === 0) return 'Nobody here gets it.'
+  return `${count(sum, 'person', 'people')} ${sum === 1 ? 'gets' : 'get'} it: ${kindsOf(gets)}.`
+}
+
 function WhoGetsIt({
   counted,
   failing,
@@ -140,18 +147,11 @@ function WhoGetsIt({
   const { groups, called } = counted
   const gets = groups.filter((group) => isFor(say, group))
   const left = groups.filter((group) => !isFor(say, group))
-  const isNobody = groups.length === 0 && called.length === 0
   return (
     <div className="space-y-2">
       <div role="status">
         <p>
-          <strong>
-            {isNobody
-              ? 'Nobody waits here.'
-              : gets.length === 0
-                ? 'Nobody here gets it.'
-                : `${count(sumOf(gets), 'person', 'people')} ${sumOf(gets) === 1 ? 'gets' : 'get'} it: ${kindsOf(gets)}.`}
-          </strong>{' '}
+          <strong>{getsLine(gets, groups.length + called.length)}</strong>{' '}
           {gets.length > 0 && (
             <span className="text-soft">Their report is open and no team was sent yet.</span>
           )}
