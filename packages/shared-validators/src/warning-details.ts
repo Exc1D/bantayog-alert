@@ -31,8 +31,10 @@ const strings = (value: unknown) =>
   Array.isArray(value)
     ? value.filter((one): one is string => typeof one === 'string' && one !== '')
     : []
+/** Further away than this, a date cannot be written, and the app would stop. */
+const LAST_DATE = 8.64e15
 const time = (value: unknown) =>
-  typeof value === 'number' && Number.isFinite(value) ? value : undefined
+  typeof value === 'number' && Math.abs(value) <= LAST_DATE ? value : undefined
 
 /** Reads them from the stored warning. What is missing or unreadable is left out. */
 export function warningDetails(data: Record<string, unknown>): WarningDetails {

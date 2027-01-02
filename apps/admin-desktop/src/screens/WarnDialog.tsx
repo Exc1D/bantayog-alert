@@ -22,6 +22,7 @@ import { factsOf, headlineOf, townsLine, type Warning } from '../lib/warnings'
 import { callables } from '../services/callables'
 import { Button, Dialog, DialogButtons, Field, TextArea, Tick } from '../ui/ui'
 import { useAction } from '../ui/Notices'
+import { useSendAndRing } from './public/useSendAndRing'
 
 const MESSAGE_MAX = 500
 // Only these orders are about a kind of office or school.
@@ -308,12 +309,14 @@ function ReadDialog({
   onSent: () => void
 }) {
   const [busy, run] = useAction()
+  const sendAndRing = useSendAndRing()
   const send = () => {
-    void run(() => callables.declareAlert(buildDeclareAlertPayload(values)), 'Warning sent.').then(
-      (ok) => {
-        if (ok) onSent()
-      },
-    )
+    void sendAndRing(
+      (action) => run(action, 'Warning sent.'),
+      () => callables.declareAlert(buildDeclareAlertPayload(values)),
+    ).then((ok) => {
+      if (ok) onSent()
+    })
   }
   return (
     <Dialog title="Read it once more" onClose={onLeave}>

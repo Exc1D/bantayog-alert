@@ -17,7 +17,7 @@ import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
 import { getAdminCallableCorsOrigins } from '../shared/callable-config.js'
 import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
 import { bantayogErrorToHttps, requireAuth, requireMfaAuth } from '../shared/https-error.js'
-import { ring, townsOf, warningBody, warningTitle } from './callables.js'
+import { isOnlyFor, ring, townsOf, warningBody, warningTitle } from './callables.js'
 
 const schema = z
   .object({
@@ -47,7 +47,7 @@ const versionOf = (data: DocumentData): unknown =>
 /** Two people may have it open, and people in danger act on the result. */
 function refuseWarning(data: DocumentData, { actor, seenAt }: Deps): void {
   const { role, municipalityId } = actor.claims
-  if (role === 'municipal_admin' && townsOf(data).some((id) => id !== municipalityId)) {
+  if (role === 'municipal_admin' && !isOnlyFor(data, municipalityId)) {
     throw new BantayogError(BantayogErrorCode.FORBIDDEN, 'Only the province can change this one')
   }
   if (typeof data.endedAt === 'number') throw precondition('It was already ended')
@@ -111,7 +111,10 @@ function writeDown(tx: Transaction, db: Firestore, data: DocumentData, deps: Dep
  * The river rises, or the order lasts longer. Ending the warning and sending a
  * new one would first tell every phone that it is over, while it is not.
  */
-export async function changeAlertCore(db: Firestore, deps: Deps): Promise<{ alertId: string }> {
+export async function changeAlertCore(
+  db: Firestore,
+  deps: Deps,
+): Promise<{ alertId: string; rang?: boolean }> {
   const { alertId, message, barangays, startsAt, endsAt, tellAgain, now } = deps
   const at = now.toMillis()
   const ref = db.collection('alerts').doc(alertId)
@@ -123,23 +126,29 @@ export async function changeAlertCore(db: Firestore, deps: Deps): Promise<{ aler
       refuseChange(data, deps)
       tx.update(ref, {
         message,
+        // Old warnings have their words here, and the citizen app reads it first.
+        body: FieldValue.delete(),
         affectedBarangayIds: barangays.length > 0 ? barangays : FieldValue.delete(),
         effectiveFrom: startsAt ?? FieldValue.delete(),
         effectiveUntil: endsAt ?? FieldValue.delete(),
-        updatedAt: at,
+        // It is the version too, so it always moves on.
+        updatedAt: Math.max(at, Number(versionOf(data) ?? 0) + 1),
         // Every app puts the newest first. `declaredAt` still says when it began.
         ...(tellAgain && { publishedAt: at, changedAt: at }),
       })
       writeDown(tx, db, data, deps)
       return data
     })
-    if (tellAgain) {
-      const hazardType = String(before.hazardType)
-      const data = { roadName: before.roadName as unknown, affectedBarangayIds: barangays }
-      const title = `Changed. ${warningTitle(hazardType, townsOf(before), data)}`
-      await ring({ title, body: warningBody(data, message) }, { alertId, hazardType })
+    if (!tellAgain) return { alertId }
+    const hazardType = String(before.hazardType)
+    const data = {
+      ...{ roadName: before.roadName as unknown, affectedBarangayIds: barangays },
+      affectedSectors: before.affectedSectors as unknown,
+      ...{ effectiveFrom: startsAt, effectiveUntil: endsAt },
     }
-    return { alertId }
+    const title = `Changed. ${warningTitle(hazardType, townsOf(before), data)}`
+    const rang = await ring({ title, body: warningBody(data, message) }, { alertId, hazardType })
+    return { alertId, rang }
   })
 }
 

@@ -23,6 +23,7 @@ import { ChangeWarning } from './public/ChangeWarning'
 import { Item, ShowHide } from './public/Item'
 import { Numbers } from './public/Numbers'
 import { Posts } from './public/Posts'
+import { useSendAndRing } from './public/useSendAndRing'
 import { Shelters } from './public/Shelters'
 
 const TABS = [
@@ -73,6 +74,7 @@ function EndDialog({
 }) {
   const over = warning.wasEnded ? 'It was already ended.' : null
   const { act, busy, isOver } = useWindow(onClose, over)
+  const sendAndRing = useSendAndRing()
   const [message, setMessage] = useState('')
   if (isOver) return null
   return (
@@ -108,10 +110,9 @@ function EndDialog({
           busy={busy}
           disabled={message.trim() === ''}
           onClick={() => {
-            void act(
+            void sendAndRing(
+              (action) => act(action, 'People were told that it is over.', 'It was already ended.'),
               () => endWarning(warning.id, message),
-              'People were told that it is over.',
-              'It was already ended.',
             )
           }}
         >

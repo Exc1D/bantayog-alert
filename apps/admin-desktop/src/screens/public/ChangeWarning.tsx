@@ -7,6 +7,7 @@ import { REQUIRES_EFFECTIVE_PERIOD, timeInField, toTimeField } from '../../lib/d
 import { townsLine, type Warning } from '../../lib/warnings'
 import { Button, Dialog, DialogButtons, Field, TextArea, TickRow } from '../../ui/ui'
 import { useWindow } from '../../ui/useWindow'
+import { useSendAndRing } from './useSendAndRing'
 import { BarangayPicker, Preview } from '../WarnDialog'
 
 interface Form {
@@ -223,6 +224,7 @@ export function ChangeWarning({ warning, onClose }: { warning: Warning; onClose:
   const isNewer = warning.version !== before.version
   // Ours got there, and only the answer was lost.
   const isSaid = isNewer && isSame(form, formOf(warning))
+  const sendAndRing = useSendAndRing()
   const { act, busy, isOver } = useWindow(onClose, overOf(warning) ?? (isSaid ? SAID : null))
   if (isOver) return null
   if (isNewer && !busy) {
@@ -247,7 +249,8 @@ export function ChangeWarning({ warning, onClose }: { warning: Warning; onClose:
   }
   const done = tellAgain ? 'Changed. People were told.' : 'Changed.'
   const send = () =>
-    act(
+    sendAndRing(
+      (action) => act(action, done, SAID),
       () =>
         changeWarning({
           ...{ alertId: warning.id, message: message.trim(), barangays: [...barangays] },
@@ -255,8 +258,6 @@ export function ChangeWarning({ warning, onClose }: { warning: Warning; onClose:
           endsAt: timeOf(form.ends, before.details.endsAt),
           ...{ tellAgain, seenAt: before.version },
         }),
-      done,
-      SAID,
     )
   if (isReading) {
     return (

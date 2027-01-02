@@ -61,21 +61,26 @@ export function warningTitle(
 
 /** The title only counts many barangays. Then the names come before anything else. */
 export function warningBody(data: Record<string, unknown>, message: string): string {
-  const { barangays, sectors } = warningDetails(data)
-  const { where } = warningLines({ barangays, sectors }, 'en')
-  return where ? `${where}. ${message}` : message
+  // The title names the road already.
+  const details = warningDetails({ ...data, roadName: undefined })
+  const { where, when, who } = warningLines(details, 'en')
+  return [where && `${where}.`, message, when && `${when}.`, who && `${who}.`]
+    .filter(Boolean)
+    .join(' ')
 }
 
-/** Best effort: the warning is in the app already, also when no phone rings. */
+/** False: the warning is in the app, but no phone rang. The office has to know that. */
 export async function ring(
   notification: { title: string; body: string },
   data: Record<string, string>,
-): Promise<void> {
-  if (process.env.FUNCTIONS_EMULATOR === 'true') return
+): Promise<boolean> {
+  if (process.env.FUNCTIONS_EMULATOR === 'true') return true
   try {
     await getMessaging().send({ topic: 'alerts', notification, data })
+    return true
   } catch (err: unknown) {
     console.error('FCM push failed:', err)
+    return false
   }
 }
 
@@ -83,7 +88,7 @@ export async function declareAlertCore(
   db: Firestore,
   input: unknown,
   actor: { uid: string; claims?: Record<string, unknown> },
-): Promise<{ alertId: string }> {
+): Promise<{ alertId: string; rang: boolean }> {
   const validated = declareAlertInputSchema.parse(input)
   const affectedMunicipalityIds = [...new Set(validated.affectedMunicipalityIds)]
   if (actor.claims?.role === 'municipal_admin') {
@@ -126,7 +131,7 @@ export async function declareAlertCore(
   await db.collection('alerts').doc(alertId).set(alertDoc)
 
   const about = warningTitle(validated.hazardType, affectedMunicipalityIds, validated)
-  await ring(
+  const rang = await ring(
     { title: about, body: warningBody(validated, validated.message) },
     { alertId, hazardType: validated.hazardType },
   )
@@ -139,7 +144,7 @@ export async function declareAlertCore(
     occurredAt: now,
   })
 
-  return { alertId }
+  return { alertId, rang }
 }
 
 export const declareAlert = onCall(
@@ -177,6 +182,12 @@ const endAlertInputSchema = z
 export const townsOf = ({ affectedMunicipalityIds: towns }: DocumentData): string[] =>
   Array.isArray(towns) ? towns.filter((id): id is string => typeof id === 'string') : []
 
+/** Without any town it is for everybody, so it is not one town's to change. */
+export function isOnlyFor(data: DocumentData, townId: unknown): boolean {
+  const towns = townsOf(data)
+  return towns.length > 0 && towns.every((id) => id === townId)
+}
+
 /**
  * The danger has passed. The warning stays readable and says that it ended, and
  * the phones that rang for it ring once more: nobody stays away from home because
@@ -186,7 +197,7 @@ export async function endAlertCore(
   db: Firestore,
   input: unknown,
   actor: { uid: string; claims: Record<string, unknown> },
-): Promise<{ alertId: string }> {
+): Promise<{ alertId: string; rang?: boolean }> {
   const { alertId, message } = endAlertInputSchema.parse(input)
   const now = Date.now()
   const warning = await db.runTransaction(async (tx) => {
@@ -195,7 +206,7 @@ export async function endAlertCore(
     if (!data) throw new HttpsError('not-found', 'alert not found')
     // A warning for several towns belongs to the province.
     const { role, municipalityId } = actor.claims
-    if (role === 'municipal_admin' && townsOf(data).some((id) => id !== municipalityId)) {
+    if (role === 'municipal_admin' && !isOnlyFor(data, municipalityId)) {
       throw new HttpsError('permission-denied', 'alert not only for your municipality')
     }
     // Sent again after a lost answer: no phone rings twice.
@@ -211,8 +222,9 @@ export async function endAlertCore(
 
   const title = warningTitle(String(warning.hazardType), townsOf(warning), warning)
   // It was hidden: nobody can still be waiting for its end.
+  let rang = true
   if (warning.visibility === 'public') {
-    await ring(
+    rang = await ring(
       { title: `It is over. ${title}`, body: message ?? 'The warning has ended.' },
       { alertId, hazardType: String(warning.hazardType) },
     )
@@ -224,7 +236,7 @@ export async function endAlertCore(
     metadata: { hazardType: warning.hazardType },
     occurredAt: now,
   })
-  return { alertId }
+  return { alertId, rang }
 }
 
 export const endAlert = onCall(

@@ -84,7 +84,7 @@ export function subscribeAlerts(
       where('visibility', '==', 'public'),
       orderBy('publishedAt', 'desc'),
       // Twelve towns send them. An order that still holds must not fall off the list.
-      limit(20),
+      limit(40),
     ),
     (snapshot) => {
       callback(snapshot.docs.map((item) => mapAlertDoc(item.id, item.data())))

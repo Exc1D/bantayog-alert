@@ -308,10 +308,13 @@ export const callables = {
     },
     { dispatchId: string }
   >('updateTeam'),
-  changeAlert: callable<WarningChange & { idempotencyKey: IdempotencyKey }, { alertId: string }>(
-    'changeAlert',
+  changeAlert: callable<
+    WarningChange & { idempotencyKey: IdempotencyKey },
+    { alertId: string; rang?: boolean }
+  >('changeAlert'),
+  endAlert: callable<{ alertId: string; message?: string }, { alertId: string; rang?: boolean }>(
+    'endAlert',
   ),
-  endAlert: callable<{ alertId: string; message?: string }, { alertId: string }>('endAlert'),
   approveErasureRequest: callable<{ erasureRequestId: string; approved: boolean }, null>(
     'approveErasureRequest',
   ),
@@ -343,7 +346,7 @@ export const callables = {
       affectedBarangayIds?: string[]
       roadName?: string
     },
-    { alertId: string }
+    { alertId: string; rang?: boolean }
   >('declareAlert'),
   updateMunicipalityContact: callable<
     UpdateMunicipalityContactInput,

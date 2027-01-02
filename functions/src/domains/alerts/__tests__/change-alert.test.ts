@@ -57,7 +57,11 @@ describe('changing a warning', () => {
     expect(send).toHaveBeenCalledTimes(1)
     expect(send).toHaveBeenCalledWith(
       expect.objectContaining({
-        notification: { title: 'Changed. Flood warning: only Lag-on (Daet)', body: 'Leave now.' },
+        notification: {
+          title: 'Changed. Flood warning: only Lag-on (Daet)',
+          // Who only reads this must know until when.
+          body: expect.stringMatching(/^Leave now\. Until \w+, .+\.$/) as unknown,
+        },
       }),
     )
     const logs = await db.collection('audit_events').get()
@@ -67,6 +71,20 @@ describe('changing a warning', () => {
         before: { message: 'Go up.', barangays: [], startsAt: null, endsAt: NOW + 1 },
       }),
     ])
+  })
+
+  it('says when no phone rang', async () => {
+    await seed()
+    send.mockRejectedValueOnce(new Error('no line'))
+    expect(await change({})).toMatchObject({ rang: false })
+    expect(await read()).toMatchObject({ message: 'Leave now.' })
+  })
+
+  it('always gets a new version, and loses the words of an old app', async () => {
+    await seed({ body: 'Go up.', updatedAt: NOW, affectedBarangayIds: ['Lag-on'] })
+    await change({ seenAt: NOW, tellAgain: false, endsAt: NOW + 1 })
+    expect(await read()).toMatchObject({ updatedAt: NOW + 1 })
+    expect(await read()).not.toHaveProperty('body')
   })
 
   it('corrects a spelling mistake without waking anybody', async () => {
@@ -97,6 +115,7 @@ describe('changing a warning', () => {
       { affectedMunicipalityIds: ['daet', 'labo'] },
       {},
     ],
+    ['one without a town, which is for everybody', { affectedMunicipalityIds: [] }, {}],
     ['one that is over', { endedAt: SENT }, {}],
     ['one that is hidden', { visibility: 'internal' }, {}],
     ['an end that has passed', {}, { endsAt: NOW }],
