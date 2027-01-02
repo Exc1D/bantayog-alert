@@ -32,8 +32,8 @@ export function Readiness() {
 function AllTowns() {
   const { stale } = useLive()
   const offices = useOffices()
-  if (stale || !offices.ready) {
-    const isLost = stale || offices.failed
+  const isLost = stale || offices.failed
+  if (isLost || !offices.ready) {
     return <Getting>{isLost ? 'We cannot see this right now.' : 'Looking at every town…'}</Getting>
   }
   return (

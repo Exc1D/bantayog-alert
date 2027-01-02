@@ -41,8 +41,10 @@ describe('the check whether this app is too old', () => {
       minimum().error(Object.assign(new Error('Quota exceeded.'), { code: 'resource-exhausted' }))
     })
     expect(screen.getByText('Report an emergency')).toBeVisible()
-    say({ citizen: 7 })
-    expect(screen.getByText('Report an emergency')).toBeVisible()
+    for (const citizen of [7, 'newest', '2.0']) {
+      say({ citizen })
+      expect(screen.getByText('Report an emergency')).toBeVisible()
+    }
   })
 
   it('gives an app that is too old a way to call for help', () => {
