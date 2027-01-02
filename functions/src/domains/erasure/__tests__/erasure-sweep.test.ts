@@ -181,7 +181,7 @@ describe('erasureSweepCore', () => {
         expect(privateSnap.data().citizenName).toBeNull()
         expect(privateSnap.data().rawPhone).toBeNull()
         expect(privateSnap.data().contactPhone).toBeNull()
-        expect(privateSnap.data().phoneBefore).toBeNull()
+        expect(privateSnap.data().phonesBefore).toBeNull()
         expect(privateSnap.data().exactLocation).toBeNull()
 
         // The copy given to the responder is erased too

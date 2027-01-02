@@ -114,7 +114,7 @@ function useEyes(): Found[] {
 }
 
 /** Long enough that it is no house number or year. */
-const PART_OF_NUMBER = /^\s*\+?(?:\d[\s()-]*){5,}$/
+const PART_OF_NUMBER = /^\s*\+?(?:\d[\s()-]*){4,}$/
 
 /** "I have reported already." A whole number finds what it reported, also what is finished. */
 function useCaller(typed: string): { calls: Found[]; says: string | null } {

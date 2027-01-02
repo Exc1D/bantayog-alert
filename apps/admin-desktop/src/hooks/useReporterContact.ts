@@ -6,14 +6,14 @@ const RETRY_MS = 5_000
 
 interface Numbers {
   contactPhone?: string | null
-  phoneBefore?: string | null
+  phonesBefore?: string[] | null
 }
 
 interface Contact {
   /** Null when no number was given, or it was erased. Undefined until the server has answered. */
   value: string | null | undefined
-  /** The number before somebody changed it or took it out, so that it can be put back. */
-  before?: string | undefined
+  /** The numbers before somebody changed it or took it out, newest first, to put one back. */
+  before: string[]
   /** This account may not read it. */
   refused: boolean
 }
@@ -35,18 +35,18 @@ export function useReporterContact(reportId: string): Contact {
       (snapshot) => {
         // Nothing in memory does not mean that they gave no number.
         if (!snapshot.exists() && snapshot.metadata.fromCache) return
-        const { contactPhone: value, phoneBefore: before } = (snapshot.data() ?? {}) as Numbers
+        const { contactPhone: value, phonesBefore: before } = (snapshot.data() ?? {}) as Numbers
         setKnown({
           id: reportId,
           value: value ?? null,
-          before: before ?? undefined,
+          before: before ?? [],
           refused: false,
         })
       },
       (err) => {
         console.warn('[caller]', reportId, err)
         const refused = err.code === 'permission-denied'
-        if (refused) setKnown({ id: reportId, value: undefined, refused })
+        if (refused) setKnown({ id: reportId, value: undefined, before: [], refused })
         else
           retry = setTimeout(() => {
             setAttempt((n) => n + 1)
@@ -59,5 +59,5 @@ export function useReporterContact(reportId: string): Contact {
     }
   }, [reportId, attempt])
   // Never show one person's number under another incident.
-  return known?.id === reportId ? known : { value: undefined, refused: false }
+  return known?.id === reportId ? known : { value: undefined, before: [], refused: false }
 }

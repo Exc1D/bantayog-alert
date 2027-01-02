@@ -47,6 +47,8 @@ const logCall = (
 
 beforeEach(async () => {
   vi.mocked(sendFcmToResponder).mockClear()
+  // Else a second run within minutes is refused.
+  await db.recursiveDelete(db.collection('rate_limits'))
   await db.doc('municipalities/daet').set({ id: 'daet', label: 'Daet' })
   await db.doc('users/dina').set({ displayName: 'Dina Cruz', role: 'municipal_admin' })
   await db.doc('responders/carlo').set({
@@ -251,13 +253,15 @@ describe('the number of the caller', () => {
     const { reportId, dispatchId } = await sendCarlo()
     const known = () => read(`report_private/${reportId}`)
     await setNumber(reportId, null)
-    expect(await known()).toMatchObject({ contactPhone: null, phoneBefore: CALL.callerPhone })
+    expect(await known()).toMatchObject({ contactPhone: null, phonesBefore: [CALL.callerPhone] })
     await setNumber(reportId, CALL.callerPhone)
-    expect(await known()).toMatchObject({ contactPhone: CALL.callerPhone })
-    expect(await known()).not.toHaveProperty('phoneBefore')
+    expect(await known()).toMatchObject({ contactPhone: CALL.callerPhone, phonesBefore: [] })
     expect((await read(`dispatch_contacts/${dispatchId}`))?.phone).toBe(CALL.callerPhone)
     await setNumber(reportId, '+639179999999')
-    expect((await known())?.phoneBefore).toBe(CALL.callerPhone)
+    expect((await known())?.phonesBefore).toEqual([CALL.callerPhone])
+    // The new one is a stranger's: the first one was right after all.
+    await setNumber(reportId, null)
+    expect((await known())?.phonesBefore).toEqual(['+639179999999', CALL.callerPhone])
   })
 
   it('does not go to a team that has finished', async () => {

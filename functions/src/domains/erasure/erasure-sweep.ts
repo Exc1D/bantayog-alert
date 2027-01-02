@@ -235,7 +235,7 @@ async function nullPrivateDetails({ db, reportIds, citizenUid }: StepContext): P
     citizenName: null,
     rawPhone: null,
     contactPhone: null,
-    phoneBefore: null,
+    phonesBefore: null,
     gpsExact: null,
     addressText: null,
     exactLocation: null,

@@ -30,18 +30,21 @@ export function Reporter({
         >
           <Phone size={18} aria-hidden="true" /> Call the citizen: {phoneNumber(phone)}
         </a>
-      ) : before ? (
-        <p className="tnum flex flex-wrap items-center gap-x-3 text-soft">
-          A wrong number was taken out: {phoneNumber(before)}
-          <Button
-            busy={busy}
-            onClick={() => {
-              void run(() => setCallerNumber(incidentId, before), 'The number is back.')
-            }}
-          >
-            Put it back
-          </Button>
-        </p>
+      ) : before.length > 0 ? (
+        <div className="tnum flex flex-wrap items-center gap-x-3 gap-y-2 text-soft">
+          The number was taken out.
+          {before.map((number) => (
+            <Button
+              key={number}
+              busy={busy}
+              onClick={() => {
+                void run(() => setCallerNumber(incidentId, number), 'The number is back.')
+              }}
+            >
+              Put {phoneNumber(number)} back
+            </Button>
+          ))}
+        </div>
       ) : (
         <p className="text-[14px] text-quiet">The caller left no number.</p>
       )}
@@ -54,7 +57,7 @@ export function Reporter({
             setIsOpen(true)
           }}
         >
-          {phone ? 'Wrong number?' : before ? 'Write the right one' : 'Write it down'}
+          {phone ? 'Wrong number?' : before.length > 0 ? 'Write the right one' : 'Write it down'}
         </Button>
       )}
       {isOpen && (

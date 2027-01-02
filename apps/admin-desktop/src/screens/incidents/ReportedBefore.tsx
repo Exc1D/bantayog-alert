@@ -18,7 +18,7 @@ export function ReportedBefore({
 }) {
   const now = useNow(60_000)
   const [isLong, setIsLong] = useState(false)
-  const { isAsked, reports, failing, where } = useReportsOf(toMobile(mobile))
+  const { isAsked, reports, hasMore, failing, where } = useReportsOf(toMobile(mobile))
   if (!isAsked) return null
   if (!reports) {
     return failing ? (
@@ -75,6 +75,11 @@ export function ReportedBefore({
         >
           And {reports.length - SHOWN} more. Show all
         </Button>
+      )}
+      {hasMore && (
+        <p className="mt-1 text-[14px] text-soft">
+          Not all reports of this number are here. There can be more.
+        </p>
       )}
     </section>
   )

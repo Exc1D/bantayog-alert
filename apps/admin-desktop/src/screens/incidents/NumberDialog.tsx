@@ -14,8 +14,8 @@ export function NumberDialog({
 }: {
   incidentId: string
   phone: string | null
-  /** The number that was there before this one. */
-  before: string | undefined
+  /** The numbers that were there before this one, newest first. */
+  before: string[]
   onClose: () => void
 }) {
   const [opened] = useState(phone)
@@ -33,7 +33,6 @@ export function NumberDialog({
       {opened && (
         <p className="tnum mb-3 text-soft">
           Now it is <strong className="text-ink">{phoneNumber(opened)}</strong>
-          {before && `. Before it was ${phoneNumber(before)}.`}
         </p>
       )}
       <Field
@@ -47,18 +46,20 @@ export function NumberDialog({
           setTyped(e.target.value)
         }}
       />
-      {opened && before && (
-        <Button
-          look="bare"
-          className="mt-2 mr-5 px-0"
-          disabled={busy}
-          onClick={() => {
-            void act(() => setCallerNumber(incidentId, before), 'The number is back.')
-          }}
-        >
-          Put {phoneNumber(before)} back
-        </Button>
-      )}
+      {opened &&
+        before.map((number) => (
+          <Button
+            key={number}
+            look="bare"
+            className="mt-2 mr-5 px-0"
+            disabled={busy}
+            onClick={() => {
+              void act(() => setCallerNumber(incidentId, number), 'The number is back.')
+            }}
+          >
+            Put {phoneNumber(number)} back
+          </Button>
+        ))}
       {opened && (
         <Button
           look="bare"
