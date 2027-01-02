@@ -8,8 +8,8 @@ import { tellResponders } from '../tell-responders.js'
 
 const db = adminTestDb('tell-responders-test')
 const words = (language: 'en' | 'fil') => ({ title: `title ${language}`, body: 'Go up.' })
-const tell = (hazardType: string, townIds = ['daet']) =>
-  tellResponders(db, { townIds, hazardType, alertId: 'a1', words })
+const tell = (hazardType: string, townIds = ['daet'], isOver = false) =>
+  tellResponders(db, { townIds, hazardType, alertId: 'a1', isOver, words })
 const rung = () =>
   (send.mock.calls as unknown as [{ uid: string }][]).map(([{ uid }]) => uid).sort()
 
@@ -36,7 +36,7 @@ beforeEach(async () => {
 })
 
 it('rings everybody of the town in an emergency, also who is off duty', async () => {
-  await tell('tsunami')
+  await tell('tsunami_warning')
   expect(rung()).toEqual(['asleep', 'ready'])
   expect(send).toHaveBeenCalledWith({
     ...{ uid: 'ready', title: 'title en', body: 'Go up.', isCalm: false },
@@ -53,13 +53,21 @@ it('tells other news only to whoever is ready, without the sound of a call', asy
   )
 })
 
+it('wakes nobody to say that an emergency is over', async () => {
+  await tell('tsunami_warning', ['daet'], true)
+  expect(rung()).toEqual(['asleep', 'ready'])
+  expect(send).toHaveBeenCalledWith(
+    expect.objectContaining({ isCalm: true, data: { kind: 'notice', alertId: 'a1' } }),
+  )
+})
+
 it('reaches every town when the warning names none', async () => {
-  await tell('tsunami', [])
+  await tell('tsunami_warning', [])
   expect(rung()).toEqual(['asleep', 'inLabo', 'ready'])
 })
 
 it('never stops the warning itself', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => undefined)
   send.mockRejectedValueOnce(new Error('offline'))
-  await expect(tell('tsunami')).resolves.toBeUndefined()
+  await expect(tell('tsunami_warning')).resolves.toBeUndefined()
 })

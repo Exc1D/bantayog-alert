@@ -233,6 +233,7 @@ export async function endAlertCore(
             body: message ?? HAS_ENDED[language],
           }),
           data: { alertId, hazardType },
+          isOver: true,
         })
       : { rang: true }
   void streamAuditEvent({

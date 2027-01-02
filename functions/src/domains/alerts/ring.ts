@@ -18,6 +18,7 @@ interface Warning {
   words: (language: Language) => { title: string; body: string }
   data: { alertId: string; hazardType: string }
   until?: unknown
+  isOver?: boolean
 }
 
 /** What the office has to know after it sent a warning. */
@@ -39,7 +40,10 @@ async function countPhones(db: Firestore, topics: string[]): Promise<number | un
 }
 
 /** In the language of each phone, and only in the towns it is for. */
-export async function ring(db: Firestore, { townIds, words, data, until }: Warning): Promise<Rung> {
+export async function ring(
+  db: Firestore,
+  { townIds, words, data, until, isOver = false }: Warning,
+): Promise<Rung> {
   const groups = topicsFor(townIds)
   const phones = await countPhones(
     db,
@@ -48,7 +52,7 @@ export async function ring(db: Firestore, { townIds, words, data, until }: Warni
   const known = phones === undefined ? {} : { phones }
   if (process.env.FUNCTIONS_EMULATOR === 'true') return { rang: true, ...known }
   const headers = { Urgency: 'high', TTL: String(keepTryingFor(until, Date.now())) }
-  const toResponders = tellResponders(db, { townIds, words, ...data })
+  const toResponders = tellResponders(db, { townIds, words, isOver, ...data })
   const sent = await Promise.allSettled(
     groups.flatMap(({ language, topics }) =>
       conditionsOf(topics).map((condition) =>

@@ -7,6 +7,8 @@ interface Warning {
   townIds: string[]
   hazardType: string
   alertId: string
+  /** Good news: everybody who was woken hears it, but nobody is woken for it. */
+  isOver: boolean
   words: (language: Language) => { title: string; body: string }
 }
 
@@ -24,18 +26,19 @@ const isMeant = (responder: Record<string, unknown>, isEmergency: boolean) =>
 /** They may not have the citizen app. Best effort: it is in their own app already. */
 export async function tellResponders(
   db: Firestore,
-  { townIds, hazardType, alertId, words }: Warning,
+  { townIds, hazardType, alertId, isOver, words }: Warning,
 ): Promise<void> {
   try {
     const isEmergency = isEmergencyWarning(hazardType)
+    const isLoud = isEmergency && !isOver
     const all = db.collection('responders')
     const { docs } = await (
       townIds.length > 0 ? all.where('municipalityId', 'in', townIds) : all
     ).get()
     const uids = docs.filter((doc) => isMeant(doc.data(), isEmergency)).map(({ id }) => id)
     const alert = {
-      ...{ ...words('en'), fil: words('fil'), isCalm: !isEmergency },
-      data: { kind: isEmergency ? 'warning' : 'notice', alertId },
+      ...{ ...words('en'), fil: words('fil'), isCalm: !isLoud },
+      data: { kind: isLoud ? 'warning' : 'notice', alertId },
     }
     for (let from = 0; from < uids.length; from += AT_ONCE) {
       const some = uids.slice(from, from + AT_ONCE)
