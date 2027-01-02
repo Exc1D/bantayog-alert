@@ -319,3 +319,52 @@ describe('news for a team that is going', () => {
     expect(rings(2)).toEqual([`i1:tell:${String(NOW)}`])
   })
 })
+
+describe('help from the province', () => {
+  const ask = { need: 'boat' as const, at: NOW }
+  const ofUs = { status: 'verified', provinceAsks: [ask], isAskedOfUs: true as const }
+  const look = (change: Partial<Incident>, about: Partial<Around> = {}, minutes = 1) =>
+    lookAt(incident(change), around(about), NOW + minutes * MIN)
+  const said = (...given: Parameters<typeof look>) =>
+    look(...given)
+      .troubles.filter(({ need }) => need !== undefined)
+      .map(({ kind }) => kind)
+
+  it('rings at the province at once, until somebody there says what they do', () => {
+    expect(said(ofUs)).toEqual(['town_asks'])
+    const one = incident(ofUs)
+    const watch = { level: 'province' as const, now: NOW + MIN, townsSeen: { daet: NOW } }
+    expect(alarmKeys(one, look(ofUs), watch)).toEqual([`i1:town_asks:${String(NOW)}`])
+    expect(said({ ...ofUs, provinceAsks: [{ ...ask, answer: 'helps' }] })).toEqual([])
+    // Whoever they sent can still say no, and may not bring a boat.
+    expect(said(ofUs, { teams: [team({ sentAt: NOW + 1, sentByProvince: true })] })).toEqual([
+      'town_asks',
+    ])
+    expect(said({ ...ofUs, status: 'closed' })).toEqual([])
+  })
+
+  it('rings there again when the town needs it no more', () => {
+    const over = { ...ask, answer: 'helps' as const, withdrawnAt: NOW + 1 }
+    expect(said({ ...ofUs, provinceAsks: [over] })).toEqual(['town_done'])
+    expect(said({ status: 'verified', provinceAsks: [over] })).toEqual([])
+  })
+
+  it('never hides a responder who pressed SOS', () => {
+    const sos = team({ status: 'on_scene', sosAt: NOW })
+    expect(look(ofUs, { teams: [sos], sos: [sos] }).troubles.map(({ kind }) => kind)).toEqual([
+      'sos',
+      'town_asks',
+    ])
+  })
+
+  it('tells the town when nothing will come, or when nobody answers', () => {
+    const own = (answer?: 'helps' | 'cannot', minutes = 1) =>
+      said(
+        { status: 'verified', provinceAsks: [{ ...ask, ...(answer && { answer }) }] },
+        {},
+        minutes,
+      )
+    expect([own(), own('helps'), own('cannot')]).toEqual([[], [], ['province_no']])
+    expect([own(undefined, 5), own('helps', 5)]).toEqual([['province_silent'], []])
+  })
+})

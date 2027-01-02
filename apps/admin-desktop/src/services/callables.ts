@@ -6,6 +6,7 @@ import type { HistoryLine } from '../lib/history'
 import type { OfficeRole } from '../lib/offices'
 import type {
   CitizenAsk,
+  ProvinceNeed,
   WordsToAll,
   ReadyAsk,
   RollCallKind,
@@ -109,6 +110,9 @@ export interface Rung {
   asked: number
   silent: number
 }
+
+/** `seen`: the province knows that the town needs it no more. */
+export type TownAnswer = 'helps' | 'cannot' | 'seen'
 
 export const callables = {
   rollCall: callable<RollCallInput & { idempotencyKey: IdempotencyKey }, Rung>('rollCall'),
@@ -360,6 +364,22 @@ export const callables = {
     { reportId: string; said: SaidByPhone; idempotencyKey: IdempotencyKey },
     { reportId: string }
   >('theySaid'),
+  askProvince: callable<
+    { reportId: string; idempotencyKey: IdempotencyKey } & (
+      | { need: ProvinceNeed }
+      | { dropAskedAt: number }
+    ),
+    { reportId: string }
+  >('askProvince'),
+  answerTown: callable<
+    {
+      reportId: string
+      answer: TownAnswer
+      askedAt: number
+      idempotencyKey: IdempotencyKey
+    },
+    { reportId: string }
+  >('answerTown'),
   phonesReady: callable<Record<string, never>, { towns: Record<string, number>; anywhere: number }>(
     'phonesReady',
   ),

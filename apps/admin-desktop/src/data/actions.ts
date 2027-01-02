@@ -1,6 +1,6 @@
 import { collection, getDocsFromServer, query, where } from 'firebase/firestore'
 import { sendPasswordResetEmail } from 'firebase/auth'
-import type { Skill } from '@bantayog/shared-validators'
+import type { ProvinceNeed, Skill } from '@bantayog/shared-validators'
 import { auth, db } from '../app/firebase'
 import {
   callables,
@@ -13,6 +13,7 @@ import {
   type RollCallInput,
   type WarningChange,
   type SaidByPhone,
+  type TownAnswer,
 } from '../services/callables'
 import type { Incident, Place, Team } from '../lib/incidents'
 import type { Scope } from '../lib/scope'
@@ -348,6 +349,16 @@ export const calledCitizen = (reportId: string, readUpTo: number) =>
 /** "Do you still need help there?", asked in a call. */
 export const theySaid = (reportId: string, said: SaidByPhone) =>
   once((key) => callables.theySaid({ reportId, said, ...key }))
+
+export const askProvince = (reportId: string, need: ProvinceNeed) =>
+  once((key) => callables.askProvince({ reportId, need, ...key }))
+
+/** Not needed any more, or they have read that it will not come. */
+export const noProvinceHelp = (reportId: string, dropAskedAt: number) =>
+  once((key) => callables.askProvince({ reportId, dropAskedAt, ...key }))
+
+export const answerTown = (reportId: string, answer: TownAnswer, askedAt: number) =>
+  once((key) => callables.answerTown({ reportId, answer, askedAt, ...key }))
 
 export const takeOffMap = (reportId: string) =>
   once((key) => callables.unpublishReport({ reportId, reason: 'sensitive_content', ...key }))

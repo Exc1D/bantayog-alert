@@ -31,6 +31,11 @@ export function writeReportEvent(
       | 'said_not_known'
       | 'did_not_pick_up'
       | 'said_by_mistake'
+      | 'province_asked'
+      | 'province_ask_withdrawn'
+      | 'province_helps'
+      | 'province_cannot'
+      | 'province_stood_down'
     reportId: string
     actor: string
     at: number

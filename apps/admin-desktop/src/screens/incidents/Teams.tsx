@@ -192,7 +192,8 @@ function TeamRow({
         </span>
       </div>
       <p className="mt-0.5 text-[13px] text-quiet">
-        Sent {ago(team.sentAt, now)}
+        Sent {team.sentByProvince && 'by the province '}
+        {ago(team.sentAt, now)}
         {next && `. Replaced by ${next}`}
       </p>
       <TeamWarnings team={team} />

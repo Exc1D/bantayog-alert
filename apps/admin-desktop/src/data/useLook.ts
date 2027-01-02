@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react'
 import { agencyCode, byDanger, type Incident, type Team } from '../lib/incidents'
 import { ownTroubles } from '../lib/cases'
-import { isForLevel, lookAt, type Look, type Trouble, type Watch } from '../lib/troubles'
+import { isForLevel, lookAt, turnOf, type Look, type Trouble, type Watch } from '../lib/troubles'
 import type { Names } from '../lib/words'
 import { useLive } from './LiveData'
 
@@ -64,7 +64,7 @@ export function useTroubled(now: number): Troubled[] {
         return [{ id, incident: { id, ...where }, troubles, teams: own.teams }]
       })
     }
-    return [...incidents, ...writtenAfter].sort(byDanger).flatMap((incident): Troubled[] => {
+    const all = [...incidents, ...writtenAfter].sort(byDanger).flatMap((incident): Troubled[] => {
       const troubles = look(incident).troubles.filter((one) => isForLevel(one, incident, watch))
       if (troubles.length === 0) return []
       return [
@@ -77,5 +77,6 @@ export function useTroubled(now: number): Troubled[] {
         },
       ]
     })
+    return all.sort((a, b) => turnOf(b.troubles) - turnOf(a.troubles))
   }, [scope, incidents, writtenAfter, teams, around, look, watch, now])
 }

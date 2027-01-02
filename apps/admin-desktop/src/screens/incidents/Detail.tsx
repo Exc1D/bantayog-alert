@@ -45,6 +45,7 @@ import IncidentMap from './IncidentMap'
 import { IncidentWindow, type Ask, type Question } from './IncidentWindow'
 import { History } from './History'
 import { HelpNeededBox, WriteDownCall } from './HelpNeeded'
+import { ProvinceHelp } from './ProvinceHelp'
 import { Joined } from './Joined'
 import { NextStep } from './NextStep'
 import { PlaceDoubt } from './PlaceDoubt'
@@ -368,6 +369,7 @@ export function Detail({ id }: { id: string }) {
         <Steps at={stepOf(incident, teams)} />
         <GoingLine teams={teams} />
       </div>
+      <ProvinceHelp incident={incident} teams={teams} onAsk={ask('province')} />
       <UnreadTalk incident={incident} ask={ask} />
       {incident.partial && (
         <p role="status" className="rounded-xl border border-warn/50 bg-warn/10 px-4 py-3">
