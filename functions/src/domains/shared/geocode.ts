@@ -1,4 +1,5 @@
 import type { Firestore } from 'firebase-admin/firestore'
+import { CAMARINES_NORTE_MUNICIPALITIES } from '@bantayog/shared-validators'
 
 interface GeoPoint {
   lat: number
@@ -22,7 +23,10 @@ let cachedMunis: MunicipalityDoc[] | null = null
 async function loadMunicipalities(db: Firestore): Promise<MunicipalityDoc[]> {
   if (cachedMunis) return cachedMunis
   const snap = await db.collection('municipalities').get()
-  cachedMunis = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<MunicipalityDoc, 'id'>) }))
+  const saved = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<MunicipalityDoc, 'id'>) }))
+  // A town that nobody has set up yet still has people who report from there.
+  const others = CAMARINES_NORTE_MUNICIPALITIES.filter(({ id }) => !saved.some((m) => m.id === id))
+  cachedMunis = [...saved, ...others]
   return cachedMunis
 }
 
@@ -37,7 +41,6 @@ export async function reverseGeocodeToMunicipality(
   location: GeoPoint,
 ): Promise<ReverseGeocodeResult | null> {
   const munis = await loadMunicipalities(db)
-  if (munis.length === 0) return null
 
   let nearest: MunicipalityDoc | null = null
   let nearestDist = Infinity

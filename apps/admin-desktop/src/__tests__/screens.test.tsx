@@ -1109,4 +1109,18 @@ describe('provincial admin', () => {
     expect(await screen.findByText('Nobody is watching Daet')).toBeVisible()
     expect(screen.getByText('Admin last seen 3 hr ago. Call them')).toBeVisible()
   })
+
+  it('says what each town still has to set up before the next storm', async () => {
+    data.live = live(PROVINCE, {})
+    const { user } = open('/towns')
+    await user.click(await screen.findByText('Before the next storm'))
+    const [town] = await screen.findAllByRole('heading', { name: 'Basud' })
+    const gaps = within(town!.closest('li')!)
+    expect(gaps.getByRole('link', { name: 'Nobody has an office account' })).toBeVisible()
+    expect(gaps.getByRole('link', { name: 'No responders yet' })).toHaveAttribute(
+      'href',
+      '/responders?town=basud',
+    )
+    expect(gaps.queryByText(/hotline/)).toBeNull()
+  })
 })

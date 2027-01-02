@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Phone } from 'lucide-react'
 import { useVersionGate } from '../hooks/useVersionGate.js'
 
 function isValidHttpsUrl(url: string): boolean {
@@ -39,6 +40,12 @@ export function VersionGate({ children }: Props) {
             Makipag-ugnayan sa inyong LGU para sa tulong. / Contact your LGU for assistance.
           </p>
         )}
+        <a
+          href="tel:911"
+          className="mt-8 flex min-h-14 w-full max-w-[20rem] items-center justify-center gap-2 rounded-2xl bg-brand-600 px-5 text-lg font-bold text-white no-underline"
+        >
+          <Phone size={22} aria-hidden="true" /> Tumawag sa 911 / Call 911
+        </a>
       </div>
     )
   }

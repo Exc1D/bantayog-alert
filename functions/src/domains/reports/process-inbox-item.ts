@@ -12,6 +12,7 @@ import {
 import { reverseGeocodeToMunicipality } from '../shared/geocode.js'
 import { withIdempotency } from '../../idempotency/guard.js'
 import { canClaimPendingMedia, isSafeId } from '../media/attach.js'
+import { findTown } from './find-town.js'
 
 const log = logDimension('processInboxItem')
 
@@ -331,16 +332,15 @@ export async function processInboxItemCore(
   let barangayId: string
 
   if (payload.municipalityId) {
-    const muniSnap = await db.collection('municipalities').doc(payload.municipalityId).get()
-    if (!muniSnap.exists) {
+    const town = await findTown(db, payload.municipalityId)
+    if (!town) {
       throw new BantayogError(
         BantayogErrorCode.MUNICIPALITY_NOT_FOUND,
         `Municipality '${payload.municipalityId}' is not in jurisdiction.`,
       )
     }
-    const muniData = muniSnap.data() as { label: string }
     municipalityId = payload.municipalityId
-    municipalityLabel = muniData.label
+    municipalityLabel = town.label
     barangayId = payload.barangayId ?? 'unknown'
   } else {
     const geo = await reverseGeocodeToMunicipality(db, payload.publicLocation)

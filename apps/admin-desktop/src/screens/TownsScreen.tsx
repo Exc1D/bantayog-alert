@@ -10,6 +10,7 @@ import { ago, count, headline, peopleAtRisk, placeLine, typeName } from '../lib/
 import { PlaceNotSure } from './incidents/PlaceNotSure'
 import { Page } from '../ui/ui'
 import { CallTown } from './CallTown'
+import { Readiness } from './Readiness'
 
 type Desk = { here: boolean; text: string } | null
 
@@ -214,6 +215,7 @@ export default function TownsScreen() {
           <TownRow key={town.id} town={town} desk={deskOf(town.id)} />
         ))}
       </ul>
+      <Readiness />
     </Page>
   )
 }

@@ -82,6 +82,22 @@ function baseInput(overrides: Partial<Parameters<typeof submitCitizenReportCore>
 }
 
 describe('submitCitizenReportCore', () => {
+  itif(available)('takes a report from a town that nobody has set up yet', async () => {
+    await env!.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore() as unknown as Firestore
+      const input = baseInput()
+      const from = (municipalityId: string) =>
+        submitCitizenReportCore(db, {
+          ...{ ...input, idempotencyKey: municipalityId },
+          payload: { ...input.payload, municipalityId },
+        })
+      const { reportId } = await from('vinzons')
+      const report = (await getDoc(doc(ctx.firestore(), 'reports', reportId))).data()
+      expect(report).toMatchObject({ municipalityId: 'vinzons', municipalityLabel: 'Vinzons' })
+      await expect(from('manila')).rejects.toThrow('not in jurisdiction')
+    })
+  })
+
   itif(available)(
     'materializes a citizen report triptych directly from callable input',
     async () => {
