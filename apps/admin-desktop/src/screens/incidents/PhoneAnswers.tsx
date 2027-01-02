@@ -18,8 +18,12 @@ const ANSWERS: [SaidByPhone, words: string, done: string][] = [
 ]
 
 const KNOWN: Record<AskedPerson['is'], string> = {
-  ...{ yes: 'Still needs help', no: 'Needs no help', unknown: 'Does not know' },
-  ...{ wrote: 'Wrote something new', waiting: 'No answer yet', called: 'Reported by phone' },
+  ...{ yes: 'Still needs help,', no: 'Needs no help,', unknown: 'Does not know,' },
+  ...{
+    wrote: 'Wrote something new,',
+    waiting: 'No answer yet, asked',
+    called: 'Reported by phone. Asked',
+  },
 }
 
 function TheirNumber({ reportId }: { reportId: string }) {
@@ -48,7 +52,7 @@ function Person({ person, onSaid }: { person: AskedPerson; onSaid: () => void })
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1">
         <TheirNumber reportId={id} />
         <span className="text-[14px] text-soft">
-          {isTried ? `Nobody picked up, ${ago(noPickUpAt, now)}` : `${KNOWN[is]}, ${ago(at, now)}`}
+          {isTried ? `Nobody picked up, ${ago(noPickUpAt, now)}` : `${KNOWN[is]} ${ago(at, now)}`}
         </span>
       </div>
       <div className="grid gap-2 sm:grid-cols-2">

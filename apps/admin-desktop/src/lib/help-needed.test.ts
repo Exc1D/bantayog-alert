@@ -65,6 +65,9 @@ it('says that nobody picked up, unless somebody was not called yet or has answer
   const tried = { ...said('waiting'), noPickUpAt: NOW - MIN }
   expect(helpNeeded(incident({ a: tried }))).toBe('unclear')
   expect(line({ a: tried })).toBe('No answer yet, asked 5 min ago. Nobody picked up, 1 min ago')
+  expect(line({ a: tried, b: said('no') }, { trapped: true, injured: false })).toMatch(
+    /Nobody picked up, 1 min ago\. But people were trapped, so call them again$/,
+  )
   expect(line({ a: tried, b: said('called') })).not.toContain('picked up')
   expect(line({ a: { ...tried, is: 'no' } })).not.toContain('picked up')
 })

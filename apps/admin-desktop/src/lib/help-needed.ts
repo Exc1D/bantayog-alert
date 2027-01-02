@@ -54,7 +54,7 @@ export function helpLine(incident: Incident, now: number): string {
   const tried = noPickUpAt ? `. Nobody picked up, ${ago(noPickUpAt, now)}` : ''
   const line = `${words.join(', ')}, ${when}${tried}`
   if (!mayBeHurt(incident) || askedAll.no === 0 || askedAll.yes > 0) return line
-  return `${line}. But people were ${lifeSafety?.trapped ? 'trapped' : 'hurt'}, so call them`
+  return `${line}. But people were ${lifeSafety?.trapped ? 'trapped' : 'hurt'}, so call them${noPickUpAt ? ' again' : ''}`
 }
 
 export const showingOf = (some: number, all: number) =>

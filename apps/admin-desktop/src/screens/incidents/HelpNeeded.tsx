@@ -51,7 +51,7 @@ export function HelpNeededBox({
             setIsCalling(true)
           }}
         >
-          <Phone size={18} aria-hidden="true" /> What they said by phone
+          <Phone size={18} aria-hidden="true" /> Call and write it down
         </Button>
       )}
       {says === 'over' && (stage === 'check' || stage === 'send') && (

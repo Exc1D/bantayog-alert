@@ -627,7 +627,7 @@ describe('everybody who waits', () => {
     })
     call.mockResolvedValue({ reportId: 'i1' })
     const { user } = open('/incidents/i1')
-    await user.click(await button('What they said by phone'))
+    await user.click(await button('Call and write it down'))
     const dialog = within(await screen.findByRole('dialog'))
     expect(dialog.getByText('Ask first about the people who were hurt.')).toBeVisible()
     await user.click(dialog.getByRole('button', { name: 'Nobody picked up' }))
