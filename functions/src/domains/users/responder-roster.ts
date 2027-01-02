@@ -23,6 +23,7 @@ import {
   type AdminClaims,
 } from '../dispatches/dispatch-scope.js'
 import { applyStatus, refuseOnAJob, type AccountStatus } from './manage-account.js'
+import { dutyByOffice } from './duty-by-office.js'
 
 const log = logDimension('responderRoster')
 
@@ -107,7 +108,7 @@ export async function setResponderAccountStatusCore(
 
         tx.update(responderRef, {
           accountStatus: targetStatus,
-          availabilityStatus: 'off_duty',
+          ...dutyByOffice('off_duty'),
           // Not `updatedAt`: the office takes that for the last time this person was heard from.
           changedAt: now.toMillis(),
         })
@@ -235,7 +236,7 @@ async function bulkAvailabilityOverrideCore(
           }
 
           batch.update(doc.ref, {
-            availabilityStatus: status,
+            ...dutyByOffice(status),
             changedAt: now.toMillis(),
           })
           updated++

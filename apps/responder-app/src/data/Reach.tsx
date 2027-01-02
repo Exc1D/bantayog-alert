@@ -34,12 +34,16 @@ async function register(uid: string): Promise<Reachable> {
   const token = await pushToken()
   // The office drops an address that failed once. Ask what it has, do not guess.
   const me = doc(db, 'responders', uid)
-  const known: unknown = (await getDoc(me)).data()?.fcmTokens
+  const mine = (await getDoc(me)).data()
+  const known: unknown = mine?.fcmTokens
   remember(tokenStore(uid), token)
   if (Array.isArray(known) && known.includes(token)) return 'yes'
   await updateDoc(me, {
     ...{ fcmTokens: arrayUnion(token), hasFcmToken: true },
     ...{ fcmTokenRegisteredAt: serverTimestamp(), updatedAt: Date.now() },
+    // The rules refuse the whole write when somebody is not ready and no reason is saved.
+    ...(mine?.availabilityStatus !== 'available' &&
+      !mine?.availabilityReason && { availabilityReason: 'Off duty' }),
   })
   return 'yes'
 }
