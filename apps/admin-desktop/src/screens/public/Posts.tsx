@@ -61,9 +61,20 @@ function WhatWeSaid({ post: { verdict } }: { post: Post }) {
   )
 }
 
+/** Citizens flagged it, and somebody here has looked. */
+function CanStay({ post }: { post: Post }) {
+  if (!post.isFlagged) return null
+  return (
+    <Change about={post} change={{ kind: 'keep' }} done="It stays in the feed.">
+      It can stay
+    </Change>
+  )
+}
+
 function OfficeButtons({ post }: { post: Post }) {
   return (
     <>
+      <CanStay post={post} />
       <Change
         about={post}
         change={{ kind: 'pin', isPinned: !post.isPinned }}
@@ -93,11 +104,7 @@ function NeighborButtons({ post, isStopped, onAsk }: RowProps) {
       >
         {post.verdict ? 'Change what we said' : 'Say if it is true'}
       </Button>
-      {post.isFlagged && (
-        <Change about={post} change={{ kind: 'keep' }} done="It stays in the feed.">
-          It can stay
-        </Change>
-      )}
+      <CanStay post={post} />
       <ShowHide surface="feed" id={post.id} shown={post.shown} about={post.body} />
       {!isStopped && (
         <Button

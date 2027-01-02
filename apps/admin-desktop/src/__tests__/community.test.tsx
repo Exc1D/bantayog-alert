@@ -27,8 +27,8 @@ vi.mock('../data/LiveData', () => ({
   DISPATCH_FIELDS: {},
 }))
 vi.mock('../data/useLiveQuery', () => ({
-  useLiveQuery: (key: string, _: unknown, to: (id: string, doc: object) => unknown) => ({
-    items: (data.lists[key] ?? []).map(([id, doc]) => to(id, doc)),
+  useLiveQuery: (key: string | null, _: unknown, to: (id: string, doc: object) => unknown) => ({
+    items: (data.lists[key?.split(':daet')[0] ?? ''] ?? []).map(([id, doc]) => to(id, doc)),
     ready: true,
     failed: false,
   }),
@@ -166,6 +166,16 @@ describe('the community feed in the office', () => {
     expect(await screen.findByText('This person may not post now')).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Stop this person' })).toBeNull()
     expect(screen.queryByRole('button', { name: /Let them post again/ })).toBeNull()
+  })
+
+  it('can keep a post of an office that citizens flagged', async () => {
+    const official = { office: 'Daet MDRRMO', isFlagged: true, reportedCount: 1 }
+    data.lists = { 'posts:flagged': [['p1', post(official)]] }
+    const { user } = posts()
+    await user.click(await button('It can stay'))
+    await waitFor(() => {
+      expect(sent('judgePost')).toMatchObject([{ postId: 'p1', change: { kind: 'keep' } }])
+    })
   })
 
   it('leaves a post of the province to the province', async () => {

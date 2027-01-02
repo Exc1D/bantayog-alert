@@ -88,7 +88,7 @@ export function useFlagged(): Post[] {
   const { scope } = useLive()
   const towns = useMyTowns()
   return useLiveQuery(
-    scope.level === 'agency' ? null : 'posts:flagged',
+    scope.level === 'agency' ? null : `posts:flagged:${towns.join()}`,
     () => query(posts(), where('municipalityId', 'in', towns), where('isFlagged', '==', true)),
     toPost,
   ).items
@@ -99,6 +99,7 @@ export function useCommunity() {
   const { scope } = useLive()
   const towns = useMyTowns()
   const mine = scope.level === 'province' ? [...towns, WHOLE_PROVINCE] : towns
+  const here = mine.join()
   const recent = useLiveQuery(
     'posts:recent',
     () => query(posts(), isShown, orderBy('createdAt', 'desc'), limit(FEED_LIMIT)),
@@ -110,7 +111,7 @@ export function useCommunity() {
     toPost,
   )
   const hidden = useLiveQuery(
-    'posts:hidden',
+    `posts:hidden:${here}`,
     () =>
       query(
         posts(),
@@ -121,12 +122,17 @@ export function useCommunity() {
     toPost,
   )
   const stopped = useLiveQuery(
-    'posting-stops',
-    () => query(collection(db, 'moderation_incidents'), where('kind', '==', 'posting_stop')),
+    `posting-stops:${here}`,
+    () =>
+      query(
+        collection(db, 'moderation_incidents'),
+        where('kind', '==', 'posting_stop'),
+        // Whoever the province stopped cannot post here either.
+        where('municipalityId', 'in', [...new Set([...mine, WHOLE_PROVINCE])]),
+      ),
     toStopped,
   )
   const flagged = useFlagged()
-  const here = mine.join()
   const shown = useMemo(() => {
     const all = new Map([...pinned.items, ...flagged, ...recent.items].map((one) => [one.id, one]))
     const isHere = ({ townId }: Post) =>
@@ -138,9 +144,7 @@ export function useCommunity() {
   return {
     shown,
     hidden: hidden.items,
-    stopped: stopped.items.flatMap((one) =>
-      one && [...here.split(','), WHOLE_PROVINCE].includes(one.townId) ? [one] : [],
-    ),
+    stopped: stopped.items.flatMap((one) => one ?? []),
     ready: recent.ready,
     canChange: ({ townId }: Pick<Post, 'townId'>) => here.split(',').includes(townId),
   }
