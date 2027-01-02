@@ -229,12 +229,6 @@ export const PLACE_DOUBT = {
   disputed: 'The callers mean different places, and we do not know yet who is right.',
 }
 
-/** "+639171234567" the way people here write and read it out: "0917 123 4567" */
-export function phoneNumber(phone: string): string {
-  const mobile = /^\+63(9\d{2})(\d{3})(\d{4})$/.exec(phone)
-  return mobile ? `0${mobile.slice(1).join(' ')}` : phone
-}
-
 /** "2:41 PM", for something that happened just now. */
 export const clockTime = (at: number) =>
   new Intl.DateTimeFormat('en-PH', { hour: 'numeric', minute: '2-digit' }).format(at)

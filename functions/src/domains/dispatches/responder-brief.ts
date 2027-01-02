@@ -6,7 +6,7 @@ import type {
 } from 'firebase-admin/firestore'
 import {
   lifeSafetyFromOps,
-  msisdnPhSchema,
+  phoneToCallSchema,
   placeFromOps,
   type DispatchLifeSafety,
   type ReportPlace,
@@ -41,7 +41,7 @@ export function buildResponderBrief(
   opsData: unknown,
   reportData?: unknown,
 ): ResponderBrief {
-  const phone = msisdnPhSchema.safeParse(asRecord(privateData)?.contactPhone)
+  const phone = phoneToCallSchema.safeParse(asRecord(privateData)?.contactPhone)
   const brief: ResponderBrief = {
     reporterPhone: phone.success ? phone.data : null,
     callerWords: filled(asRecord(reportData)?.description)?.slice(0, 1_000) ?? null,

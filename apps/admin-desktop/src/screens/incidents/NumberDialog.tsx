@@ -1,9 +1,8 @@
 import { useState } from 'react'
+import { phoneText, toPhone } from '@bantayog/shared-validators'
 import { setCallerNumber } from '../../data/actions'
-import { phoneNumber } from '../../lib/words'
 import { Button, Dialog, DialogButtons, Field } from '../../ui/ui'
 import { useWindow } from '../../ui/useWindow'
-import { toMobile } from '../people/person'
 
 /** One wrong digit, and nobody can call them. */
 export function NumberDialog({
@@ -23,20 +22,20 @@ export function NumberDialog({
   const isSomeoneElseFirst = phone !== opened ? 'Somebody has just changed this number.' : null
   const { act, busy, isOver } = useWindow(onClose, isSomeoneElseFirst)
   if (isOver) return null
-  const mobile = toMobile(typed)
+  const phoneNow = toPhone(typed)
   const missing =
-    mobile === null
-      ? 'Write an 11-digit mobile number, like 0917 123 4567.'
-      : mobile === opened && 'That is the number we have.'
+    phoneNow === null
+      ? 'Write the whole number, like 0917 123 4567 or 054 721 1216.'
+      : phoneNow === opened && 'That is the number we have.'
   return (
     <Dialog title={opened ? 'Correct their number' : 'Write down their number'} onClose={onClose}>
       {opened && (
         <p className="tnum mb-3 text-soft">
-          Now it is <strong className="text-ink">{phoneNumber(opened)}</strong>
+          Now it is <strong className="text-ink">{phoneText(opened)}</strong>
         </p>
       )}
       <Field
-        label="Their mobile number"
+        label="Their number"
         hint="Whoever is going to them gets it too."
         type="tel"
         autoComplete="off"
@@ -57,7 +56,7 @@ export function NumberDialog({
               void act(() => setCallerNumber(incidentId, number), 'The number is back.')
             }}
           >
-            Put {phoneNumber(number)} back
+            Put {phoneText(number)} back
           </Button>
         ))}
       {opened && (
@@ -82,7 +81,7 @@ export function NumberDialog({
           busy={busy}
           disabled={missing !== false}
           onClick={() => {
-            void act(() => setCallerNumber(incidentId, mobile), 'The number is saved.')
+            void act(() => setCallerNumber(incidentId, phoneNow), 'The number is saved.')
           }}
         >
           Save

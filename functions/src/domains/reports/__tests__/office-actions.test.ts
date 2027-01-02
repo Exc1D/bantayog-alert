@@ -108,8 +108,8 @@ describe('writing down a call', () => {
   })
 })
 
-async function sendCarlo() {
-  const { reportId } = await logCall()
+async function sendCarlo(call: Partial<typeof CALL> = {}) {
+  const { reportId } = await logCall(call)
   await db.collection('reports').doc(reportId).update({ status: 'verified' })
   const { dispatchId } = await dispatchResponderCore(db, {
     ...{ reportId, responderUid: 'carlo', actor: daet },
@@ -269,6 +269,13 @@ describe('the number of the caller', () => {
       '+639178888881',
       CALL.callerPhone,
     ])
+  })
+
+  it('can be a landline, and whoever is going can call it too', async () => {
+    const landline = '+63547211216'
+    const { reportId, dispatchId } = await sendCarlo({ callerPhone: landline })
+    expect((await read(`report_private/${reportId}`))?.contactPhone).toBe(landline)
+    expect((await read(`dispatch_contacts/${dispatchId}`))?.phone).toBe(landline)
   })
 
   it('does not go to a team that has finished', async () => {

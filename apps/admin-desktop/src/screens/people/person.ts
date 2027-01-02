@@ -1,4 +1,4 @@
-import { MsisdnInvalidError, normalizeMsisdn, type Skill } from '@bantayog/shared-validators'
+import { isMobile, toPhone, type Skill } from '@bantayog/shared-validators'
 
 /** What an office fills in about somebody, as typed. */
 export interface PersonForm {
@@ -13,13 +13,10 @@ export interface PersonForm {
 
 export type Needs = Record<'agency' | 'town', boolean>
 
-export function toMobile(typed: string): string | null {
-  try {
-    return normalizeMsisdn(typed)
-  } catch (err) {
-    if (err instanceof MsisdnInvalidError) return null
-    throw err
-  }
+/** Our own people are called out of sleep: it has to be the phone that they carry. */
+function toMobile(typed: string): string | null {
+  const phone = toPhone(typed)
+  return phone && isMobile(phone) ? phone : null
 }
 
 const isEmail = (typed: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(typed.trim())

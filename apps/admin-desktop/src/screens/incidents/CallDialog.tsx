@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useBlocker, useNavigate } from 'react-router-dom'
-import { MAX_LANDMARK } from '@bantayog/shared-validators'
+import { MAX_LANDMARK, toPhone } from '@bantayog/shared-validators'
 import { joinReports, logCall } from '../../data/actions'
 import type { IdempotencyKey } from '../../services/callables'
 import { useLive } from '../../data/LiveData'
@@ -11,7 +11,6 @@ import { TOWNS, type Scope } from '../../lib/scope'
 import { isUnknown } from '../../lib/words'
 import { useAction, useNotices } from '../../ui/Notices'
 import { Button, Dialog, DialogButtons, Field, Select, TextArea, TickRow } from '../../ui/ui'
-import { toMobile } from '../people/person'
 import { countOf, HOW_MANY_MISSING, InDanger, isCount, type PeopleThere } from './InDanger'
 import { PickPlace } from './PickPlace'
 import { ReportedBefore } from './ReportedBefore'
@@ -28,15 +27,15 @@ interface Call extends PeopleThere {
   /** They can show it on the map. */
   isPlaceKnown: boolean
   place: Place | undefined
-  mobile: string
+  phone: string
 }
 
 /** In the order of the form, so the first gap is the next thing to ask the caller. */
 function whatIsMissing(call: Call): string | undefined {
   const gaps: [boolean, string][] = [
     [
-      call.mobile.trim() !== '' && toMobile(call.mobile) === null,
-      'Write an 11-digit mobile number, or leave it empty.',
+      call.phone.trim() !== '' && toPhone(call.phone) === null,
+      'Write the whole number, or leave it empty.',
     ],
     [call.townId === '', 'Choose the town.'],
     [
@@ -155,7 +154,7 @@ function Where({ call, set }: PartProps) {
 
 const blank = (scope: Scope): Call => ({
   ...{ kind: undefined, danger: undefined, said: '', trapped: false, hurt: false, people: '' },
-  ...{ barangay: '', landmark: '', isPlaceKnown: false, place: undefined, mobile: '' },
+  ...{ barangay: '', landmark: '', isPlaceKnown: false, place: undefined, phone: '' },
   townId: scope.level === 'province' ? '' : scope.townId,
 })
 
@@ -164,7 +163,7 @@ const isSame = (a: Call, b: Call) => JSON.stringify(a) === JSON.stringify(b)
 /** A complete call, in the words of the server. */
 function toSend(call: Call & { kind: Kind; danger: Severity }) {
   const people = countOf(call)
-  const phone = toMobile(call.mobile)
+  const phone = toPhone(call.phone)
   return {
     ...{ municipalityId: call.townId, reportType: call.kind, severity: call.danger },
     description: call.said.trim(),
@@ -283,7 +282,7 @@ function useCallForm(scope: Scope) {
     },
     isWritten: !isSame(call, empty),
     /** More than the number, which the other incident has as well. */
-    isMoreWritten: !isSame({ ...call, mobile: '' }, empty),
+    isMoreWritten: !isSame({ ...call, phone: '' }, empty),
     /** From before the page was thrown away. */
     isOld: draft !== null,
     forget: () => {
@@ -373,17 +372,17 @@ export function CallDialog({ onClose }: { onClose: () => void }) {
         {isOld && <p className="font-semibold text-info">You had written this before.</p>}
         {/* First what is lost when the line drops: how to call back, and where to go. */}
         <Field
-          label="Their mobile number"
-          hint="So you can call them back. Leave it empty if they gave none."
+          label="Their number"
+          hint="Mobile or landline, so you can call them back. Leave it empty if they gave none."
           type="tel"
           autoComplete="off"
           placeholder="0917 123 4567"
-          value={call.mobile}
+          value={call.phone}
           onChange={(e) => {
-            set({ mobile: e.target.value })
+            set({ phone: e.target.value })
           }}
         />
-        <ReportedBefore mobile={call.mobile} onOpen={openOther} />
+        <ReportedBefore phone={call.phone} onOpen={openOther} />
         <Where call={call} set={set} />
         <What call={call} set={set} />
       </div>

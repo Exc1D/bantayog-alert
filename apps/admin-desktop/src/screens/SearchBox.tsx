@@ -1,5 +1,6 @@
 import { useId, useMemo, useState, type KeyboardEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { phoneText, toPhone } from '@bantayog/shared-validators'
 import {
   Building2,
   Camera,
@@ -29,10 +30,9 @@ import {
 } from '../lib/incidents'
 import { TOWNS, townName } from '../lib/scope'
 import { GROUPS } from '../lib/troubles'
-import { DANGER, ago, doneStatus, phoneNumber, placeLine, typeName } from '../lib/words'
+import { DANGER, ago, doneStatus, placeLine, typeName } from '../lib/words'
 import { TypeIcon } from '../ui/ui'
 import { NAV, useOffice } from './office'
-import { toMobile } from './people/person'
 
 interface Found {
   key: string
@@ -56,7 +56,7 @@ interface Found {
 const SHOWN = 9
 
 /** Both ways to type a number: 0917… and +63917… */
-const digits = (phone = '') => `${phone} ${phoneNumber(phone).replaceAll(' ', '')}`
+const digits = (phone = '') => `${phone} ${phoneText(phone).replaceAll(' ', '')}`
 
 const NO_CAMERA: Omit<Found, 'open'> = {
   ...{ key: 'cameras', kind: 'Cameras', icon: Video, title: 'No camera is on now' },
@@ -121,11 +121,11 @@ function useCaller(typed: string): { calls: Found[]; says: string | null } {
   const navigate = useNavigate()
   const now = useNow(60_000)
   const { scope } = useLive()
-  const phone = toMobile(typed)
+  const phone = toPhone(typed)
   const { isAsked, reports, failing, where } = useReportsOf(phone)
   if (!isAsked) {
     const isPart = scope.level !== 'agency' && phone === null && PART_OF_NUMBER.test(typed)
-    return { calls: [], says: isPart ? 'Write all 11 digits of the number.' : null }
+    return { calls: [], says: isPart ? 'Write the whole number.' : null }
   }
   if (!reports) {
     const says = failing
@@ -308,7 +308,7 @@ function useEverything(onSignOut: () => void): Found[] {
       .map(
         (agency): Found => ({
           ...{ key: agency.id, kind: 'Agencies', icon: Building2, title: agency.name },
-          detail: agency.phone ? `Call ${phoneNumber(agency.phone)}` : 'No phone number here yet',
+          detail: agency.phone ? `Call ${phoneText(agency.phone)}` : 'No phone number here yet',
           words: `${agency.name} ${agencyCode(agency, agency.id)} ${digits(agency.phone)} agency phone number call`,
           open: () => {
             if (agency.phone) window.location.href = `tel:${agency.phone}`

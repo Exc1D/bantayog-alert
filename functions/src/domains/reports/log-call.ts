@@ -7,6 +7,7 @@ import {
   CAMARINES_NORTE_MUNICIPALITIES,
   MAX_LANDMARK,
   MAX_PEOPLE_NEEDING_HELP,
+  phoneToCallSchema,
   reportDocSchema,
   type InboxPayload,
 } from '@bantayog/shared-validators'
@@ -29,10 +30,7 @@ const schema = z
       .optional(),
     landmark: z.string().trim().max(MAX_LANDMARK).optional(),
     barangayId: z.string().trim().min(1).max(128).optional(),
-    callerPhone: z
-      .string()
-      .regex(/^\+[1-9]\d{1,14}$/)
-      .optional(),
+    callerPhone: phoneToCallSchema.optional(),
     trapped: z.boolean(),
     hurt: z.boolean(),
     people: z.number().int().min(1).max(MAX_PEOPLE_NEEDING_HELP).optional(),

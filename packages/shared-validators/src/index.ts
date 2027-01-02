@@ -1,4 +1,5 @@
 export { canonicalPayloadHash } from './idempotency.js'
+export { isMobile, phoneText, phoneToCallSchema, toPhone } from './phone-to-call.js'
 export { normalizeMsisdn, msisdnPhSchema, hashMsisdn, MsisdnInvalidError } from './msisdn.js'
 export {
   activeAccountSchema,
