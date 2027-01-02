@@ -1,6 +1,7 @@
 import { skyForHour } from '@bantayog/shared-ui/sky'
 import { Link, useNavigate } from 'react-router-dom'
 import { Bell, Download, Megaphone, Phone, Truck } from 'lucide-react'
+import { BarangaySelect } from '../components/BarangaySelect.js'
 import { LanguagePicker } from '../components/LanguagePicker.js'
 import { SceneHeader } from '../components/SceneHeader.js'
 import { TownSelect } from '../components/TownSelect.js'
@@ -91,25 +92,30 @@ export function Onboarding() {
             label={t('home.town.label')}
             isLarge
           />
+          <BarangaySelect className="mt-3" />
+          {townId ? <p className="mt-3 text-base leading-snug">{t('home.barangay.why')}</p> : null}
         </SceneHeader>
 
         <div className="grid grid-cols-1 gap-4 px-4 pt-5">
-          <ul className="m-0 grid list-none grid-cols-1 gap-3 p-0">
-            {PROMISES.map(({ Icon, color, titleKey }) => (
-              <li
-                key={titleKey}
-                className="flex items-center gap-3 text-base font-bold leading-snug text-surface-900"
-              >
-                <span
-                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-white"
-                  style={{ backgroundColor: color }}
+          {/* Once the town is chosen, the way on has to be in sight. */}
+          {townId ? null : (
+            <ul className="m-0 grid list-none grid-cols-1 gap-3 p-0">
+              {PROMISES.map(({ Icon, color, titleKey }) => (
+                <li
+                  key={titleKey}
+                  className="flex items-center gap-3 text-base font-bold leading-snug text-surface-900"
                 >
-                  <Icon size={24} />
-                </span>
-                {t(titleKey)}
-              </li>
-            ))}
-          </ul>
+                  <span
+                    className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-white"
+                    style={{ backgroundColor: color }}
+                  >
+                    <Icon size={24} />
+                  </span>
+                  {t(titleKey)}
+                </li>
+              ))}
+            </ul>
+          )}
           <button
             type="button"
             onClick={() => {
