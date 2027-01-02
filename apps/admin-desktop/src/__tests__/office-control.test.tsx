@@ -609,12 +609,22 @@ describe('somebody who calls about what they reported', () => {
     expect(router.state.location.pathname).toBe('/incidents/kept')
   })
 
-  it('is not looked for by an agency, and nobody is said when there is nobody', async () => {
+  it('says so when nobody reported with it', async () => {
     data.live = live(TOWN, {})
     const { user } = open('/incidents')
     await user.click(await button(/Find/))
     await user.type(await screen.findByRole('combobox'), '0917 999 9999')
     expect(await screen.findByText('Nobody reported with this number.')).toBeVisible()
+  })
+
+  it('is not looked for by an agency, which may not know whose number it is', async () => {
+    data.live = live(AGENCY, {})
+    data.reportsOf = { [NUMBER]: { r9: report() } }
+    const { user } = open('/')
+    await user.click(await button(/Find/))
+    await user.type(await screen.findByRole('combobox'), '0917 123 4567')
+    expect(await screen.findByText(/Nothing found/)).toBeVisible()
+    expect(screen.queryByText('This number')).toBeNull()
   })
 
   it('is not written down twice: the form shows what the number reported', async () => {
