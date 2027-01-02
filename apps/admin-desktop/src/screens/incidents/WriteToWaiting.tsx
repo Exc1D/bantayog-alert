@@ -152,7 +152,9 @@ function WhoGetsIt({
                 ? 'Nobody here gets it.'
                 : `${count(sumOf(gets), 'person', 'people')} ${sumOf(gets) === 1 ? 'gets' : 'get'} it: ${kindsOf(gets)}.`}
           </strong>{' '}
-          <span className="text-soft">Their report is open and no team was sent yet.</span>
+          {gets.length > 0 && (
+            <span className="text-soft">Their report is open and no team was sent yet.</span>
+          )}
         </p>
         {left.length > 0 && (
           <p className="mt-1 font-semibold text-warn">
