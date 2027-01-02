@@ -422,7 +422,36 @@ describe('FeedTab', () => {
     })
     // Nobody else is flagged for agreeing with it.
     expect(mockReport).toHaveBeenCalledOnce()
-    expect(await screen.findByText('Flagged. Staff will look at it.')).toBeInTheDocument()
+    // It stops shouting at whoever flagged it, and nobody flags the same post twice.
+    expect(await screen.findByText('You flagged this. Staff will look at it.')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Show' }))
+    fireEvent.click(
+      screen.getByRole('button', { name: /^More about this post: Flooding, Bagasbas/ }),
+    )
+    expect(screen.getByRole('button', { name: 'You flagged this' })).toBeDisabled()
+  })
+
+  it('remembers what this phone flagged', () => {
+    localStorage.setItem('bantayog_flagged_posts', JSON.stringify(['u1']))
+    setFeed({ updates: [post({ body: 'Call him at 0917' })] })
+    renderFeed()
+    expect(screen.queryByText('Call him at 0917')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Show' }))
+    expect(screen.getByText('Call him at 0917')).toBeVisible()
+  })
+
+  it('says at the post that a flag was not sent, and tries again without asking why', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    mockReport.mockRejectedValueOnce(new Error('offline'))
+    setFeed({ updates: [post()] })
+    renderFeed()
+    fireEvent.click(screen.getByRole('button', { name: /^More about this post/ }))
+    fireEvent.click(screen.getByRole('button', { name: /^Flag this post/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'It is not true' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your flag was not sent.')
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('You flagged this. Staff will look at it.')).toBeVisible()
+    expect(mockReport).toHaveBeenLastCalledWith('u1', 'untrue')
   })
 })
 
@@ -630,7 +659,9 @@ describe('Without an account', () => {
     renderFeed()
     fireEvent.click(screen.getByRole('button', { name: /^More about this post/ }))
     fireEvent.click(screen.getByRole('button', { name: /^Flag this post/ }))
-    expect(screen.getByText('You need a free account to flag a post.')).toBeInTheDocument()
+    expect(
+      screen.getByRole('dialog', { name: 'You need a free account to flag a post.' }),
+    ).toBeInTheDocument()
     expect(mockReport).not.toHaveBeenCalled()
   })
 })

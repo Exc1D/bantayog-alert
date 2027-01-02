@@ -48,16 +48,22 @@ export function AccountChoices({
   )
 }
 
-/** "Same here" without an account: the choice comes to the post, and the tap is kept. */
-export function AccountSheet({ post, onClose }: { post: SituationUpdate; onClose: () => void }) {
+/** What somebody without an account wanted to do, and with which post. */
+export interface Wanted {
+  to: 'agree' | 'flag'
+  post: SituationUpdate
+}
+
+/** The choice comes to the post, and a "Same here" is kept. */
+export function AccountSheet({ to, post, onClose }: Wanted & { onClose: () => void }) {
   const { t } = useLanguage()
   const { municipalityId: townId, condition } = post
   return (
-    <Sheet title={t('feed.account.agree')} closeLabel={t('common.close')} onClose={onClose}>
+    <Sheet title={t(`feed.account.${to}`)} closeLabel={t('common.close')} onClose={onClose}>
       <AccountChoices
         condition={condition}
         onSignUp={() => {
-          saveDraft({ townId, condition, barangayLabel: '', body: '' })
+          if (to === 'agree') saveDraft({ townId, condition, barangayLabel: '', body: '' })
         }}
       />
     </Sheet>

@@ -11,7 +11,7 @@ export function ShareButton({ words }: { words: string }) {
   async function share(): Promise<void> {
     const result = await shareText(words)
     if (result === 'copied') toast(t('secret.copied'), 'success')
-    if (result === 'failed') toast(t('feed.notice.reportFailed'), 'error')
+    if (result === 'failed') toast(t('feed.notice.postFailed'), 'error')
   }
 
   return (

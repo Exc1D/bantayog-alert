@@ -53,8 +53,8 @@ function AlarmButton({ alarm, ringing }: { alarm: ReturnType<typeof useAlarm>; r
       >
         <BellRing size={18} aria-hidden="true" />
         <span>
-          <span className="sm:hidden">Sound</span>
-          <span className="hidden sm:inline">Turn on sound</span>
+          <span className="xl:hidden">Sound</span>
+          <span className="hidden xl:inline">Turn on sound</span>
         </span>
       </Button>
     )
@@ -77,7 +77,9 @@ function AlarmButton({ alarm, ringing }: { alarm: ReturnType<typeof useAlarm>; r
       className="whitespace-nowrap px-3"
     >
       <BellRing size={18} className={ringing ? 'text-alarm' : ''} aria-hidden="true" />
-      <span className={ringing ? '' : 'sr-only'}>Quiet 10 min</span>
+      <span className={ringing ? '' : 'sr-only'}>
+        Quiet<span className="lg:max-xl:sr-only"> 10 min</span>
+      </span>
     </Button>
   )
 }
@@ -201,7 +203,7 @@ function TopBar({
   const { name, level } = useOfficeName()
   return (
     <header
-      className={`${LOW_AND_BIG} flex h-16 shrink-0 items-center gap-3 border-b border-line bg-panel px-4 lg:gap-5`}
+      className={`${LOW_AND_BIG} flex h-16 shrink-0 items-center gap-3 border-b border-line bg-panel px-4 xl:gap-5`}
     >
       <div className="min-w-0 leading-tight lg:min-w-fit">
         <p className="truncate text-[16px] font-bold">{name}</p>

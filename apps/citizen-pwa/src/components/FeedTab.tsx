@@ -1,7 +1,6 @@
 import { skyForHour, type Sky } from '@bantayog/shared-ui/sky'
-import { WHOLE_PROVINCE, type FlagReason } from '@bantayog/shared-validators'
+import { WHOLE_PROVINCE } from '@bantayog/shared-validators'
 import { useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { CheckCircle2, ChevronDown } from 'lucide-react'
 import { useHomeTown } from '../hooks/useHomeTown.js'
 import { useNow } from '../hooks/useNow.js'
@@ -12,20 +11,20 @@ import { useOnlineStatus } from '../hooks/useOnlineStatus.js'
 import { usePublicIncidents } from '../hooks/usePublicIncidents.js'
 import { useSituationUpdates } from '../hooks/useSituationUpdates.js'
 import { hasFirebaseConfig } from '../services/firebase.js'
-import { reportSituationUpdate, type SituationUpdate } from '../services/situation-updates.js'
-import type { MessageKey } from '../utils/translations.js'
+import type { SituationUpdate } from '../services/situation-updates.js'
 import { Composer } from './FeedTab/Composer.js'
 import { CONDITIONS, isTrouble } from './FeedTab/conditions.js'
 import { ComposerBar } from './FeedTab/ComposerBar.js'
-import { AccountSheet } from './FeedTab/AccountSheet.js'
+import { AccountSheet, type Wanted } from './FeedTab/AccountSheet.js'
+import { FoldOnceFlagged } from './FeedTab/FlagLine.js'
 import { FlagSheet } from './FeedTab/FlagSheet.js'
 import { Stories } from './FeedTab/Stories.js'
 import { FeedCard } from './FeedTab/FeedCard.js'
 import { canAgreeWith, groupPosts, isUntrue, newsAt } from './FeedTab/group-posts.js'
 import { OfficePosts } from './FeedTab/Official.js'
 import { useAgree, type Agreement } from './FeedTab/useAgree.js'
+import { useFlag, type Flagging } from './FeedTab/useFlag.js'
 import { TownToday } from './FeedTab/TownToday.js'
-import { ErrorNote } from './ErrorNote.js'
 import type { BantayMood } from '@bantayog/shared-ui/bantay'
 import { DoneThisWeek } from './HomeTab/HappeningList.js'
 import { WatchRow } from './HomeTab/AlertRow.js'
@@ -133,8 +132,9 @@ interface PostProps {
   isEmergency: boolean
   myUid: string | null
   incidents: readonly PublicIncident[]
-  reportingId: string | null
+  flaggingOf: (update: SituationUpdate) => Flagging
   onReport: (update: SituationUpdate) => void
+  onFlagAgain: (update: SituationUpdate) => void
   agreementWith: (update: SituationUpdate) => Agreement
   onAgree: (update: SituationUpdate) => void
   onUndo: () => void
@@ -179,25 +179,30 @@ function canSaySame(
 function PostCards({ isOneTown, ...props }: PostProps & { isOneTown: boolean }) {
   return groupPosts(props.updates).map((group, index, groups) => {
     const { lead } = group
+    const flagging = props.flaggingOf(lead)
+    const at = { position: index + 1, setSize: groups.length }
     return (
-      <FeedCard
-        key={lead.id}
-        group={group}
-        isOneTown={isOneTown}
-        isEmergency={props.isEmergency}
-        position={index + 1}
-        setSize={groups.length}
-        isReporting={props.reportingId === lead.id}
-        pinId={pinFor(lead, props.incidents)}
-        agreement={canSaySame(lead, props) ? props.agreementWith(lead) : null}
-        onAgree={() => {
-          props.onAgree(lead)
-        }}
-        onUndo={props.onUndo}
-        onReport={() => {
-          props.onReport(lead)
-        }}
-      />
+      <FoldOnceFlagged key={lead.id} flagging={flagging} {...at}>
+        <FeedCard
+          group={group}
+          isOneTown={isOneTown}
+          isEmergency={props.isEmergency}
+          {...at}
+          flagging={flagging}
+          onFlagAgain={() => {
+            props.onFlagAgain(lead)
+          }}
+          pinId={pinFor(lead, props.incidents)}
+          agreement={canSaySame(lead, props) ? props.agreementWith(lead) : null}
+          onAgree={() => {
+            props.onAgree(lead)
+          }}
+          onUndo={props.onUndo}
+          onReport={() => {
+            props.onReport(lead)
+          }}
+        />
+      </FoldOnceFlagged>
     )
   })
 }
@@ -346,22 +351,6 @@ function OfficialRow({
   )
 }
 
-function FeedNotice({ notice }: { notice: MessageKey | null }) {
-  const { t } = useLanguage()
-  if (!notice) return null
-  if (notice === 'feed.notice.reportFailed') return <ErrorNote message={notice} />
-  return (
-    <p role="status" className="m-0 bg-brand-100 px-4 py-3 text-base font-bold text-surface-900">
-      {t(notice)}{' '}
-      {notice === 'feed.account.flag' ? (
-        <Link to="/register" className="text-brand-600 underline underline-offset-4">
-          {t('register.title')}
-        </Link>
-      ) : null}
-    </p>
-  )
-}
-
 /**
  * The newest word of the office is always first: it may be "leave now". Then
  * what it keeps at the top. The list already starts with the newest.
@@ -399,27 +388,6 @@ function useTodaysPosts(town: string, now: number) {
     hasFailed: Boolean(error),
     retry,
   }
-}
-
-/** Flagging one post for the moderators. */
-function useFlag(onResult: (notice: MessageKey) => void) {
-  const [asking, ask] = useState<SituationUpdate | null>(null)
-  const [reportingId, setReportingId] = useState<string | null>(null)
-  async function flag({ id }: SituationUpdate, why: FlagReason): Promise<void> {
-    ask(null)
-    if (reportingId) return
-    setReportingId(id)
-    try {
-      await reportSituationUpdate(id, why)
-      onResult('feed.notice.reported')
-    } catch (err: unknown) {
-      console.error('Failed to report situation update', err)
-      onResult('feed.notice.reportFailed')
-    } finally {
-      setReportingId(null)
-    }
-  }
-  return { reportingId, asking, ask, flag }
 }
 
 type Condition = SituationUpdate['condition'] | ''
@@ -492,10 +460,10 @@ export function FeedTab() {
   const { language, t } = useLanguage()
   const homeTown = useHomeTown()
   const [townId, setTownId] = useState(homeTown ?? '')
-  const [agreeing, setAgreeing] = useState<SituationUpdate | null>(null)
-  const [notice, setNotice] = useState<MessageKey | null>(null)
+  const [withoutAccount, setWithoutAccount] = useState<Wanted | null>(null)
+  const [hasPosted, setHasPosted] = useState(false)
   const composer = useComposer(() => {
-    setNotice(null)
+    setHasPosted(false)
   })
   const now = useNow()
   const { navigatorOnline } = useOnlineStatus()
@@ -515,22 +483,23 @@ export function FeedTab() {
   const { incidents, active, isClear } = useTownReports(town, isQuietAndEmpty ? 7 : 1)
   const { uid: myUid, needsAccount } = useMe()
   const { agreementWith, agree, undo } = useAgree(today, myUid)
-  const { reportingId, asking, ask, flag } = useFlag(setNotice)
+  const { asking, ask, flag, flaggingOf, tryAgain } = useFlag()
 
   const postProps = {
     isEmergency,
     myUid,
     incidents,
-    reportingId,
+    flaggingOf,
+    onFlagAgain: tryAgain,
     agreementWith,
     onReport: (update: SituationUpdate) => {
-      if (needsAccount) setNotice('feed.account.flag')
+      if (needsAccount) setWithoutAccount({ to: 'flag', post: update })
       else ask(update)
     },
     // One tap only speaks for the town this phone lives in.
     onAgree: (update: SituationUpdate) => {
       const canSend = navigatorOnline && hasFirebaseConfig()
-      if (needsAccount) setAgreeing(update)
+      if (needsAccount) setWithoutAccount({ to: 'agree', post: update })
       else if (canSend && update.municipalityId === homeTown) agree(update)
       else composer.open(update.condition)
     },
@@ -560,10 +529,14 @@ export function FeedTab() {
             isOnline={navigatorOnline}
             onRetry={retry}
           />
-          {/* Stays in sight: the flagged post can be far below. */}
-          <div className="sticky top-0 z-float empty:hidden">
-            <FeedNotice notice={notice} />
-          </div>
+          {hasPosted ? (
+            <p
+              role="status"
+              className="m-0 bg-brand-100 px-4 py-3 text-base font-bold text-surface-900"
+            >
+              {t('feed.notice.posted')}
+            </p>
+          ) : null}
           <ComposerArea
             composer={composer}
             townId={townId}
@@ -573,7 +546,7 @@ export function FeedTab() {
             needsAccount={needsAccount}
             onPosted={() => {
               composer.close()
-              setNotice('feed.notice.posted')
+              setHasPosted(true)
             }}
           />
           <Stories incidents={active} isOneTown={town !== ''} now={now} />
@@ -603,11 +576,11 @@ export function FeedTab() {
           }}
         />
       ) : null}
-      {agreeing ? (
+      {withoutAccount ? (
         <AccountSheet
-          post={agreeing}
+          {...withoutAccount}
           onClose={() => {
-            setAgreeing(null)
+            setWithoutAccount(null)
           }}
         />
       ) : null}
