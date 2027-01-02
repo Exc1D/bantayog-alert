@@ -1,20 +1,28 @@
+import { useMemo } from 'react'
 import {
+  CAMARINES_NORTE_MUNICIPALITIES,
   closedRoadsOf,
   isOldRoadWord,
   roadsNearWay,
   type ClosedRoad,
 } from '@bantayog/shared-validators'
-import { PRACTICE_JOB, type Job } from '../data/job'
+import { PRACTICE_JOB, type Job, type JobNow } from '../data/job'
 import { t } from '../lib/language'
 import { ago } from '../lib/words'
 import { useMyPlace } from './useMyPlace'
-import { useTownRecord } from './useTownRecord'
+import { useTownRecords } from './useTownRecord'
 
+const EVERY_TOWN = CAMARINES_NORTE_MUNICIPALITIES.map(({ id }) => id).join(',')
 const read = ({ roads = null }: Record<string, unknown>) => ({ roads })
 
-/** The roads that the office of this town has closed. */
-export const useClosedRoads = (townId: string | undefined): ClosedRoad[] =>
-  closedRoadsOf(useTownRecord('roads', townId, read) ?? undefined)
+/** The roads that the offices of these towns have closed, the newest word first. */
+export function useClosedRoads(townIds: string): ClosedRoad[] {
+  const towns = useTownRecords('roads', townIds, read)
+  return useMemo(
+    () => towns.flatMap((town) => closedRoadsOf(town)).sort((a, b) => b.updatedAt - a.updatedAt),
+    [towns],
+  )
+}
 
 /** "Bagasbas bridge is closed". After half a day it only was. */
 export function roadWords(road: ClosedRoad, now: number): string {
@@ -25,10 +33,23 @@ export function roadWords(road: ClosedRoad, now: number): string {
   return t(state === 'trucks' ? '{name}: only trucks get through' : '{name} is closed', { name })
 }
 
-/** Near the straight way from here to the job, or near the job while this phone does not know where it is. */
-export function useRoadsOnTheWay({ townId, location, stage, id }: Job): ClosedRoad[] {
-  const roads = useClosedRoads(id === PRACTICE_JOB ? undefined : townId)
+/** With why, and until when. */
+export function roadWithNote(road: ClosedRoad, now: number): string {
+  const words = roadWords(road, now)
+  return road.note ? `${words.replace(/\.$/, '')}. ${road.note}` : words
+}
+
+/** By their own word, which the office may not have yet. */
+const isThere = (job: Job | JobNow) => ('now' in job ? job.now : job.stage) === 'at_scene'
+
+/**
+ * Near the straight way from here to the job, or near the job while this phone does not
+ * know where it is. In every town: a team from Daet drives through two others to Labo.
+ */
+export function useRoadsOnTheWay(job: Job | JobNow | undefined): ClosedRoad[] {
+  const isReal = job !== undefined && job.id !== PRACTICE_JOB && !isThere(job)
+  const roads = useClosedRoads(isReal ? EVERY_TOWN : '')
   const here = useMyPlace()
-  if (!location || stage === 'at_scene') return []
-  return roadsNearWay(roads, here ?? location, location)
+  const to = job?.location
+  return useMemo(() => (to ? roadsNearWay(roads, here ?? to, to) : []), [roads, here, to])
 }

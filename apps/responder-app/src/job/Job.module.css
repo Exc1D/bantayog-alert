@@ -60,6 +60,16 @@
   flex: none;
 }
 
+.moreRoads {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  color: var(--warn);
+  font-size: 1.1875rem;
+  font-weight: 700;
+}
+
 /* Where the thumb is. It never moves. */
 .dock {
   display: grid;
@@ -602,7 +612,8 @@
     order: -4;
   }
 
-  .place {
+  .place,
+  .roads {
     order: -3;
   }
 
@@ -639,7 +650,8 @@
     gap: 6px;
   }
 
-  .whole > :nth-child(n + 3) .place {
+  .whole > :nth-child(n + 3) .place,
+  .whole > :nth-child(n + 3) .roads {
     order: -3;
   }
 

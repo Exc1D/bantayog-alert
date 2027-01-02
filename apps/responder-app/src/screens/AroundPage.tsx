@@ -7,15 +7,14 @@ import { kmBetween, type ClosedRoad } from '@bantayog/shared-validators'
 import { MAP_TILES } from '@bantayog/shared-ui/map-tiles'
 import { Button, Notice } from '../components/ui'
 import { useJobs } from '../data/Jobs'
-import { isWorking } from '../data/job'
-import { roadWords, useClosedRoads } from '../hooks/useClosedRoads'
+import { inHand, isWorking } from '../data/job'
+import { roadWords, useClosedRoads, useRoadsOnTheWay } from '../hooks/useClosedRoads'
 import { useMyPlace, type Place } from '../hooks/useMyPlace'
 import { useNow } from '../hooks/useNow'
 import { usePublicFeed, type PublicFeedItem } from '../hooks/usePublicFeed'
 import { useTownHelp } from '../hooks/useTownHelp'
 import { useTownNow } from '../hooks/useTownNow'
 import { t } from '../lib/language'
-import { townName } from '../lib/towns'
 import { ago, distance, placeName, typeName } from '../lib/words'
 import { Frame } from './Frame'
 import { TownHelp } from './TownHelp'
@@ -29,6 +28,18 @@ interface Pin extends Place {
   kind: 'me' | 'job' | 'shelter' | 'road' | 'other'
 }
 
+/** Near the way to the job first, then all of their town and of the town of each job. */
+function useRoadsAround(townId: string | undefined): ClosedRoad[] {
+  const { open } = useJobs()
+  const near = useRoadsOnTheWay(inHand(open))
+  const towns = new Set([townId, ...open.map((job) => job.townId)].filter(Boolean))
+  const inTown = useClosedRoads([...towns].sort().join(','))
+  return useMemo(() => {
+    const isNear = new Set(near.map(({ id }) => id))
+    return [...near, ...inTown.filter(({ id }) => !isNear.has(id))]
+  }, [near, inTown])
+}
+
 /** What the province already made public, nearest first, and my own job. */
 export function AroundPage() {
   const navigate = useNavigate()
@@ -38,13 +49,15 @@ export function AroundPage() {
   const townId = useTownNow()
   const help = useTownHelp(townId)
   const { shelters } = help
-  const roads = useClosedRoads(townId)
+  const roads = useRoadsAround(townId)
   const now = useNow()
   const helpAt = useRef<HTMLDivElement>(null)
+  const roadsAt = useRef<HTMLDivElement>(null)
   const { hash } = useLocation()
   // Again when the list is there: before that the page is too short to go so far.
   useEffect(() => {
     if (hash === '#help') helpAt.current?.scrollIntoView()
+    if (hash === '#roads') roadsAt.current?.scrollIntoView()
   }, [hash, help.isKnown])
   const here = useMyPlace()
 
@@ -89,7 +102,9 @@ export function AroundPage() {
       <Button start icon={Bell} onClick={() => void navigate('/alerts')}>
         {t('Official warnings')}
       </Button>
-      {townId && <ClosedRoads {...{ townId, roads, now }} />}
+      <div ref={roadsAt} className={styles.part}>
+        <ClosedRoads {...{ roads, now }} />
+      </div>
       <div ref={helpAt} className={styles.part}>
         <TownHelp townId={townId} help={help} here={here} />
       </div>
@@ -99,18 +114,19 @@ export function AroundPage() {
 }
 
 /** Nothing is said when none is marked: that is not the same as "every road is open". */
-function ClosedRoads({ townId, roads, now }: { townId: string; roads: ClosedRoad[]; now: number }) {
+function ClosedRoads({ roads, now }: { roads: ClosedRoad[]; now: number }) {
   if (roads.length === 0) return null
   return (
     <>
-      <h2>{t('Closed roads in {town}', { town: townName(townId) })}</h2>
+      <h2>{t('Closed roads')}</h2>
+      <p className={styles.text}>{t('Other roads may be closed too.')}</p>
       <ul className={styles.list}>
         {roads.map((road) => (
           <li key={road.id} className={styles.item}>
             <strong>{roadWords(road, now)}</strong>
             {road.note && <span className={styles.text}>{road.note}</span>}
             <span className={styles.soft}>
-              {t('The office said so {ago}. Other roads may be closed too.', {
+              {t('The office said so {ago}', {
                 ago: ago(road.updatedAt, now),
               })}
             </span>
@@ -231,7 +247,10 @@ function PinMap({ pins }: { pins: Pin[] }) {
     layer.current?.clearLayers()
     for (const pin of pins) {
       markOf(pin)
-        .bindTooltip(pin.name, { permanent: pin.kind !== 'other', direction: 'top' })
+        .bindTooltip(pin.name, {
+          permanent: pin.kind === 'me' || pin.kind === 'job',
+          direction: 'top',
+        })
         .addTo(layer.current ?? L.layerGroup())
     }
     // Their own view stays, once they moved it.

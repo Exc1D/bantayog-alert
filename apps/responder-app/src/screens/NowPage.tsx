@@ -28,6 +28,7 @@ import {
   isFor,
   isOver,
   useOfficialAlerts,
+  type OfficialAlertItem,
 } from '../hooks/useOfficialAlerts'
 import { useTownNow } from '../hooks/useTownNow'
 import { useOffice } from '../hooks/useOffice'
@@ -291,16 +292,23 @@ const PAUSES: [Words, Duty][] = [
 
 const DAY_MS = 86_400_000
 
+/**
+ * Until the office says that it is over. A clock cannot know that, so after its end time
+ * it stays one more day.
+ */
+const isKept = ({ overNote, endsAtMillis = Infinity }: OfficialAlertItem, now: number) =>
+  overNote === undefined && now < endsAtMillis + DAY_MS
+
 function WorstWarning() {
   const { alerts } = useOfficialAlerts()
   const now = useNow()
   const townId = useTownNow()
-  const recent = alerts.filter(
-    (alert) => now - alert.publishedAtMillis <= DAY_MS && !isOver(alert, now),
+  const known = alerts.filter((alert) => isKept(alert, now))
+  const here = known.filter((alert) => isFor(alert, townId))
+  // "No classes" must not cover an order to leave, nor one whose time is up.
+  const [worst, ...more] = (here.length > 0 ? here : known).sort(
+    (a, b) => Number(isOver(a, now)) - Number(isOver(b, now)) || byDanger(a, b),
   )
-  const here = recent.filter((alert) => isFor(alert, townId))
-  // "No classes" must not cover an order to leave.
-  const [worst, ...more] = (here.length > 0 ? here : recent).sort(byDanger)
   if (!worst) return null
   return (
     <Link to="/alerts">
@@ -310,12 +318,6 @@ function WorstWarning() {
           <strong>{headlineOf(worst)}</strong>
         </p>
         <p className={styles.towns}>{townsText(worst.affectedMunicipalityIds)}</p>
-        {factsOf(worst).map((fact) => (
-          <p key={fact}>
-            <strong>{fact}</strong>
-          </p>
-        ))}
-        <p className={styles.text}>{worst.message}</p>
         {more.length > 0 && (
           <p className={styles.towns}>
             <strong>
@@ -323,6 +325,15 @@ function WorstWarning() {
             </strong>
           </p>
         )}
+        {factsOf(worst).map((fact) => (
+          <p key={fact}>
+            <strong>{fact}</strong>
+          </p>
+        ))}
+        {isOver(worst, now) && (
+          <p>{t('Its end time has passed. The office has not said that it is over.')}</p>
+        )}
+        <p className={`${styles.text ?? ''} ${styles.short ?? ''}`}>{worst.message}</p>
       </Notice>
     </Link>
   )

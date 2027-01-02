@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { Volume2 } from 'lucide-react'
 import type { Job } from '../data/job'
-import { roadWords, useRoadsOnTheWay } from '../hooks/useClosedRoads'
+import { roadWithNote, useRoadsOnTheWay } from '../hooks/useClosedRoads'
 import { t } from '../lib/language'
 import { canSpeak, onVoices, speak, stopSpeaking } from '../lib/speak'
 import { dangerText, peopleText, PIN_DOUBT, placeName, typeName } from '../lib/words'
@@ -38,7 +38,7 @@ export function ReadAloud({ job }: { job: Job }) {
         speak(
           jobAloud(
             job,
-            roads.map((road) => roadWords(road, Date.now())),
+            roads.map((road) => roadWithNote(road, Date.now())),
           ),
         )
       }}
