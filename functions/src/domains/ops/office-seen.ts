@@ -19,12 +19,16 @@ type Seen = Record<string, number>
 export async function officeSeenCore(
   db: Firestore,
   deps: AdminDeps<unknown>,
-): Promise<{ towns: Seen; agencies: Seen; notes: ShiftNote[] }> {
+): Promise<{ towns: Seen; agencies: Seen; notes?: ShiftNote[] }> {
   const [seen, notes] = await Promise.all([
     seenBy(db, deps),
-    shiftNotesFor(db, deps.actor.claims, deps.now.toMillis()),
+    // Who is at their desk matters more. The app keeps the notes it has.
+    shiftNotesFor(db, deps.actor.claims, deps.now.toMillis()).catch((err: unknown) => {
+      console.error('[officeSeen] the notes could not be read', err)
+      return undefined
+    }),
   ])
-  return { ...seen, notes }
+  return { ...seen, ...(notes && { notes }) }
 }
 
 async function seenBy(

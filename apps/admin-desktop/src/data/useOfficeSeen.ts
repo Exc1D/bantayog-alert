@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ShiftNote } from '@bantayog/shared-validators'
 import { callables } from '../services/callables'
 
@@ -20,7 +20,13 @@ export interface OfficesSeen {
  */
 export function useOfficeSeen(down: boolean) {
   const [seen, setSeen] = useState<OfficesSeen>()
-  const [notes, setNotes] = useState<ShiftNote[]>([])
+  const [notes, keepNotes] = useState<ShiftNote[]>([])
+  // An answer from before somebody left or read a note must not undo it.
+  const changes = useRef(0)
+  const setNotes = useCallback((next: ShiftNote[]) => {
+    changes.current += 1
+    keepNotes(next)
+  }, [])
   useEffect(() => {
     if (down) return
     let last = 0
@@ -28,11 +34,12 @@ export function useOfficeSeen(down: boolean) {
     const report = () => {
       if (document.hidden || Date.now() - last < EVERY_MS) return
       last = Date.now()
+      const asked = changes.current
       callables.officeSeen({}).then(
         (answer) => {
           if (!current) return
           setSeen(answer)
-          if (answer.notes) setNotes(answer.notes)
+          if (answer.notes && changes.current === asked) keepNotes(answer.notes)
         },
         (err: unknown) => {
           // Nothing depends on it. The next try is a minute away.

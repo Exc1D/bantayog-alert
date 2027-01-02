@@ -74,7 +74,8 @@ function SignedIn() {
       hint="There may be reports you cannot see. Use radio or phone."
     >
       <NoticesProvider>
-        <LiveData scope={scope}>
+        {/* Another office starts empty. Nothing of the last one may stay. */}
+        <LiveData key={JSON.stringify(scope)} scope={scope}>
           <Shell />
         </LiveData>
       </NoticesProvider>

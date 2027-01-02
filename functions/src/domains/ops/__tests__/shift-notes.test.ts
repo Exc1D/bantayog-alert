@@ -62,8 +62,11 @@ it('is left once, however often it was sent', async () => {
 
 it('is gone after a week, and there are never more than twenty', async () => {
   await leave(ana, 'Old', NOW - 8 * DAY)
+  expect(await seenBy(ben)).toEqual([])
   for (let i = 0; i < 21; i++) await leave(ana, `Note ${String(i)}`, NOW + i)
-  const notes = await seenBy(ben)
+  const notes = (await seenBy(ben)) ?? []
   expect(notes).toHaveLength(20)
   expect(notes[0]?.words).toBe('Note 20')
+  // It took longer on its way, and is not the newest.
+  expect((await leave(ana, 'Late', NOW + 5)).notes[0]?.words).toBe('Note 20')
 })

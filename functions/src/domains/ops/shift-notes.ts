@@ -2,7 +2,7 @@ import type { DocumentReference, Firestore, Transaction } from 'firebase-admin/f
 import { z } from 'zod'
 import { MAX_SHIFT_NOTE, type ShiftNote } from '@bantayog/shared-validators'
 import { ADMIN_ROLES, type AdminClaims } from '../dispatches/dispatch-scope.js'
-import { adminCallable, onceForAdmin, type AdminDeps } from '../shared/admin-callable.js'
+import { adminCallable, type AdminDeps } from '../shared/admin-callable.js'
 
 const KEEP_MS = 7 * 24 * 60 * 60_000
 /** All notes of an office are one record, which is read whole. */
@@ -55,6 +55,19 @@ export async function shiftNotesFor(
   return desk ? read(recordOf(db, desk), now) : []
 }
 
+/** Newest first, also when two were left at the same moment. */
+const withNote = (notes: ShiftNote[], note: ShiftNote): ShiftNote[] =>
+  notes.some(({ id }) => id === note.id)
+    ? notes
+    : [note, ...notes].sort((a, b) => b.at - a.at).slice(0, KEEP)
+
+const readBy = (notes: ShiftNote[], id: string, who: ShiftNote['readBy'][number]) =>
+  notes.map((note) =>
+    note.id !== id || note.readBy.some(({ uid }) => uid === who.uid)
+      ? note
+      : { ...note, readBy: [...note.readBy, who] },
+  )
+
 /** Leaves a note for the next shift, or says that somebody has read one. */
 export async function shiftNoteCore(
   db: Firestore,
@@ -69,28 +82,20 @@ export async function shiftNoteCore(
   const given: unknown = user.data()?.displayName
   const name = typeof given === 'string' && given ? given : 'An admin'
 
-  await onceForAdmin(db, 'shiftNote', deps, async () => {
-    await db.runTransaction(async (tx) => {
-      const before = await read(ref, at, tx)
-      const notes =
-        deps.kind === 'leave'
-          ? [
-              {
-                ...{ id: deps.idempotencyKey, at, byUid: actor.uid, by: name },
-                ...{ words: deps.words, readBy: [] },
-              },
-              ...before,
-            ].slice(0, KEEP)
-          : before.map((note) =>
-              note.id !== deps.noteId || note.readBy.some(({ uid }) => uid === actor.uid)
-                ? note
-                : { ...note, readBy: [...note.readBy, { uid: actor.uid, name, at }] },
-            )
-      tx.set(ref, { notes })
-    })
-    return { status: 'done' }
+  // Both ways are safe to send again: a note has the name that the phone gave it.
+  const notes = await db.runTransaction(async (tx) => {
+    const before = await read(ref, at, tx)
+    const after =
+      deps.kind === 'leave'
+        ? withNote(before, {
+            ...{ id: deps.idempotencyKey, at, byUid: actor.uid, by: name },
+            ...{ words: deps.words, readBy: [] },
+          })
+        : readBy(before, deps.noteId, { uid: actor.uid, name, at })
+    tx.set(ref, { notes: after })
+    return after
   })
-  return { notes: await read(ref, at) }
+  return { notes }
 }
 
 export const shiftNote = adminCallable({

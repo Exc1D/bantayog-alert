@@ -134,6 +134,8 @@ describe('a note from the last shift', () => {
     ['province', PROVINCE, '/towns'],
   ])('is on the first page of the %s until this person has read it', async (_, scope, path) => {
     const setNotes = vi.fn()
+    const answer = [note({ readBy: [{ uid: scope.uid, name: 'Me', at: Date.now() }] })]
+    data.actions.gotShiftNote = vi.fn().mockResolvedValue({ notes: answer })
     data.live = live(scope, { notes: [note()], setNotes })
     const { user } = open(path)
     const notes = within(await screen.findByRole('region', { name: 'From the last shift' }))
@@ -142,7 +144,7 @@ describe('a note from the last shift', () => {
     await user.click(notes.getByRole('button', { name: 'Got it' }))
     expect(data.actions.gotShiftNote).toHaveBeenCalledWith('n1')
     await waitFor(() => {
-      expect(setNotes).toHaveBeenCalled()
+      expect(setNotes).toHaveBeenCalledWith(answer)
     })
     cleanup()
 
