@@ -92,6 +92,7 @@ export function HelpBar() {
               line: `${townName(person.townId)}, ${ago(saidAt(person), now)}`,
               about: person,
             }))}
+            over="Somebody has reached them."
             onAnswer={answer}
             onClose={() => {
               setIsListed(false)

@@ -6,13 +6,18 @@ import type { Flagging } from './useFlag.js'
 const LINK_CLASS =
   'min-h-11 border-0 bg-transparent px-0 text-left text-base font-bold text-brand-600 underline underline-offset-4'
 
+/** At very large text it would stand below the screen, and look as if nothing happened. */
+const intoView = (note: HTMLDivElement | null) => {
+  note?.scrollIntoView({ block: 'nearest' })
+}
+
 /** What became of a flag, on the post itself: that is where they look. */
 export function FlagLine({ flagging, onTryAgain }: { flagging: Flagging; onTryAgain: () => void }) {
   const { t } = useLanguage()
   if (flagging === 'none') return null
   if (flagging === 'failed') {
     return (
-      <div className="px-4 pt-3">
+      <div ref={intoView} className="px-4 pt-3">
         <ErrorNote message="feed.flag.failed" />
         <button type="button" onClick={onTryAgain} className={LINK_CLASS}>
           {t('common.tryAgain')}

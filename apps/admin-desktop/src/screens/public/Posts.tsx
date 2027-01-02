@@ -165,11 +165,9 @@ const WHY: Record<StopReason, string> = {
 const WORST_FIRST = Object.keys(WHY) as StopReason[]
 
 function byHarm(a: Post, b: Post): number {
-  const rank = ({ flaggedAs }: Post) => {
-    const worst = WORST_FIRST.findIndex((why) => flaggedAs[why] !== undefined)
-    return worst === -1 ? WORST_FIRST.length : worst
-  }
-  return rank(a) - rank(b) || b.flags - a.flags || b.postedAt - a.postedAt
+  const worst = WORST_FIRST.find((why) => a.flaggedAs[why] ?? b.flaggedAs[why])
+  const byWorst = worst ? (b.flaggedAs[worst] ?? 0) - (a.flaggedAs[worst] ?? 0) : 0
+  return byWorst || b.flags - a.flags || b.postedAt - a.postedAt
 }
 
 /** "3 citizens flagged this: not true (2), insults or threats". */

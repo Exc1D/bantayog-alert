@@ -13,39 +13,49 @@ interface Row<T> {
 
 /**
  * A name must not move under a finger: whoever gets the wrong call is told that they were
- * seen. The order stays while the list is open, and new people stand at the end.
+ * seen. While the list is open new people stand at the end, and nobody leaves it.
  */
-function useSteady<T>(rows: Row<T>[]): Row<T>[] {
-  const [order, setOrder] = useState(() => rows.map(({ key }) => key))
-  const added = rows.filter(({ key }) => !order.includes(key)).map(({ key }) => key)
-  if (added.length > 0) setOrder([...order, ...added])
-  return order.flatMap((key) => rows.find((row) => row.key === key) ?? [])
+function useSteady<T>(rows: Row<T>[]): (Row<T> & { isOver: boolean })[] {
+  const [kept, setKept] = useState(rows)
+  const added = rows.filter(({ key }) => !kept.some((one) => one.key === key))
+  if (added.length > 0) setKept([...kept, ...added])
+  return kept.map((old) => {
+    const now = rows.find(({ key }) => key === old.key)
+    return { ...(now ?? old), isOver: now === undefined }
+  })
 }
 
 /** Many need somebody at once. They are called one by one, in this order. */
 export function CallList<T>({
   title,
   rows,
+  over,
   onAnswer,
   onClose,
 }: {
   title: string
   rows: Row<T>[]
+  /** What to say of somebody who needs nobody any more. */
+  over: string
   onAnswer: (about: T) => void
   onClose: () => void
 }) {
   const steady = useSteady(rows)
   return (
-    <Dialog title={title} onClose={onClose}>
+    <Dialog title={title} onClose={onClose} isSteady>
       <ul className="divide-y divide-line">
-        {steady.map(({ key, name, line, state, about }) => (
+        {steady.map(({ key, name, line, state, about, isOver }) => (
           <li key={key} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
-            <p className="min-w-0 flex-1 basis-40">
+            <p className={`min-w-0 flex-1 basis-40 ${isOver ? 'text-quiet' : ''}`}>
               <strong className="block">{name}</strong>
-              <span className="text-[14px] text-soft">{line}</span>
-              {state && <span className="block text-[14px] font-semibold">{state}</span>}
+              <span className="text-[14px] text-soft">{isOver && !state ? over : line}</span>
+              {state && (
+                <span className="block text-[14px] font-semibold">{isOver ? over : state}</span>
+              )}
             </p>
+            {/* Keeps its room, so the next name does not move up. */}
             <Button
+              className={isOver ? 'invisible' : ''}
               onClick={() => {
                 onAnswer(about)
               }}
@@ -55,9 +65,6 @@ export function CallList<T>({
           </li>
         ))}
       </ul>
-      <Button look="bare" className="mt-2 w-full" onClick={onClose}>
-        Close
-      </Button>
     </Dialog>
   )
 }

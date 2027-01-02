@@ -183,6 +183,7 @@ export function SosBar() {
               ...{ key: team.dispatchId, name: nameOf(team), line: lineOf(team) },
               ...{ state: seenLine(team), about: team },
             }))}
+            over="The SOS is answered."
             onAnswer={answer}
             onClose={() => {
               setIsListed(false)

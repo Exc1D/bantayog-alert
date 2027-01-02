@@ -93,7 +93,7 @@ export function Onboarding() {
             isLarge
           />
           <BarangaySelect className="mt-3" />
-          {townId ? <p className="mt-3 text-base leading-snug">{t('home.barangay.why')}</p> : null}
+          {townId ? <p className="pt-2 text-base leading-snug">{t('home.barangay.why')}</p> : null}
         </SceneHeader>
 
         <div className="grid grid-cols-1 gap-4 px-4 pt-5">

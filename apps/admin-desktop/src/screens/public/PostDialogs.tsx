@@ -144,10 +144,11 @@ export function VerdictDialog({ post, onClose }: { post: Post; onClose: () => vo
   )
 }
 
+/** The most harmful first. It is also the one to start with when two were given as often. */
 const WHY: { value: StopReason; label: string }[] = [
-  { value: 'untrue', label: 'What they post is not true' },
-  { value: 'hurtful', label: 'They insult or threaten people' },
   { value: 'private', label: 'They show somebody’s name, number or home' },
+  { value: 'hurtful', label: 'They insult or threaten people' },
+  { value: 'untrue', label: 'What they post is not true' },
   { value: 'unrelated', label: 'It is not about safety here, like selling things' },
 ]
 

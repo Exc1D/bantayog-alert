@@ -413,7 +413,7 @@ const EN = {
   'home.barangay.choose': 'Choose',
   'home.barangay.why':
     'So a warning can say when it is for you. It stays on this phone. You can skip this.',
-  'alerts.isForYou': '{place}, this is for you. Follow it now.',
+  'alerts.isForYou': '{place}, this is for you: leave now.',
   'alerts.youAreElsewhere': 'You are in {place}: get ready, and listen to your barangay.',
   'settings.where': 'Where you are',
   'settings.whereWhy': 'So that a warning can say when it is for you. It stays on this phone.',
@@ -1339,7 +1339,7 @@ const FIL: Record<MessageKey, string> = {
   'home.barangay.choose': 'Pumili',
   'home.barangay.why':
     'Para masabi ng babala kung para sa iyo ito. Nasa phone mo lang ito. Puwede mong laktawan.',
-  'alerts.isForYou': 'Taga-{place}, para sa iyo ito. Sundin ito ngayon.',
+  'alerts.isForYou': 'Taga-{place}, para sa iyo ito: umalis na.',
   'alerts.youAreElsewhere': 'Nasa {place} ka: maghanda, at makinig sa barangay.',
   'settings.where': 'Kung nasaan ka',
   'settings.whereWhy': 'Para masabi ng babala kung para sa iyo ito. Nasa phone mo lang ito.',

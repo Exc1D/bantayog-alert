@@ -209,12 +209,15 @@ export function Dialog({
   title,
   onClose,
   isKept = false,
+  isSteady = false,
   children,
 }: {
   title: string
   onClose: () => void
   /** A click beside it does nothing: too much would be lost by a slip of the hand. */
   isKept?: boolean
+  /** What is in it can grow while it is open. Its top stays, so nothing moves under a finger. */
+  isSteady?: boolean
   children: ReactNode
 }) {
   const id = useId()
@@ -226,14 +229,14 @@ export function Dialog({
         if (e.target === e.currentTarget && !isKept) onClose()
       }}
       // Opened inside a spaced list, it would get that list's margin.
-      className="!m-0 fixed inset-0 z-[1200] flex items-end justify-center bg-black/70 sm:items-center sm:p-4"
+      className={`!m-0 fixed inset-0 z-[1200] flex items-end justify-center bg-black/70 sm:p-4 ${isSteady ? 'sm:items-start sm:pt-[10dvh]' : 'sm:items-center'}`}
     >
       <div
         ref={box}
         role="dialog"
         aria-modal="true"
         aria-labelledby={id}
-        className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-line bg-panel p-5 sm:rounded-2xl"
+        className={`w-full max-w-lg overflow-y-auto rounded-t-2xl border border-line bg-panel p-5 sm:rounded-2xl ${isSteady ? 'h-[92dvh] sm:h-auto sm:max-h-[80dvh]' : 'max-h-[92dvh]'}`}
       >
         <div className="mb-4 flex items-start justify-between gap-3">
           <h2 id={id} className="text-[19px] font-bold">

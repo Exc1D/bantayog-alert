@@ -63,7 +63,7 @@ function PostMenu({
           aria-label={t(flagging === 'done' ? 'feed.flag.already' : 'feed.card.reportAria', {
             title,
           })}
-          className="absolute right-0 top-11 z-float scroll-mb-4 flex min-h-12 items-center gap-2 whitespace-nowrap rounded-2xl border-2 border-solid border-surface-200 bg-white px-4 text-base font-bold text-surface-900 shadow-lg"
+          className="absolute right-0 top-11 z-float scroll-mb-4 flex min-h-12 w-max max-w-[calc(100vw-32px)] items-center gap-2 rounded-2xl border-2 border-solid border-surface-200 bg-white px-4 text-base font-bold text-surface-900 shadow-lg"
         >
           <Flag size={18} aria-hidden="true" />
           {t(flagging === 'done' ? 'feed.flag.already' : 'feed.card.report')}
