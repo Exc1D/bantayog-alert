@@ -65,6 +65,7 @@ export { incidentHistory } from './domains/reports/incident-history.js'
 export { officeSeen } from './domains/ops/office-seen.js'
 export { shiftNote } from './domains/ops/shift-notes.js'
 
+export { phonesReady } from './domains/alerts/phones-ready.js'
 export { subscribeToAlerts } from './domains/alerts/subscribe-to-alerts.js'
 export { unsubscribeFromAlerts } from './domains/alerts/unsubscribe-to-alerts.js'
 

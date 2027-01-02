@@ -353,6 +353,9 @@ export const callables = {
     'setErasureLegalHold',
   ),
   incidentHistory: callable<{ reportId: string }, { lines: HistoryLine[] }>('incidentHistory'),
+  phonesReady: callable<Record<string, never>, { towns: Record<string, number>; anywhere: number }>(
+    'phonesReady',
+  ),
   officeSeen: callable<Record<string, never>, OfficesSeen & { notes?: ShiftNote[] }>('officeSeen'),
   shiftNote: callable<
     ({ kind: 'leave'; words: string } | { kind: 'got_it'; noteId: string }) & {

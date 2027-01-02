@@ -23,6 +23,7 @@ import { callables } from '../services/callables'
 import { Button, Dialog, DialogButtons, Field, TextArea, Tick } from '../ui/ui'
 import { useAction } from '../ui/Notices'
 import { RoadWindow } from './incidents/CloseRoad'
+import { WhoHearsIt } from './public/PhonesThatRing'
 import { useSendAndRing } from './public/useSendAndRing'
 
 const MESSAGE_MAX = 500
@@ -333,9 +334,10 @@ function ReadDialog({
         details={warningDetails({ ...buildDeclareAlertPayload(values) })}
         message={values.message}
       />
+      <WhoHearsIt townIds={[...values.selectedMunicipalityIds]} />
       <p className="mt-3 text-[14px] text-soft">
-        It appears in the citizens’ app at once, and phones with alerts turned on get a message. You
-        can change it or end it later, but not unsend it.
+        It appears in the citizens’ app at once. You can change it or end it later, but not unsend
+        it.
       </p>
       <DialogButtons>
         <Button onClick={onChange}>Change it</Button>
