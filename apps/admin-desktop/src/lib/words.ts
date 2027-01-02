@@ -349,10 +349,25 @@ export function isUnknown(err: unknown): boolean {
   )
 }
 
+/** The server says how long. "A minute" was not true, and people tried again in vain. */
+function tooMany(err: unknown): string | null {
+  const { code, details } = err as {
+    code?: unknown
+    details?: { retryAfterSeconds?: unknown } | null
+  }
+  const seconds = details?.retryAfterSeconds
+  if (code !== 'functions/resource-exhausted' || typeof seconds !== 'number') return null
+  const minutes = Math.ceil(seconds / 60)
+  const wait = minutes > 1 ? `${String(minutes)} minutes` : `${String(seconds)} seconds`
+  return `Too many at once. Nothing was done. Try again in ${wait}.`
+}
+
 export function failure(err: unknown): string {
   if (isUnknown(err)) {
     return 'The connection was lost. We do not know if this was done. Look before you try again.'
   }
+  const wait = err instanceof Error && tooMany(err)
+  if (wait) return wait
   const message = err instanceof Error ? err.message : String(err)
   const known = FAILURES.find(([pattern]) => pattern.test(message))
   if (known) return known[1]

@@ -68,6 +68,38 @@ function OverLine({ alert }: { alert: AlertDoc }) {
   )
 }
 
+/** How dangerous, and since when. Changed since somebody read it, it says so in red. */
+function HowNew({
+  alert,
+  isCurrent,
+  isUnread,
+}: {
+  alert: AlertDoc
+  isCurrent: boolean
+  isUnread: boolean
+}) {
+  const { t } = useLanguage()
+  const isReadAgain = isCurrent && alert.changedAt !== undefined
+  return (
+    <>
+      <span className="flex flex-wrap items-center gap-2 text-[0.8125rem] text-surface-700">
+        <AlertBadge alert={alert} isCurrent={isCurrent} />
+        {isReadAgain ? null : <span>{sentWhen(alert, t)}</span>}
+        {isUnread && isCurrent ? (
+          <span className="rounded-full bg-danger-600 px-2 py-0.5 text-xs font-bold text-white">
+            {t('alerts.new')}
+          </span>
+        ) : null}
+      </span>
+      {isReadAgain ? (
+        <span className="mt-2 block">
+          <ChangedLine alert={alert} />
+        </span>
+      ) : null}
+    </>
+  )
+}
+
 /** Spans only, so it can sit inside a button. */
 function AlertFacts({
   alert,
@@ -84,23 +116,9 @@ function AlertFacts({
 }) {
   const { t } = useLanguage()
   const townId = useHomeTown()
-  const isReadAgain = isCurrent && alert.changedAt !== undefined
   return (
     <span className="block min-w-0 flex-1">
-      <span className="flex flex-wrap items-center gap-2 text-[0.8125rem] text-surface-700">
-        <AlertBadge alert={alert} isCurrent={isCurrent} />
-        {isReadAgain ? null : <span>{sentWhen(alert, t)}</span>}
-        {isUnread && isCurrent ? (
-          <span className="rounded-full bg-danger-600 px-2 py-0.5 text-xs font-bold text-white">
-            {t('alerts.new')}
-          </span>
-        ) : null}
-      </span>
-      {isReadAgain ? (
-        <span className="mt-2 block">
-          <ChangedLine alert={alert} />
-        </span>
-      ) : null}
+      <HowNew alert={alert} isCurrent={isCurrent} isUnread={isUnread} />
       <span
         className={`mt-2 block text-balance font-display font-extrabold leading-[1.15] ${isWhole ? 'text-2xl' : 'text-[1.3125rem]'}`}
       >

@@ -57,12 +57,13 @@ export const WORDS_TO_ALL = {
 export type WordsToAll = keyof typeof WORDS_TO_ALL
 
 /**
- * "Stay inside" kills in a burning house, and in rising water. Such words only go to the
+ * "Stay inside" kills in a burning house, in rising water, and next to somebody who beats
+ * them. Such words only go to the
  * kinds of report that they are right for. A kind that is not here does not get them.
  */
 const ONLY_FOR: Partial<Record<WordsToAll, readonly string[]>> = {
   higher: ['flood', 'storm_surge', 'typhoon'],
-  inside: ['typhoon', 'medical', 'security'],
+  inside: ['typhoon', 'medical'],
 }
 
 /** Whether somebody who reported all of these may be told this. */
