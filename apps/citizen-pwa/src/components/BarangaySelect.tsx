@@ -8,7 +8,13 @@ import { barangaysOf } from './SubmitReportForm/location-constants.js'
  * Asked once, and always there to change: people are not always at home. Nothing before
  * the town is known.
  */
-export function BarangaySelect({ className = '' }: { className?: string }) {
+export function BarangaySelect({
+  className = '',
+  onChoose,
+}: {
+  className?: string
+  onChoose?: () => void
+}) {
   const { t } = useLanguage()
   const townId = useHomeTown()
   const barangay = useHomeBarangay()
@@ -20,6 +26,7 @@ export function BarangaySelect({ className = '' }: { className?: string }) {
         value={barangay ?? ''}
         onChange={(event) => {
           setHomeBarangay(event.target.value)
+          onChoose?.()
         }}
         className={FIELD_CLASS}
       >

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { AlertDoc } from '@bantayog/shared-types'
 import { useHomeBarangay } from '../hooks/useHomeBarangay.js'
 import { useLanguage } from '../hooks/useLanguage.js'
@@ -41,15 +42,29 @@ export function IfYouAreThere({ alert }: { alert: AlertDoc }) {
  * safe: nobody knows that.
  */
 export function IfYouAreNot({ alert }: { alert: AlertDoc }) {
+  const { t } = useLanguage()
   const words = useWords(alert)
   const mine = useHomeBarangay()
+  const [hasChosen, setHasChosen] = useState(false)
   if (!words) return null
+  const isForThem = mine !== undefined && alert.barangays?.includes(mine)
   return (
     <>
       {mine ? null : (
         <p className="m-0 mt-3 text-base font-semibold leading-snug">{words.outside}</p>
       )}
-      <BarangaySelect className="mt-3" />
+      <BarangaySelect
+        className="mt-3"
+        onChoose={() => {
+          setHasChosen(true)
+        }}
+      />
+      {/* The title changes too, but it can be far above what they just pressed. */}
+      <p role="status" className="m-0 mt-2 text-base font-bold leading-snug empty:hidden">
+        {hasChosen && mine
+          ? t(isForThem ? 'alerts.isForYou' : 'alerts.youAreElsewhere', { place: mine })
+          : null}
+      </p>
     </>
   )
 }

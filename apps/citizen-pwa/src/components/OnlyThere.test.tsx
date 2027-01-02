@@ -58,10 +58,13 @@ it('asks which barangay, and then speaks to them', async () => {
   )
   // The title says it is for them. What is left is the way out of a wrong answer.
   expect(container).not.toHaveTextContent(/If you are in|Not in Gaboc/)
-  await user.selectOptions(screen.getByRole('combobox', { name: 'You are in' }), 'San Roque')
+  // The title can be far above, so the answer also stands under what was pressed.
+  expect(screen.getByRole('status')).toHaveTextContent('Gaboc, this is for you. Follow it now.')
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Your barangay' }), 'San Roque')
   expect(container).toHaveTextContent(
     /^You are in San Roque: get ready, and listen to your barangay\. If you are in Gaboc:/,
   )
+  expect(screen.getByRole('status')).toHaveTextContent(/^You are in San Roque: get ready/)
   expect(container).not.toHaveTextContent(/safe|not for you/i)
 })
 
