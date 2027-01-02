@@ -324,6 +324,10 @@ export const callables = {
     },
     { reportId: string }
   >('correctIncident'),
+  setCallerNumber: callable<
+    { reportId: string; phone: string | null; idempotencyKey: IdempotencyKey },
+    { reportId: string }
+  >('setCallerNumber'),
   updateTeam: callable<
     {
       dispatchId: string

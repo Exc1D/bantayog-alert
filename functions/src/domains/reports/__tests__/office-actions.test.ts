@@ -15,6 +15,7 @@ import { sendFcmToResponder } from '../../ops/fcm-send.js'
 import { correctIncidentCore } from '../correct-incident.js'
 import { incidentHistoryCore } from '../incident-history.js'
 import { logCallCore } from '../log-call.js'
+import { setCallerNumberCore } from '../set-caller-number.js'
 
 const db = adminTestDb('office-actions-test')
 let tick = 0
@@ -224,6 +225,45 @@ describe('correcting what it is', () => {
     await expect(fix(labo)).rejects.toMatchObject({ code: 'FORBIDDEN' })
     await db.collection('reports').doc(reportId).update({ status: 'closed' })
     await expect(fix(daet)).rejects.toMatchObject({ code: 'FAILED_PRECONDITION' })
+  })
+})
+
+describe('the number of the caller', () => {
+  const setNumber = (reportId: string, phone: string | null, actor = daet) =>
+    setCallerNumberCore(db, { reportId, phone, actor, ...key() })
+
+  it('is corrected for the office and for whoever is going, and the history never has it', async () => {
+    const { reportId, dispatchId } = await sendCarlo()
+    await setNumber(reportId, '+639179999999')
+    expect((await read(`report_private/${reportId}`))?.contactPhone).toBe('+639179999999')
+    expect(await read(`dispatch_contacts/${dispatchId}`)).toMatchObject({
+      phone: '+639179999999',
+      words: CALL.description,
+    })
+    const history = await incidentHistoryCore(db, { reportId, actor: daet, ...key() })
+    expect(history.lines).toContainEqual(
+      expect.objectContaining({ what: 'number_set', who: 'Dina Cruz' }),
+    )
+    expect(JSON.stringify(history)).not.toContain('9179999999')
+  })
+
+  it('does not go to a team that has finished', async () => {
+    const { reportId, dispatchId } = await sendCarlo()
+    await db.collection('dispatches').doc(dispatchId).update({ status: 'resolved' })
+    await setNumber(reportId, null)
+    expect((await read(`report_private/${reportId}`))?.contactPhone).toBeNull()
+    expect((await read(`dispatch_contacts/${dispatchId}`))?.phone).toBe(CALL.callerPhone)
+  })
+
+  it('stays gone once they asked to be forgotten, and is not for another town', async () => {
+    const { reportId } = await logCall()
+    await expect(setNumber(reportId, '+639179999999', labo)).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    })
+    await db.collection('reports').doc(reportId).update({ submittedBy: 'citizen_deleted' })
+    await expect(setNumber(reportId, '+639179999999')).rejects.toMatchObject({
+      code: 'FAILED_PRECONDITION',
+    })
   })
 })
 
