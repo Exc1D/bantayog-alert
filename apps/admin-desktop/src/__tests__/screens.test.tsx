@@ -136,7 +136,7 @@ describe('a note from the last shift', () => {
     const setNotes = vi.fn()
     data.live = live(scope, { notes: [note()], setNotes })
     const { user } = open(path)
-    const notes = within(await screen.findByRole('list', { name: 'From the last shift' }))
+    const notes = within(await screen.findByRole('region', { name: 'From the last shift' }))
     expect(notes.getByText(/Ana Reyes left a note/)).toBeVisible()
     expect(notes.getByText('The rescue boat is broken until noon.')).toBeVisible()
     await user.click(notes.getByRole('button', { name: 'Got it' }))
@@ -150,7 +150,17 @@ describe('a note from the last shift', () => {
     data.live = live(scope, { notes: [note({ readBy: read })] })
     open(path)
     await screen.findByRole('navigation', { name: 'Main' }).catch(() => undefined)
-    expect(screen.queryByRole('list', { name: 'From the last shift' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'From the last shift' })).toBeNull()
+  })
+
+  it('takes one small box, however many there are', async () => {
+    const second = note({ id: 'n2', words: 'Use the coast guard boat.', at: 5 })
+    data.live = live(TOWN, { notes: [note(), second] })
+    const { user } = open('/incidents')
+    expect(await screen.findByText('The rescue boat is broken until noon.')).toBeVisible()
+    expect(screen.queryByText('Use the coast guard boat.')).toBeNull()
+    await user.click(await button('Read all 2'))
+    expect(await screen.findByText('Use the coast guard boat.')).toBeVisible()
   })
 
   it('is written in a moment, and the writer sees who has read it', async () => {
@@ -158,7 +168,7 @@ describe('a note from the last shift', () => {
     data.live = live(TOWN, { notes: [note({ byUid: TOWN.uid, readBy })] })
     const { user } = open('/incidents')
     expect(await screen.findByText(/You left a note/)).toBeVisible()
-    expect(screen.getByText('Read by Ben Cruz')).toBeVisible()
+    expect(screen.getByText(/Read by Ben Cruz/)).toBeVisible()
     await user.click(await button('Note for the next shift'))
     await user.type(screen.getByRole('textbox'), 'Call the school at 6.')
     await user.click(await button('Leave the note'))

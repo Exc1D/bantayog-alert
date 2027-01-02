@@ -18,43 +18,85 @@ function Words({ note }: { note: ShiftNote }) {
 }
 
 /**
- * What the last shift left, above the incidents until this person has read it. Whoever
- * wrote it sees it too: in some offices everybody uses one account.
+ * What the last shift left, above the incidents until this person has read it. One small
+ * box for all of them: a broken boat must never push a trapped family off the screen.
+ * Whoever wrote it sees it too, because in some offices everybody uses one account.
  */
 export function NotesForMe() {
   const { scope, notes, setNotes } = useLive()
   const [busy, run] = useAction()
+  const [isOpen, setIsOpen] = useState(false)
   const unread = notes.filter(({ readBy }) => !readBy.some(({ uid }) => uid === scope.uid))
-  if (unread.length === 0) return null
+  const [newest] = unread
+  if (!newest && !isOpen) return null
+  const isMine = newest?.byUid === scope.uid
   return (
-    <ul aria-label="From the last shift" className="mb-4 space-y-2">
-      {unread.map((note) => (
-        <li key={note.id} className="rounded-xl border border-info bg-panel p-3">
-          <p className="mb-1 flex items-center gap-2 text-[14px] text-soft">
+    <section aria-label="From the last shift">
+      {newest && (
+        <div className="mb-4 rounded-xl border border-info bg-panel px-3 pb-1 pt-2.5">
+          <p className="flex items-center gap-2 text-[14px] text-soft">
             <NotebookPen size={16} className="shrink-0 text-info" aria-hidden="true" />
             <span>
-              {note.byUid === scope.uid ? 'You left a note' : `${note.by} left a note`},{' '}
-              {clock(note.at)}
+              {isMine ? 'You left a note' : `${newest.by} left a note`}, {clock(newest.at)}
+              {isMine && `. ${readWords(newest)}`}
             </span>
           </p>
-          <Words note={note} />
-          {note.byUid === scope.uid && (
-            <p className="mt-1 text-[13px] text-quiet">{readWords(note)}</p>
-          )}
-          <Button
-            className="mt-2"
-            busy={busy}
-            onClick={() => {
-              void run(async () => {
-                setNotes((await gotShiftNote(note.id)).notes)
-              })
-            }}
-          >
-            Got it
-          </Button>
-        </li>
-      ))}
-    </ul>
+          <p className="line-clamp-2 break-words text-[15px]">{newest.words}</p>
+          <div className="flex flex-wrap gap-x-5">
+            <Button
+              look="bare"
+              className="px-0"
+              onClick={() => {
+                setIsOpen(true)
+              }}
+            >
+              {unread.length > 1 ? `Read all ${String(unread.length)}` : 'Read all of it'}
+            </Button>
+            <Button
+              look="bare"
+              className="px-0"
+              busy={busy}
+              onClick={() => {
+                void run(async () => {
+                  setNotes((await gotShiftNote(newest.id)).notes)
+                })
+              }}
+            >
+              {/* On a shared account only the next person may clear it away. */}
+              {isMine ? 'I am the next shift. Got it' : 'Got it'}
+            </Button>
+          </div>
+        </div>
+      )}
+      {isOpen && (
+        <Dialog
+          title="From the last shift"
+          onClose={() => {
+            setIsOpen(false)
+          }}
+        >
+          <AllNotes notes={notes} />
+        </Dialog>
+      )}
+    </section>
+  )
+}
+
+function AllNotes({ notes }: { notes: ShiftNote[] }) {
+  return (
+    <section aria-label="Notes of the last 7 days" className="mt-4">
+      <h3 className="mb-2 text-[14px] font-semibold text-soft">Notes of the last 7 days</h3>
+      <ul className="space-y-3">
+        {notes.map((note) => (
+          <li key={note.id} className="border-l-2 border-line pl-3">
+            <p className="text-[13px] text-quiet">
+              {note.by}, {clock(note.at)}. {readWords(note)}.
+            </p>
+            <Words note={note} />
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 
@@ -80,21 +122,7 @@ function NoteDialog({ onClose }: { onClose: () => void }) {
           setWords(e.target.value)
         }}
       />
-      {notes.length > 0 && (
-        <section aria-label="Notes of the last 7 days" className="mt-4">
-          <h3 className="mb-2 text-[14px] font-semibold text-soft">Notes of the last 7 days</h3>
-          <ul className="space-y-3">
-            {notes.map((note) => (
-              <li key={note.id} className="border-l-2 border-line pl-3">
-                <p className="text-[13px] text-quiet">
-                  {note.by}, {clock(note.at)}. {readWords(note)}.
-                </p>
-                <Words note={note} />
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      {notes.length > 0 && <AllNotes notes={notes} />}
       <DialogButtons>
         <Button onClick={onClose}>Close</Button>
         <Button look="act" busy={busy} disabled={words.trim() === ''} onClick={() => void leave()}>
