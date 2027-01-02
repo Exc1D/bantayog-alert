@@ -11,6 +11,7 @@ import { useNotices } from '../../ui/Notices'
 import { Button, Dialog } from '../../ui/ui'
 import { useWindow } from '../../ui/useWindow'
 import { CallResponder } from '../incidents/CallResponder'
+import { CallList } from '../CallList'
 import { useOffice } from '../office'
 
 const takenBack = (who: string) => `${who}: “I am safe now.” They took back their call for help.`
@@ -46,6 +47,7 @@ export function HelpBar() {
   useTakenBack(responders)
   const [answering, setAnswering] = useState<Responder>()
   const [isListed, setIsListed] = useState(false)
+  const now = useNow()
   const inNeed = callingForHelp(responders)
   const [first, ...more] = inNeed
   const answer = (person: Responder) => {
@@ -82,8 +84,14 @@ export function HelpBar() {
         />
       ) : (
         isListed && (
-          <ListDialog
-            inNeed={inNeed}
+          <CallList
+            title={`${count(inNeed.length, 'person needs', 'people need')} help`}
+            rows={inNeed.map((person) => ({
+              key: person.uid,
+              name: person.name,
+              line: `${townName(person.townId)}, ${ago(saidAt(person), now)}`,
+              about: person,
+            }))}
             onAnswer={answer}
             onClose={() => {
               setIsListed(false)
@@ -128,46 +136,6 @@ function Bar({ person, onAnswer, children }: BarProps) {
         </button>
       </div>
     </div>
-  )
-}
-
-/** Who waits longest is first. */
-function ListDialog({
-  inNeed,
-  onAnswer,
-  onClose,
-}: {
-  inNeed: Responder[]
-  onAnswer: (person: Responder) => void
-  onClose: () => void
-}) {
-  const now = useNow()
-  const title = `${count(inNeed.length, 'person needs', 'people need')} help`
-  return (
-    <Dialog title={title} onClose={onClose}>
-      <ul className="divide-y divide-line">
-        {inNeed.map((person) => (
-          <li key={person.uid} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
-            <p className="min-w-0 flex-1 basis-40">
-              <strong className="block">{person.name}</strong>
-              <span className="text-[14px] text-soft">
-                {townName(person.townId)}, {ago(saidAt(person), now)}
-              </span>
-            </p>
-            <Button
-              onClick={() => {
-                onAnswer(person)
-              }}
-            >
-              Call and answer<span className="sr-only"> {person.name}</span>
-            </Button>
-          </li>
-        ))}
-      </ul>
-      <Button look="bare" className="mt-2 w-full" onClick={onClose}>
-        Close
-      </Button>
-    </Dialog>
   )
 }
 

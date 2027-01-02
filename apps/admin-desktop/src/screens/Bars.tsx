@@ -10,6 +10,7 @@ import { ago, count, headline, placeLine, typeName } from '../lib/words'
 import { Button, Dialog } from '../ui/ui'
 import { useWindow } from '../ui/useWindow'
 import { useOffice } from './office'
+import { CallList } from './CallList'
 import { CitizenWords } from './incidents/CitizenWords'
 import { CallResponder } from './incidents/CallResponder'
 
@@ -75,63 +76,114 @@ function AnswerDialog({ team, name, onClose }: { team: Team; name: string; onClo
   )
 }
 
-/** Stays until someone says the responder is safe, whatever became of the team. */
-export function SosBar() {
-  const { sos, incidents } = useLive()
+/** Nobody has seen theirs yet: they come first. Then whoever waits longest. */
+const mostUrgentFirst = (sos: Team[]) =>
+  [...sos].sort(
+    (a, b) =>
+      Number(a.sosSeen ?? false) - Number(b.sosSeen ?? false) || (a.sosAt ?? 0) - (b.sosAt ?? 0),
+  )
+
+/** Who pressed, for what, and since when. */
+function useSosWords() {
+  const { incidents } = useLive()
   const names = useNames()
   const now = useNow()
+  return {
+    nameOf: (team: Team) =>
+      names.team({ ...team, responderUid: team.sosByUid ?? team.responderUid }),
+    lineOf: (team: Team) => {
+      const about = team.incident ?? incidents.find(({ id }) => id === team.incidentId)
+      const where = about ? `${typeName(about.type)}, ${placeLine(about)}. ` : ''
+      const since = saidSince(team)
+      return `${where}Pressed ${ago(team.sosAt ?? 0, now)}.${since ? ` They told you: “${since}”` : ''}`
+    },
+  }
+}
+
+const ON_RED = 'min-h-11 rounded-lg border-2 border-white px-4 font-bold'
+
+/**
+ * Stays until someone says the responder is safe, whatever became of the team. In a storm
+ * there can be many, and the bar must leave room for the incidents.
+ */
+export function SosBar() {
+  const { sos } = useLive()
+  const { nameOf, lineOf } = useSosWords()
   const { seeSos } = useOffice()
   const [answering, setAnswering] = useState<Team>()
+  const [isListed, setIsListed] = useState(false)
   const close = useCallback(() => {
     setAnswering(undefined)
   }, [])
-  const nameOf = (team: Team) =>
-    names.team({ ...team, responderUid: team.sosByUid ?? team.responderUid })
+  const open = mostUrgentFirst(sos)
+  const [first] = open
+  const answer = (team: Team) => {
+    seeSos([team])
+    setAnswering(team)
+  }
   return (
     <>
-      {sos.map((team) => {
-        const since = saidSince(team)
-        const about = team.incident ?? incidents.find(({ id }) => id === team.incidentId)
-        return (
-          <div
-            key={team.dispatchId}
-            role="alert"
-            className="flex flex-wrap items-center gap-x-4 gap-y-2 bg-stop px-4 py-3 text-white"
-          >
-            <Siren size={24} className="shrink-0" aria-hidden="true" />
-            <p className="min-w-0 flex-1 basis-56 text-[17px] font-bold">
-              SOS: {nameOf(team)} is in danger.{' '}
-              <span className="font-medium">
-                {about && `${typeName(about.type)}, ${placeLine(about)}. `}
-                Pressed {ago(team.sosAt ?? 0, now)}.{since && ` They told you: “${since}”`}
-              </span>
-            </p>
-            <div className="flex w-full gap-2 sm:w-auto">
-              <Link
-                to={`/incidents/${team.incidentId}`}
-                // Also when that incident is on the screen already.
-                onClick={() => {
-                  seeSos([team])
-                }}
-                className="grid min-h-11 flex-1 place-items-center rounded-lg border-2 border-white px-4 font-bold"
-              >
-                Open
-              </Link>
+      {first && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-x-4 gap-y-2 bg-stop px-4 py-3 text-white"
+        >
+          <Siren size={24} className="shrink-0" aria-hidden="true" />
+          <p className="min-w-0 flex-1 basis-56 text-[17px] font-bold">
+            SOS: {nameOf(first)} is in danger. <span className="font-medium">{lineOf(first)}</span>
+          </p>
+          <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+            {open.length > 1 && (
               <button
                 type="button"
                 onClick={() => {
-                  seeSos([team])
-                  setAnswering(team)
+                  setIsListed(true)
                 }}
-                className="min-h-11 flex-[2] whitespace-nowrap rounded-lg bg-white px-5 font-bold text-stop"
+                className={`${ON_RED} flex-1 whitespace-nowrap`}
               >
-                Call and answer
+                {open.length - 1} more in danger
               </button>
-            </div>
+            )}
+            <Link
+              to={`/incidents/${first.incidentId}`}
+              // Also when that incident is on the screen already.
+              onClick={() => {
+                seeSos([first])
+              }}
+              className={`${ON_RED} grid flex-1 place-items-center`}
+            >
+              Open
+            </Link>
+            <button
+              type="button"
+              onClick={() => {
+                answer(first)
+              }}
+              className="min-h-11 flex-[2] whitespace-nowrap rounded-lg bg-white px-5 font-bold text-stop"
+            >
+              Call and answer
+            </button>
           </div>
+        </div>
+      )}
+      {answering ? (
+        <AnswerDialog team={answering} name={nameOf(answering)} onClose={close} />
+      ) : (
+        isListed &&
+        first && (
+          <CallList
+            title={count(open.length, 'responder is in danger', 'responders are in danger')}
+            rows={open.map((team) => ({
+              ...{ key: team.dispatchId, name: nameOf(team), line: lineOf(team) },
+              about: team,
+            }))}
+            onAnswer={answer}
+            onClose={() => {
+              setIsListed(false)
+            }}
+          />
         )
-      })}
-      {answering && <AnswerDialog team={answering} name={nameOf(answering)} onClose={close} />}
+      )}
     </>
   )
 }
