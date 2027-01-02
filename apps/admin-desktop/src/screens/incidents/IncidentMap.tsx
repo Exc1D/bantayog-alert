@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import L from 'leaflet'
 import { MapContainer, Marker, Tooltip, useMap, useMapEvents } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
-import { Navigation, User } from 'lucide-react'
+import { isOldRoadWord, type ClosedRoad } from '@bantayog/shared-validators'
+import { Ban, Navigation, Truck, User } from 'lucide-react'
+import { useNow } from '../../data/useNow'
 import { typeIcon } from '../../ui/type-icons'
 import {
   isLifeAtRisk,
@@ -12,8 +14,9 @@ import {
   type Severity,
   type What,
 } from '../../lib/incidents'
-import { groupNear, spreadAround } from '../../lib/pins'
+import { besides, groupNear, spreadAround } from '../../lib/pins'
 import { TOWNS } from '../../lib/scope'
+import { roadWords } from '../../lib/roads'
 import { count, DANGER, placeLine, typeName } from '../../lib/words'
 import { Tiles } from './Tiles'
 
@@ -129,6 +132,102 @@ const personIcon = (going: boolean) =>
   })
 const PERSON = { going: personIcon(true), free: personIcon(false) }
 
+/** Round like the sign on the road. What may be open again is not filled in. */
+function RoadMark({ road, now }: { road: Pick<ClosedRoad, 'state' | 'updatedAt'>; now: number }) {
+  const Icon = road.state === 'closed' ? Ban : Truck
+  const color = road.state === 'closed' ? '#ff5a4f' : '#ffb84d'
+  const isOld = isOldRoadWord(road, now)
+  return (
+    <span
+      style={{
+        display: 'grid',
+        placeItems: 'center',
+        width: 28,
+        height: 28,
+        borderRadius: 14,
+        background: isOld ? '#0a0d13' : '#fff',
+        color: isOld ? color : '#7a0c05',
+        border: `3px ${isOld ? 'dashed' : 'solid'} ${color}`,
+      }}
+    >
+      <Icon size={17} strokeWidth={2.8} aria-hidden="true" />
+    </span>
+  )
+}
+
+const LINE = '#ffb84d'
+
+/** From the real spot to a mark that had to move aside. Lies under the incidents. */
+const leashIcon = ({ x, y }: { x: number; y: number }) =>
+  L.divIcon({
+    className: '',
+    iconSize: [0, 0],
+    html: renderToStaticMarkup(
+      <svg
+        aria-hidden="true"
+        style={{ overflow: 'visible', display: 'block' }}
+        width={1}
+        height={1}
+      >
+        <line x2={x} y2={y} stroke="#0a0d13" strokeWidth={5} />
+        <line x2={x} y2={y} stroke={LINE} strokeWidth={2.5} />
+        <circle r={5} fill={LINE} stroke="#0a0d13" strokeWidth={2} />
+      </svg>,
+    ),
+  })
+
+const roadIcon = (road: ClosedRoad, now: number, { x, y }: { x: number; y: number }) =>
+  L.divIcon({
+    className: '',
+    iconSize: [28, 28],
+    iconAnchor: [14 - x, 14 - y],
+    html: renderToStaticMarkup(
+      <span role="img" aria-label={roadWords(road, now)}>
+        <RoadMark {...{ road, now }} />
+      </span>,
+    ),
+  })
+
+/** Beside an incident and not under it: many roads are marked from one. Never on top of one. */
+function RoadPins({ roads, others }: { roads: ClosedRoad[]; others: Place[] }) {
+  const now = useNow(60_000)
+  const map = useMap()
+  const zoom = useMapZoom()
+  const at = ({ lat, lng }: Place) => map.project([lat, lng], zoom)
+  const aside = besides(
+    roads.map(({ location }) => at(location)),
+    others.map(at),
+    TOUCHING_PX,
+  )
+  return roads.map((road, i) => {
+    const move = aside[i] ?? { x: 0, y: 0 }
+    const spot: [number, number] = [road.location.lat, road.location.lng]
+    const isMoved = move.x !== 0 || move.y !== 0
+    return (
+      <Fragment key={road.id}>
+        {isMoved && (
+          <Marker
+            position={spot}
+            icon={leashIcon(move)}
+            zIndexOffset={-2000}
+            interactive={false}
+            keyboard={false}
+          />
+        )}
+        <Marker
+          position={spot}
+          icon={roadIcon(road, now, move)}
+          zIndexOffset={aside[i] ? 2000 : -2000}
+        >
+          <Tooltip direction="top" offset={[move.x, move.y - 12]}>
+            {roadWords(road, now)}
+          </Tooltip>
+        </Marker>
+      </Fragment>
+    )
+  })
+}
+
 /** Several incidents under one mark, in the colour of the worst. */
 function stackIcon(pins: Pin[]): L.DivIcon {
   const worst = (['high', 'medium', 'low'] as const).find((severity) =>
@@ -211,6 +310,17 @@ type Placed = Pin & { place: Place }
 const CLOSEST = 16
 const TOUCHING_PX = 36
 
+function useMapZoom(): number {
+  const map = useMap()
+  const [zoom, setZoom] = useState(map.getZoom())
+  useMapEvents({
+    zoomend: () => {
+      setZoom(map.getZoom())
+    },
+  })
+  return zoom
+}
+
 /** Pins that would cover each other share one mark, or stand in a ring when close in. */
 function Pins({
   pins,
@@ -222,12 +332,7 @@ function Pins({
   onPick: ((id: string) => void) | undefined
 }) {
   const map = useMap()
-  const [zoom, setZoom] = useState(map.getZoom())
-  useMapEvents({
-    zoomend: () => {
-      setZoom(map.getZoom())
-    },
-  })
+  const zoom = useMapZoom()
   const icons = useMemo(
     () => new Map(pins.map((pin) => [pin.id, incidentIcon(pin, pin.id === selectedId)])),
     [pins, selectedId],
@@ -322,6 +427,20 @@ function MapKey() {
           <PersonMark going /> Responder, on a call
         </li>
         <li className="flex items-center gap-2">
+          <RoadMark road={{ state: 'closed', updatedAt: Infinity }} now={0} /> Closed road
+        </li>
+        <li className="flex items-center gap-2">
+          <RoadMark road={{ state: 'trucks', updatedAt: Infinity }} now={0} /> Only trucks get
+          through
+        </li>
+        <li className="flex items-center gap-2">
+          <svg aria-hidden="true" width={26} height={22} className="mx-px">
+            <line x1={5} y1={17} x2={24} y2={3} stroke={LINE} strokeWidth={2.5} />
+            <circle cx={5} cy={17} r={4} fill={LINE} />
+          </svg>
+          The line leads to the closed road
+        </li>
+        <li className="flex items-center gap-2">
           <span
             aria-hidden="true"
             className="mx-0.5 grid h-[22px] w-[22px] place-items-center rounded-md border-2 border-soft text-[12px] font-bold"
@@ -340,12 +459,14 @@ const isPlaced = (pin: Pin): pin is Placed => pin.place !== undefined
 export default function IncidentMap({
   pins,
   people = [],
+  roads = [],
   selectedId,
   townId,
   onPick,
 }: {
   pins: Pin[]
   people?: PersonPin[]
+  roads?: ClosedRoad[]
   selectedId?: string | undefined
   townId?: string | undefined
   onPick?: (id: string) => void
@@ -381,6 +502,7 @@ export default function IncidentMap({
           </Marker>
         ))}
         <Pins pins={placed} selectedId={selectedId} onPick={onPick} />
+        <RoadPins roads={roads} others={[...placed, ...people].map(({ place }) => place)} />
         {people.map((person) => (
           <Marker
             key={person.uid}

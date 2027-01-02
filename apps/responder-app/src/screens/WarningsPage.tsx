@@ -8,6 +8,8 @@ import {
   headlineOf,
   isFor,
   isOver,
+  mayStillHold,
+  MOST_WARNINGS,
   useOfficialAlerts,
   type OfficialAlertItem,
 } from '../hooks/useOfficialAlerts'
@@ -18,17 +20,18 @@ import { ago } from '../lib/words'
 import { Frame } from './Frame'
 import styles from './Page.module.css'
 
-/** What still counts, then what nobody has ended, then what is over. Their own town first. */
+/** What is over comes last. Their own town first. */
 const rank = (alert: OfficialAlertItem, now: number, townId: string | undefined) =>
-  (alert.overNote !== undefined ? 4 : isOver(alert, now) ? 2 : 0) + (isFor(alert, townId) ? 0 : 1)
+  (mayStillHold(alert, now) ? 0 : 2) + (isFor(alert, townId) ? 0 : 1)
 
 export function WarningsPage() {
   const navigate = useNavigate()
   const { alerts, loading, error, savedAt, isUnknown, retry } = useOfficialAlerts()
   const townId = useTownNow()
   const now = useNow()
+  const worstFirst = byDanger(now)
   const sorted = [...alerts].sort(
-    (a, b) => rank(a, now, townId) - rank(b, now, townId) || byDanger(a, b),
+    (a, b) => rank(a, now, townId) - rank(b, now, townId) || worstFirst(a, b),
   )
   return (
     <Frame>
@@ -55,6 +58,9 @@ export function WarningsPage() {
           <Warning key={alert.id} alert={alert} now={now} />
         ))}
       </ul>
+      {alerts.length >= MOST_WARNINGS && (
+        <p className={styles.soft}>{t('Older warnings are not shown here. Ask the office.')}</p>
+      )}
       <Button icon={ArrowLeft} onClick={() => void navigate(-1)}>
         {t('Go back')}
       </Button>

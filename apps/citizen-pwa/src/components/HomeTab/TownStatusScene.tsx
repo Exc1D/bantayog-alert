@@ -24,8 +24,9 @@ import { AlertFactLines } from '../AlertFactLines.js'
 import { AlertTitle } from '../AlertTitle.js'
 import { IfYouAreNot, IfYouAreThere } from '../OnlyThere.js'
 import { EmergencyCalls } from '../EmergencyCalls.js'
+import { LookAtRoads, useIsRoadShut } from '../ClosedRoads.js'
 import { GoThere } from '../TownHelp.js'
-import { isCalmStatus, moodFor, statusMessage } from './town-message.js'
+import { isCalmStatus, moodWith, statusMessage } from './town-message.js'
 import { SignalCaption } from '../SignalGuide.js'
 import { TownScene } from './TownScene.js'
 
@@ -160,6 +161,7 @@ function WayOutActions({ out }: { out: WayOut }) {
           {t('help.askHighGround')}
         </p>
       )}
+      <LookAtRoads townId={townId} />
       <IfYouAreNot alert={out.alert} />
       <EmergencyCalls />
       <Link
@@ -244,7 +246,10 @@ function StatusBubble({
       {out ? (
         <WayOutActions out={out} />
       ) : (
-        <StatusAction status={status} place={place} hasBag={hasBag} />
+        <>
+          <LookAtRoads townId={townId} />
+          <StatusAction status={status} place={place} hasBag={hasBag} />
+        </>
       )}
       {status.kind === 'alert' ? <OtherAlerts alerts={status.others} /> : null}
       {'alertElsewhere' in status && status.alertElsewhere ? (
@@ -343,6 +348,34 @@ function BagOnTheHill({ packed }: { packed: GoBag['packed'] }) {
   )
 }
 
+/** Who stands under the bubble: the pins of today, the bag, and Bantay himself. */
+function OnTheGround({
+  active,
+  place,
+  packed,
+  isCalm,
+  ...bantay
+}: {
+  active: Extract<TownStatus, { kind: 'active' }>['incidents']
+  place: string
+  packed: GoBag['packed']
+  mood: BantayMood
+  isCalm: boolean
+  isSmall: boolean
+  sky: Sky
+}) {
+  const hasBag = packed.length > 0
+  return (
+    <div className={`flex items-end justify-end pr-4 ${bantay.isSmall ? LOW_GROUND : GROUND}`}>
+      {active.length > 0 ? <LivePins incidents={active} place={place} /> : null}
+      {isCalm && hasBag ? <BagOnTheHill packed={packed} /> : null}
+      <div className="shrink-0 large:hidden">
+        <PettableBantay {...bantay} isCalm={isCalm} hasBag={hasBag} />
+      </div>
+    </div>
+  )
+}
+
 function TopRow({ townId, children }: { townId: string | undefined; children: ReactNode }) {
   const { t } = useLanguage()
   return (
@@ -380,7 +413,8 @@ export function TownStatusScene({
   out: WayOut | null
 }) {
   usePageTitle('')
-  const isCalm = isCalmStatus(status)
+  const isRoadShut = useIsRoadShut(townId)
+  const isCalm = isCalmStatus(status) && !isRoadShut
   const sky = skyFor(status, now)
   const place = MUNICIPALITY_LABELS[townId ?? ''] ?? ''
   const hasBag = packed.length > 0
@@ -412,19 +446,11 @@ export function TownStatusScene({
           hasBag={hasBag}
           out={out}
         />
-        <div className={`flex items-end justify-end pr-4 ${out ? LOW_GROUND : GROUND}`}>
-          {active.length > 0 ? <LivePins incidents={active} place={place} /> : null}
-          {isCalm && hasBag ? <BagOnTheHill packed={packed} /> : null}
-          <div className="shrink-0 large:hidden">
-            <PettableBantay
-              mood={moodFor(status)}
-              isCalm={isCalm}
-              isSmall={out !== null}
-              sky={sky}
-              hasBag={hasBag}
-            />
-          </div>
-        </div>
+        <OnTheGround
+          {...{ active, place, packed, isCalm, sky }}
+          mood={moodWith(isRoadShut, status)}
+          isSmall={out !== null}
+        />
       </header>
       {status.kind === 'alert' && status.signal ? <SignalCaption level={status.signal} /> : null}
     </>

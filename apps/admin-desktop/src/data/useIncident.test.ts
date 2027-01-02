@@ -13,14 +13,15 @@ const uids = ['ana']
 
 it('says whether it knows where people are', async () => {
   const place = { lat: 14.1, lng: 122.9 }
-  const value = { val: () => ({ ...place, capturedAt: Date.now() }) }
+  const at = Date.now()
+  const value = { val: () => ({ ...place, capturedAt: at }) }
   vi.mocked(get).mockResolvedValue(value as never)
   const { result } = renderHook(() => useWhereabouts(uids, 0))
   expect(result.current).toBeUndefined()
   await act(async () => {
     await Promise.resolve()
   })
-  expect(result.current?.get('ana')).toEqual(place)
+  expect(result.current?.get('ana')).toEqual({ ...place, at })
 })
 
 it('keeps asking where people are after the line was gone', async () => {

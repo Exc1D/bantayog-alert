@@ -110,13 +110,17 @@ export function useJoined(incident: Pick<Incident, 'id' | 'townId'>): Incident[]
 const POSITION_MAX_AGE_MS = 60 * 60_000
 const ASK_AGAIN_MS = 2_000
 
-/** Null when they do not share it. Without a line it fails: that is not a "no". */
-async function readPlace(uid: string): Promise<Place | null> {
+/**
+ * `at` is when they were there. Null when they do not share it. Without a line it
+ * fails: that is not a "no".
+ */
+export async function readPlace(uid: string): Promise<(Place & { at: number }) | null> {
   try {
     const value: unknown = (await get(ref(rtdb, `responder_locations/${uid}`))).val()
     const { lat, lng, capturedAt } = (value ?? {}) as Partial<Place & { capturedAt: number }>
-    const recent = Date.now() - (capturedAt ?? 0) < POSITION_MAX_AGE_MS
-    return typeof lat === 'number' && typeof lng === 'number' && recent ? { lat, lng } : null
+    const at = capturedAt ?? 0
+    const recent = Date.now() - at < POSITION_MAX_AGE_MS
+    return typeof lat === 'number' && typeof lng === 'number' && recent ? { lat, lng, at } : null
   } catch (err) {
     if (err instanceof Error && /permission/i.test(err.message)) return null
     throw err

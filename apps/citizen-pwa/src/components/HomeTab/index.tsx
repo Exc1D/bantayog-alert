@@ -8,6 +8,7 @@ import { useMunicipalityContact } from '../../hooks/useMunicipalityContact.js'
 import { useShareLiveReports } from '../../hooks/useLiveReports.js'
 import { usePublicIncidents } from '../../hooks/usePublicIncidents.js'
 import { relativeTimeKey } from '../../lib/time-ago.js'
+import { ClosedRoads, useIsRoadShut } from '../ClosedRoads.js'
 import { PlacesToGo } from '../TownHelp.js'
 import { MUNI_LABELS_SORTED, MUNICIPALITY_LABELS } from '../SubmitReportForm/location-constants.js'
 import { earnedGifts } from './daily-questions.js'
@@ -137,6 +138,22 @@ function WhereToGo({
   return isFirst ? <div className="px-4 pt-5">{places}</div> : places
 }
 
+/** Right under the place to go: nobody should be sent to a gym behind a closed bridge. */
+function RoadsInEmergency({
+  townId,
+  isEmergency,
+}: {
+  townId: string | undefined
+  isEmergency: boolean
+}) {
+  if (!isEmergency) return null
+  return (
+    <div className="px-4 pt-5 empty:hidden">
+      <ClosedRoads townId={townId} />
+    </div>
+  )
+}
+
 function EmergencyCards({
   townId,
   out,
@@ -175,9 +192,16 @@ function SinceLastTime({
   )
 }
 
-/** Without news the phone may be in the middle of the storm. */
-const mayPlay = (status: TownStatus, unsaid: AlertDoc | null) =>
-  status.kind !== 'unknown' && !hasSeriousTrouble(status) && !unsaid
+/** Without news the phone may be in the middle of the storm, and somebody may drive to a closed bridge. */
+function useMayPlay(
+  status: TownStatus,
+  townId: string | undefined,
+  warnings: { unsaid: AlertDoc | null; nearby: AlertDoc | null },
+): boolean {
+  const isRoadShut = useIsRoadShut(townId)
+  const isWarned = warnings.unsaid !== null || warnings.nearby !== null
+  return status.kind !== 'unknown' && !hasSeriousTrouble(status) && !isWarned && !isRoadShut
+}
 
 function HomeScreen({
   incidentResult,
@@ -208,7 +232,8 @@ function HomeScreen({
   const earlier = unsaid ?? earlierAlert(alerts, townId, now)
   const out = wayOut({ alerts, now, townId })
   const isEmergency = status.kind === 'alert' && status.isEmergency
-  const isPlayful = mayPlay(status, unsaid) && nearbyAlert({ alerts, now, townId }) === null
+  const nearby = nearbyAlert({ alerts, now, townId })
+  const isPlayful = useMayPlay(status, townId, { unsaid, nearby })
   const place = townLabel(townId)
 
   return (
@@ -225,6 +250,7 @@ function HomeScreen({
           out={out}
         />
         <WhereToGo townId={townId} out={out} isFirst />
+        <RoadsInEmergency townId={townId} isEmergency={isEmergency} />
         <SinceLastTime earlier={out ? null : earlier} unsaid={unsaid} reports={reports} now={now} />
         <QuickReport
           contact={contact}
@@ -235,7 +261,11 @@ function HomeScreen({
           <HappeningNow incidents={incidentResult.incidents} now={now} place={place} />
         </QuickReport>
         <div className="grid grid-cols-1 gap-5 px-4">
-          {isEmergency ? <EmergencyCards townId={townId} out={out} bag={bag} /> : null}
+          {isEmergency ? (
+            <EmergencyCards townId={townId} out={out} bag={bag} />
+          ) : (
+            <ClosedRoads townId={townId} />
+          )}
           <DoneThisWeek incidents={incidentResult.incidents} now={now} place={place} />
           {isEmergency ? null : <EverydayCards bag={bag} daily={daily} isPlayful={isPlayful} />}
           {earlier && out ? <EarlierAlertLink alert={earlier} unsaid={unsaid} now={now} /> : null}

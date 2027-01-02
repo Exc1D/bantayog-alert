@@ -2,7 +2,10 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import L from 'leaflet'
 import { CheckCircle2 } from 'lucide-react'
+import { isOldRoadWord, type ClosedRoad } from '@bantayog/shared-validators'
+import { ROAD_LOOK, useRoadWords } from '../ClosedRoads.js'
 import { useLanguage } from '../../hooks/useLanguage.js'
+import { useNow } from '../../hooks/useNow.js'
 import { getHazardTypePresentation } from '../../utils/status-registry.js'
 import { isActiveIncident } from '../HomeTab/town-status.js'
 import { isValidCoordinate } from './coordinates.js'
@@ -102,6 +105,60 @@ function PinFace({
       )}
     </span>
   )
+}
+
+/** Round, like the sign on the road. */
+function RoadFace({
+  road,
+  isOld,
+  isSelected,
+}: {
+  road: ClosedRoad
+  isOld: boolean
+  isSelected: boolean
+}) {
+  const { icon: Icon, colorToken } = ROAD_LOOK[road.state]
+  return (
+    <span
+      className={`mx-auto mt-[18px] flex h-[40px] w-[40px] items-center justify-center rounded-full border-[3px] bg-white transition-transform duration-150 motion-reduce:transition-none ${isOld ? 'border-dashed' : ''} ${isSelected ? 'scale-125' : ''}`}
+      style={{ borderColor: colorToken, color: colorToken }}
+    >
+      <Icon size={24} />
+    </span>
+  )
+}
+
+export function RoadPins({
+  map,
+  roads,
+  selectedId,
+  nudgeById,
+  onTap,
+}: {
+  map: L.Map
+  roads: ClosedRoad[]
+  selectedId: string | null
+  nudgeById: ReadonlyMap<string, readonly [number, number]>
+  onTap: (road: ClosedRoad) => void
+}) {
+  const words = useRoadWords()
+  const now = useNow()
+  return roads.map((road) => (
+    <MapPin
+      key={road.id}
+      map={map}
+      lat={road.location.lat}
+      lng={road.location.lng}
+      label={`${road.name}. ${words(road)}`}
+      isOnTop
+      nudge={nudgeById.get(road.id)}
+      onTap={() => {
+        onTap(road)
+      }}
+    >
+      <RoadFace road={road} isOld={isOldRoadWord(road, now)} isSelected={selectedId === road.id} />
+    </MapPin>
+  ))
 }
 
 export function IncidentPins({

@@ -27,6 +27,7 @@ import {
 import { HighGroundFirst, OverWords } from './OverWords.js'
 import { ChangedLine } from './ChangedLine.js'
 import { IfYouAreNot, IfYouAreThere } from './OnlyThere.js'
+import { ClosedRoads, LookAtRoads } from './ClosedRoads.js'
 import { BackButton } from './BackButton.js'
 import { SceneHeader } from './SceneHeader.js'
 import { SignalGuide, SignalNote } from './SignalGuide.js'
@@ -201,6 +202,31 @@ function stepsFor(alert: ListedAlert, out: WayOut | null): readonly MessageKey[]
   return signalOf(alert) !== null ? STEPS.storm : STEPS.other
 }
 
+function WhoseOrder({ order }: { order: AlertDoc | undefined }) {
+  if (!order) return null
+  return (
+    <p className="m-0 mt-1 text-[1.0625rem] font-bold leading-snug empty:hidden">
+      <IfYouAreThere alert={order} />
+    </p>
+  )
+}
+
+function AfterOrder({
+  order,
+  townId,
+}: {
+  order: AlertDoc | undefined
+  townId: string | undefined
+}) {
+  if (!order) return null
+  return (
+    <>
+      <LookAtRoads townId={townId} />
+      <IfYouAreNot alert={order} />
+    </>
+  )
+}
+
 /** The alert says what is coming. This says what to do, in three lines. */
 function WhatToDo({ alert, out }: { alert: ListedAlert; out: WayOut | null }) {
   const { t } = useLanguage()
@@ -213,11 +239,7 @@ function WhatToDo({ alert, out }: { alert: ListedAlert; out: WayOut | null }) {
       <h3 id="alert-do-title" className="m-0 font-display text-xl font-extrabold leading-tight">
         {t('alerts.do.title')}
       </h3>
-      {order ? (
-        <p className="m-0 mt-1 text-[1.0625rem] font-bold leading-snug empty:hidden">
-          <IfYouAreThere alert={order} />
-        </p>
-      ) : null}
+      <WhoseOrder order={order} />
       <ol className="m-0 mt-2 grid list-none grid-cols-1 gap-2 p-0">
         {steps.map((step, index) => (
           <li
@@ -235,7 +257,7 @@ function WhatToDo({ alert, out }: { alert: ListedAlert; out: WayOut | null }) {
         ))}
       </ol>
       {isHere && out?.to === 'open_place' ? <GoThere townId={townId} /> : null}
-      {order ? <IfYouAreNot alert={order} /> : null}
+      <AfterOrder order={order} townId={townId} />
     </section>
   )
 }
@@ -470,6 +492,7 @@ export function AlertsTab() {
           {out?.to === 'high_ground' ? null : (
             <PlacesToGo townId={townId} isEmergency={isEmergencyHere} />
           )}
+          <ClosedRoads townId={townId} />
           <MoreNumbers townId={townId} />
         </div>
         {earlier.length > 0 ? (

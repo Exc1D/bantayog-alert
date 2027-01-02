@@ -272,6 +272,23 @@ describe('Home', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Pet Bantay' }))
     expect(container.querySelector('.bantay-hop')).toBeInTheDocument()
   })
+
+  it('does not play beside a closed bridge, and says which roads to look at', () => {
+    const closeBridge = (updatedAt: number) => {
+      const location = { lat: 14.1, lng: 122.9 }
+      const bridge = { id: 'r1', name: 'Gaboc bridge', state: 'closed', location, updatedAt }
+      localStorage.setItem('bantayog_town:daet', JSON.stringify({ roads: [bridge] }))
+      return renderHome()
+    }
+    const { unmount } = closeBridge(NOW - 30 * 60_000)
+    expect(isCalm()).toBe('false')
+    expect(screen.queryByRole('button', { name: 'Pet Bantay' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /^1 road to watch for\./ })).toBeVisible()
+    unmount()
+    // After half a day nobody knows if it still holds. The road stays in the list.
+    closeBridge(NOW - 20 * 3_600_000)
+    expect(isCalm()).toBe('true')
+  })
 })
 
 describe('daily question', () => {

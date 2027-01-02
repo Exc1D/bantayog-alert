@@ -24,11 +24,13 @@ import { Item, ShowHide } from './public/Item'
 import { Numbers } from './public/Numbers'
 import { Posts } from './public/Posts'
 import { useSendAndRing } from './public/useSendAndRing'
+import { Roads } from './public/Roads'
 import { Shelters } from './public/Shelters'
 
 const TABS = [
   { id: 'warnings', label: 'Warnings' },
   { id: 'shelters', label: 'Where to go' },
+  { id: 'roads', label: 'Closed roads' },
   { id: 'map', label: 'Citizens’ map' },
   { id: 'posts', label: 'Community posts' },
   { id: 'hotline', label: 'Phone numbers' },
@@ -324,6 +326,7 @@ export default function PublicScreen() {
         {tab.id === 'map' && <OnMap />}
         {tab.id === 'posts' && <Posts />}
         {tab.id === 'shelters' && <Shelters />}
+        {tab.id === 'roads' && <Roads />}
         {tab.id === 'hotline' && <Numbers />}
       </div>
     </Page>

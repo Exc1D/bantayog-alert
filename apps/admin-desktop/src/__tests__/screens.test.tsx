@@ -21,6 +21,7 @@ vi.mock('../data/LiveData', () => ({
 vi.mock('../data/useLiveQuery', () => ({
   useLiveQuery: () => ({ items: [], ready: true, failed: false }),
 }))
+vi.mock('../data/useClosedRoads', () => ({ useClosedRoads: () => [] }))
 vi.mock('../data/useTownInfo', () => ({
   useTownInfo: () => ({ office: '', hotline: '0917 555 0101', shelters: [], numbers: [] }),
 }))

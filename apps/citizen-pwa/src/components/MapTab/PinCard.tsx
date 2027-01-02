@@ -1,7 +1,10 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { MapPin, ShieldCheck, X } from 'lucide-react'
+import { MapPin, ShieldCheck, X, type LucideIcon } from 'lucide-react'
+import { isOldRoadWord, type ClosedRoad } from '@bantayog/shared-validators'
+import { ROAD_LOOK, useRoadWords } from '../ClosedRoads.js'
 import { useLanguage } from '../../hooks/useLanguage.js'
+import { useNow } from '../../hooks/useNow.js'
 import { compactTimeKey } from '../../lib/time-ago.js'
 import { placeName } from '../../utils/place-name.js'
 import { statusMeta } from '../../utils/incident-meta.js'
@@ -9,6 +12,7 @@ import {
   getHazardTypePresentation,
   getOperationalStagePresentation,
   getSeverityPresentation,
+  type StatusIcon,
 } from '../../utils/status-registry.js'
 import { buildTrackingTimeline } from '../../utils/tracking-timeline.js'
 import { isActiveIncident } from '../HomeTab/town-status.js'
@@ -19,14 +23,17 @@ const BUTTON_CLASS =
 
 /** Everything about one pin in one card, so a tap on the map is enough. */
 function CardShell({
-  reportType,
+  look,
+  isOld = false,
   title,
   place,
   time,
   onClose,
   children,
 }: {
-  reportType: string
+  look: { icon: StatusIcon | LucideIcon; colorToken: string }
+  /** Nobody said for long if it still holds: dashed, as on the map. */
+  isOld?: boolean
   title: string
   place: string
   time: string
@@ -34,29 +41,32 @@ function CardShell({
   children: ReactNode
 }) {
   const { language, t } = useLanguage()
-  const hazard = getHazardTypePresentation(reportType)
   return (
     <section
       aria-label={title}
       lang={language}
-      className="relative rounded-[26px] bg-white p-4 text-surface-900 shadow-lg"
+      className="relative max-h-[60dvh] overflow-y-auto rounded-[26px] bg-white p-4 text-surface-900 shadow-lg"
     >
       <button
         type="button"
         aria-label={t('common.close')}
         onClick={onClose}
-        className="absolute right-2.5 top-2.5 flex h-11 w-11 items-center justify-center rounded-full border-0 bg-surface-100 text-surface-900"
+        className="sticky top-0 z-10 float-right -mr-1.5 -mt-1.5 flex h-11 w-11 items-center justify-center rounded-full border-0 bg-surface-100 text-surface-900"
       >
         <X size={20} aria-hidden="true" />
       </button>
-      <div className="flex items-start gap-3 pr-12">
+      <div className="flex items-start gap-3">
         <span
-          className="flex h-14 w-14 shrink-0 items-center justify-center rounded-[18px] text-white"
-          style={{ backgroundColor: hazard.colorToken }}
+          className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-[18px] large:hidden ${isOld ? 'border-[3px] border-dashed bg-white' : 'text-white'}`}
+          style={
+            isOld
+              ? { borderColor: look.colorToken, color: look.colorToken }
+              : { backgroundColor: look.colorToken }
+          }
         >
-          <hazard.icon size={30} />
+          <look.icon size={30} />
         </span>
-        <div className="min-w-0">
+        <div className="min-w-0 break-words">
           <h2 className="m-0 font-display text-[1.375rem] font-extrabold leading-tight">{title}</h2>
           <p className="m-0 mt-0.5 flex items-start gap-1 text-[0.9375rem] font-semibold leading-snug">
             <MapPin size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
@@ -88,7 +98,7 @@ export function IncidentCard({
   const severity = getSeverityPresentation(incident.severity)
   return (
     <CardShell
-      reportType={incident.reportType}
+      look={getHazardTypePresentation(incident.reportType)}
       title={t(getHazardTypePresentation(incident.reportType).labelKey)}
       place={placeName(incident)}
       time={t('map.detail.reported', { time: agoText(incident.submittedAt, t) })}
@@ -125,6 +135,35 @@ export function IncidentCard({
   )
 }
 
+/** Nothing to do here but not to drive there, so the card has no button. */
+export function RoadCard({
+  road,
+  place,
+  onClose,
+}: {
+  road: ClosedRoad
+  place: string
+  onClose: () => void
+}) {
+  const { t } = useLanguage()
+  const words = useRoadWords()
+  const now = useNow()
+  return (
+    <CardShell
+      look={ROAD_LOOK[road.state]}
+      isOld={isOldRoadWord(road, now)}
+      title={road.name}
+      place={place}
+      time={t('help.saidAt', { time: agoText(road.updatedAt, t) })}
+      onClose={onClose}
+    >
+      <p className="m-0 mt-3 text-[1.0625rem] font-bold leading-snug">{words(road)}</p>
+      {road.note ? <p className="m-0 mt-1 text-base leading-snug">{road.note}</p> : null}
+      <p className="m-0 mt-2 text-[0.9375rem] leading-snug">{t('roads.others')}</p>
+    </CardShell>
+  )
+}
+
 export function MyReportCard({
   report,
   next,
@@ -143,7 +182,7 @@ export function MyReportCard({
   const stage = getOperationalStagePresentation(timeline.currentStage)
   return (
     <CardShell
-      reportType={report.reportType}
+      look={getHazardTypePresentation(report.reportType)}
       title={t('map.detail.yourReport', {
         hazard: t(getHazardTypePresentation(report.reportType).labelKey),
       })}

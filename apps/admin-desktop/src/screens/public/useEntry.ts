@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { changeTownHelp } from '../../data/actions'
 import { useWindow } from '../../ui/useWindow'
 
@@ -37,4 +37,13 @@ export function useEntry<T extends Entry>({
   const save = (change: Parameters<typeof changeTownHelp>[1], done: string) =>
     act(() => changeTownHelp(townId, change, before), done)
   return { save, busy, isOver }
+}
+
+/** Which entry of a list has its window open, or a new one. */
+export function useEditing<T>() {
+  const [editing, setEditing] = useState<T | 'new'>()
+  const close = useCallback(() => {
+    setEditing(undefined)
+  }, [])
+  return { editing, setEditing, close }
 }

@@ -26,7 +26,7 @@ import {
 } from '../../ui/ui'
 import { usePaused } from '../../ui/usePaused'
 import { PickPlace } from '../incidents/PickPlace'
-import { useEntry } from './useEntry'
+import { useEditing, useEntry } from './useEntry'
 
 const STATE: Record<ShelterState, { label: string; tone: Tone; meaning: string }> = {
   open: { label: 'Open now', tone: 'good', meaning: 'People can go there.' },
@@ -408,10 +408,7 @@ function ShelterList({
 function TownShelters({ townId }: { townId: string }) {
   const { scope } = useLive()
   const info = useTownInfo(townId)
-  const [editing, setEditing] = useState<Shelter | 'new'>()
-  const close = useCallback(() => {
-    setEditing(undefined)
-  }, [])
+  const { editing, setEditing, close } = useEditing<Shelter>()
   const town = townName(townId)
   const isProvince = scope.level === 'province'
   return (

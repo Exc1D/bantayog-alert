@@ -5,11 +5,13 @@ import {
   BantayogError,
   BantayogErrorCode,
   CAMARINES_NORTE_MUNICIPALITIES,
+  closedRoadSchema,
   MAX_TOWN_ENTRIES,
   shelterSchema,
   townNumberSchema,
 } from '@bantayog/shared-validators'
 import { coversTown } from '../dispatches/dispatch-scope.js'
+import { tellTeamsOfRoad } from './tell-of-road.js'
 import { adminCallable, onceForAdmin, type AdminDeps } from '../shared/admin-callable.js'
 
 const which = {
@@ -29,13 +31,14 @@ export const changeTownHelpSchema = z
   .discriminatedUnion('list', [
     z.object({ ...which, list: z.literal('shelters'), entry: shelterSchema.nullable() }).strict(),
     z.object({ ...which, list: z.literal('numbers'), entry: townNumberSchema.nullable() }).strict(),
+    z.object({ ...which, list: z.literal('roads'), entry: closedRoadSchema.nullable() }).strict(),
   ])
   .refine(({ id, seenAt, entry }) =>
     id === undefined ? entry !== null && seenAt === undefined : seenAt !== undefined,
   )
 
 type Deps = AdminDeps<z.infer<typeof changeTownHelpSchema>>
-type Entries = Partial<Record<string, { name?: string; updatedAt?: number }>>
+type Entries = Partial<Record<string, { name?: string; state?: string; updatedAt?: number }>>
 
 /** Two people may have the same list open, and somebody in danger acts on the result. */
 function refuseUnseen({ id, seenAt, entry }: Deps, entries: Entries): void {
@@ -72,7 +75,7 @@ function writeDown(
   })
 }
 
-/** Where people can go and whom they can call. Everybody can read it at once. */
+/** Where people can go, whom they can call, and which roads are closed. Everybody can read it at once. */
 export async function changeTownHelpCore(db: Firestore, deps: Deps): Promise<{ id: string }> {
   const { municipalityId, list, entry, actor } = deps
   if (!coversTown(actor.claims, municipalityId)) {
@@ -81,8 +84,8 @@ export async function changeTownHelpCore(db: Firestore, deps: Deps): Promise<{ i
   const known = CAMARINES_NORTE_MUNICIPALITIES.find(({ id }) => id === municipalityId)
   if (!known) throw new BantayogError(BantayogErrorCode.MUNICIPALITY_NOT_FOUND, 'Unknown town')
 
-  return onceForAdmin(db, 'changeTownHelp', deps, () =>
-    db.runTransaction(async (tx) => {
+  return onceForAdmin(db, 'changeTownHelp', deps, async () => {
+    const { id, stateBefore } = await db.runTransaction(async (tx) => {
       const ref = db.collection('municipalities').doc(municipalityId)
       const town = (await tx.get(ref)).data()
       const entries = (town?.[list] ?? {}) as Entries
@@ -96,9 +99,14 @@ export async function changeTownHelpCore(db: Firestore, deps: Deps): Promise<{ i
         entry ? { ...entry, updatedAt: at } : FieldValue.delete(),
       )
       writeDown(tx, db, deps, { id, nameBefore: entries[id]?.name ?? '' })
-      return { id }
-    }),
-  )
+      return { id, stateBefore: entries[id]?.state }
+    })
+    // New, or worse than it was. Another name or note is not worth a ring.
+    if (list === 'roads' && entry && stateBefore !== entry.state && stateBefore !== 'closed') {
+      await tellTeamsOfRoad(db, entry, deps.now.toMillis())
+    }
+    return { id }
+  })
 }
 
 export const changeTownHelp = adminCallable({

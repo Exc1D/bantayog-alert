@@ -7,13 +7,21 @@ import { kmBetween } from '@bantayog/shared-validators'
 import { MAP_TILES } from '@bantayog/shared-ui/map-tiles'
 import { Button, Notice } from '../components/ui'
 import { useJobs } from '../data/Jobs'
-import { isWorking } from '../data/job'
+import { inHand, isWorking } from '../data/job'
+import {
+  EVERY_TOWN,
+  roadWords,
+  useClosedRoads,
+  useRoadsOnTheWay,
+  type RoadInTown,
+} from '../hooks/useClosedRoads'
 import { useMyPlace, type Place } from '../hooks/useMyPlace'
 import { useNow } from '../hooks/useNow'
 import { usePublicFeed, type PublicFeedItem } from '../hooks/usePublicFeed'
 import { useTownHelp } from '../hooks/useTownHelp'
 import { useTownNow } from '../hooks/useTownNow'
 import { t } from '../lib/language'
+import { townName } from '../lib/towns'
 import { ago, distance, placeName, typeName } from '../lib/words'
 import { Frame } from './Frame'
 import { TownHelp } from './TownHelp'
@@ -24,7 +32,22 @@ const OVER = ['resolved', 'closed', 'rejected', 'cancelled']
 
 interface Pin extends Place {
   name: string
-  kind: 'me' | 'job' | 'shelter' | 'other'
+  kind: 'me' | 'job' | 'shelter' | 'road' | 'other'
+}
+
+/**
+ * Near the way to the job, and apart from those the rest: of the whole province while they
+ * have a job, because "look for another road" leads through the towns between.
+ */
+function useRoadsAround(townId = ''): { near: RoadInTown[]; others: RoadInTown[] } {
+  const { open } = useJobs()
+  const job = inHand(open)
+  const near = useRoadsOnTheWay(job)
+  const all = useClosedRoads(job ? EVERY_TOWN : townId)
+  return useMemo(() => {
+    const isNear = new Set(near.map(({ id }) => id))
+    return { near, others: all.filter(({ id }) => !isNear.has(id)) }
+  }, [near, all])
 }
 
 /** What the province already made public, nearest first, and my own job. */
@@ -36,11 +59,15 @@ export function AroundPage() {
   const townId = useTownNow()
   const help = useTownHelp(townId)
   const { shelters } = help
+  const roads = useRoadsAround(townId)
+  const now = useNow()
   const helpAt = useRef<HTMLDivElement>(null)
+  const roadsAt = useRef<HTMLDivElement>(null)
   const { hash } = useLocation()
   // Again when the list is there: before that the page is too short to go so far.
   useEffect(() => {
     if (hash === '#help') helpAt.current?.scrollIntoView()
+    if (hash === '#roads') roadsAt.current?.scrollIntoView()
   }, [hash, help.isKnown])
   const here = useMyPlace()
 
@@ -71,8 +98,11 @@ export function AroundPage() {
       ...shelters.flatMap(({ location, name, state }) =>
         location && state === 'open' ? [{ ...location, name, kind: 'shelter' as const }] : [],
       ),
+      ...[...roads.near, ...roads.others].map((road) => ({
+        ...{ ...road.location, name: roadWords(road, now), kind: 'road' as const },
+      })),
     ],
-    [here, open, seen, shelters],
+    [here, open, seen, shelters, roads, now],
   )
 
   return (
@@ -82,11 +112,46 @@ export function AroundPage() {
       <Button start icon={Bell} onClick={() => void navigate('/alerts')}>
         {t('Official warnings')}
       </Button>
+      <div ref={roadsAt} className={styles.part}>
+        <ClosedRoads {...roads} now={now} />
+      </div>
       <div ref={helpAt} className={styles.part}>
         <TownHelp townId={townId} help={help} here={here} />
       </div>
       <Confirmed feed={feed} seen={seen} />
     </Frame>
+  )
+}
+
+/** Nothing is said when none is marked: that is not the same as "every road is open". */
+function ClosedRoads({ near, others, now }: ReturnType<typeof useRoadsAround> & { now: number }) {
+  if (near.length + others.length === 0) return null
+  return (
+    <>
+      <h2>{t('Closed roads')}</h2>
+      <p className={styles.text}>{t('Other roads may be closed too.')}</p>
+      {near.length > 0 && <h3>{t('Near your way')}</h3>}
+      <RoadList roads={near} now={now} />
+      {near.length > 0 && others.length > 0 && <h3>{t('Farther away')}</h3>}
+      <RoadList roads={others} now={now} />
+    </>
+  )
+}
+
+function RoadList({ roads, now }: { roads: RoadInTown[]; now: number }) {
+  return (
+    <ul className={styles.list}>
+      {roads.map((road) => (
+        <li key={road.id} className={styles.item}>
+          <strong>{roadWords(road, now)}</strong>
+          <span className={styles.towns}>{townName(road.townId)}</span>
+          {road.note && <span className={styles.text}>{road.note}</span>}
+          <span className={styles.soft}>
+            {t('The office said so {ago}', { ago: ago(road.updatedAt, now) })}
+          </span>
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -151,7 +216,31 @@ function Confirmed({ feed, seen }: { feed: ReturnType<typeof usePublicFeed>; see
 }
 
 /** The job is where to go, so it has the color of the next step. */
-const COLORS = { me: '#2f6db3', job: '#1f7a55', shelter: '#4a4f57', other: '#a8701a' }
+const COLORS: Record<Exclude<Pin['kind'], 'road'>, string> = {
+  me: '#2f6db3',
+  job: '#1f7a55',
+  shelter: '#4a4f57',
+  other: '#a8701a',
+}
+
+/** The sign that everybody knows, so its shape says it too. */
+const ROAD_SIGN = L.divIcon({
+  ...{ className: '', iconSize: [28, 28], iconAnchor: [14, 14] },
+  html: '<svg viewBox="0 0 28 28" width="28" height="28"><circle cx="14" cy="14" r="12" fill="#fff" stroke="#a3342a" stroke-width="4"/><path d="M6 14h16" stroke="#a3342a" stroke-width="4"/></svg>',
+})
+
+const markOf = ({ lat, lng, kind }: Pin): L.Layer =>
+  kind === 'road'
+    ? L.marker([lat, lng], { icon: ROAD_SIGN })
+    : L.circleMarker([lat, lng], {
+        ...{ radius: 11, weight: 3, color: '#ffffff', fillOpacity: 1, fillColor: COLORS[kind] },
+      })
+
+/** With a job, from them to there. A closed road at the other end must not make it small. */
+function inFirstView(pins: Pin[]): Pin[] {
+  if (!pins.some(({ kind }) => kind === 'job')) return pins
+  return pins.filter(({ kind }) => kind === 'me' || kind === 'job')
+}
 
 function PinMap({ pins }: { pins: Pin[] }) {
   const box = useRef<HTMLDivElement>(null)
@@ -180,16 +269,19 @@ function PinMap({ pins }: { pins: Pin[] }) {
 
   useEffect(() => {
     layer.current?.clearLayers()
-    for (const { lat, lng, name, kind } of pins) {
-      const style = { radius: 11, weight: 3, color: '#ffffff', fillOpacity: 1 }
-      L.circleMarker([lat, lng], { ...style, fillColor: COLORS[kind] })
-        .bindTooltip(name, { permanent: kind !== 'other', direction: 'top' })
+    for (const pin of pins) {
+      markOf(pin)
+        .bindTooltip(pin.name, {
+          permanent: pin.kind === 'me' || pin.kind === 'job',
+          direction: 'top',
+        })
         .addTo(layer.current ?? L.layerGroup())
     }
     // Their own view stays, once they moved it.
     if (pins.length === 0 || wasMoved.current) return
-    map.current?.fitBounds(L.latLngBounds(pins.map(({ lat, lng }) => [lat, lng])), {
-      ...{ padding: [40, 40], maxZoom: 14, animate: false },
+    map.current?.fitBounds(L.latLngBounds(inFirstView(pins).map(({ lat, lng }) => [lat, lng])), {
+      // The names stand wide above the points.
+      ...{ padding: [72, 48], maxZoom: 14, animate: false },
     })
     wasMoved.current = false
   }, [pins])

@@ -5,6 +5,11 @@ import { toJob } from '../data/job'
 import { setLanguage } from '../lib/language'
 import { ReadAloud } from './ReadAloud'
 
+vi.mock('../hooks/useTownRecord', () => ({
+  useTownRecord: () => null,
+  useTownRecords: () => [],
+}))
+
 const JOB = toJob('j1', {
   ...{ status: 'en_route', lifeSafety: { trapped: true, injured: false, peopleNeedingHelp: 4 } },
   incident: {

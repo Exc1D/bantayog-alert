@@ -30,6 +30,7 @@ import { JustTold } from './Held'
 import { OtherCalls } from './OtherJobs'
 import { PlaceClosed } from './PlaceClosed'
 import { useRollCall } from './RollCall'
+import { RoadJustClosed } from './RoadsOnTheWay'
 import { RouteLink } from './RouteLink'
 import { hasUnseenNews, rememberSeen } from './seen-news'
 import { isUnsent, saidSafe, sosState, type SosState } from './sos'
@@ -91,6 +92,7 @@ function CanWait({ question, oldNews }: { question: ReactNode; oldNews: ReactNod
     <>
       {question}
       {!isCrowded && <PlaceClosed />}
+      <RoadJustClosed />
       {!isCrowded && oldNews}
       <CameraBar isShort={isCrowded} />
     </>

@@ -22,6 +22,7 @@ vi.mock('../data/LiveData', () => ({
   within: () => [],
   DISPATCH_FIELDS: {},
 }))
+vi.mock('../data/useClosedRoads', () => ({ useClosedRoads: () => [] }))
 vi.mock('../data/useLiveQuery', () => ({
   useLiveQuery: () => ({ items: [], ready: true, failed: false }),
 }))

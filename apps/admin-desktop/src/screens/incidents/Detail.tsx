@@ -8,6 +8,7 @@ import {
 } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, Eye, MapPin, Megaphone, PencilLine } from 'lucide-react'
+import { useClosedRoads } from '../../data/useClosedRoads'
 import { useLive } from '../../data/LiveData'
 import { useNow } from '../../data/useNow'
 import { useIncident, usePhotos, useTeamsSentTo } from '../../data/useIncident'
@@ -37,6 +38,7 @@ import { useWide } from '../../ui/useWide'
 import { CallTown } from '../CallTown'
 import { useOffice, useSeeSos } from '../office'
 import { AskNearby, EyesNearby } from './AskNearby'
+import { CloseRoadHere } from './CloseRoad'
 import { CitizenTalk } from './CitizenTalk'
 import { GoingLine } from './GoingLine'
 import IncidentMap from './IncidentMap'
@@ -231,13 +233,15 @@ export function DetailPane({
   )
 }
 
-export function InlineMap({ incident }: { incident: What & { id: string } }) {
+export function InlineMap({ incident }: { incident: What & { id: string; townId: string } }) {
   const wide = useWide(1280)
-  if (wide || !incident.place) return null
+  const isShown = !wide && incident.place !== undefined
+  const roads = useClosedRoads(isShown ? [incident.townId] : [])
+  if (!isShown) return null
   return (
     <div className="h-56 overflow-hidden rounded-xl border border-line">
       <MapGuard>
-        <IncidentMap pins={[incident]} selectedId={incident.id} />
+        <IncidentMap pins={[incident]} roads={roads} selectedId={incident.id} />
       </MapGuard>
     </div>
   )
@@ -291,6 +295,9 @@ function MoreActions({ incident, teams, ask }: { incident: Incident; teams: Team
         <Button onClick={ask('offMap')}>
           <Eye size={18} aria-hidden="true" /> Citizens can see this. Take it off their map
         </Button>
+      )}
+      {incident.place && !incident.doubt && (
+        <CloseRoadHere townId={incident.townId} place={incident.place} />
       )}
       {stage === 'moving' && <Button onClick={ask('close')}>Close it now</Button>}
     </section>

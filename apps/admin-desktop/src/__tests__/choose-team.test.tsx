@@ -8,6 +8,13 @@ import { incident, live, person, TOWN } from './office'
 vi.mock('../app/firebase', () => ({ db: {}, rtdb: {}, auth: {}, functions: {} }))
 let known: Partial<ReturnType<typeof live>> = {}
 vi.mock('../data/LiveData', () => ({ useLive: () => ({ ...live(TOWN, {}), ...known }) }))
+const roads = vi.hoisted<{ now: unknown[]; asked: string[] }>(() => ({ now: [], asked: [] }))
+vi.mock('../data/useClosedRoads', () => ({
+  useClosedRoads: (towns: string[]) => {
+    roads.asked = towns
+    return roads.now
+  },
+}))
 let places: Map<string, Place> | undefined
 vi.mock('../data/useIncident', () => ({
   useTeamsSentTo: () => [],
@@ -141,4 +148,42 @@ it('does not settle on anyone before the report, the agencies and the distances 
   places = new Map()
   expect(isSettled()).toBe(false)
   known = {}
+})
+
+it('names the roads near the way in every town, and how sure that is', () => {
+  const at = (lat: number) => ({ location: { lat, lng: 122.9 } })
+  const now = Date.now()
+  roads.now = [
+    { ...at(14.16), id: 'a', name: 'Labo bridge', state: 'closed', updatedAt: now },
+    { ...at(14.19), id: 'b', name: 'River road', state: 'trucks', updatedAt: now },
+    { ...at(14.2), id: 'c', name: 'Old road', state: 'closed', updatedAt: now - 20 * 3_600_000 },
+  ]
+  known = { responders: [person('ana'), person('ben')] }
+  places = new Map([['ana', { lat: 14.1, lng: 122.9 }]])
+  const here: Incident = { ...incident(), place: { lat: 14.2, lng: 122.9 } }
+  const { result } = renderHook(() => useChoices(here))
+  const of = (uid: string) =>
+    result.current.choices.find(({ responder }) => responder.uid === uid)?.closedRoads
+  expect(roads.asked).toHaveLength(12)
+  expect(of('ana')).toEqual({
+    near: 'way',
+    // The nearest to the place first: it holds up everybody.
+    names: ['Old road (closed 20 hr ago, ask)', 'River road (only trucks)', 'Labo bridge (closed)'],
+  })
+  // Nobody knows where ben is. Silence would read as "the way is free".
+  expect(of('ben')).toEqual({ near: 'place', names: ['Old road (closed 20 hr ago, ask)'] })
+})
+
+it('says once which roads hold up everybody, and on each row only what is different', async () => {
+  const user = userEvent.setup()
+  const on = (...names: string[]) => ({ closedRoads: { near: 'way' as const, names } })
+  const same = ['A', 'B', 'C', 'D']
+  const all = [choice('ana', on(...same)), choice('ben', on(...same, 'E'))]
+  render(<ChooseTeam choices={all} located picked={[]} onPick={vi.fn()} />)
+  const line = screen.getByText('For all of them. Near the way: A, B and 2 more')
+  expect(screen.getByText('C')).not.toBeVisible()
+  await user.click(line)
+  expect(screen.getByText('C')).toBeVisible()
+  expect(names()[0]).not.toContain('Near the way')
+  expect(names()[1]).toContain('Near the way: E')
 })

@@ -1,6 +1,7 @@
 import { collection, limit, orderBy, query, where } from 'firebase/firestore'
 import {
   byWarningDanger,
+  isEmergencyWarning,
   warningDetails,
   warningHeadline,
   warningLines,
@@ -33,10 +34,6 @@ export const isFor = (alert: OfficialAlertItem, townId: string | undefined) =>
   alert.affectedMunicipalityIds.length === 0 ||
   (townId !== undefined && alert.affectedMunicipalityIds.includes(townId))
 
-/** The most dangerous first, then the newest, as citizens see them. */
-export const byDanger = (a: OfficialAlertItem, b: OfficialAlertItem) =>
-  byWarningDanger(a.hazardType, b.hazardType) || b.publishedAtMillis - a.publishedAtMillis
-
 /** What it is, and for which barangays when it is not for the whole town. */
 export const headlineOf = ({ hazardType, details }: OfficialAlertItem) =>
   warningHeadline(
@@ -55,6 +52,27 @@ export function factsOf({ details, overNote }: OfficialAlertItem): string[] {
 /** Said by the office, or only by the clock: with `overNote` it was the office. */
 export const isOver = ({ overNote, endsAtMillis }: OfficialAlertItem, now: number) =>
   overNote !== undefined || (endsAtMillis !== undefined && endsAtMillis <= now)
+
+/**
+ * The most dangerous first: "No classes" must not cover an order to leave whose time is up.
+ * Then what still runs, then the newest.
+ */
+export const byDanger = (now: number) => (a: OfficialAlertItem, b: OfficialAlertItem) =>
+  byWarningDanger(a.hazardType, b.hazardType) ||
+  Number(isOver(a, now)) - Number(isOver(b, now)) ||
+  b.publishedAtMillis - a.publishedAtMillis
+
+const DAY_MS = 86_400_000
+/** As long as on the phones of citizens. An office can forget to end one. */
+const EMERGENCY_STAYS_MS = 7 * DAY_MS
+
+/** Until the office says that it is over. A clock cannot know that, so its end time is not the end. */
+export const mayStillHold = (
+  { overNote, endsAtMillis = Infinity, hazardType }: OfficialAlertItem,
+  now: number,
+) =>
+  overNote === undefined &&
+  now < endsAtMillis + (isEmergencyWarning(hazardType) ? EMERGENCY_STAYS_MS : DAY_MS)
 
 function readStringArray(value: unknown): string[] {
   if (!Array.isArray(value)) return []
@@ -82,12 +100,18 @@ function mapOfficialAlert(id: string, data: Record<string, unknown>): OfficialAl
   }
 }
 
+/** Twelve towns send them. By count alone, an order to leave falls off under newer news. */
+const LOOK_BACK_MS = 30 * DAY_MS
+/** Nothing comes near this in a month. If it does, the page says that older ones are missing. */
+export const MOST_WARNINGS = 200
+
 const toQuery = () =>
   query(
     collection(db, 'alerts'),
     where('visibility', '==', 'public'),
+    where('publishedAt', '>=', Date.now() - LOOK_BACK_MS),
     orderBy('publishedAt', 'desc'),
-    limit(20),
+    limit(MOST_WARNINGS),
   )
 
 export function useOfficialAlerts() {

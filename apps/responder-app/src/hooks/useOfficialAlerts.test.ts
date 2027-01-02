@@ -67,13 +67,22 @@ describe('useOfficialAlerts', () => {
     expect(mockCollection).toHaveBeenCalledWith(mockDb, 'alerts')
     expect(mockWhere).toHaveBeenCalledWith('visibility', '==', 'public')
     expect(mockOrderBy).toHaveBeenCalledWith('publishedAt', 'desc')
-    expect(mockLimit).toHaveBeenCalledWith(20)
     expect(mockQuery).toHaveBeenCalledWith(
       { _tag: 'collection' },
       { _tag: 'where', args: ['visibility', '==', 'public'] },
+      // By time: 20 newer warnings of other towns pushed an order to leave off the phone.
+      { _tag: 'where', args: ['publishedAt', '>=', expect.any(Number)] },
       { _tag: 'orderBy', args: ['publishedAt', 'desc'] },
-      { _tag: 'limit', args: [20] },
+      { _tag: 'limit', args: [200] },
     )
+  })
+
+  it('reaches back further than an order to leave can hold', () => {
+    mockOnSnapshot.mockReturnValue(vi.fn())
+    renderHook(() => useOfficialAlerts())
+    const since = mockWhere.mock.calls.find(([field]) => field === 'publishedAt')?.[2] as number
+    const days = (Date.now() - since) / 86_400_000
+    expect(days).toBeGreaterThan(14)
   })
 
   it('maps Firestore alert documents into official alert items', async () => {

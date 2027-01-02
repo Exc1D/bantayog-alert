@@ -52,9 +52,12 @@ describe('subscribeAlerts', () => {
     expect(mockCollection).toHaveBeenCalledWith({}, 'alerts')
     expect(mockWhere).toHaveBeenCalledWith('visibility', '==', 'public')
     expect(mockOrderBy).toHaveBeenCalledWith('publishedAt', 'desc')
-    expect(mockLimit).toHaveBeenCalledWith(40)
+    // By time: newer warnings of other towns must not push an order to leave off the list.
+    expect(mockWhere).toHaveBeenCalledWith('publishedAt', '>=', expect.any(Number))
+    expect(mockLimit).toHaveBeenCalledWith(200)
     expect(mockQuery).toHaveBeenCalledWith(
       { _tag: 'collection' },
+      { _tag: 'whereVisibility' },
       { _tag: 'whereVisibility' },
       { _tag: 'orderBy' },
       { _tag: 'limit' },

@@ -35,7 +35,7 @@ export const townNumberSchema = z
   .object({ name: z.string().trim().min(1).max(MAX_NAME), phone: mdrrmoHotlineSchema })
   .strict()
 
-interface Kept {
+export interface Kept {
   id: string
   /** When the office last said so. */
   updatedAt: number
@@ -48,7 +48,7 @@ export type TownNumber = TownNumberInput & Kept
 const keptAt = z.object({ updatedAt: z.number() })
 
 /** One broken entry must not hide the others. */
-function entriesOf<T>(schema: z.ZodObject, value: unknown): (T & Kept)[] {
+export function entriesOf<T>(schema: z.ZodObject, value: unknown): (T & Kept)[] {
   if (typeof value !== 'object' || value === null) return []
   const known = schema.extend(keptAt.shape).loose()
   return Object.entries(value).flatMap(([id, entry]) => {

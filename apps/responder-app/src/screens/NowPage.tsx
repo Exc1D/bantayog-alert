@@ -27,6 +27,7 @@ import {
   headlineOf,
   isFor,
   isOver,
+  mayStillHold,
   useOfficialAlerts,
 } from '../hooks/useOfficialAlerts'
 import { useTownNow } from '../hooks/useTownNow'
@@ -70,12 +71,12 @@ function NoJob({ uid }: { uid: string }) {
         isEnding={isEnding}
         onTurnOn={turnOn}
       />
+      <WorstWarning />
       {/* Nobody jokes while somebody may be in danger. */}
       {sos.length === 0 && <Home known={{ me, isKnown, line, reach, isEnding }} uid={uid} />}
       <ButtonLink start look="call" icon={Phone} href={`tel:${office.phone}`}>
         {t('Call {office}', { office: translated(office.name) })}
       </ButtonLink>
-      <WorstWarning />
       <Button start icon={Eye} onClick={() => void navigate('/report')}>
         {t('I see an emergency')}
       </Button>
@@ -289,18 +290,13 @@ const PAUSES: [Words, Duty][] = [
   ['Sick or hurt', 'unavailable'],
 ]
 
-const DAY_MS = 86_400_000
-
 function WorstWarning() {
   const { alerts } = useOfficialAlerts()
   const now = useNow()
   const townId = useTownNow()
-  const recent = alerts.filter(
-    (alert) => now - alert.publishedAtMillis <= DAY_MS && !isOver(alert, now),
-  )
-  const here = recent.filter((alert) => isFor(alert, townId))
-  // "No classes" must not cover an order to leave.
-  const [worst, ...more] = (here.length > 0 ? here : recent).sort(byDanger)
+  const known = alerts.filter((alert) => mayStillHold(alert, now))
+  const here = known.filter((alert) => isFor(alert, townId))
+  const [worst, ...more] = (here.length > 0 ? here : known).sort(byDanger(now))
   if (!worst) return null
   return (
     <Link to="/alerts">
@@ -310,19 +306,22 @@ function WorstWarning() {
           <strong>{headlineOf(worst)}</strong>
         </p>
         <p className={styles.towns}>{townsText(worst.affectedMunicipalityIds)}</p>
-        {factsOf(worst).map((fact) => (
-          <p key={fact}>
-            <strong>{fact}</strong>
-          </p>
-        ))}
-        <p className={styles.text}>{worst.message}</p>
         {more.length > 0 && (
-          <p>
+          <p className={styles.towns}>
             <strong>
               {more.length === 1 ? t('1 more warning') : t('{n} more warnings', { n: more.length })}
             </strong>
           </p>
         )}
+        {factsOf(worst).map((fact) => (
+          <p key={fact}>
+            <strong>{fact}</strong>
+          </p>
+        ))}
+        {isOver(worst, now) && (
+          <p>{t('Its end time has passed. The office has not said that it is over.')}</p>
+        )}
+        <p className={`${styles.text ?? ''} ${styles.short ?? ''}`}>{worst.message}</p>
       </Notice>
     </Link>
   )

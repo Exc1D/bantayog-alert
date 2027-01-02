@@ -3,7 +3,9 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { collection, limit, orderBy, query, where } from 'firebase/firestore'
 import { Download, List, Map as MapIcon, PhoneIncoming } from 'lucide-react'
 import { db } from '../../app/firebase'
+import { useClosedRoads } from '../../data/useClosedRoads'
 import { useLive } from '../../data/LiveData'
+import { useMyTowns } from '../../data/useMyTowns'
 import { useLiveQuery } from '../../data/useLiveQuery'
 import { useLook, useNames } from '../../data/useLook'
 import { useNow } from '../../data/useNow'
@@ -249,11 +251,14 @@ function OverviewMap({ townId, selectedId }: { townId: string | undefined; selec
     name: responder(uid)?.name ?? 'Responder',
     going: going.has(uid),
   }))
+  const myTowns = useMyTowns()
+  const roads = useClosedRoads(townId ? [townId] : myTowns)
   return (
     <MapGuard>
       <IncidentMap
         pins={pins}
         people={people}
+        roads={roads}
         selectedId={selectedId}
         townId={townId}
         onPick={(id) => void navigate(`/incidents/${id}`)}
