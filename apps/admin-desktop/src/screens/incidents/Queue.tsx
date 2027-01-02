@@ -15,6 +15,8 @@ interface QueueRow extends What {
   note?: string | undefined
   problem?: string | null
   unread?: boolean
+  /** What they say about it now. */
+  says?: ReactNode
   /** What a citizen wrote, in their words. */
   words?: ReactNode
   /** A team there can be watched now. */
@@ -109,6 +111,7 @@ export function QueueItem({ row, selected }: { row: QueueRow; selected: boolean 
           ) : (
             row.note && <span className="mt-0.5 block text-[14px] text-info">{row.note}</span>
           )}
+          {row.says && <span className="mt-0.5 block">{row.says}</span>}
           {row.words && <span className="mt-0.5 block text-[14px]">{row.words}</span>}
           {row.hasCamera && (
             <span className="mt-0.5 flex items-center gap-1.5 text-[14px] font-semibold text-info">

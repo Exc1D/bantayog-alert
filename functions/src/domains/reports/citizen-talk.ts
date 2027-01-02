@@ -12,6 +12,8 @@ import {
   CITIZEN_ASKS,
   MAX_TALK_WORDS,
   MAX_UNREAD,
+  isTapped,
+  openQuestion,
   READY_TALK,
   talkOf,
   unreadOf,
@@ -29,7 +31,7 @@ import { bantayogErrorToHttps } from '../shared/https-error.js'
 import { writeReportEvent } from './report-event.js'
 import { reportIdFor } from './report-secret.js'
 import { reportInTown } from './town-report.js'
-import { withoutWaiting, withWords } from './waiting.js'
+import { stillGoingFrom, withoutWaiting, withWords } from './waiting.js'
 
 /**
  * The words stand in `report_private`, which only the town and the province can
@@ -242,6 +244,27 @@ async function readTheirs(tx: Transaction, db: Firestore, reportId: string) {
   return { known, shownRef: at('reports', shownId), shown: shown ?? own }
 }
 
+/** What the incident shows from now on. */
+function newsFor(
+  shown: DocumentData,
+  {
+    reportId,
+    message,
+    asked,
+  }: { reportId: string; message: TalkMessage; asked?: TalkMessage | undefined },
+): DocumentData {
+  const { at, isSolved } = message
+  const is = asked?.ready === 'still' ? stillGoingFrom(message.words) : undefined
+  const counted = is === undefined ? {} : { [`stillGoing.${reportId}`]: { is, at } }
+  // Eighty people were asked at once. Their one tap is counted, and nobody has to read it.
+  if (asked?.toAll && isTapped(message)) return counted
+  // Good news waits for nobody, and ends the waiting.
+  const citizen = isSolved
+    ? withoutWaiting(reportId, shown)
+    : withWords(shown, { reportId, at, isSolved })
+  return { ...counted, citizen }
+}
+
 export async function writeToOfficeCore(
   db: Firestore,
   { publicRef, secret, id, words: said, isSolved, now }: CitizenWords & { now: number },
@@ -264,11 +287,8 @@ export async function writeToOfficeCore(
     tx.update(db.collection('report_private').doc(reportId), {
       talk: withMessage(known, message),
     })
-    // Good news waits for nobody, and ends the waiting.
-    const citizen = isSolved
-      ? withoutWaiting(reportId, shown)
-      : withWords(shown, { reportId, at, isSolved })
-    tx.update(shownRef, { citizen })
+    const news = newsFor(shown, { reportId, message, asked: openQuestion(talk) })
+    if (Object.keys(news).length > 0) tx.update(shownRef, news)
     return { at }
   })
 }

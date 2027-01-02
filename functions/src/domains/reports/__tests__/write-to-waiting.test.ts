@@ -86,6 +86,14 @@ it('reaches everybody who has no team, and nobody else', async () => {
   expect((await db.doc('report_lookup/ref-waits').get()).data()).toHaveProperty('officeWroteAt')
 })
 
+it('asks everybody if it still happens, in a way that one tap answers', async () => {
+  await Promise.all([report('fire', { reportType: 'fire' }), report('flood')])
+  expect(await write({ ready: 'still' })).toMatchObject({ people: 2 })
+  expect(talkOf((await known('fire')).talk)).toMatchObject([
+    { ready: 'still', kind: 'yes_no', toAll: true },
+  ])
+})
+
 it('does not count as having read what somebody wrote', async () => {
   const cry = { id: 'c', from: 'citizen', words: 'She cannot breathe', kind: 'words' }
   await report('waits', {}, { talk: [{ ...cry, at: START - 5000 }] })

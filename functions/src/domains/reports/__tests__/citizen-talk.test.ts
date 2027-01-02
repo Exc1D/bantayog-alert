@@ -69,6 +69,27 @@ describe('the office and the person who reported', () => {
     expect(await talk()).toHaveLength(2)
   })
 
+  it('count what people tap on a question to everybody, without a word to read', async () => {
+    const toAll = { id: 'all', from: 'office', at: START, kind: 'yes_no', ready: 'still' }
+    await db.doc('report_private/r1').update({
+      talk: [{ ...toAll, words: 'Is it still happening?', toAll: true }],
+    })
+    await citizen('No')
+    expect(await report()).not.toHaveProperty('citizen')
+    expect(await report()).toMatchObject({ stillGoing: { r1: { is: false } } })
+    // Whatever they write after it has to be read.
+    await citizen('The water came back')
+    expect((await report())?.citizen).toMatchObject({ waits: true, from: ['r1'] })
+  })
+
+  it('remember what one person says to the same question, and the office reads it', async () => {
+    await office({ ready: 'still' })
+    await citizen('Yes')
+    expect(await report()).toMatchObject({
+      ...{ stillGoing: { r1: { is: true } }, citizen: { waits: true } },
+    })
+  })
+
   it('stop waiting after a call too, and the history says who called', async () => {
     await citizen('The water is rising')
     await db.recursiveDelete(db.collection('report_events'))

@@ -30,8 +30,14 @@ export const CITIZEN_ASKS = {
 
 export type CitizenAsk = keyof typeof CITIZEN_ASKS
 
+/** One tap on the phone of the citizen. It says nothing without the question. */
+const TAPPED: readonly string[] = ['Yes', 'No', "I don't know"]
+export const isTapped = ({ from, words }: Pick<TalkMessage, 'from' | 'words'>) =>
+  from === 'citizen' && TAPPED.includes(words)
+
 /** For everybody who still waits for a team. Nothing here promises that one is coming. */
 export const WORDS_TO_ALL = {
+  still: CITIZEN_ASKS.still,
   listed: {
     kind: 'tell',
     en: 'Many people need help right now. We have your report. Keep your phone near you.',
@@ -135,22 +141,35 @@ function toMessage(value: unknown): TalkMessage[] {
 export const talkOf = (value: unknown): TalkMessage[] =>
   Array.isArray(value) ? value.flatMap(toMessage).sort((a, b) => a.at - b.at) : []
 
-/** The question that still waits for the citizen, if there is one. */
-export function openQuestion(talk: TalkMessage[]): TalkMessage | undefined {
-  const last = talk.filter(({ kind, from }) => from === 'citizen' || kind !== 'tell').pop()
-  return last?.from === 'office' ? last : undefined
+const needsAnswer = ({ kind, from }: TalkMessage) => from === 'citizen' || kind !== 'tell'
+
+/**
+ * What was written to this one person. A message to everybody is no answer to them, and one
+ * tap on a question to everybody is nothing that somebody has to read: it is counted.
+ */
+function between(talk: TalkMessage[]): TalkMessage[] {
+  let isAskedToAll = false
+  return talk.filter((message) => {
+    const isCounted = isAskedToAll && isTapped(message)
+    if (needsAnswer(message)) isAskedToAll = message.toAll === true
+    return message.toAll !== true && !isCounted
+  })
 }
 
-/** What was written to this one person. A message to everybody is no answer to them. */
-const between = (talk: TalkMessage[]) => talk.filter(({ toAll }) => toAll !== true)
+/** The question that still waits for the citizen, if there is one. */
+export function openQuestion(talk: TalkMessage[]): TalkMessage | undefined {
+  const last = talk.filter(needsAnswer).pop()
+  if (last?.from === 'office') return last
+  // A question to everybody came on top of one to them, and that one is still open.
+  const own = between(talk).filter(needsAnswer).pop()
+  return own?.from === 'office' ? own : undefined
+}
 
 /** What the office has not read: a word from the office means that it read what stood there. */
 export function unreadOf(talk: TalkMessage[], officeSeenAt = 0): TalkMessage[] {
-  const wroteAt =
-    between(talk)
-      .filter(({ from }) => from === 'office')
-      .pop()?.at ?? 0
-  return talk.filter(({ from, at }) => from === 'citizen' && at > Math.max(wroteAt, officeSeenAt))
+  const own = between(talk)
+  const wroteAt = own.filter(({ from }) => from === 'office').pop()?.at ?? 0
+  return own.filter(({ from, at }) => from === 'citizen' && at > Math.max(wroteAt, officeSeenAt))
 }
 
 const isCitizen = ({ from }: TalkMessage) => from === 'citizen'

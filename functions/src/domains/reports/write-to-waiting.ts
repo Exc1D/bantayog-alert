@@ -175,10 +175,10 @@ async function tell(
 function toMessage(say: NonNullable<Deps['say']>, { idempotencyKey: id, actor, now }: Deps) {
   return {
     ...{ id, from: 'office' as const, at: now.toMillis(), office: officeName(actor.claims) },
-    ...{ kind: 'tell' as const, toAll: true as const },
+    toAll: true as const,
     ...('ready' in say
-      ? { ready: say.ready, words: WORDS_TO_ALL[say.ready].en }
-      : { words: say.words }),
+      ? { ready: say.ready, words: WORDS_TO_ALL[say.ready].en, kind: WORDS_TO_ALL[say.ready].kind }
+      : { words: say.words, kind: 'tell' as const }),
   }
 }
 

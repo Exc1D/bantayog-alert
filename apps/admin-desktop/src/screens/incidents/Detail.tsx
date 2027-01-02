@@ -48,6 +48,7 @@ import { Joined } from './Joined'
 import { NextStep } from './NextStep'
 import { PlaceDoubt } from './PlaceDoubt'
 import { Reporter } from './Reporter'
+import { StillGoingBox } from './StillGoing'
 import { Teams } from './Teams'
 
 const STEPS = ['Reported', 'Checked', 'Team sent', 'At the scene', 'Finished']
@@ -368,6 +369,7 @@ export function Detail({ id }: { id: string }) {
         <GoingLine teams={teams} />
       </div>
       <UnreadTalk incident={incident} ask={ask} />
+      <StillGoingBox incident={incident} teams={teams} onClose={ask('close')} />
       {incident.partial && (
         <p role="status" className="rounded-xl border border-warn/50 bg-warn/10 px-4 py-3">
           <strong className="text-warn">Getting the details…</strong> We do not know yet if people

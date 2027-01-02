@@ -579,6 +579,43 @@ describe('everybody who waits', () => {
     expect(await button('Send to 0 people')).toBeDisabled()
   })
 
+  it('is asked if it still happens, and the office sees only what is over with one press', async () => {
+    const at = Date.now() - 5 * 60_000
+    const [first, second, third] = three
+    const answered = [
+      { ...first, status: 'verified', stillGoing: { yes: 0, no: 1, at } },
+      { ...second, stillGoing: { yes: 1, no: 0, at } },
+      third,
+    ] as typeof three
+    data.live = live(TOWN, { incidents: answered })
+    call.mockResolvedValue(counted)
+    const { user } = open('/incidents')
+    const cards = () => screen.getAllByRole('link', { name: /Lag-on/ }).length
+    await button('Over, they say: 1')
+    expect(cards()).toBe(3)
+    await user.click(await button('Over, they say: 1'))
+    expect(cards()).toBe(1)
+    expect(screen.getByText('They say it is over, 5 min ago')).toBeVisible()
+    await user.click(await button('Still happening: 1'))
+    expect(screen.getByText('They say it still happens, 5 min ago')).toBeVisible()
+    await user.click(await button('Still happening: 1'))
+    expect(cards()).toBe(3)
+
+    await user.click(await button('Write to all waiting'))
+    await user.click(screen.getByLabelText('Is it still happening?'))
+    expect(screen.getByText(/They answer with one press/)).toBeVisible()
+    await user.click(await button('Send to 4 people'))
+    expect(sent('writeToWaiting').at(-1)).toMatchObject({ say: { ready: 'still' } })
+  })
+
+  it('can be closed from its page when they say that it is over', async () => {
+    const over = { stillGoing: { yes: 0, no: 1, at: Date.now() } }
+    data.live = live(TOWN, { incidents: [incident({ status: 'verified', ...over })] })
+    const { user } = open('/incidents/i1')
+    await user.click(await button('Close it'))
+    expect(await screen.findByRole('dialog')).toBeVisible()
+  })
+
   it('is no button while there are only a few, or somebody is on the way', async () => {
     data.live = live(TOWN, { incidents: three, teams: [team({ incidentId: 'i1' })] })
     open('/incidents')

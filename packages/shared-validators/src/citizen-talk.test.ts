@@ -36,6 +36,20 @@ describe('what the office and the citizen wrote', () => {
     expect(saidDanger(talkOf([{ ...ask, ready: 'hurt' }, answer, toAll]))).toBe(true)
   })
 
+  it('counts one tap on a question to everybody, and leaves it out of what is unread', () => {
+    const still = { ...ask, id: 'all', at: 5, toAll: true, ready: 'still' }
+    const yes = { ...answer, id: 'yes', at: 6 }
+    const hurt = { ...ask, ready: 'hurt' }
+    expect(openQuestion(talkOf([still]))?.ready).toBe('still')
+    expect(unreadOf(talkOf([still, yes]))).toEqual([])
+    // Their own words have to be read, whatever was asked.
+    expect(unreadOf(talkOf([still, { ...yes, words: 'The water is at the roof' }]))).toHaveLength(1)
+    // "Yes, it still happens" does not say that somebody is hurt, and that question stays open.
+    expect(saidDanger(talkOf([hurt, still, yes]))).toBe(false)
+    expect(openQuestion(talkOf([hurt, still, yes]))?.ready).toBe('hurt')
+    expect(saidDanger(talkOf([hurt, still, yes, { ...yes, id: 'z', at: 7 }]))).toBe(true)
+  })
+
   it('knows that somebody is in danger until the office writes again', () => {
     const hurt = { ...ask, ready: 'hurt' }
     const later = { ...answer, id: 'd', words: 'He is bleeding', at: 4 }

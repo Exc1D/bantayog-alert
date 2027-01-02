@@ -58,6 +58,12 @@ function ChooseWords({ say, onChange }: { say: SayToAll; onChange: (say: SayToAl
           </label>
         ))}
       </fieldset>
+      {chosen === 'still' && (
+        <p className="font-semibold">
+          They answer with one press. You see it on each incident, and above the list how many are
+          over.
+        </p>
+      )}
       <TextArea
         label="Or write it yourself, in the words they use"
         rows={2}

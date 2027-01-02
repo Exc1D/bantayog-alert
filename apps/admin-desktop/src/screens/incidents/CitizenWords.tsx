@@ -1,4 +1,4 @@
-import type { TalkMessage } from '@bantayog/shared-validators'
+import { isTapped, type TalkMessage } from '@bantayog/shared-validators'
 import { useTalk } from '../../data/useTalk'
 import type { Incident } from '../../lib/incidents'
 import { count } from '../../lib/words'
@@ -65,9 +65,8 @@ export function UnreadWords({ incident }: { incident: Written }) {
 const LAST_SAID = 3
 
 /** These say nothing without the question. One word of their own can be the worst: "Drowning!" */
-const TAPPED = ['Yes', 'No', "I don't know"]
-const isOwnWords = ({ from, words, isSolved }: TalkMessage) =>
-  from === 'citizen' && isSolved === undefined && !TAPPED.includes(words)
+const isOwnWords = (message: TalkMessage) =>
+  message.from === 'citizen' && message.isSolved === undefined && !isTapped(message)
 
 function SaidBy({ id, townId, onUse }: OfOne & { onUse?: ((words: string) => void) | undefined }) {
   const { messages = [], unread = [] } = useTalk({ id, townId }) ?? {}

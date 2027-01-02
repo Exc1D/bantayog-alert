@@ -49,7 +49,7 @@ import {
 } from './joined-reports.js'
 import { writeReportEvent } from './report-event.js'
 import { reportedAt } from './report-time.js'
-import { waitingTogether } from './waiting.js'
+import { stillGoingTogether, waitingTogether } from './waiting.js'
 
 const STATUSES_WITH_A_TEAM = new Set(['assigned', 'acknowledged', 'en_route', 'on_scene'])
 
@@ -293,6 +293,7 @@ export async function mergeDuplicatesCore(
           more: {
             ...buildPrimaryMergeReportUpdate(primaryReportId, reportRows),
             ...waitingTogether(known.map(({ report }) => report)),
+            ...stillGoingTogether(known.map(({ report }) => report)),
             updatedAt: Timestamp.now(),
           },
           moreOps: { ...placeEventId, updatedAt: Timestamp.now() },
