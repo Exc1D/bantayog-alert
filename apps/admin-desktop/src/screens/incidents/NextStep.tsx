@@ -515,9 +515,15 @@ interface StepProps {
 }
 
 /** The people of a town can all be out at once. Then somebody above has to know it. */
-const askProvinceWays = (level: string, incident: Incident, ask: Ask): Other[] =>
-  level === 'town' && !incident.provinceAsk
-    ? [{ label: 'Ask the province', Icon: Landmark, onClick: ask('province') }]
+const askProvinceWays = (level: string, incident: Incident, ask: Ask, check = false): Other[] =>
+  level === 'town' && !incident.provinceAsks
+    ? [
+        {
+          label: check ? 'It is real. Ask the province' : 'Ask the province',
+          Icon: Landmark,
+          onClick: ask('province'),
+        },
+      ]
     : []
 
 const askAgencyWay = (ask: StepProps['ask'], check = false): Other => ({
@@ -549,6 +555,7 @@ function CheckOrSend({ incident, teams, look, ask, sending }: StepProps & { send
         check
           ? [
               askAgencyWay(ask, true),
+              ...askProvinceWays(scope.level, incident, ask, true),
               confirm,
               { label: 'Same as another', Icon: Copy, onClick: ask('join') },
               { label: 'Not real', Icon: XCircle, onClick: ask('notReal') },

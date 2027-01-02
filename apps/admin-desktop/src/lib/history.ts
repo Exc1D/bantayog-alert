@@ -101,6 +101,7 @@ const LINES: Record<string, Words> = {
   province_ask_withdrawn: ({ who }) => `${who} took the question to the province back`,
   province_helps: ({ who }) => `The province is helping (${who})`,
   province_cannot: ({ who }) => `The province has nobody to send (${who})`,
+  province_stood_down: ({ who }) => `${who} told the people of the province to stop`,
   citizen_wrote: () => 'The citizen wrote',
   sos: ({ team }) => `${team} pressed SOS`,
   sos_seen: ({ who, team }) => `${who} opened the SOS of ${team}`,

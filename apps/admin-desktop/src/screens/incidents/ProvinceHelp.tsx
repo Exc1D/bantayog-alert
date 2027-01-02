@@ -1,13 +1,16 @@
 import { useState, type ReactNode } from 'react'
 import { PROVINCE_NEEDS, type ProvinceAsk, type ProvinceNeed } from '@bantayog/shared-validators'
-import { answerTown, askProvince } from '../../data/actions'
+import { answerTown, askProvince, confirmReal, noProvinceHelp } from '../../data/actions'
 import { useLive } from '../../data/LiveData'
 import { useNow } from '../../data/useNow'
 import { stageOf, type Incident, type Team } from '../../lib/incidents'
-import { unansweredAsk } from '../../lib/troubles'
+import { isProvinceSilent } from '../../lib/troubles'
+import type { TownAnswer } from '../../services/callables'
 import { ago, provinceNo } from '../../lib/words'
 import { useAction } from '../../ui/Notices'
 import { Button, Dialog, DialogButtons, Tick } from '../../ui/ui'
+import { useWindow } from '../../ui/useWindow'
+import { isUnchecked, overForAgencies as overForProvince } from './dialogs'
 
 interface About {
   incident: Incident
@@ -32,14 +35,18 @@ export function AskProvinceDialog({
   onClose: () => void
 }) {
   const [need, setNeed] = useState<ProvinceNeed | null>(null)
-  const [busy, run] = useAction()
+  const { act, busy, isOver } = useWindow(onClose, overForProvince(incident))
+  if (isOver) return null
+  const open = (incident.provinceAsks ?? []).filter((ask) => stateOf(ask) !== 'cannot')
+  const left = NEEDS.filter((one) => !open.some((ask) => ask.need === one))
+  const isNew = isUnchecked(incident)
   return (
     <Dialog title="What do you need from the province?" onClose={onClose}>
       <p className="mb-3 text-soft">
         It rings at their desk, and you see here if they help. You stay in charge of this incident.
       </p>
       <div role="radiogroup" aria-label="What you need" className="space-y-2">
-        {NEEDS.map((one) => (
+        {left.map((one) => (
           <label
             key={one}
             htmlFor={`need-${one}`}
@@ -65,32 +72,36 @@ export function AskProvinceDialog({
           busy={busy}
           disabled={need === null}
           onClick={() => {
-            void run(() => askProvince(incident.id, need), 'The province is asked.').then((ok) => {
-              if (ok) onClose()
-            })
+            if (!need) return
+            void act(async () => {
+              await confirmReal(incident)
+              await askProvince(incident.id, need)
+            }, 'The province is asked.')
           }}
         >
-          Ask the province
+          {isNew ? 'It is real. Ask the province' : 'Ask the province'}
         </Button>
       </DialogButtons>
     </Dialog>
   )
 }
 
-function Box({
+type Look = 'plain' | 'warn'
+
+function Row({
   title,
   hint,
-  isWarning = false,
+  look = 'plain',
   children,
 }: {
   title: string
   hint: string
-  isWarning?: boolean
+  look?: Look
   children: ReactNode
 }) {
+  const isWarning = look === 'warn'
   return (
-    <section
-      aria-label="Help from the province"
+    <li
       className={`rounded-xl border px-4 py-3 ${isWarning ? 'border-warn bg-warn/10' : 'border-line bg-panel'}`}
     >
       <p role="status" className={`text-[17px] font-bold ${isWarning ? 'text-warn' : ''}`}>
@@ -98,49 +109,59 @@ function Box({
       </p>
       <p className="mt-0.5 text-[15px] text-soft">{hint}</p>
       <div className="mt-3 flex flex-wrap gap-2">{children}</div>
-    </section>
+    </li>
   )
 }
 
-interface BoxProps {
+type State = 'waiting' | 'helps' | 'cannot' | 'over'
+const stateOf = ({ answer, withdrawnAt }: ProvinceAsk): State =>
+  withdrawnAt ? 'over' : (answer ?? 'waiting')
+
+interface RowProps {
   incident: Incident
   ask: ProvinceAsk
-  isWaiting: boolean
 }
 
-function ForProvince({ incident: { id, town }, ask, isWaiting }: BoxProps) {
+function ForProvince({ incident: { id, town }, ask }: RowProps) {
   const [busy, run] = useAction()
   const now = useNow(60_000)
-  const say = (answer: 'helps' | 'cannot', done: string) => () => {
+  const say = (answer: TownAnswer, done: string) => () => {
     void run(() => answerTown(id, answer, ask.at), done)
   }
-  // Whoever was sent after the question is an answer too.
-  const state = isWaiting ? 'waiting' : (ask.answer ?? 'helps')
+  const state = stateOf(ask)
   const needs = PROVINCE_NEEDS[ask.need]
-  const title = {
-    waiting: `${town} asks for ${needs}`,
-    helps: `You are helping ${town}`,
-    cannot: `You told ${town} that you cannot help`,
+  const asked = `Asked ${ago(ask.at, now)}.`
+  const { title, hint } = {
+    waiting: {
+      title: `${town} asks for ${needs}`,
+      hint: `${asked} Call them, or send somebody below. Then say here what you do.`,
+    },
+    helps: {
+      title: `You are helping ${town}: ${needs}`,
+      hint: `${asked} Tell them here if it cannot come after all.`,
+    },
+    cannot: {
+      title: `You told ${town} that you cannot send ${needs}`,
+      hint: `${asked} You can still change your answer.`,
+    },
+    over: {
+      title: `${town} does not need ${needs} any more`,
+      hint: 'You had said that you are helping. Tell whoever is going to stop.',
+    },
   }[state]
-  const next = isWaiting
-    ? 'Call them, or send somebody below.'
-    : 'You can still change your answer.'
+  const isOpen = state === 'waiting' || state === 'over'
   return (
-    <Box
-      title={title}
-      hint={`${isWaiting ? 'Asked' : `They asked for ${needs},`} ${ago(ask.at, now)}. ${next}`}
-      isWarning={isWaiting}
-    >
-      {state !== 'helps' && (
+    <Row title={title} hint={hint} look={isOpen ? 'warn' : 'plain'}>
+      {(state === 'waiting' || state === 'cannot') && (
         <Button
-          look={isWaiting ? 'act' : 'plain'}
+          look={state === 'waiting' ? 'act' : 'plain'}
           busy={busy}
           onClick={say('helps', `${town} sees that you are helping.`)}
         >
           We are helping
         </Button>
       )}
-      {state !== 'cannot' && (
+      {(state === 'waiting' || state === 'helps') && (
         <Button
           busy={busy}
           onClick={say('cannot', `${town} sees that they have to look elsewhere.`)}
@@ -148,53 +169,75 @@ function ForProvince({ incident: { id, town }, ask, isWaiting }: BoxProps) {
           We cannot help
         </Button>
       )}
-    </Box>
+      {state === 'over' && (
+        <Button busy={busy} onClick={say('seen', 'Noted.')}>
+          They were told to stop
+        </Button>
+      )}
+    </Row>
   )
 }
 
-function ForTown({ incident: { id }, ask, isWaiting, onAsk }: BoxProps & { onAsk: () => void }) {
+function ForTown({ incident: { id }, ask }: RowProps) {
   const [busy, run] = useAction()
   const now = useNow(60_000)
-  const isNo = ask.answer === 'cannot'
-  const asked = `You asked for ${PROVINCE_NEEDS[ask.need]}, ${ago(ask.at, now)}.`
-  const title = isNo
-    ? provinceNo(ask.need)
-    : isWaiting
-      ? 'Waiting for the province to answer'
-      : 'The province is helping'
-  const next = isNo
-    ? 'Ask an agency, or a town next to you.'
-    : isWaiting
-      ? 'Call them too if somebody is in danger.'
-      : 'They call you, or send somebody from here.'
+  const needs = labelOf(ask.need)
+  const state = isProvinceSilent(ask, now) ? 'silent' : stateOf(ask)
+  if (state === 'over') return null
+  const { title, next } = {
+    waiting: {
+      title: `${needs}: waiting for the province`,
+      next: 'Call them too if somebody is in danger.',
+    },
+    silent: {
+      title: `${needs}: the province has not answered`,
+      next: 'Call them, or look elsewhere too.',
+    },
+    helps: {
+      title: `${needs}: the province is helping`,
+      next: 'They call you, or send somebody from here.',
+    },
+    cannot: { title: provinceNo(ask.need), next: 'Ask an agency, or a town next to you.' },
+  }[state]
+  const done = {
+    waiting: 'Taken back.',
+    silent: 'Taken back.',
+    helps: 'The province is told to stop it.',
+    cannot: 'Noted.',
+  }[state]
   return (
-    <Box title={title} hint={`${asked} ${next}`} isWarning={isNo}>
-      <Button onClick={onAsk}>Ask for something else</Button>
+    <Row
+      title={title}
+      hint={`Asked ${ago(ask.at, now)}. ${next}`}
+      look={state === 'cannot' || state === 'silent' ? 'warn' : 'plain'}
+    >
       <Button
         busy={busy}
         onClick={() => {
-          void run(
-            () => askProvince(id, null),
-            isNo ? 'Noted.' : 'The province sees that you do not need it any more.',
-          )
+          void run(() => noProvinceHelp(id, ask.at), done)
         }}
       >
-        {isNo ? 'Got it' : 'We do not need it any more'}
+        {state === 'cannot' ? 'Got it' : 'We do not need it any more'}
       </Button>
-    </Box>
+    </Row>
   )
 }
 
-/** Both offices see the same question and the same answer, so nobody waits for nothing. */
+/** Both offices see the same questions and the same answers, so nobody waits for nothing. */
 export function ProvinceHelp({ incident, teams, onAsk }: About & { onAsk: () => void }) {
-  const { scope } = useLive()
-  const { provinceAsk: ask } = incident
-  if (!ask || !isGoingOn({ incident, teams })) return null
-  const isWaiting = unansweredAsk(incident, teams) !== undefined
-  const props = { incident, ask, isWaiting }
-  return scope.level === 'province' ? (
-    <ForProvince {...props} />
-  ) : (
-    <ForTown {...props} onAsk={onAsk} />
+  const isProvince = useLive().scope.level === 'province'
+  const asks = incident.provinceAsks ?? []
+  const shown = isProvince ? asks : asks.filter((ask) => stateOf(ask) !== 'over')
+  if (shown.length === 0 || !isGoingOn({ incident, teams })) return null
+  const For = isProvince ? ForProvince : ForTown
+  return (
+    <section aria-label="Help from the province" className="space-y-2">
+      <ul className="space-y-2">
+        {shown.map((ask) => (
+          <For key={ask.at} incident={incident} ask={ask} />
+        ))}
+      </ul>
+      {!isProvince && <Button onClick={onAsk}>Ask the province for one more thing</Button>}
+    </section>
   )
 }

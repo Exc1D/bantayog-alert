@@ -11,7 +11,7 @@ import {
   type Team,
 } from './incidents'
 import { TOWNS } from './scope'
-import { isForLevel, isSos, lookAt, type Around, type Look, type Watch } from './troubles'
+import { isForLevel, lookAt, turnOf, type Around, type Look, type Watch } from './troubles'
 
 export interface Town {
   id: string
@@ -40,8 +40,7 @@ function columnOf(look: Look, { teams, requests }: Around, now: number): Count |
   return requests.some((request) => requestState(request, now) === 'pending') ? 'waiting' : 'send'
 }
 
-const rankOf = (look: Look) =>
-  isSos(look) ? 2 : look.troubles.some(({ kind }) => kind === 'town_asks') ? 1 : 0
+const turnOfTown = ({ stuck: [first] }: Town) => (first ? turnOf(first.look.troubles) : 0)
 
 export const openWork = (town: Town) => town.check + town.send + town.waiting + town.working
 
@@ -84,10 +83,11 @@ export function toTowns(
       }
     }
     // Someone of ours in danger is the first thing the province must see, then what the town asks.
-    town.stuck.sort((a, b) => rankOf(b.look) - rankOf(a.look))
+    town.stuck.sort((a, b) => turnOf(b.look.troubles) - turnOf(a.look.troubles))
     return town
   }).sort(
     (a, b) =>
+      turnOfTown(b) - turnOfTown(a) ||
       b.stuck.length - a.stuck.length ||
       b.risk - a.risk ||
       openWork(b) - openWork(a) ||

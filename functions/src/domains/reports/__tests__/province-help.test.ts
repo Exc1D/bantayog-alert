@@ -13,7 +13,7 @@ const at = (ms: number) => ({
   reportId: 'r1',
 })
 const asked = async () =>
-  (await db.doc('reports/r1').get()).data()?.provinceAsk as ProvinceAsk | undefined
+  (await db.doc('reports/r1').get()).data()?.provinceAsks as ProvinceAsk[] | undefined
 const events = async () =>
   (await db.collection('report_events').orderBy('at').get()).docs.map(
     (one) => one.get('eventType') as string,
@@ -24,30 +24,45 @@ beforeEach(async () => {
   await db.doc('reports/r1').set({ municipalityId: 'daet', status: 'verified' })
 })
 
-it('is asked, answered, and asked again for something else', async () => {
+it('keeps a promise when something else is asked and refused', async () => {
   await askProvinceCore(db, { ...at(1000), need: 'boat', actor: town })
-  expect(await asked()).toEqual({ need: 'boat', at: 1000 })
-  await answerTownCore(db, { ...at(2000), answer: 'cannot', askedAt: 1000, actor: province })
-  expect(await asked()).toEqual({ need: 'boat', at: 1000, answer: 'cannot', answeredAt: 2000 })
-  await askProvinceCore(db, { ...at(3000), need: 'people', actor: town })
-  expect(await asked()).toEqual({ need: 'people', at: 3000 })
-  await askProvinceCore(db, { ...at(4000), need: null, actor: town })
-  expect(await asked()).toBeUndefined()
+  await answerTownCore(db, { ...at(2000), answer: 'helps', askedAt: 1000, actor: province })
+  await askProvinceCore(db, { ...at(3000), need: 'ambulance', actor: town })
+  await answerTownCore(db, { ...at(4000), answer: 'cannot', askedAt: 3000, actor: province })
+  const boat = { need: 'boat', at: 1000, answer: 'helps', answeredAt: 2000 }
+  expect(await asked()).toEqual([
+    boat,
+    { need: 'ambulance', at: 3000, answer: 'cannot', answeredAt: 4000 },
+  ])
+  // A second try takes the place of the "no". The same that is open already is asked once.
+  await askProvinceCore(db, { ...at(5000), need: 'ambulance', actor: town })
+  await askProvinceCore(db, { ...at(6000), need: 'boat', actor: town })
+  expect(await asked()).toEqual([boat, { need: 'ambulance', at: 5000 }])
   expect(await events()).toEqual([
+    ...['province_asked', 'province_helps', 'province_asked', 'province_cannot'],
     'province_asked',
-    'province_cannot',
-    'province_asked',
-    'province_ask_withdrawn',
   ])
 })
 
-it('never answers a question that the town has changed', async () => {
+it('tells the province to stop what it had promised, and waits until they know', async () => {
   await askProvinceCore(db, { ...at(1000), need: 'boat', actor: town })
-  await askProvinceCore(db, { ...at(2000), need: 'ambulance', actor: town })
+  await answerTownCore(db, { ...at(2000), answer: 'helps', askedAt: 1000, actor: province })
+  await askProvinceCore(db, { ...at(3000), dropAskedAt: 1000, actor: town })
+  expect(await asked()).toMatchObject([{ need: 'boat', withdrawnAt: 3000 }])
+  await expect(
+    answerTownCore(db, { ...at(4000), answer: 'helps', askedAt: 1000, actor: province }),
+  ).rejects.toThrow('does not need it')
+  await answerTownCore(db, { ...at(5000), answer: 'seen', askedAt: 1000, actor: province })
+  expect(await asked()).toEqual([])
+})
+
+it('just goes when nobody had promised anything', async () => {
+  await askProvinceCore(db, { ...at(1000), need: 'boat', actor: town })
+  await askProvinceCore(db, { ...at(2000), dropAskedAt: 1000, actor: town })
+  expect(await asked()).toEqual([])
   await expect(
     answerTownCore(db, { ...at(3000), answer: 'helps', askedAt: 1000, actor: province }),
-  ).rejects.toThrow('something else')
-  expect(await asked()).toEqual({ need: 'ambulance', at: 2000 })
+  ).rejects.toThrow('has changed this')
 })
 
 it('is only for an open incident of the own town', async () => {
@@ -62,9 +77,10 @@ it('is only for an open incident of the own town', async () => {
 })
 
 it('still waits for an answer after its incident was joined into another', () => {
-  const open = { provinceAsk: { need: 'boat', at: 5 } }
-  const done = { provinceAsk: { need: 'people', at: 1, answer: 'helps', answeredAt: 2 } }
-  expect(askedOfProvince([{}, done, open])).toEqual(open)
-  expect(askedOfProvince([done, {}])).toEqual(done)
+  const open = { need: 'boat', at: 5 }
+  const done = { need: 'people', at: 1, answer: 'helps', answeredAt: 2 }
+  expect(askedOfProvince([{}, { provinceAsks: [open] }, { provinceAsks: [done] }])).toEqual({
+    provinceAsks: [done, open],
+  })
   expect(askedOfProvince([{}, {}])).toEqual({})
 })

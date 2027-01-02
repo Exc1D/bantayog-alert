@@ -142,7 +142,9 @@ export function troubleText(trouble: Trouble, names: Names): string {
   return {
     sos: `${team?.sosByUid ? names.team({ ...team, responderUid: team.sosByUid }) : who} pressed SOS`,
     town_asks: `The town asks for ${need ? PROVINCE_NEEDS[need] : 'help'}`,
+    town_done: `The town does not need ${need ? PROVINCE_NEEDS[need] : 'help'} any more`,
     province_no: provinceNo(need),
+    province_silent: 'The province has not answered',
     backup: needs(who, team?.backupReason),
     late_word: `${who} told us: ${wordsOf(team)}`,
     told: `${who} told us: ${wordsOf(team)}`,
@@ -182,11 +184,11 @@ export function headline(troubles: Trouble[], names: Names): string | null {
   const said = (kinds: TroubleKind[]) =>
     troubles.filter(({ kind }) => kinds.includes(kind)).map((one) => troubleText(one, names))
   const all = [
-    ...said(['sos', 'town_asks', 'backup', 'late_word', 'told']),
+    ...said(['sos', 'town_asks', 'town_done', 'backup', 'late_word', 'told']),
     ...lost,
     ...(unheard.length > 0 ? [notHeard(listOf(unheard))] : []),
     ...tellText(troubles, names),
-    ...said(['agency_no', 'agency_silent', 'province_no', 'no_team', 'citizen']),
+    ...said(['agency_no', 'agency_silent', 'province_no', 'province_silent', 'no_team', 'citizen']),
   ]
   return all.length > 0 ? all.join('. ') : null
 }

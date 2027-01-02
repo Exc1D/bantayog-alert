@@ -13,7 +13,7 @@ import {
 import { useLive } from '../../data/LiveData'
 import { useNames } from '../../data/useLook'
 import { useNow } from '../../data/useNow'
-import { kmBetween } from '@bantayog/shared-validators'
+import { kmBetween, PROVINCE_NEEDS } from '@bantayog/shared-validators'
 import {
   agencyCode,
   DONE_STATUSES,
@@ -495,9 +495,10 @@ export function AskAgencyDialog(props: Props) {
   )
 }
 
-const isUnchecked = ({ status }: Incident) => status === 'new' || status === 'awaiting_verify'
+export const isUnchecked = ({ status }: Incident) =>
+  status === 'new' || status === 'awaiting_verify'
 const ASK_TITLE = 'Ask an agency to send its own team'
-const overForAgencies = (incident: Incident) =>
+export const overForAgencies = (incident: Incident) =>
   alreadyOver(incident) ?? (incident.status === 'resolved' ? 'The team already finished.' : null)
 
 function NobodyToAsk({ incident, onClose, children }: Props & { children: ReactNode }) {
@@ -595,8 +596,20 @@ function AskForm({
   )
 }
 
+/** A radio call sent them, so nothing here can stop them. */
+function ProvinceOnTheWay({ provinceAsks = [] }: Pick<Incident, 'provinceAsks'>) {
+  return provinceAsks
+    .filter((ask) => ask.answer === 'helps' && !ask.withdrawnAt)
+    .map(({ at, need }) => (
+      <p key={at} className="mt-3 font-semibold text-warn">
+        The province is helping with {PROVINCE_NEEDS[need]}. Call them, so that nobody keeps
+        driving.
+      </p>
+    ))
+}
+
 export function CloseDialog({ incident, onClose }: Props) {
-  const { around, teamsOn } = useLive()
+  const { around, teamsOn, scope } = useLive()
   const names = useNames()
   const [written, setNote] = useState<string | null>(null)
   // They said so themselves, for as long as it is true. The office can write something else.
@@ -638,6 +651,7 @@ export function CloseDialog({ incident, onClose }: Props) {
           will be told to stop.
         </p>
       ))}
+      {scope.level === 'town' && <ProvinceOnTheWay {...incident} />}
       <p className="mt-2 text-[14px] text-soft">You can open it again later.</p>
       <DialogButtons missing={!finished && note.trim() === '' && 'Write why it is over first.'}>
         <Button onClick={onClose}>Keep open</Button>

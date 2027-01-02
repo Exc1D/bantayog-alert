@@ -51,7 +51,11 @@ it('shows first what the town asks for, and not behind worse incidents that it i
     lifeSafety: { trapped: true, injured: false },
   }
   const asks = {
-    ...toIncident('asks', { ...report, severity: 'low', provinceAsk: { need: 'boat', at: NOW } }),
+    ...toIncident('asks', {
+      ...report,
+      severity: 'low',
+      provinceAsks: [{ need: 'boat', at: NOW }],
+    }),
     isAskedOfUs: true as const,
   }
   const [town] = toTowns(
@@ -60,4 +64,21 @@ it('shows first what the town asks for, and not behind worse incidents that it i
     { level: 'province', now: NOW, townsSeen: { daet: NOW } },
   )
   expect(town?.stuck.map(({ incident }) => incident.id)).toEqual(['asks', 'hurt'])
+})
+
+it('puts the town that asks above one with more to do', () => {
+  const report = { status: 'verified', severity: 'high', submittedAt: NOW - 90 * MIN }
+  const busy = ['a', 'b'].map((id) => toIncident(id, { ...report, municipalityId: 'daet' }))
+  const asks = {
+    ...toIncident('c', {
+      ...{ ...report, municipalityId: 'labo', provinceAsks: [{ need: 'people', at: NOW }] },
+    }),
+    isAskedOfUs: true as const,
+  }
+  const towns = toTowns(
+    { incidents: [...busy, asks], teams: [], responders: [] },
+    () => ({ teams: [], requests: [], sos: [] }),
+    { level: 'province', now: NOW },
+  )
+  expect(towns.slice(0, 2).map(({ id }) => id)).toEqual(['labo', 'daet'])
 })

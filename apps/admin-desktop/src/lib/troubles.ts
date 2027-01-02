@@ -1,4 +1,4 @@
-import type { ProvinceNeed } from '@bantayog/shared-validators'
+import type { ProvinceAsk, ProvinceNeed } from '@bantayog/shared-validators'
 import {
   fellThrough,
   isLate,
@@ -21,6 +21,7 @@ import {
 export type TroubleKind =
   | 'sos'
   | 'town_asks'
+  | 'town_done'
   | 'backup'
   | 'late_word'
   | 'told'
@@ -31,6 +32,7 @@ export type TroubleKind =
   | 'agency_no'
   | 'agency_silent'
   | 'province_no'
+  | 'province_silent'
   | 'no_team'
   | 'citizen'
 
@@ -145,6 +147,7 @@ export const teamsThatTold = (teams: Team[]) =>
 const WORST_FIRST: TroubleKind[] = [
   'sos',
   'town_asks',
+  'town_done',
   'backup',
   'late_word',
   'could_not_finish',
@@ -155,6 +158,7 @@ const WORST_FIRST: TroubleKind[] = [
   'agency_no',
   'agency_silent',
   'province_no',
+  'province_silent',
   'no_team',
   'citizen',
 ]
@@ -193,26 +197,28 @@ export interface Look {
   overdue: boolean
 }
 
-/** Somebody whom the province sent after it is an answer too. */
-export function unansweredAsk({ provinceAsk: ask }: Incident, teams: Team[]) {
-  const isSent = teams.some((team) => team.sentByProvince && team.sentAt > (ask?.at ?? 0))
-  return ask && !ask.answer && !isSent ? ask : undefined
+/** After this the town should not wait for a tap any longer. */
+const PROVINCE_PATIENCE = 5 * MINUTE
+export const isProvinceSilent = ({ at, answer, withdrawnAt }: ProvinceAsk, now: number) =>
+  !answer && !withdrawnAt && now - at >= PROVINCE_PATIENCE
+
+/** The province has to answer the town, and to stop what the town needs no more. */
+function forProvince({ need, at, answer, withdrawnAt }: ProvinceAsk): Trouble[] {
+  if (withdrawnAt) return [{ kind: 'town_done', at: withdrawnAt, need }]
+  return answer ? [] : [{ kind: 'town_asks', at, need }]
 }
 
-/** The province has to answer the town. The town has to know when nothing will come. */
-function aboutProvince(incident: Incident, teams: Team[]): Trouble | undefined {
-  const { provinceAsk, isAskedOfUs } = incident
-  if (isAskedOfUs) {
-    const ask = unansweredAsk(incident, teams)
-    return ask && { kind: 'town_asks', at: ask.at, need: ask.need }
-  }
-  if (provinceAsk?.answer !== 'cannot') return undefined
-  return {
-    kind: 'province_no',
-    at: provinceAsk.answeredAt ?? provinceAsk.at,
-    need: provinceAsk.need,
-  }
+/** The town has to know when nothing will come. */
+function forTown(ask: ProvinceAsk, now: number): Trouble[] {
+  const { need, at, answer, answeredAt = at } = ask
+  if (answer === 'cannot') return [{ kind: 'province_no', at: answeredAt, need }]
+  return isProvinceSilent(ask, now) ? [{ kind: 'province_silent', at, need }] : []
 }
+
+const aboutProvince = ({ provinceAsks = [], isAskedOfUs }: Incident, now: number): Trouble[] =>
+  provinceAsks
+    .flatMap((ask) => (isAskedOfUs ? forProvince(ask) : forTown(ask, now)))
+    .sort((a, b) => WORST_FIRST.indexOf(a.kind) - WORST_FIRST.indexOf(b.kind) || a.at - b.at)
 
 /** Everything the screens need to know about where an incident stands. */
 export function lookAt(incident: Incident, around: Around, now: number): Look {
@@ -230,10 +236,9 @@ export function lookAt(incident: Incident, around: Around, now: number): Look {
     troubles.push({ kind: 'no_team', at: incident.changedAt })
   }
   const isGoingOn = stage !== 'close' && stage !== 'done'
-  const ofProvince = isGoingOn && aboutProvince(incident, around.teams)
+  const ofProvince = isGoingOn ? aboutProvince(incident, now) : []
   // Nothing comes before a responder who pressed SOS.
-  if (ofProvince)
-    troubles.splice(troubles.filter(({ kind }) => kind === 'sos').length, 0, ofProvince)
+  troubles.splice(troubles.filter(({ kind }) => kind === 'sos').length, 0, ...ofProvince)
   if (incident.citizen) {
     const { since: at, ...says } = incident.citizen
     troubles.push({ kind: 'citizen', at, ...says })
@@ -264,9 +269,18 @@ export function needOf(troubles: Trouble[]): string | undefined {
 
 /** Has its own box: it is solved by a call or an answer, not by sending someone. */
 export const isNews = ({ kind }: Trouble) =>
-  ['town_asks', 'province_no', 'tell', 'told', 'citizen'].includes(kind)
+  ['town_asks', 'town_done', 'province_no', 'province_silent', 'tell', 'told', 'citizen'].includes(
+    kind,
+  )
 
 export const isSos = ({ troubles }: Pick<Look, 'troubles'>) => troubles[0]?.kind === 'sos'
+
+/** For the province: somebody of ours in danger, and then what a town asks for. */
+export function turnOf(troubles: Trouble[]): number {
+  const kinds = troubles.map(({ kind }) => kind)
+  if (kinds.includes('sos')) return 2
+  return kinds.includes('town_asks') || kinds.includes('town_done') ? 1 : 0
+}
 
 const isLostTeam = ({ kind }: Trouble) =>
   kind === 'silent' || kind === 'said_no' || kind === 'could_not_finish'
@@ -318,6 +332,7 @@ export const isForLevel = (trouble: Trouble, incident: Incident, watch: Watch) =
   watch.level === 'town' ||
   trouble.kind === 'sos' ||
   trouble.kind === 'town_asks' ||
+  trouble.kind === 'town_done' ||
   trouble.team?.sentByProvince === true ||
   trouble.at + graceOf(incident, watch) <= watch.now
 

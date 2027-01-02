@@ -111,6 +111,9 @@ export interface Rung {
   silent: number
 }
 
+/** `seen`: the province knows that the town needs it no more. */
+export type TownAnswer = 'helps' | 'cannot' | 'seen'
+
 export const callables = {
   rollCall: callable<RollCallInput & { idempotencyKey: IdempotencyKey }, Rung>('rollCall'),
   ringAgain: callable<{ callId: string; idempotencyKey: IdempotencyKey }, Rung>('ringAgain'),
@@ -362,13 +365,16 @@ export const callables = {
     { reportId: string }
   >('theySaid'),
   askProvince: callable<
-    { reportId: string; need: ProvinceNeed | null; idempotencyKey: IdempotencyKey },
+    { reportId: string; idempotencyKey: IdempotencyKey } & (
+      | { need: ProvinceNeed }
+      | { dropAskedAt: number }
+    ),
     { reportId: string }
   >('askProvince'),
   answerTown: callable<
     {
       reportId: string
-      answer: 'helps' | 'cannot'
+      answer: TownAnswer
       askedAt: number
       idempotencyKey: IdempotencyKey
     },

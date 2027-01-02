@@ -1,5 +1,4 @@
 import type { DocumentData, Firestore } from 'firebase-admin/firestore'
-import { FieldValue } from 'firebase-admin/firestore'
 import { z } from 'zod'
 import {
   BantayogError,
@@ -16,82 +15,120 @@ import { reportInTown } from './town-report.js'
 const no = (why: string) => new BantayogError(BantayogErrorCode.FAILED_PRECONDITION, why)
 
 const about = { reportId: z.string().min(1).max(128), idempotencyKey: z.uuid() }
-const askSchema = z
-  .object({
-    ...about,
-    /** Null takes the question back. */
-    need: z.enum(Object.keys(PROVINCE_NEEDS) as [ProvinceNeed, ...ProvinceNeed[]]).nullable(),
-  })
-  .strict()
+/** Which question. The list can have changed since it was on the screen. */
+const askedAt = z.number().int().positive()
+const askSchema = z.union([
+  z
+    .object({
+      ...about,
+      need: z.enum(Object.keys(PROVINCE_NEEDS) as [ProvinceNeed, ...ProvinceNeed[]]),
+    })
+    .strict(),
+  // They do not need it any more, or have read that it will not come.
+  z.object({ ...about, dropAskedAt: askedAt }).strict(),
+])
 const answerSchema = z
   .object({
     ...about,
-    answer: z.enum(['helps', 'cannot']),
-    /** Which question was on the screen. The town may have asked for something else since. */
-    askedAt: z.number().int().positive(),
+    /** `seen`: they know that the town needs it no more. */
+    answer: z.enum(['helps', 'cannot', 'seen']),
+    askedAt,
   })
   .strict()
 
 const IS_OVER = ['resolved', 'closed', 'rejected', 'cancelled', 'cancelled_false_report']
-const askOn = (report: DocumentData | undefined) => report?.provinceAsk as ProvinceAsk | undefined
+const asksOn = (report: DocumentData | undefined) => (report?.provinceAsks ?? []) as ProvinceAsk[]
 
 interface Change {
-  ask: ProvinceAsk | null
+  asks: ProvinceAsk[]
   event: Pick<Parameters<typeof writeReportEvent>[2], 'eventType' | 'reason'>
 }
 
 function change(
   db: Firestore,
   { reportId, actor, now }: AdminDeps<{ reportId: string }>,
-  to: (known: ProvinceAsk | undefined, at: number) => Change,
+  to: (known: ProvinceAsk[], at: number) => Change | null,
 ): Promise<void> {
   const ref = db.collection('reports').doc(reportId)
   return db.runTransaction(async (tx) => {
     const report = reportInTown(await tx.get(ref), actor.claims)
     if (report.mergedInto || IS_OVER.includes(report.status as string)) throw no('It is over')
     const at = now.toMillis()
-    const { ask, event } = to(askOn(report), at)
-    tx.update(ref, { provinceAsk: ask ?? FieldValue.delete() })
-    writeReportEvent(tx, db, { ...event, reportId, actor: actor.uid, at })
+    const changed = to(asksOn(report), at)
+    if (!changed) return
+    tx.update(ref, { provinceAsks: changed.asks })
+    writeReportEvent(tx, db, { ...changed.event, reportId, actor: actor.uid, at })
   })
+}
+
+/** The one that was on the screen, changed into another, or taken out. */
+function changeOne(
+  asks: ProvinceAsk[],
+  askedAt: number,
+  to: (ask: ProvinceAsk) => ProvinceAsk | null,
+): { asks: ProvinceAsk[]; reason: string } {
+  const ask = asks.find((one) => one.at === askedAt)
+  if (!ask) throw no('The town has changed this')
+  const changed = to(ask)
+  return {
+    asks: asks.flatMap((one) => (one === ask ? (changed ?? []) : one)),
+    reason: PROVINCE_NEEDS[ask.need],
+  }
+}
+
+/** Two desks can ask for the same at once. A new try takes the place of an old "no". */
+function withAsk(known: ProvinceAsk[], need: ProvinceNeed, at: number): Change | null {
+  const isOpen = (one: ProvinceAsk) => one.answer !== 'cannot' && !one.withdrawnAt
+  if (known.some((one) => one.need === need && isOpen(one))) return null
+  const others = known.filter((one) => one.need !== need || one.answer !== 'cannot')
+  return {
+    asks: [...others, { need, at }],
+    event: { eventType: 'province_asked', reason: PROVINCE_NEEDS[need] },
+  }
 }
 
 /** A town whose people are all out has nobody left to send, and the radio is busy. */
 export function askProvinceCore(db: Firestore, deps: AdminDeps<z.infer<typeof askSchema>>) {
-  const { reportId, need } = deps
+  const { reportId } = deps
   return onceForAdmin(db, 'askProvince', deps, async () => {
     await change(db, deps, (known, at) => {
-      if (need) {
-        const event = { eventType: 'province_asked' as const, reason: PROVINCE_NEEDS[need] }
-        return { ask: { need, at }, event }
-      }
-      if (!known) throw no('Nobody asked')
-      return { ask: null, event: { eventType: 'province_ask_withdrawn' } }
+      if ('need' in deps) return withAsk(known, deps.need, at)
+      // A boat that was promised may be on the way already. The province has to stop it.
+      const { asks, reason } = changeOne(known, deps.dropAskedAt, (ask) =>
+        ask.answer === 'helps' ? { ...ask, withdrawnAt: at } : null,
+      )
+      return { asks, event: { eventType: 'province_ask_withdrawn', reason } }
     })
     return { reportId }
   })
 }
+
+const ANSWERED = {
+  helps: 'province_helps',
+  cannot: 'province_cannot',
+  seen: 'province_stood_down',
+} as const
 
 /** The town has to know if somebody comes, or if it has to look elsewhere. */
 export function answerTownCore(db: Firestore, deps: AdminDeps<z.infer<typeof answerSchema>>) {
   const { reportId, answer, askedAt } = deps
   return onceForAdmin(db, 'answerTown', deps, async () => {
     await change(db, deps, (known, at) => {
-      if (known?.at !== askedAt) throw no('The town asked for something else')
-      const event = {
-        eventType: answer === 'helps' ? 'province_helps' : 'province_cannot',
-      } as const
-      return { ask: { ...known, answer, answeredAt: at }, event }
+      const { asks, reason } = changeOne(known, askedAt, (ask) => {
+        if (answer === 'seen') return ask.withdrawnAt ? null : ask
+        if (ask.withdrawnAt) throw no('The town does not need it any more')
+        return { ...ask, answer, answeredAt: at }
+      })
+      return { asks, event: { eventType: ANSWERED[answer], reason } }
     })
     return { reportId }
   })
 }
 
-/** Joined into another incident, the question still waits there. The oldest without an answer. */
-export function askedOfProvince(reports: DocumentData[]): { provinceAsk?: ProvinceAsk } {
-  const asks = reports.flatMap((report) => askOn(report) ?? []).sort((a, b) => a.at - b.at)
-  const ask = asks.find(({ answer }) => !answer) ?? asks.at(-1)
-  return ask ? { provinceAsk: ask } : {}
+/** Joined into another incident, every question still waits there. */
+export function askedOfProvince(reports: DocumentData[]): { provinceAsks?: ProvinceAsk[] } {
+  const provinceAsks = reports.flatMap(asksOn).sort((a, b) => a.at - b.at)
+  return provinceAsks.length > 0 ? { provinceAsks } : {}
 }
 
 export const askProvince = adminCallable({

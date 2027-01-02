@@ -13,6 +13,7 @@ import {
   type RollCallInput,
   type WarningChange,
   type SaidByPhone,
+  type TownAnswer,
 } from '../services/callables'
 import type { Incident, Place, Team } from '../lib/incidents'
 import type { Scope } from '../lib/scope'
@@ -349,11 +350,14 @@ export const calledCitizen = (reportId: string, readUpTo: number) =>
 export const theySaid = (reportId: string, said: SaidByPhone) =>
   once((key) => callables.theySaid({ reportId, said, ...key }))
 
-/** Null takes it back. */
-export const askProvince = (reportId: string, need: ProvinceNeed | null) =>
+export const askProvince = (reportId: string, need: ProvinceNeed) =>
   once((key) => callables.askProvince({ reportId, need, ...key }))
 
-export const answerTown = (reportId: string, answer: 'helps' | 'cannot', askedAt: number) =>
+/** Not needed any more, or they have read that it will not come. */
+export const noProvinceHelp = (reportId: string, dropAskedAt: number) =>
+  once((key) => callables.askProvince({ reportId, dropAskedAt, ...key }))
+
+export const answerTown = (reportId: string, answer: TownAnswer, askedAt: number) =>
   once((key) => callables.answerTown({ reportId, answer, askedAt, ...key }))
 
 export const takeOffMap = (reportId: string) =>

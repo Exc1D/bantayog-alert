@@ -78,7 +78,7 @@ export interface Incident extends What {
   /** Who is in danger as this one person told it, without the reports joined into it. */
   ownLife?: LifeSafety
   /** The town asked the province for help with it. */
-  provinceAsk?: ProvinceAsk
+  provinceAsks?: ProvinceAsk[]
   /** The same, seen from the province: it is for us to answer. */
   isAskedOfUs?: true
 }
@@ -273,20 +273,31 @@ function toCitizen(value: unknown): Pick<Incident, 'citizen'> {
   }
 }
 
+const isAnswer = (value: unknown): value is NonNullable<ProvinceAsk['answer']> =>
+  value === 'helps' || value === 'cannot'
+
+function toProvinceAsk(value: unknown): ProvinceAsk[] {
+  const { need, at, answer, answeredAt, withdrawnAt } = (value ?? {}) as Record<string, unknown>
+  if (!isProvinceNeed(need) || typeof at !== 'number') return []
+  return [
+    {
+      ...{ need, at },
+      ...(isAnswer(answer) && { answer, answeredAt: toMillis(answeredAt) }),
+      ...(toMillis(withdrawnAt) > 0 && { withdrawnAt: toMillis(withdrawnAt) }),
+    },
+  ]
+}
+
 /** What was asked before it was opened again is about the first time. */
-function toProvinceAsk({
-  provinceAsk: ask,
+function toProvinceAsks({
+  provinceAsks: all,
   status,
   lastStatusAt,
-}: Record<string, unknown>): Pick<Incident, 'provinceAsk'> {
-  const { need, at, answer, answeredAt } = (ask ?? {}) as Record<string, unknown>
-  if (!isProvinceNeed(need) || typeof at !== 'number') return {}
-  if (status === 'reopened' && at < toMillis(lastStatusAt)) return {}
-  const asked: ProvinceAsk = { need, at }
-  if (answer === 'helps' || answer === 'cannot') {
-    return { provinceAsk: { ...asked, answer, answeredAt: toMillis(answeredAt) } }
-  }
-  return { provinceAsk: asked }
+}: Record<string, unknown>): Pick<Incident, 'provinceAsks'> {
+  const since = status === 'reopened' ? toMillis(lastStatusAt) : 0
+  const asks = (Array.isArray(all) ? all : []).flatMap(toProvinceAsk)
+  const now = asks.filter(({ at }) => at >= since)
+  return now.length > 0 ? { provinceAsks: now } : {}
 }
 
 /** `ops` is the office's own record of the report: who is at risk, and if the pin is right. */
@@ -323,7 +334,7 @@ export function toIncident(
     ...toCitizen(doc.citizen),
     ...(askedAll && { askedAll }),
     ...(ownLife && { ownLife }),
-    ...toProvinceAsk(doc),
+    ...toProvinceAsks(doc),
   }
 }
 
