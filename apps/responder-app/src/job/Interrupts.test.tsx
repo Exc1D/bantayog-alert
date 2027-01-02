@@ -7,6 +7,8 @@ import type { JobNow } from '../data/job'
 import type { Job } from '../data/job'
 import { toAsk, type AskNow } from '../data/ask'
 import type { Saved, Update } from '../data/outbox'
+import { rollCallField, type RollCallKind } from '@bantayog/shared-validators'
+import { toRollCall, type RollCallNow } from '../data/roll-call'
 
 const jobs = vi.hoisted(() => ({
   now: {},
@@ -72,13 +74,24 @@ interface Show {
   line?: string
   /** To somebody who is free. */
   ask?: AskNow
+  /** To everybody at once. */
+  rollCall?: RollCallNow
   /** Jobs that are over, with an SOS that is not. */
   sos?: JobNow[]
 }
 function show(open: JobNow[], options: Show = {}) {
   const { path = '/', ended = [], loose = [], line = 'live' } = options
   const sos = [...open, ...(options.sos ?? [])].filter((one) => sosState(one) !== 'none')
-  jobs.now = { open, ended, sos, ask: options.ask, loose, ready: true, line }
+  jobs.now = {
+    open,
+    ended,
+    sos,
+    ask: options.ask,
+    rollCall: options.rollCall,
+    loose,
+    ready: true,
+    line,
+  }
   const app = () => (
     <MemoryRouter initialEntries={[path]}>
       <Interrupts>
@@ -710,6 +723,144 @@ describe('a call for more help', () => {
     show([at('at_scene', { ...help('coming', 5), handledAt: 6 })], JOB)
     expect(screen.queryByText(/coming to help you|sends nobody else/)).toBeNull()
     expect(screen.getByText('The office has this from you:')).toBeInTheDocument()
+  })
+})
+
+describe('a question of the office to everybody', () => {
+  const ID = 'c1'
+  const now = Date.now()
+  const asked = (kind: RollCallKind, more: object = {}, mine: Saved[] = []) => ({
+    rollCall: toRollCall(
+      {
+        [rollCallField(kind)]: {
+          ...{ id: ID, kind, words: '', office: 'Daet MDRRMO', at: now, ...more },
+        },
+      },
+      mine,
+      now,
+    )!,
+  })
+  const said = (text: string) => [{ kind: 'here', callId: ID, text }] as Update[]
+  const help = { answer: { text: 'I need help', at: now, gotAt: now } }
+
+  it('opens by itself, and one tap answers it', async () => {
+    show([], asked('come', { words: 'Bring your boots' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Daet MDRRMO asks everyone')
+    expect(screen.getByRole('heading', { name: 'Can you come to work now?' })).toBeVisible()
+    expect(screen.getByText('Bring your boots')).toBeVisible()
+    await tap('In 15 minutes')
+    expect(jobs.tell).toHaveBeenCalledWith('none', said('In 15 minutes'), { undoFor: 5_000 })
+  })
+
+  it('can wait, and opens again when the office rings again', async () => {
+    const change = show([], asked('come'))
+    await tap('Later')
+    expect(screen.getByRole('heading', { name: 'The start' })).toBeVisible()
+    change(asked('come', { rangAt: now + 1 }))
+    expect(screen.getByRole('heading', { name: 'Can you come to work now?' })).toBeVisible()
+    await tap('Later')
+    await tap(/asks everyone/)
+    expect(screen.getByRole('button', { name: 'In 15 minutes' })).toBeVisible()
+  })
+
+  it('sends a call for help at once, and then shows who to call', async () => {
+    const change = show([], asked('safe'))
+    await tap('I need help')
+    expect(jobs.tell).toHaveBeenCalledWith('none', said('I need help'), { undoFor: 0 })
+    const waiting = (at: number) => asked('safe', {}, [saved(said('I need help')[0]!, { at })])
+    change(waiting(Date.now()))
+    expect(screen.getByRole('alert')).toHaveTextContent('I need help: Sending…')
+    change(waiting(Date.now() - 5_000))
+    expect(screen.getByRole('alert')).toHaveTextContent('NOT SENT yet: you need help')
+    expect(screen.getByRole('link', { name: 'Call 911' })).toHaveAttribute('href', 'tel:911')
+    change(asked('safe', help))
+    expect(screen.getByRole('alert')).toHaveTextContent('The office knows you need help')
+    await tap('I am safe now')
+    // A finger that hammers must not take back a call for help.
+    expect(jobs.tell).toHaveBeenCalledTimes(1)
+    await tap('Yes, I am safe')
+    expect(jobs.tell).toHaveBeenLastCalledWith('none', said('I am safe'), { undoFor: 5_000 })
+  })
+
+  it('asks them whether the office has really reached them', async () => {
+    const settled = { ...help, settledAt: now + 1, settledBy: 'BFP' }
+    show([], asked('safe', settled))
+    expect(screen.getByRole('alert')).toHaveTextContent(/^BFP says it has reached you, \d/)
+    await tap('No, I still need help')
+    expect(jobs.tell).toHaveBeenCalledWith('none', said('I need help'), { undoFor: 0 })
+    // Where the thumb was calling the office, it still calls the office.
+    const dock = screen.getByRole('link', { name: /^Call / }).parentElement
+    expect(dock).toHaveClass(/dock/)
+    await tap('Yes, they did')
+    expect(screen.getByRole('heading', { name: 'The start' })).toBeVisible()
+    // A slip can be taken back.
+    expect(asked('safe', settled).rollCall.state).toBe('over')
+    await tap(/BFP reached you/)
+    await tap('No, I still need help')
+    expect(jobs.tell).toHaveBeenCalledTimes(2)
+  })
+
+  it('lets them take back "I am safe"', async () => {
+    show([], asked('safe', { answer: { text: 'I am safe', at: now, gotAt: now } }))
+    expect(screen.getByRole('heading', { name: 'The start' })).toBeVisible()
+    await tap(/You said: I am safe/)
+    await tap('I need help')
+    expect(jobs.tell).toHaveBeenCalledWith('none', said('I need help'), { undoFor: 0 })
+    await tap('I am safe')
+    expect(screen.getByRole('heading', { name: 'The start' })).toBeVisible()
+  })
+
+  it('lets them take it back also while another question waits', async () => {
+    const one = { words: '', office: 'Daet MDRRMO', at: now }
+    const safe = {
+      ...one,
+      id: ID,
+      kind: 'safe',
+      answer: { text: 'I am safe', at: now, gotAt: now },
+    }
+    const both = { safeCall: safe, comeCall: { ...one, id: 'c2', kind: 'come' } }
+    show([], { rollCall: toRollCall(both, [], now)! })
+    expect(screen.getByRole('heading', { name: 'Can you come to work now?' })).toBeVisible()
+    await tap('Later')
+    await tap(/You said: I am safe/)
+    await tap('I need help')
+    expect(jobs.tell).toHaveBeenCalledWith('none', said('I need help'), { undoFor: 0 })
+  })
+
+  it('is over once it was answered, or is old', () => {
+    const come = { id: ID, kind: 'come', words: '', office: 'Daet MDRRMO', at: now }
+    const word = said('In 15 minutes')[0]!
+    expect(toRollCall({ comeCall: come }, [saved(word)], now)).toBeUndefined()
+    expect(toRollCall({ comeCall: come }, [], now + 13 * 60 * 60_000)).toBeUndefined()
+    const refused = saved(word, { isRefused: true })
+    expect(toRollCall({ comeCall: come }, [refused], now)).toMatchObject({ state: 'asked' })
+  })
+
+  it('asks if they are safe first, and then the other question', () => {
+    const one = { words: '', office: 'Daet MDRRMO', at: now }
+    const both = {
+      safeCall: { ...one, id: ID, kind: 'safe' },
+      comeCall: { ...one, id: 'c2', kind: 'come' },
+    }
+    expect(toRollCall(both, [], now)?.kind).toBe('safe')
+    expect(toRollCall(both, [saved(said('I am safe')[0]!)], now)?.kind).toBe('come')
+    // Nothing stands before the question whether somebody has reached them.
+    const reached = { ...both.safeCall, ...help, settledAt: now + 1 }
+    const test = { rollCall: reached, comeCall: both.safeCall }
+    expect(toRollCall(test, [], now)?.state).toBe('reached')
+    // Their question is gone, and the call for help is not.
+    const cry = saved({ kind: 'here', callId: 'gone', text: 'I need help' })
+    expect(toRollCall(both, [cry], now)).toMatchObject({ kind: 'safe', state: 'help' })
+  })
+
+  it('makes way for a call, and for the job they are on', () => {
+    show([job()], asked('tell', { words: 'The river is rising' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('Can you go?')
+    expect(screen.queryByText('The river is rising')).toBeNull()
+    cleanup()
+    show([at('on_the_way')], { ...JOB, ...asked('safe', help) })
+    expect(screen.getByRole('button', { name: /The office knows you need help/ })).toBeVisible()
+    expect(screen.queryByRole('link', { name: 'Call 911' })).toBeNull()
   })
 })
 

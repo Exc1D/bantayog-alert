@@ -361,3 +361,6 @@ export function failure(err: unknown): string {
     ? CHANGED
     : 'It did not work. Nothing was changed. Try again.'
 }
+
+/** "Ana Cruz, Ben Reyes" */
+export const namesOf = (people: { name: string }[]) => people.map(({ name }) => name).join(', ')

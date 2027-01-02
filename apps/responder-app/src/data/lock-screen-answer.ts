@@ -26,7 +26,7 @@ export async function closeAlert(dispatchId: string): Promise<void> {
   const alerts = (await registration?.getNotifications()) ?? []
   // A question to somebody who is free is about no job.
   const about = dispatchId === NO_JOB ? '' : dispatchId
-  const tags = ['job', 'news', 'ask'].map((kind) => `${kind}-${about}`)
+  const tags = ['job', 'news', 'ask', 'roll_call'].map((kind) => `${kind}-${about}`)
   alerts
     .filter(({ tag }) => tags.includes(tag))
     .forEach((alert) => {

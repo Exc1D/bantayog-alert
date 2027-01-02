@@ -98,6 +98,9 @@ export function askText(words: string): string {
   return currentLanguage() === 'fil' && ready ? ready.fil : words
 }
 
+const dutyText = ({ duty, reason = '' }: Extract<Update, { kind: 'duty' }>) =>
+  duty === 'available' ? t("I'm ready") : t("I can't be sent: {why}", { why: translated(reason) })
+
 /** What is being told, as the responder would say it. */
 export function updateText(update: Update): string {
   switch (update.kind) {
@@ -113,6 +116,7 @@ export function updateText(update: Update): string {
       return t("I can't go on: {why}", { why: translated(update.reason) })
     case 'backup':
       return t('Send more help: {what}', { what: translated(update.reason) })
+    case 'here':
     case 'say':
       return translated(update.text)
     case 'answer':
@@ -130,9 +134,7 @@ export function updateText(update: Update): string {
     case 'report':
       return t('I saw: {what}', { what: typeName(update.seen.reportType) })
     case 'duty':
-      return update.duty === 'available'
-        ? t("I'm ready")
-        : t("I can't be sent: {why}", { why: translated(update.reason ?? '') })
+      return dutyText(update)
   }
 }
 

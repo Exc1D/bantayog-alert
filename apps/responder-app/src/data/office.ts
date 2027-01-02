@@ -1,9 +1,11 @@
 import { doc, updateDoc } from 'firebase/firestore'
 import { httpsCallable } from 'firebase/functions'
 import { db, functions } from '../app/firebase'
+import { NEEDS_HELP } from '@bantayog/shared-validators'
 import { remember } from '../lib/remember'
 import { suspectLine } from './dead-line'
 import { rememberAnswer } from './ask'
+import { rememberHere } from './roll-call'
 import { createOutbox, type Saved, type Update } from './outbox'
 import { backAt, lastTold } from './seen-jobs'
 
@@ -15,7 +17,12 @@ const URGENT_AGAIN_MS = 2_000
 
 const URGENT: readonly Update['kind'][] = ['sos', 'backup']
 const hasUrgent = (uid: string) =>
-  outbox.waiting(uid).some(({ update }) => URGENT.includes(update.kind))
+  outbox
+    .waiting(uid)
+    .some(
+      ({ update }) =>
+        URGENT.includes(update.kind) || (update.kind === 'here' && update.text === NEEDS_HELP),
+    )
 
 const nextStep = (update: Extract<Update, { kind: 'step' | 'finish' }>) =>
   update.kind === 'step' ? { to: update.to } : { to: 'resolved', resolutionSummary: update.summary }
@@ -29,6 +36,10 @@ export function request({ update, dispatchId, id, at }: ForServer): [name: strin
   if (update.kind === 'sos') return ['triggerSOS', { dispatchId, pressedAt: at }]
   if (update.kind === 'report') {
     return ['submitResponderWitnessedReport', { ...update.seen, idempotencyKey: id }]
+  }
+  if (update.kind === 'here') {
+    const { callId, text } = update
+    return ['answerRollCall', { callId, text, saidAt: at, idempotencyKey: id }]
   }
   if (update.kind === 'answer') {
     const { askId, text, photoUploadId } = update
@@ -76,7 +87,7 @@ function saveDuty(uid: string, { duty, reason }: DutyUpdate): Promise<void> {
 }
 
 /** After these the job is gone from the screen, so nothing else says that it arrived. */
-const LAST_WORDS: readonly Update['kind'][] = ['finish', 'stop', 'decline', 'answer']
+const LAST_WORDS: readonly Update['kind'][] = ['finish', 'stop', 'decline', 'answer', 'here']
 
 /** What this phone keeps of an update, once the server has it. */
 function rememberTold(saved: Saved): void {
@@ -85,6 +96,7 @@ function rememberTold(saved: Saved): void {
   if (LAST_WORDS.includes(update.kind)) remember(lastTold(uid), { update, at: now })
   if (update.kind === 'finish' || update.kind === 'stop') remember(backAt(uid), now)
   if (update.kind === 'answer') rememberAnswer(update, at)
+  if (update.kind === 'here') rememberHere(update, at)
 }
 
 const isDuty = (saved: Saved): saved is Saved & { update: DutyUpdate } =>
@@ -94,7 +106,7 @@ const isDuty = (saved: Saved): saved is Saved & { update: DutyUpdate } =>
 const ITS_OWN_TIME: readonly Update['kind'][] = ['backup', 'say', 'sos', 'camera']
 
 /** Nothing on the job changes with these. */
-const NOT_ON_JOB: readonly Update['kind'][] = ['report', 'answer', 'photo']
+const NOT_ON_JOB: readonly Update['kind'][] = ['report', 'answer', 'here', 'photo']
 
 /** What the job on this phone will show, and since when. */
 function arrivedAt({ update }: Saved, answer: unknown): number | undefined {

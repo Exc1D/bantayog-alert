@@ -9,6 +9,7 @@ import { useLook, useNames } from '../../data/useLook'
 import { useNow } from '../../data/useNow'
 import { useWhereabouts } from '../../data/useIncident'
 import {
+  canBeSent,
   byDanger,
   DONE_STATUSES,
   hasCamera,
@@ -238,9 +239,7 @@ function OverviewMap({ townId, selectedId }: { townId: string | undefined; selec
   const going = new Set(teams.filter(isWorking).map((team) => team.responderUid))
   // With an incident open, the map also answers "who is near?"
   const nearTown = incidents.find((incident) => incident.id === selectedId)?.townId
-  const free = responders.filter(
-    (r) => r.active && r.availability === 'available' && r.townId === nearTown,
-  )
+  const free = responders.filter((r) => canBeSent(r) && r.townId === nearTown)
   const places = useWhereabouts([...going, ...free.map((r) => r.uid)], Math.floor(now / 60_000))
   const people = [...(places ?? [])].map(([uid, place]) => ({
     uid,

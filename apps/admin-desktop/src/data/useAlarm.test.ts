@@ -71,6 +71,24 @@ describe('useAlarm', () => {
     expect(rings()).toBeGreaterThan(1)
   })
 
+  it('rings once for something new while it is quiet', () => {
+    const { result, rerender } = start(['i1'], ['i1'])
+    act(() => {
+      result.current.quietForAWhile()
+    })
+    wait(60_000)
+    expect(rings()).toBe(1)
+    rerender({ urgent: ['i1', 'i2'], arrivals: ['i1'] })
+    expect(rings()).toBe(2)
+    wait(60_000)
+    expect(rings()).toBe(2)
+    rerender({ urgent: ['i1', 'i2'], arrivals: ['i1', 'i3'] })
+    expect(rings()).toBe(3)
+    // Handled by somebody, and nothing new: still quiet.
+    rerender({ urgent: ['i1'], arrivals: ['i1', 'i3'] })
+    expect(rings()).toBe(3)
+  })
+
   it('says so when the browser blocks the sound', () => {
     state = 'suspended'
     const { result } = start(['i1'])

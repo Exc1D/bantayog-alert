@@ -11,6 +11,7 @@ import { useNow } from '../data/useNow'
 import { useSeen } from '../data/useSeen'
 import { useWaiting } from '../data/useWaiting'
 import type { Team } from '../lib/incidents'
+import { callingForHelp } from '../lib/roll-call'
 import { townName } from '../lib/scope'
 import { clockTime, countdown } from '../lib/words'
 import { WindowGuard } from '../providers/ErrorBoundary'
@@ -19,6 +20,7 @@ import { NoticeBar, useNotices } from '../ui/Notices'
 import { NAV, OfficeContext, type Office } from './office'
 import { SosBar, TroubleBar } from './Bars'
 import { NotLoaded } from './NotLoaded'
+import { HelpBar } from './rollcall/HelpBar'
 import SearchBox from './SearchBox'
 import { SecondStepBar } from './SecondStep'
 import { WarnDialog } from './WarnDialog'
@@ -59,7 +61,10 @@ function AlarmButton({ alarm, ringing }: { alarm: ReturnType<typeof useAlarm>; r
   }
   if (quiet) {
     return (
-      <Button onClick={alarm.turnOn} title="Turn the sound back on">
+      <Button
+        onClick={alarm.turnOn}
+        title="Anything new still rings once. Press to turn the sound back on."
+      >
         <BellOff size={18} aria-hidden="true" /> Quiet {countdown(alarm.quietUntil, now)}
       </Button>
     )
@@ -68,7 +73,7 @@ function AlarmButton({ alarm, ringing }: { alarm: ReturnType<typeof useAlarm>; r
     <Button
       look={ringing ? 'plain' : 'bare'}
       onClick={alarm.quietForAWhile}
-      title="Quiet for 10 minutes"
+      title="Quiet for 10 minutes. Anything new still rings once."
       className="whitespace-nowrap px-3"
     >
       <BellRing size={18} className={ringing ? 'text-alarm' : ''} aria-hidden="true" />
@@ -81,18 +86,26 @@ function AlarmButton({ alarm, ringing }: { alarm: ReturnType<typeof useAlarm>; r
 interface Marks {
   waiting: number
   flagged: number
+  /** Of our own, and nobody here has reached them yet. */
+  needHelp: number
+}
+
+const MARK: Record<string, { of: keyof Marks; words: string; tone: string }> = {
+  '/incidents': { of: 'waiting', words: 'waiting', tone: 'bg-stop text-white' },
+  '/responders': { of: 'needHelp', words: 'need help', tone: 'bg-stop text-white' },
+  '/public': { of: 'flagged', words: 'posts flagged by citizens', tone: 'bg-warn text-base' },
 }
 
 function Mark({ to, marks, place }: { to: string; marks: Marks; place: 'top' | 'bottom' }) {
-  const isUrgent = to === '/incidents'
-  const n = isUrgent ? marks.waiting : to === '/public' ? marks.flagged : 0
-  if (n === 0) return null
+  const mark = MARK[to]
+  const n = mark ? marks[mark.of] : 0
+  if (!mark || n === 0) return null
   return (
     <span
-      className={`tnum grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[12px] font-bold ${isUrgent ? 'bg-stop text-white' : 'bg-warn text-base'} ${place === 'bottom' ? 'absolute left-1/2 top-1.5 ml-2' : ''}`}
+      className={`tnum grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[12px] font-bold ${mark.tone} ${place === 'bottom' ? 'absolute left-1/2 top-1.5 ml-2' : ''}`}
     >
       {n}
-      <span className="sr-only">{isUrgent ? ' waiting' : ' posts flagged by citizens'}</span>
+      <span className="sr-only"> {mark.words}</span>
     </span>
   )
 }
@@ -316,12 +329,15 @@ function useSosSeen() {
 
 export function Shell() {
   const { signOut } = useAuth()
-  const { ready } = useLive()
+  const { ready, responders } = useLive()
   const notices = useNotices()
   const { waiting, alarm, isRinging, isSeen, markSeen } = useRinging()
   const { searching, search, stopSearch, warning, warnPublic, stopWarning } = useWindows()
   useWaitingTitle(waiting)
-  const marks = { waiting, flagged: useFlagged().length }
+  const marks = {
+    ...{ waiting, flagged: useFlagged().length },
+    needHelp: callingForHelp(responders).length,
+  }
   useHeard()
   useFindKey(search)
   const seeSos = useSosSeen()
@@ -340,6 +356,7 @@ export function Shell() {
     <OfficeContext.Provider value={office}>
       <div className="group/shell flex h-dvh flex-col overflow-clip">
         <SosBar />
+        <HelpBar />
         <NoLineBar />
         <TopBar
           alarm={alarm}

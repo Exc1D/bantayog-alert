@@ -1,4 +1,5 @@
 import {
+  canBeSent,
   byDanger,
   isLate,
   isLifeAtRisk,
@@ -64,9 +65,7 @@ export function toTowns(
       risk: 0,
       deciding: 0,
       stuck: [],
-      ready: responders.filter(
-        (r) => r.townId === id && r.active && r.availability === 'available' && !out.has(r.uid),
-      ).length,
+      ready: responders.filter((r) => r.townId === id && canBeSent(r) && !out.has(r.uid)).length,
     }
     for (const incident of incidents.filter((one) => one.townId === id).sort(byDanger)) {
       const about = around(incident.id)

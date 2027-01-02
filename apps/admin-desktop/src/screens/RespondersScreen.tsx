@@ -1,26 +1,36 @@
 import { useCallback, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { UserPlus, Video } from 'lucide-react'
+import { BellRing, UserPlus, Video } from 'lucide-react'
 import { addResponder, pauseAccount, removeAccount, resumeAccount, setDuty } from '../data/actions'
 import { useLive } from '../data/LiveData'
 import { useNames } from '../data/useLook'
 import { useNow } from '../data/useNow'
-import { agencyCode, hasCamera, isWorking, type Responder, type Team } from '../lib/incidents'
+import {
+  agencyCode,
+  cryOf,
+  hasCamera,
+  isWorking,
+  type Responder,
+  type Team,
+} from '../lib/incidents'
 import { isFresh } from '../lib/asks'
 import { TOWNS, townName, type Scope } from '../lib/scope'
 import { matches } from '../lib/find'
 import { teamNow, teamSentence } from '../lib/words'
 import { Button, Field, Page, Select, Tag } from '../ui/ui'
 import { Nothing } from './Nothing'
-import { useAction } from '../ui/Notices'
 import { AskLine } from './incidents/AskNearby'
 import { CallResponder } from './incidents/CallResponder'
 import { AccountDialog } from './people/AccountDialog'
 import { AddDialog } from './people/AddDialog'
+import { DutyButton, useOwnDuty } from './people/DutyButton'
+import { Answers } from './rollcall/Answers'
+import { AskEveryone } from './rollcall/AskEveryone'
 
-type Place = 'out' | 'ready' | 'busy' | 'off' | 'paused'
+type Place = 'help' | 'out' | 'ready' | 'busy' | 'off' | 'paused'
 
 const PLACES: { id: Place; title: string; hint: string }[] = [
+  { id: 'help', title: 'Needs help', hint: 'Call them now. They cannot be sent.' },
   { id: 'ready', title: 'Ready to go', hint: 'You can send these people now.' },
   { id: 'out', title: 'On an incident', hint: 'Already sent somewhere.' },
   { id: 'busy', title: 'Busy', hint: 'They said they cannot go right now.' },
@@ -28,18 +38,14 @@ const PLACES: { id: Place; title: string; hint: string }[] = [
   { id: 'paused', title: 'Account paused', hint: 'They cannot sign in or be sent.' },
 ]
 
+const TONES: Partial<Record<Place, 'good' | 'alarm'>> = { ready: 'good', help: 'alarm' }
+
 function placeOf(responder: Responder, team: Team | undefined): Place {
   if (responder.paused) return 'paused'
+  if (cryOf(responder)) return 'help'
   if (team) return 'out'
   if (responder.availability === 'available') return 'ready'
   return responder.availability === 'busy' ? 'busy' : 'off'
-}
-
-/** Only their own office knows whether they are at work. */
-function useOwnDuty({ agencyId }: Responder) {
-  const { scope, agencies } = useLive()
-  const code = agencyCode(agencies.get(agencyId), agencyId)
-  return { code, isOurs: scope.level !== 'town' || code === 'MDRRMO' }
 }
 
 /** Only the province moves people to another town, and an agency keeps its own. */
@@ -85,33 +91,6 @@ function ManageResponder({
       }}
       onClose={onClose}
     />
-  )
-}
-
-function DutyButton({ responder, place }: { responder: Responder; place: Place }) {
-  const { code, isOurs } = useOwnDuty(responder)
-  const [busy, run] = useAction()
-  if (place === 'out' || place === 'paused') return null
-  if (!isOurs) {
-    return (
-      <span className="self-center px-2 text-[14px] text-quiet">
-        {place === 'ready' ? `On duty, set by ${code}` : `${code} sets their duty`}
-      </span>
-    )
-  }
-  const ready = place === 'ready'
-  return (
-    <Button
-      busy={busy}
-      onClick={() => {
-        void run(
-          () => setDuty(responder.uid, !ready),
-          `${responder.name} is ${ready ? 'off duty' : 'ready to go'}.`,
-        )
-      }}
-    >
-      {{ ready: 'Take off duty', busy: 'Mark as ready', off: 'Put on duty' }[place]}
-    </Button>
   )
 }
 
@@ -168,7 +147,7 @@ function Row({
       )}
       <div className="flex flex-wrap gap-2">
         <CallResponder responder={responder} />
-        <DutyButton responder={responder} place={place} />
+        {['ready', 'busy', 'off'].includes(place) && <DutyButton responder={responder} />}
         <Button look="bare" className="px-3" onClick={onManage}>
           Account<span className="sr-only"> of {responder.name}</span>
         </Button>
@@ -202,6 +181,49 @@ function AddResponder({ onClose }: { onClose: () => void }) {
   )
 }
 
+/** `out`: on an incident. `town`: the only one that the page shows, if it shows one. */
+function TopButtons({ out, town }: { out: Set<string>; town: string }) {
+  const [adding, setAdding] = useState(false)
+  const [asking, setAsking] = useState(false)
+  return (
+    <>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          onClick={() => {
+            setAsking(true)
+          }}
+        >
+          <BellRing size={18} aria-hidden="true" /> Ask everyone
+        </Button>
+        <Button
+          look="act"
+          onClick={() => {
+            setAdding(true)
+          }}
+        >
+          <UserPlus size={18} aria-hidden="true" /> Add a responder
+        </Button>
+      </div>
+      {asking && (
+        <AskEveryone
+          out={out}
+          town={town}
+          onClose={() => {
+            setAsking(false)
+          }}
+        />
+      )}
+      {adding && (
+        <AddResponder
+          onClose={() => {
+            setAdding(false)
+          }}
+        />
+      )}
+    </>
+  )
+}
+
 function whose(scope: Scope): string {
   if (scope.level === 'agency') return 'Your agency’s people, in every town.'
   if (scope.level === 'province') return 'Everyone in the province.'
@@ -211,7 +233,6 @@ function whose(scope: Scope): string {
 export default function RespondersScreen() {
   const { scope, responders, teams, agencies } = useLive()
   const [params, setParams] = useSearchParams()
-  const [adding, setAdding] = useState(false)
   // Kept here, because a row moves to another list when the account is paused.
   const [managing, setManaging] = useState<Responder | null>(null)
   const close = useCallback(() => {
@@ -223,6 +244,7 @@ export default function RespondersScreen() {
     () => new Map(teams.filter(isWorking).map((team) => [team.responderUid, team])),
     [teams],
   )
+  const out = useMemo(() => new Set(teamOf.keys()), [teamOf])
   const set = (key: string, value: string) => {
     const next = new URLSearchParams(params)
     if (value) next.set(key, value)
@@ -241,20 +263,8 @@ export default function RespondersScreen() {
     .sort((a, b) => a.name.localeCompare(b.name))
 
   return (
-    <Page
-      title="Responders"
-      hint={whose(scope)}
-      action={
-        <Button
-          look="act"
-          onClick={() => {
-            setAdding(true)
-          }}
-        >
-          <UserPlus size={18} aria-hidden="true" /> Add a responder
-        </Button>
-      }
-    >
+    <Page title="Responders" hint={whose(scope)} action={<TopButtons out={out} town={town} />}>
+      <Answers out={out} />
       <div className="mb-5 grid gap-3 sm:grid-cols-2">
         <Field
           label="Find by name or agency"
@@ -288,7 +298,7 @@ export default function RespondersScreen() {
         return (
           <section key={id} aria-label={title} className="mb-7">
             <h2 className="mb-2 flex items-center gap-2 text-[17px] font-bold">
-              {title} <Tag tone={id === 'ready' ? 'good' : 'quiet'}>{rows.length}</Tag>
+              {title} <Tag tone={TONES[id] ?? 'quiet'}>{rows.length}</Tag>
               <span className="text-[14px] font-normal text-quiet">{hint}</span>
             </h2>
             <ul className="space-y-2">
@@ -308,13 +318,6 @@ export default function RespondersScreen() {
       })}
       {managing && (
         <ManageResponder responder={managing} team={teamOf.get(managing.uid)} onClose={close} />
-      )}
-      {adding && (
-        <AddResponder
-          onClose={() => {
-            setAdding(false)
-          }}
-        />
       )}
     </Page>
   )
