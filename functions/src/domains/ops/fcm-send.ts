@@ -22,6 +22,8 @@ export interface FcmSendPayload {
   fil?: { title: string; body: string }
   data?: Record<string, string>
   collapseKey?: string
+  /** Not with the sound of a call. */
+  isCalm?: boolean
 }
 
 export interface FcmSendResult {
@@ -47,6 +49,13 @@ const WAKE_THE_PHONE = {
     headers: { 'apns-priority': '10' },
     payload: { aps: { sound: 'default', 'interruption-level': 'time-sensitive' } },
   },
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- we store FCM registration tokens, not FIDs
+} satisfies Partial<MulticastMessage>
+
+const CALM = {
+  android: { ttl: KEEP_TRYING_S * 1000 },
+  webpush: { headers: { TTL: String(KEEP_TRYING_S) } },
+  apns: { payload: { aps: { sound: 'default' } } },
   // eslint-disable-next-line @typescript-eslint/no-deprecated -- we store FCM registration tokens, not FIDs
 } satisfies Partial<MulticastMessage>
 
@@ -84,7 +93,7 @@ async function ringAll(
  * - Never throws; always returns a result object.
  */
 export async function sendFcmToResponder(payload: FcmSendPayload): Promise<FcmSendResult> {
-  const { uid, title, body, fil, data } = payload
+  const { uid, title, body, fil, data, isCalm = false } = payload
   const warnings: string[] = []
 
   // Step 1: Read the responder's FCM tokens.
@@ -109,7 +118,7 @@ export async function sendFcmToResponder(payload: FcmSendPayload): Promise<FcmSe
     // eslint-disable-next-line @typescript-eslint/no-deprecated -- we store FCM registration tokens, not FIDs
     tokens,
     notification: { title, body },
-    ...WAKE_THE_PHONE,
+    ...(isCalm ? CALM : WAKE_THE_PHONE),
     ...((data ?? fil) && { data: { ...data, ...(fil && { fil: JSON.stringify(fil) }) } }),
   }
   // eslint-disable-next-line @typescript-eslint/no-deprecated

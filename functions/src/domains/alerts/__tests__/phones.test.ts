@@ -83,13 +83,14 @@ describe('a phone that rings', () => {
     await on('ben', 'b', true, { townId: undefined, language: 'en' })
     await on('cat', 'c', true, { townId: 'labo' })
     const words = () => ({ title: '', body: '' })
-    expect(await ring(db, { townIds: ['daet'], words, data: {} })).toEqual({
+    const data = { alertId: 'a1', hazardType: 'flood' }
+    expect(await ring(db, { townIds: ['daet'], words, data })).toEqual({
       rang: true,
       phones: 2,
     })
-    expect(await ring(db, { townIds: [], words, data: {} })).toEqual({ rang: true, phones: 3 })
+    expect(await ring(db, { townIds: [], words, data })).toEqual({ rang: true, phones: 3 })
     messaging.send.mockRejectedValueOnce(new Error('offline'))
-    expect(await ring(db, { townIds: ['daet'], words, data: {} })).toMatchObject({ rang: false })
+    expect(await ring(db, { townIds: ['daet'], words, data })).toMatchObject({ rang: false })
   })
 
   it('still rings for what a guest sent before they signed in', async () => {

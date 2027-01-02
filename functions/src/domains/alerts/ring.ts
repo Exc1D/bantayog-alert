@@ -1,5 +1,6 @@
 import type { Firestore } from 'firebase-admin/firestore'
 import { getMessaging } from 'firebase-admin/messaging'
+import { tellResponders } from './tell-responders.js'
 import { conditionsOf, topicsFor, type Language } from './topics.js'
 
 const DAY_S = 24 * 60 * 60
@@ -15,7 +16,7 @@ export const keepTryingFor = (until: unknown, now: number): number =>
 interface Warning {
   townIds: string[]
   words: (language: Language) => { title: string; body: string }
-  data: Record<string, string>
+  data: { alertId: string; hazardType: string }
   until?: unknown
 }
 
@@ -47,6 +48,7 @@ export async function ring(db: Firestore, { townIds, words, data, until }: Warni
   const known = phones === undefined ? {} : { phones }
   if (process.env.FUNCTIONS_EMULATOR === 'true') return { rang: true, ...known }
   const headers = { Urgency: 'high', TTL: String(keepTryingFor(until, Date.now())) }
+  const toResponders = tellResponders(db, { townIds, words, ...data })
   const sent = await Promise.allSettled(
     groups.flatMap(({ language, topics }) =>
       conditionsOf(topics).map((condition) =>
@@ -57,6 +59,7 @@ export async function ring(db: Firestore, { townIds, words, data, until }: Warni
       ),
     ),
   )
+  await toResponders
   const failed = sent.filter((one) => one.status === 'rejected')
   failed.forEach(({ reason }) => {
     console.error('FCM push failed:', reason)

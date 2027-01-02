@@ -157,6 +157,10 @@ const RING = {
   ask: { vibrate: [400, 150, 400], requireInteraction: true },
   // To everybody at once. Whoever needs help, or is needed, must not sleep through it.
   roll_call: { vibrate: [...LONG, ...LONG], requireInteraction: true },
+  // For their whole town. Water and fire come for them too.
+  warning: { vibrate: [...LONG, ...LONG], requireInteraction: true },
+  // A warning that is no emergency. Short: it can wait until they have a hand free.
+  notice: { vibrate: [300] },
   called_off: { vibrate: [300, 150, 300], requireInteraction: true },
 }
 
@@ -200,8 +204,18 @@ function read(event) {
   }
 }
 
+/**
+ * "Called off" takes the place of the call itself. News and questions stand beside it,
+ * and each road and each warning beside the others.
+ */
+function tagOf(kind, { dispatchId = '', road = '', alertId = '' }) {
+  if (alertId) return `warning-${alertId}`
+  const what = BESIDE.includes(kind) ? kind : 'job'
+  return road ? `${what}-${dispatchId}-${road}` : `${what}-${dispatchId}`
+}
+
 async function ringPhone({ notification, data = {} }) {
-  const { kind = 'call', dispatchId = '', road = '' } = data
+  const { kind = 'call', dispatchId = '', alertId = '' } = data
   const { title, ...alert } = {
     ...(RING[kind] ?? RING.news),
     ...UNREADABLE,
@@ -210,12 +224,10 @@ async function ringPhone({ notification, data = {} }) {
   }
   await self.registration.showNotification(title, {
     ...alert,
-    data: { dispatchId },
+    data: { dispatchId, alertId },
     icon: '/icons/icon-192.png',
     badge: '/icons/badge.png',
-    // "Called off" takes the place of the call itself. News and questions stand beside it,
-    // and each road beside the others.
-    tag: `${BESIDE.includes(kind) ? kind : 'job'}-${dispatchId}${road ? `-${road}` : ''}`,
+    tag: tagOf(kind, data),
     renotify: true,
   })
 }
@@ -224,19 +236,30 @@ self.addEventListener('push', (event) => {
   event.waitUntil(ringPhone(read(event)))
 })
 
-async function openJob(dispatchId, isYes) {
-  if (isYes) {
-    const answers = await caches.open(ANSWERS)
-    await answers.put('/answer', Response.json({ dispatchId, at: Date.now() }))
-  }
-  const path = dispatchId ? `/dispatches/${encodeURIComponent(dispatchId)}` : '/'
+async function saveYes(dispatchId) {
+  const answers = await caches.open(ANSWERS)
+  await answers.put('/answer', Response.json({ dispatchId, at: Date.now() }))
+}
+
+function pathOf({ dispatchId, alertId }) {
+  if (alertId) return '/alerts'
+  return dispatchId ? `/dispatches/${encodeURIComponent(dispatchId)}` : '/'
+}
+
+async function openApp(path) {
   const [app] = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
   if (!app) return self.clients.openWindow(path)
   app.postMessage({ type: 'open', path })
   return app.focus()
 }
 
+async function openAlert({ notification, action }) {
+  const data = notification.data ?? {}
+  if (action === 'yes') await saveYes(data.dispatchId ?? '')
+  return openApp(pathOf(data))
+}
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
-  event.waitUntil(openJob(event.notification.data?.dispatchId ?? '', event.action === 'yes'))
+  event.waitUntil(openAlert(event))
 })
