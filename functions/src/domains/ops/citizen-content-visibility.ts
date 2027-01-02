@@ -105,6 +105,7 @@ export async function setCitizenContentVisibilityCore(
     moderatedAt: deps.now,
     moderatedBy: deps.actor.uid,
     moderationReason: deps.reason,
+    ...(deps.surface === 'feed' && { isFlagged: false }),
   })
 
   const incidentRef = deps.idempotencyKey

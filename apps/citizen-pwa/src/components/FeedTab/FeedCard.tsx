@@ -1,13 +1,14 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { Ellipsis, Flag, Hand, LifeBuoy, Map as MapIcon, Share2, UserRound } from 'lucide-react'
+import { Ellipsis, Flag, Hand, LifeBuoy, Map as MapIcon, UserRound } from 'lucide-react'
 import { useLanguage } from '../../hooks/useLanguage.js'
-import { useToast } from '../../hooks/useToast.js'
-import { shareText } from '../../lib/share-text.js'
 import { compactTimeKey } from '../../lib/time-ago.js'
 import type { SituationCondition, SituationUpdate } from '../../services/situation-updates.js'
+import { ACTION_CLASS } from './action-class.js'
 import { CONDITIONS } from './conditions.js'
-import { ownWords, type PostGroup } from './group-posts.js'
+import { isUntrue, ownWords, type PostGroup } from './group-posts.js'
+import { VerdictStrip } from './Official.js'
+import { ShareButton } from './ShareButton.js'
 import type { Agreement } from './useAgree.js'
 
 /** During an official alert one person's "no problem" must not look like an all-clear. */
@@ -15,9 +16,6 @@ const ONE_VIEW = { labelKey: 'feed.card.oneView', icon: UserRound, color: '#5B67
 
 /** Short words fill the card in big letters, on the colour of what they are about. */
 const SHORT_BODY = 110
-
-const ACTION_CLASS =
-  'flex min-h-12 flex-1 items-center justify-center gap-2 border-0 bg-transparent px-1 text-[0.9375rem] font-bold leading-tight text-surface-700 no-underline active:bg-surface-100'
 
 /** Flagging sits behind the three dots, where people already look for it. */
 function PostMenu({
@@ -169,14 +167,6 @@ function Actions({
   children: ReactNode
 }) {
   const { t } = useLanguage()
-  const { toast } = useToast()
-
-  async function share(): Promise<void> {
-    const result = await shareText(shareWords)
-    if (result === 'copied') toast(t('secret.copied'), 'success')
-    if (result === 'failed') toast(t('feed.notice.reportFailed'), 'error')
-  }
-
   return (
     <div className="flex border-t border-surface-200">
       {update.condition === 'needs_help' ? (
@@ -196,38 +186,38 @@ function Actions({
           {t('feed.map')}
         </Link>
       ) : null}
-      <button type="button" onClick={() => void share()} className={ACTION_CLASS}>
-        <Share2 size={20} aria-hidden="true" />
-        {t('feed.share')}
-      </button>
+      <ShareButton words={shareWords} />
     </div>
   )
 }
 
 /**
  * "No problem here" from a stranger never gets the big letters or the colour:
- * someone could walk home on it.
+ * someone could walk home on it. Nor does a post that staff say is not true.
  */
-function QuietWords({ label, words }: { label: string; words: string }) {
+function QuietWords({
+  label,
+  words,
+  isChecked,
+}: {
+  label: string
+  words: string
+  isChecked: boolean
+}) {
   const { t } = useLanguage()
   return (
     <div className="px-4 pb-3 pt-2 text-base leading-snug">
       <p className="m-0 whitespace-pre-wrap break-words">{words || label}</p>
-      <p className="m-0 mt-1 font-bold">{t('feed.card.oneViewNote')}</p>
+      {isChecked ? null : <p className="m-0 mt-1 font-bold">{t('feed.card.oneViewNote')}</p>}
     </div>
   )
 }
 
-function Words({
-  shown,
-  words,
-  isQuiet,
-}: {
-  shown: Presentation
-  words: string
-  isQuiet: boolean
-}) {
-  if (isQuiet) return <QuietWords label={shown.label} words={words} />
+function Words({ shown, update }: { shown: Presentation; update: SituationUpdate }) {
+  const words = ownWords(update)
+  if (update.condition === 'safe' || isUntrue(update)) {
+    return <QuietWords label={shown.label} words={words} isChecked={update.verdict !== undefined} />
+  }
   if (words.length > SHORT_BODY) return <LongWords shown={shown} words={words} />
   return <BigWords shown={shown} words={words} />
 }
@@ -274,6 +264,71 @@ function presentationOf(condition: SituationCondition, isEmergency: boolean) {
   return { ...ONE_VIEW, labelKey: isEmergency ? ONE_VIEW.labelKey : known.labelKey }
 }
 
+/** What goes along when it is passed on: a rumour never leaves without its correction. */
+function useShareWords(
+  { body, verdict }: SituationUpdate,
+  { condition, place }: { condition: string; place: string },
+): string {
+  const { t } = useLanguage()
+  const about = { condition, place, body, link: `${window.location.origin}/feed` }
+  if (!verdict) return t('feed.shareText', about)
+  const { isTrue, office, words } = verdict
+  return t(isTrue ? 'feed.verdict.shareTrue' : 'feed.verdict.shareFalse', {
+    ...about,
+    office,
+    words,
+  })
+}
+
+const headingIdOf = ({ id }: SituationUpdate) => `feed-post-${id}`
+
+/** Who wrote it, when, and whether staff have looked at it. */
+function CardHead({
+  update,
+  shown: { icon: Icon, color },
+  heading,
+  place,
+  children,
+}: {
+  update: SituationUpdate
+  shown: Presentation
+  heading: string
+  place: string
+  children: ReactNode
+}) {
+  const { t } = useLanguage()
+  const ago = compactTimeKey(update.createdAt)
+  return (
+    <div className="flex items-center gap-3 px-4">
+      <span
+        className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-white"
+        style={{ backgroundColor: isUntrue(update) ? ONE_VIEW.color : color }}
+      >
+        <Icon size={25} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <h2
+          id={headingIdOf(update)}
+          aria-label={heading}
+          className="m-0 text-base font-bold leading-tight"
+        >
+          {t('feed.neighborIn', { place })}
+        </h2>
+        <p className="m-0 mt-0.5 flex flex-wrap items-center gap-x-1.5 text-sm leading-snug text-surface-700">
+          {t(ago.key, { count: ago.count })}
+          {update.verdict ? null : (
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="font-bold">{t('feed.card.unverified')}</span>
+            </>
+          )}
+        </p>
+      </div>
+      {children}
+    </div>
+  )
+}
+
 /** One neighbor's post, laid out the way people know from other apps. */
 export function FeedCard({
   group,
@@ -310,50 +365,28 @@ export function FeedCard({
   const shown: Presentation = { ...condition, label: t(condition.labelKey) }
   const place = [update.barangayLabel, update.municipalityLabel].filter(Boolean).join(', ')
   const heading = t('feed.card.heading', { condition: shown.label, location: place })
-  const createdAgo = compactTimeKey(update.createdAt)
-  const headingId = `feed-post-${update.id}`
+  const shareWords = useShareWords(update, { condition: shown.label, place })
 
   return (
     <article
-      aria-labelledby={headingId}
+      aria-labelledby={headingIdOf(update)}
       aria-posinset={position}
       aria-setsize={setSize}
       className="bg-white pt-3 text-surface-900"
     >
-      <div className="flex items-center gap-3 px-4">
-        <span
-          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-white"
-          style={{ backgroundColor: condition.color }}
-        >
-          <condition.icon size={25} />
-        </span>
-        <div className="min-w-0 flex-1">
-          <h2 id={headingId} aria-label={heading} className="m-0 text-base font-bold leading-tight">
-            {t('feed.neighborIn', {
-              place: isOneTown && update.barangayLabel ? update.barangayLabel : place,
-            })}
-          </h2>
-          <p className="m-0 mt-0.5 flex flex-wrap items-center gap-x-1.5 text-sm leading-snug text-surface-700">
-            {t(createdAgo.key, { count: createdAgo.count })}
-            <span aria-hidden="true">·</span>
-            <span className="font-bold">{t('feed.card.unverified')}</span>
-          </p>
-        </div>
+      <CardHead
+        update={update}
+        shown={shown}
+        heading={heading}
+        place={isOneTown && update.barangayLabel ? update.barangayLabel : place}
+      >
         <PostMenu title={heading} isReporting={isReporting} onReport={onReport} />
-      </div>
-      <Words shown={shown} words={ownWords(update)} isQuiet={isQuiet} />
+      </CardHead>
+      {update.verdict ? <VerdictStrip verdict={update.verdict} /> : null}
+      <Words shown={shown} update={update} />
       <Voices group={group} shown={shown} />
       {agreement === 'undoable' ? <UndoBar condition={shown.label} onUndo={onUndo} /> : null}
-      <Actions
-        update={update}
-        pinId={pinId}
-        shareWords={t('feed.shareText', {
-          condition: shown.label,
-          place,
-          body: update.body,
-          link: `${window.location.origin}/feed`,
-        })}
-      >
+      <Actions update={update} pinId={pinId} shareWords={shareWords}>
         {agreement && !(isQuiet && isEmergency) ? (
           <AgreeButton agreement={agreement} onAgree={onAgree} />
         ) : null}

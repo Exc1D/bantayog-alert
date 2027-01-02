@@ -27,9 +27,16 @@ export function topicOf({
   return `${municipalityId} ${condition}`
 }
 
-/** Someone who needs help is never one of many, and "something else" is never the same thing. */
-export function canAgreeWith({ condition }: SituationUpdate): boolean {
-  return condition !== 'needs_help' && condition !== 'other'
+/** The office looked, and it is not so. */
+export const isUntrue = ({ verdict }: SituationUpdate): boolean => verdict?.isTrue === false
+
+/**
+ * Someone who needs help is never one of many, "something else" is never the
+ * same thing, and nobody joins a rumour the office has answered.
+ */
+export function canAgreeWith(update: SituationUpdate): boolean {
+  const { condition } = update
+  return condition !== 'needs_help' && condition !== 'other' && !isUntrue(update)
 }
 
 /** People, not posts: one person writing five times is still one neighbor. */
@@ -48,7 +55,7 @@ export function groupPosts(updates: readonly SituationUpdate[]): PostGroup[] {
     topics.set(topic, [...(topics.get(topic) ?? []), update])
   }
   return updates.flatMap((update): PostGroup[] => {
-    const same = topics.get(topicOf(update)) ?? []
+    const same = canAgreeWith(update) ? (topics.get(topicOf(update)) ?? []) : []
     const lead = same.find(ownWords) ?? same[0] ?? update
     if (update === lead) {
       const barangays = same.map(({ barangayLabel }) => barangayLabel?.trim() ?? '').filter(Boolean)

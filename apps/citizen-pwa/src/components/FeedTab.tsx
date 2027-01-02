@@ -1,4 +1,5 @@
 import { skyForHour, type Sky } from '@bantayog/shared-ui/sky'
+import { WHOLE_PROVINCE } from '@bantayog/shared-validators'
 import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CheckCircle2, ChevronDown } from 'lucide-react'
@@ -19,7 +20,8 @@ import { ComposerBar } from './FeedTab/ComposerBar.js'
 import { AccountSheet } from './FeedTab/AccountSheet.js'
 import { Stories } from './FeedTab/Stories.js'
 import { FeedCard } from './FeedTab/FeedCard.js'
-import { canAgreeWith, groupPosts } from './FeedTab/group-posts.js'
+import { canAgreeWith, groupPosts, isUntrue } from './FeedTab/group-posts.js'
+import { OfficePosts } from './FeedTab/Official.js'
 import { useAgree, type Agreement } from './FeedTab/useAgree.js'
 import { TownToday } from './FeedTab/TownToday.js'
 import { ErrorNote } from './ErrorNote.js'
@@ -42,7 +44,8 @@ function feedStateFor(
   isLoading: boolean,
   hasFailed: boolean,
 ): FeedState {
-  if (updates.some(({ condition }) => isTrouble(condition))) return 'trouble'
+  const hasTrouble = updates.some((post) => isTrouble(post.condition) && !isUntrue(post))
+  if (hasTrouble) return 'trouble'
   if (isLoading) return 'loading'
   return hasFailed ? 'failed' : 'quiet'
 }
@@ -358,16 +361,25 @@ function FeedNotice({ notice }: { notice: MessageKey | null }) {
   )
 }
 
-/** Posts of the last day, split into the town on screen and everywhere else. */
+/** Those it keeps at the top come first. The list already starts with the newest. */
+const keptFirst = (a: SituationUpdate, b: SituationUpdate) =>
+  Number(b.isPinned ?? false) - Number(a.isPinned ?? false)
+
+/** Posts of the last day, split into the office, the town on screen and everywhere else. */
 function useTodaysPosts(town: string, now: number) {
   const { updates, loading, error, retry } = useSituationUpdates()
-  const today = updates.filter(({ createdAt }) => {
+  const isOfToday = ({ createdAt }: SituationUpdate) => {
     const age = now - createdAt
     return age >= 0 && age <= FEED_WINDOW_MS
-  })
+  }
   const isHere = ({ municipalityLabel }: SituationUpdate) => !town || municipalityLabel === town
+  const today = updates.filter((update) => !update.office && isOfToday(update))
   return {
     today,
+    official: updates
+      .filter((update) => update.office && (update.isPinned ?? isOfToday(update)))
+      .filter((update) => isHere(update) || update.municipalityId === WHOLE_PROVINCE)
+      .sort(keptFirst),
     visible: today.filter(isHere),
     elsewhere: today.filter((update) => !isHere(update)).slice(0, MAX_ELSEWHERE),
     isLoading: loading,
@@ -477,10 +489,14 @@ export function FeedTab() {
   const place = town || t('town.province')
   const watch = useTownWatch(townId || homeTown)
   const isEmergency = watch.level === 'emergency'
-  const { today, visible, elsewhere, isLoading, hasFailed, retry } = useTodaysPosts(town, now)
+  const { today, official, visible, elsewhere, isLoading, hasFailed, retry } = useTodaysPosts(
+    town,
+    now,
+  )
   const state = feedStateFor(visible, isLoading, hasFailed)
   const isEmpty = visible.length === 0
   const isQuietAndEmpty = state === 'quiet' && isEmpty
+  const hasOfficial = official.length > 0
   const isWatchCalm = watch.level === 'calm'
   const { incidents, active, isClear } = useTownReports(town, isQuietAndEmpty ? 7 : 1)
   const { uid: myUid, needsAccount } = useMe()
@@ -523,7 +539,7 @@ export function FeedTab() {
         <div className="grid grid-cols-1 gap-2 bg-[#DDE4E3]">
           <OfficialRow watch={watch} town={town} isEmpty={isEmpty} />
           <FeedStatus
-            isEmpty={isEmpty}
+            isEmpty={isEmpty && !hasOfficial}
             place={place}
             isLoading={isLoading}
             hasFailed={hasFailed}
@@ -544,8 +560,14 @@ export function FeedTab() {
             }}
           />
           <Stories incidents={active} isOneTown={town !== ''} now={now} />
+          <OfficePosts posts={official} />
           {/* Nothing playful beside trouble, here or next door. The picture is the home town's. */}
-          {isQuietAndEmpty && isWatchCalm && isClear && townId && townId === homeTown ? (
+          {isQuietAndEmpty &&
+          !hasOfficial &&
+          isWatchCalm &&
+          isClear &&
+          townId &&
+          townId === homeTown ? (
             <TownToday townId={townId} now={now} />
           ) : null}
           {isEmpty ? (

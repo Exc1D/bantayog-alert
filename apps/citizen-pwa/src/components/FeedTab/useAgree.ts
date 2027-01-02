@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLanguage } from '../../hooks/useLanguage.js'
 import { useToast } from '../../hooks/useToast.js'
+import { stopFrom } from '../../lib/posting-stop.js'
 import { createSituationUpdate, type SituationUpdate } from '../../services/situation-updates.js'
 import { CONDITIONS } from './conditions.js'
 import { topicOf } from './group-posts.js'
@@ -45,7 +46,11 @@ export function useAgree(
     } catch (err: unknown) {
       console.error('Failed to agree with a neighbor', err)
       setSent((topics) => topics.filter((other) => other !== topic))
-      toast(t('feed.notice.postFailed'), 'error')
+      const stop = stopFrom(err)
+      const said = stop
+        ? `${t('feed.stopped.title', { office: stop.office })} ${t('feed.stopped.reports')}`
+        : t('feed.notice.postFailed')
+      toast(said, 'error')
     }
   }
 

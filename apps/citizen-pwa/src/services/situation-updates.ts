@@ -1,6 +1,7 @@
 import { addDoc, collection, limit, orderBy, query, where } from 'firebase/firestore'
 import type { QueryDocumentSnapshot, Unsubscribe } from 'firebase/firestore'
 import { httpsCallable } from 'firebase/functions'
+import { verdictOf, type Verdict } from '@bantayog/shared-validators'
 import { onConfirmedSnapshot } from './confirmed-snapshot.js'
 import { db, ensureSignedIn, fns } from './firebase.js'
 
@@ -51,6 +52,12 @@ export interface SituationUpdate {
   body: string
   visibility: 'public'
   reportedCount?: number
+  /** "Daet MDRRMO", on a post of the office itself. Only the server writes this. */
+  office?: string
+  /** The office keeps it at the top until it takes it down. */
+  isPinned?: true
+  /** What the office says about this neighbor's post. */
+  verdict?: Verdict
 }
 
 export interface SituationUpdateInput {
@@ -72,6 +79,17 @@ function isSituationCondition(value: unknown): value is SituationCondition {
 
 function mapSituationUpdateDoc(docSnap: QueryDocumentSnapshot): SituationUpdate | null {
   return parseSituationUpdate(docSnap.id, docSnap.data())
+}
+
+function officePartOf(
+  data: Record<string, unknown>,
+): Pick<SituationUpdate, 'office' | 'isPinned' | 'verdict'> {
+  const verdict = verdictOf(data.verdict)
+  return {
+    ...(typeof data.office === 'string' && data.office && { office: data.office }),
+    ...(data.isPinned === true && { isPinned: true }),
+    ...(verdict && { verdict }),
+  }
 }
 
 export function parseSituationUpdate(id: unknown, raw: unknown): SituationUpdate | null {
@@ -112,7 +130,7 @@ export function parseSituationUpdate(id: unknown, raw: unknown): SituationUpdate
   if (typeof data.reportedCount === 'number' && Number.isFinite(data.reportedCount)) {
     update.reportedCount = data.reportedCount
   }
-  return update
+  return { ...update, ...officePartOf(data) }
 }
 
 function normalizeInput(input: SituationUpdateInput): SituationUpdateInput {
@@ -137,35 +155,53 @@ function normalizeInput(input: SituationUpdateInput): SituationUpdateInput {
   }
 }
 
+function readPosts(docs: readonly QueryDocumentSnapshot[]): SituationUpdate[] {
+  return docs.flatMap((docSnap) => {
+    const update = mapSituationUpdateDoc(docSnap)
+    if (update) return [update]
+    console.error('Skipping invalid situation update document', docSnap.id)
+    return []
+  })
+}
+
+/** The newest posts, and those the office keeps at the top however old they are. */
 export function subscribeSituationUpdates(
   onNext: (updates: SituationUpdate[]) => void,
   onError?: (error: unknown) => void,
 ): Unsubscribe {
-  const q = query(
-    collection(db(), COLLECTION),
-    where('visibility', '==', 'public'),
-    orderBy('createdAt', 'desc'),
-    limit(FEED_LIMIT),
-  )
-  return onConfirmedSnapshot(
-    q,
+  const isPublic = where('visibility', '==', 'public')
+  let recent: SituationUpdate[] | null = null
+  let kept: SituationUpdate[] = []
+  const show = () => {
+    if (!recent) return
+    const posts = new Map([...kept, ...recent].map((update) => [update.id, update]))
+    onNext([...posts.values()].sort((a, b) => b.createdAt - a.createdAt))
+  }
+  const stopRecent = onConfirmedSnapshot(
+    query(collection(db(), COLLECTION), isPublic, orderBy('createdAt', 'desc'), limit(FEED_LIMIT)),
     (snap) => {
-      const updates: SituationUpdate[] = []
-      for (const docSnap of snap.docs) {
-        const update = mapSituationUpdateDoc(docSnap)
-        if (!update) {
-          console.error('Skipping invalid situation update document', docSnap.id)
-          continue
-        }
-        updates.push(update)
-      }
-      updates.sort((a, b) => b.createdAt - a.createdAt)
-      onNext(updates)
+      recent = readPosts(snap.docs)
+      show()
     },
     (error) => {
       onError?.(error)
     },
   )
+  const stopKept = onConfirmedSnapshot(
+    query(collection(db(), COLLECTION), isPublic, where('isPinned', '==', true)),
+    (snap) => {
+      kept = readPosts(snap.docs)
+      show()
+    },
+    (error) => {
+      // What is new still shows, so this is not a feed that failed.
+      console.error('Could not get the posts the office keeps at the top', error)
+    },
+  )
+  return () => {
+    stopRecent()
+    stopKept()
+  }
 }
 
 export async function createSituationUpdate(input: SituationUpdateInput): Promise<string> {

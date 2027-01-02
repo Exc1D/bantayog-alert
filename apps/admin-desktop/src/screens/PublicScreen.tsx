@@ -1,24 +1,25 @@
-import { useCallback, useState, type ReactNode } from 'react'
+import { useCallback, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { collection, or, query, where } from 'firebase/firestore'
-import { Eye, EyeOff, Megaphone } from 'lucide-react'
+import { Megaphone } from 'lucide-react'
 import { db } from '../app/firebase'
-import { endWarning, showToCitizens } from '../data/actions'
+import { endWarning } from '../data/actions'
+import { useFlagged } from '../data/useCommunity'
 import { useLive } from '../data/LiveData'
 import { useLiveQuery } from '../data/useLiveQuery'
 import { useNow } from '../data/useNow'
 import { useMyTowns } from '../data/useMyTowns'
 import { toMillis, type Incident } from '../lib/incidents'
 import { TOWNS, townName } from '../lib/scope'
-import { ago, count, placeLine, typeName } from '../lib/words'
+import { ago, placeLine, typeName } from '../lib/words'
 import { Button, Dialog, DialogButtons, Page, Tag, TextArea } from '../ui/ui'
 import { Nothing } from './Nothing'
-import { useAction } from '../ui/Notices'
-import { usePaused } from '../ui/usePaused'
 import { useWindow } from '../ui/useWindow'
 import { OffMapDialog } from './incidents/dialogs'
 import { useOffice } from './office'
+import { Item, ShowHide } from './public/Item'
 import { Numbers } from './public/Numbers'
+import { Posts } from './public/Posts'
 import { Shelters } from './public/Shelters'
 
 const TABS = [
@@ -41,17 +42,6 @@ interface Warning {
   shown: boolean
 }
 
-interface Post {
-  id: string
-  author: string
-  body: string
-  place: string
-  hazard: string
-  postedAt: number
-  flags: number
-  shown: boolean
-}
-
 const words = (value: unknown) => (typeof value === 'string' ? value : '')
 
 function toWarning(id: string, data: Record<string, unknown>): Warning {
@@ -66,85 +56,6 @@ function toWarning(id: string, data: Record<string, unknown>): Warning {
     wasEnded: typeof data.endedAt === 'number',
     shown: data.visibility === 'public',
   }
-}
-
-function toPost(id: string, data: Record<string, unknown>): Post {
-  return {
-    id,
-    author: words(data.authorUid),
-    body: words(data.body),
-    hazard: words(data.hazardType),
-    place: placeLine({
-      barangay: words(data.barangayLabel),
-      town: words(data.municipalityLabel) || townName(words(data.municipalityId)),
-    }),
-    postedAt: toMillis(data.createdAt),
-    flags: typeof data.reportedCount === 'number' ? data.reportedCount : 0,
-    shown: data.visibility === 'public',
-  }
-}
-
-/** Something citizens can see, whether they see it now, and one button to change that. */
-function Item({
-  title,
-  meta,
-  body,
-  shown,
-  tag,
-  children,
-}: {
-  title: string
-  meta: string
-  body: string
-  shown: boolean
-  tag?: ReactNode
-  children: ReactNode
-}) {
-  return (
-    <li className="rounded-xl border border-line bg-panel p-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <p className="font-bold">{title}</p>
-        <Tag tone={shown ? 'good' : 'quiet'}>
-          {shown ? <Eye size={14} aria-hidden="true" /> : <EyeOff size={14} aria-hidden="true" />}
-          {shown ? 'Citizens see this' : 'Hidden'}
-        </Tag>
-        {tag}
-      </div>
-      <p className="mt-0.5 text-[14px] text-quiet">{meta}</p>
-      <p className="mt-2 whitespace-pre-wrap">{body || 'No text.'}</p>
-      <div className="mt-3 flex flex-wrap gap-2">{children}</div>
-    </li>
-  )
-}
-
-function ShowHide({
-  surface,
-  id,
-  shown,
-  about,
-}: {
-  surface: 'feed' | 'alerts'
-  id: string
-  shown: boolean
-  about: string
-}) {
-  const [busy, run] = useAction()
-  const [paused] = usePaused(String(shown))
-  return (
-    <Button
-      busy={busy}
-      paused={paused}
-      aria-label={`${shown ? 'Hide from citizens' : 'Show again'}: ${about}`}
-      onClick={() => {
-        void run(
-          () => showToCitizens(surface, id, !shown),
-          shown ? 'Citizens no longer see it.' : 'Citizens can see it again.',
-        )
-      }}
-    >
-      {shown ? 'Hide from citizens' : 'Show again'}
-    </Button>
-  )
 }
 
 const inTown = (townId: string) => where(`municipalityScope.${townId}`, '==', true)
@@ -371,93 +282,12 @@ function OnMap() {
   )
 }
 
-function HideAllDialog({ posts, onClose }: { posts: Post[]; onClose: () => void }) {
-  const already = 'They are already hidden.'
-  const over = posts.length === 0 ? already : null
-  const { act, busy, isOver } = useWindow(onClose, over)
-  if (isOver) return null
-  return (
-    <Dialog title={`Hide ${count(posts.length, 'post')} from this person?`} onClose={onClose}>
-      <p className="text-soft">You can show each post again later.</p>
-      <DialogButtons>
-        <Button onClick={onClose}>Keep them</Button>
-        <Button
-          look="stop"
-          busy={busy}
-          onClick={() => {
-            void act(
-              async () => {
-                // One at a time: the server allows 60 changes a minute.
-                for (const post of posts) await showToCitizens('feed', post.id, false)
-              },
-              'Hidden from citizens.',
-              already,
-            )
-          }}
-        >
-          Hide them all
-        </Button>
-      </DialogButtons>
-    </Dialog>
-  )
-}
-
-function Posts() {
-  const towns = useMyTowns()
-  const now = useNow(60_000)
-  const [author, setAuthor] = useState<string>()
-  const { items, ready } = useLiveQuery(
-    'posts',
-    () => query(collection(db, 'situation_updates'), where('municipalityId', 'in', towns)),
-    toPost,
-  )
-  // What citizens flagged comes first: that is what needs a decision.
-  const sorted = [...items].sort((a, b) => b.flags - a.flags || b.postedAt - a.postedAt)
-  const theirs = sorted.filter((post) => post.author === author && post.shown)
-  const close = useCallback(() => {
-    setAuthor(undefined)
-  }, [])
-  return (
-    <>
-      {ready && sorted.length === 0 && <Nothing title="No community posts yet." />}
-      <ul className="space-y-3">
-        {sorted.map((post) => (
-          <Item
-            key={post.id}
-            title={typeName(post.hazard || 'other')}
-            meta={`${post.place} · ${ago(post.postedAt, now)}`}
-            body={post.body}
-            shown={post.shown}
-            tag={
-              post.flags > 0 ? (
-                <Tag tone="warn">{count(post.flags, 'citizen')} flagged this</Tag>
-              ) : null
-            }
-          >
-            <ShowHide surface="feed" id={post.id} shown={post.shown} about={post.body} />
-            {post.author && post.shown && (
-              <Button
-                look="bare"
-                onClick={() => {
-                  setAuthor(post.author)
-                }}
-              >
-                Hide everything from this person
-              </Button>
-            )}
-          </Item>
-        ))}
-      </ul>
-      {author && <HideAllDialog posts={theirs} onClose={close} />}
-    </>
-  )
-}
-
 export default function PublicScreen() {
   const [params, setParams] = useSearchParams()
   const warnings = useWarnings()
   const now = useNow(60_000)
   const ended = warnings.items.filter((warning) => hasEnded(warning, now)).length
+  const flagged = useFlagged().length
   const tab = TABS.find(({ id }) => id === params.get('show')) ?? TABS[0]
   return (
     <Page title="Public info" hint="Everything citizens can see, and how to change it.">
@@ -483,6 +313,11 @@ export default function PublicScreen() {
             {id === 'warnings' && ended > 0 && (
               <span className="ml-2">
                 <Tag tone="warn">{ended} ended, still shown</Tag>
+              </span>
+            )}
+            {id === 'posts' && flagged > 0 && (
+              <span className="ml-2">
+                <Tag tone="warn">{flagged} flagged</Tag>
               </span>
             )}
           </button>

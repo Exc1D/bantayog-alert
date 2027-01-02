@@ -239,6 +239,13 @@ export function phoneNumber(phone: string): string {
 export const clockTime = (at: number) =>
   new Intl.DateTimeFormat('en-PH', { hour: 'numeric', minute: '2-digit' }).format(at)
 
+/** "Fri, Jan 8, 2:41 PM", for something that is still to come. */
+export const clockDay = (at: number) =>
+  new Intl.DateTimeFormat('en-PH', {
+    ...{ weekday: 'short', month: 'short', day: 'numeric' },
+    ...{ hour: 'numeric', minute: '2-digit' },
+  }).format(at)
+
 export function clock(at: number): string {
   return new Intl.DateTimeFormat('en-PH', {
     month: 'short',

@@ -57,6 +57,7 @@ describe('situationFlagCounterCore', () => {
 
     expect(db._update).toHaveBeenCalledWith(expect.objectContaining({ id: 'sit-1' }), {
       reportedCount: 3,
+      isFlagged: true,
     })
   })
 
@@ -67,6 +68,7 @@ describe('situationFlagCounterCore', () => {
 
     expect(db._update).toHaveBeenCalledWith(expect.objectContaining({ id: 'sit-1' }), {
       reportedCount: 1,
+      isFlagged: true,
     })
   })
 

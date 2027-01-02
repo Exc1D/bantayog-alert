@@ -1,9 +1,10 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import type { Firestore } from 'firebase-admin/firestore'
 
-const { mockCheckRateLimit, mockAdd } = vi.hoisted(() => ({
+const { mockCheckRateLimit, mockAdd, findPostingStop } = vi.hoisted(() => ({
   mockCheckRateLimit: vi.fn(),
   mockAdd: vi.fn(),
+  findPostingStop: vi.fn(),
 }))
 
 // fallow-ignore-next-line code-duplication
@@ -11,9 +12,11 @@ vi.mock('firebase-functions/v2/https', () => ({
   onCall: vi.fn((_opts: unknown, fn: unknown) => fn),
   HttpsError: class HttpsError extends Error {
     code: string
-    constructor(code: string, message: string) {
+    details: unknown
+    constructor(code: string, message: string, details?: unknown) {
       super(message)
       this.code = code
+      this.details = details
     }
   },
 }))
@@ -21,6 +24,8 @@ vi.mock('firebase-functions/v2/https', () => ({
 vi.mock('../../../admin-init.js', () => ({
   adminDb: { collection: vi.fn(() => ({ add: mockAdd })) },
 }))
+
+vi.mock('../posting-stops.js', () => ({ findPostingStop }))
 
 vi.mock('../../shared/rate-limit.js', () => ({
   checkRateLimit: mockCheckRateLimit,
@@ -42,6 +47,7 @@ import {
 
 beforeEach(() => {
   mockAdd.mockReset().mockResolvedValue({ id: 'wrapper-update' })
+  findPostingStop.mockReset().mockResolvedValue(undefined)
   mockCheckRateLimit.mockReset().mockResolvedValue({
     allowed: true,
     remaining: 4,
@@ -113,6 +119,8 @@ describe('inputSchema', () => {
 
   it('rejects unknown hazard types, conditions, and extra keys', () => {
     expect(() => inputSchema.parse({ ...validInput, hazardType: 'meteor' })).toThrow()
+    // Posts for the whole province are the office's alone.
+    expect(() => inputSchema.parse({ ...validInput, municipalityId: 'province' })).toThrow()
     expect(() => inputSchema.parse({ ...validInput, condition: 'lava' })).toThrow()
     expect(() => inputSchema.parse({ ...validInput, visibility: 'public' })).toThrow()
   })
@@ -192,5 +200,14 @@ describe('createSituationUpdate callable wrapper', () => {
     expect(mockAdd).toHaveBeenCalledWith(
       expect.objectContaining({ authorUid: 'citizen-1', visibility: 'public' }),
     )
+  })
+
+  it('tells somebody who was stopped who did it, why, and until when', async () => {
+    const stop = { office: 'Daet MDRRMO', why: 'untrue', until: null }
+    findPostingStop.mockResolvedValue(stop)
+    await expect(handler(createRequest())).rejects.toMatchObject({
+      ...{ code: 'failed-precondition', message: 'posting_stopped', details: stop },
+    })
+    expect(mockAdd).not.toHaveBeenCalled()
   })
 })
