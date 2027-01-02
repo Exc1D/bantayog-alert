@@ -25,10 +25,12 @@ import {
   requestState,
   rightAgencies,
   safeToJoin,
+  stageOf,
   worstOf,
   type Incident,
 } from '../../lib/incidents'
 import { alreadyOver, alreadyReal, CLOSED_ALREADY, NOT_REAL_ALREADY } from '../../lib/over'
+import { saysNow } from '../../lib/says-now'
 import { needOf, needsIn, troublesWith } from '../../lib/troubles'
 import { ago, distance, peopleAtRisk, placeLine, typeName } from '../../lib/words'
 import { Options } from '../../ui/Options'
@@ -596,7 +598,10 @@ function AskForm({
 export function CloseDialog({ incident, onClose }: Props) {
   const { around, teamsOn } = useLive()
   const names = useNames()
-  const [note, setNote] = useState('')
+  // They said so themselves. The office can still write something else.
+  const [note, setNote] = useState(() =>
+    saysNow(incident) === 'over' ? 'The people there say it is over.' : '',
+  )
   const { act, busy, isOver } = useWindow(onClose, alreadyOver(incident))
   const finished = incident.status === 'resolved'
   const working = teamsOn(incident.id).filter(isWorking)
@@ -609,6 +614,9 @@ export function CloseDialog({ incident, onClose }: Props) {
   return (
     <Dialog title="Close this incident?" onClose={onClose}>
       <UnreadWords incident={incident} />
+      {stageOf(incident, working) === 'check' && (
+        <p className="mb-3">This also says that the report was real.</p>
+      )}
       <TextArea
         label={finished ? 'Note for the record (optional)' : 'Why is it over?'}
         placeholder={finished ? 'Fire out. Nobody hurt.' : 'Team called in: fire out, nobody hurt.'}
@@ -639,7 +647,14 @@ export function CloseDialog({ incident, onClose }: Props) {
           paused={paused}
           disabled={!finished && note.trim() === ''}
           onClick={() => {
-            void act(() => closeIncident(incident.id, note), 'Closed.', CLOSED_ALREADY)
+            void act(
+              async () => {
+                await confirmReal(incident)
+                await closeIncident(incident.id, note)
+              },
+              'Closed.',
+              CLOSED_ALREADY,
+            )
           }}
         >
           Close incident

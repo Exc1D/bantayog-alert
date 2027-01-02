@@ -617,6 +617,26 @@ describe('everybody who waits', () => {
     expect(await screen.findByRole('dialog')).toBeVisible()
   })
 
+  it('is confirmed and closed in one go when nobody had checked it yet', async () => {
+    const over = { stillGoing: { yes: 0, no: 1, at: Date.now() } }
+    data.live = live(TOWN, { incidents: [incident({ status: 'new', ...over })] })
+    call.mockResolvedValue({ status: 'verified' })
+    const { user } = open('/incidents/i1')
+    await user.click(await button('It was real. Close it'))
+    const asks = within(await screen.findByRole('dialog'))
+    expect(asks.getByText('This also says that the report was real.')).toBeVisible()
+    await user.click(asks.getByRole('button', { name: 'Close incident' }))
+    await waitFor(() => {
+      expect(sent('closeReport')).toEqual([
+        expect.objectContaining({
+          reportId: 'i1',
+          closureSummary: 'The people there say it is over.',
+        }),
+      ])
+    })
+    expect(sent('verifyReport')).toHaveLength(1)
+  })
+
   it('is no button while there are only a few, or somebody is on the way', async () => {
     data.live = live(TOWN, { incidents: three, teams: [team({ incidentId: 'i1' })] })
     open('/incidents')

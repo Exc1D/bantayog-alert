@@ -41,11 +41,12 @@ export function StillGoingBox({
     >
       <div className="min-w-0 flex-1 basis-60">
         <StillGoingLine incident={incident} />
-        {says === 'over' && stage === 'check' && (
-          <p className="text-[14px] text-soft">Say first if it was real. Then you can close it.</p>
-        )}
       </div>
-      {says === 'over' && stage === 'send' && <Button onClick={onClose}>Close it</Button>}
+      {says === 'over' && (stage === 'check' || stage === 'send') && (
+        <Button onClick={onClose}>
+          {stage === 'check' ? 'It was real. Close it' : 'Close it'}
+        </Button>
+      )}
     </div>
   )
 }

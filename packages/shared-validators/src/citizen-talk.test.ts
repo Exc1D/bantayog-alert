@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { openQuestion, saidDanger, talkOf, unreadOf } from './citizen-talk.js'
+import { isCounted, openQuestion, saidDanger, talkOf, unreadOf } from './citizen-talk.js'
 
 const ask = { id: 'a', from: 'office', words: 'Is anybody hurt?', at: 1, kind: 'yes_no' }
 const told = { id: 'b', from: 'office', words: 'We are on it.', at: 2, kind: 'tell' }
@@ -42,6 +42,8 @@ describe('what the office and the citizen wrote', () => {
     const hurt = { ...ask, ready: 'hurt' }
     expect(openQuestion(talkOf([still]))?.ready).toBe('still')
     expect(unreadOf(talkOf([still, yes]))).toEqual([])
+    const [, tapped] = talkOf([still, yes])
+    expect(tapped && isCounted(talkOf([still, yes]), tapped)).toBe(true)
     // Their own words have to be read, whatever was asked.
     expect(unreadOf(talkOf([still, { ...yes, words: 'The water is at the roof' }]))).toHaveLength(1)
     // "Yes, it still happens" does not say that somebody is hurt, and that question stays open.

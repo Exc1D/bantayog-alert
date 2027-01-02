@@ -150,11 +150,15 @@ const needsAnswer = ({ kind, from }: TalkMessage) => from === 'citizen' || kind 
 function between(talk: TalkMessage[]): TalkMessage[] {
   let isAskedToAll = false
   return talk.filter((message) => {
-    const isCounted = isAskedToAll && isTapped(message)
+    const isJustCounted = isAskedToAll && isTapped(message)
     if (needsAnswer(message)) isAskedToAll = message.toAll === true
-    return message.toAll !== true && !isCounted
+    return message.toAll !== true && !isJustCounted
   })
 }
+
+/** One tap on a question to everybody. It counts at once, so it never waits to be read. */
+export const isCounted = (talk: TalkMessage[], message: TalkMessage): boolean =>
+  isTapped(message) && !between(talk).some(({ id }) => id === message.id)
 
 /** The question that still waits for the citizen, if there is one. */
 export function openQuestion(talk: TalkMessage[]): TalkMessage | undefined {

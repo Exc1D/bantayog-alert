@@ -305,6 +305,16 @@ describe('the office and the person who reported', () => {
     expect(localStorage.getItem('bantayog_responder_notice_seen')).toBeNull()
   })
 
+  it('never leaves a counted answer waiting to be read', () => {
+    mockReports.current = [{ ...heard, officeWroteAt: heard.submittedAt + 2000 }]
+    const asked = office({ ready: 'still', toAll: true })
+    const no = { ...asked, id: 'no', from: 'citizen', words: 'No', at: asked.at + 1, kind: 'words' }
+    mockTalk.current = { talk: [asked, no as TalkMessage], officeSeenAt: 0 }
+    renderThread()
+    expect(screen.getByText('The office has your answer')).toBeVisible()
+    expect(screen.queryByText('Sent. Not read yet.')).toBeNull()
+  })
+
   it('shows 911 to somebody who is not safe, and moves the keyboard to the story', async () => {
     mockReports.current = [{ ...heard, officeWroteAt: heard.submittedAt + 2000 }]
     mockTalk.current = { talk: [office({ ready: 'safe' })], officeSeenAt: 0 }
