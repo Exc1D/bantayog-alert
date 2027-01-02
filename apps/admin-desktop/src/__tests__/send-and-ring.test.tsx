@@ -1,8 +1,9 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
 import { expect, it } from 'vitest'
 import { useSendAndRing } from '../screens/public/useSendAndRing'
-import { NoticesProvider, useAction } from '../ui/Notices'
+import { NoticeBar, NoticesProvider, useAction } from '../ui/Notices'
 
 function Sender({ rang }: { rang: boolean }) {
   const [, run] = useAction()
@@ -20,9 +21,12 @@ it.each([
   [false, /^It is in the app, but the phones did not ring/],
 ])('says whether the phones rang: %s', async (rang, words) => {
   render(
-    <NoticesProvider>
-      <Sender {...{ rang }} />
-    </NoticesProvider>,
+    <MemoryRouter>
+      <NoticesProvider>
+        <Sender {...{ rang }} />
+        <NoticeBar />
+      </NoticesProvider>
+    </MemoryRouter>,
   )
   await userEvent.click(screen.getByRole('button', { name: 'Send' }))
   expect(await screen.findByText(words)).toBeVisible()

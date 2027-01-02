@@ -52,7 +52,7 @@ describe('subscribeAlerts', () => {
     expect(mockCollection).toHaveBeenCalledWith({}, 'alerts')
     expect(mockWhere).toHaveBeenCalledWith('visibility', '==', 'public')
     expect(mockOrderBy).toHaveBeenCalledWith('publishedAt', 'desc')
-    expect(mockLimit).toHaveBeenCalledWith(20)
+    expect(mockLimit).toHaveBeenCalledWith(40)
     expect(mockQuery).toHaveBeenCalledWith(
       { _tag: 'collection' },
       { _tag: 'whereVisibility' },

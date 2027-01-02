@@ -210,6 +210,19 @@ function NextStep({
   )
 }
 
+const changeOf = (form: Form, before: Warning, tellAgain: boolean) => ({
+  ...{ alertId: before.id, message: form.message.trim(), barangays: [...form.barangays] },
+  startsAt: timeOf(form.starts, before.details.startsAt),
+  endsAt: timeOf(form.ends, before.details.endsAt),
+  ...{ tellAgain, seenAt: before.version },
+})
+
+function whyOver(warning: Warning, before: Warning, form: Form): string | null {
+  // Ours got there, and only the answer was lost.
+  const isSaid = warning.version !== before.version && isSame(form, formOf(warning))
+  return overOf(warning) ?? (isSaid ? SAID : null)
+}
+
 /**
  * The river rises, or it takes longer. Ending it and sending a new one would
  * first tell every phone that it is over.
@@ -222,10 +235,8 @@ export function ChangeWarning({ warning, onClose }: { warning: Warning; onClose:
   const [wantsToTell, setWantsToTell] = useState(true)
   const [isReading, setIsReading] = useState(false)
   const isNewer = warning.version !== before.version
-  // Ours got there, and only the answer was lost.
-  const isSaid = isNewer && isSame(form, formOf(warning))
   const sendAndRing = useSendAndRing()
-  const { act, busy, isOver } = useWindow(onClose, overOf(warning) ?? (isSaid ? SAID : null))
+  const { act, busy, isOver } = useWindow(onClose, whyOver(warning, before, form))
   if (isOver) return null
   if (isNewer && !busy) {
     return (
@@ -251,13 +262,7 @@ export function ChangeWarning({ warning, onClose }: { warning: Warning; onClose:
   const send = () =>
     sendAndRing(
       (action) => act(action, done, SAID),
-      () =>
-        changeWarning({
-          ...{ alertId: warning.id, message: message.trim(), barangays: [...barangays] },
-          startsAt: timeOf(form.starts, before.details.startsAt),
-          endsAt: timeOf(form.ends, before.details.endsAt),
-          ...{ tellAgain, seenAt: before.version },
-        }),
+      () => changeWarning(changeOf(form, before, tellAgain)),
     )
   if (isReading) {
     return (
