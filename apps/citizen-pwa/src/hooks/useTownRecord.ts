@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react'
 import { doc, onSnapshot } from 'firebase/firestore'
 import { db, hasFirebaseConfig } from '../services/firebase.js'
 
-/** What the town's office tells everybody: its hotline, more numbers, and where people can go. */
+/** What the town's office tells everybody: its hotline, more numbers, where people can go, and closed roads. */
 export type TownRecord = Record<string, unknown>
 
-const FIELDS = ['label', 'mdrrmoLabel', 'mdrrmoHotline', 'numbers', 'shelters'] as const
+const FIELDS = ['label', 'mdrrmoLabel', 'mdrrmoHotline', 'numbers', 'shelters', 'roads'] as const
 const storeOf = (townId: string) => `bantayog_town:${townId}`
 
 function recall(townId: string): TownRecord | undefined {

@@ -29,6 +29,11 @@ vi.mock('../../services/localForageReports.js', () => ({
 vi.mock('../../hooks/useToast.js', () => ({ useToast: () => ({ toast: mockToast }) }))
 vi.mock('../../hooks/useReducedMotion.js', () => ({ useReducedMotion: () => true }))
 
+const town = vi.hoisted<{ record: unknown }>(() => ({ record: {} }))
+vi.mock('../../hooks/useTownRecord.js', () => ({
+  useTownRecord: (id: string | undefined) => (id ? town.record : undefined),
+}))
+
 import { MapTab } from './index.js'
 import { setHomeTown } from '../../hooks/useHomeTown.js'
 import { setLanguage } from '../../hooks/useLanguage.js'
@@ -82,6 +87,7 @@ function tapPin(name: string) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  town.record = {}
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -258,5 +264,24 @@ describe('Withdrawing a report from the map', () => {
     renderMap()
     tapPin('Your Flood report')
     expect(screen.queryByRole('button', { name: 'Withdraw report' })).not.toBeInTheDocument()
+  })
+})
+
+describe('closed roads', () => {
+  it('stand on the map, and say on a card what we know', () => {
+    setHomeTown('daet')
+    setIncidents([])
+    town.record = {
+      roads: {
+        b: {
+          ...{ name: 'Bagasbas bridge', state: 'closed', updatedAt: Date.now() },
+          location: { lat: 14.13, lng: 122.98 },
+        },
+      },
+    }
+    renderMap()
+    tapPin('Bagasbas bridge. Closed. Nobody gets through.')
+    const card = screen.getByRole('region', { name: /Bagasbas bridge/ })
+    expect(within(card).getByText(/Never drive or walk through a flood/)).toBeInTheDocument()
   })
 })

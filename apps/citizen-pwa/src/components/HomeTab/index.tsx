@@ -8,6 +8,7 @@ import { useMunicipalityContact } from '../../hooks/useMunicipalityContact.js'
 import { useShareLiveReports } from '../../hooks/useLiveReports.js'
 import { usePublicIncidents } from '../../hooks/usePublicIncidents.js'
 import { relativeTimeKey } from '../../lib/time-ago.js'
+import { ClosedRoads } from '../ClosedRoads.js'
 import { PlacesToGo } from '../TownHelp.js'
 import { MUNI_LABELS_SORTED, MUNICIPALITY_LABELS } from '../SubmitReportForm/location-constants.js'
 import { earnedGifts } from './daily-questions.js'
@@ -236,6 +237,7 @@ function HomeScreen({
         </QuickReport>
         <div className="grid grid-cols-1 gap-5 px-4">
           {isEmergency ? <EmergencyCards townId={townId} out={out} bag={bag} /> : null}
+          <ClosedRoads townId={townId} />
           <DoneThisWeek incidents={incidentResult.incidents} now={now} place={place} />
           {isEmergency ? null : <EverydayCards bag={bag} daily={daily} isPlayful={isPlayful} />}
           {earlier && out ? <EarlierAlertLink alert={earlier} unsaid={unsaid} now={now} /> : null}

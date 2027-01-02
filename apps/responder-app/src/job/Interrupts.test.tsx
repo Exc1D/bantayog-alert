@@ -18,6 +18,7 @@ const jobs = vi.hoisted(() => ({
   callForHelp: vi.fn(),
   closeSos: vi.fn(),
 }))
+vi.mock('../hooks/useTownRecord', () => ({ useTownRecord: () => null }))
 vi.mock('../data/Jobs', () => ({ UNDO_MS: 5_000, useJobs: () => ({ ...jobs, ...jobs.now }) }))
 vi.mock('../app/firebase', () => ({ functions: {} }))
 vi.mock('../data/dead-line', () => ({ suspectLine: () => undefined }))

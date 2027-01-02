@@ -27,6 +27,7 @@ import {
 import { HighGroundFirst, OverWords } from './OverWords.js'
 import { ChangedLine } from './ChangedLine.js'
 import { IfYouAreNot, IfYouAreThere } from './OnlyThere.js'
+import { ClosedRoads } from './ClosedRoads.js'
 import { BackButton } from './BackButton.js'
 import { SceneHeader } from './SceneHeader.js'
 import { SignalGuide, SignalNote } from './SignalGuide.js'
@@ -470,6 +471,7 @@ export function AlertsTab() {
           {out?.to === 'high_ground' ? null : (
             <PlacesToGo townId={townId} isEmergency={isEmergencyHere} />
           )}
+          <ClosedRoads townId={townId} />
           <MoreNumbers townId={townId} />
         </div>
         {earlier.length > 0 ? (

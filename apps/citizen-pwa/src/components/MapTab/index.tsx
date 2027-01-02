@@ -11,6 +11,7 @@ import {
 import type { Map as LeafletMap } from 'leaflet'
 import { useSearchParams } from 'react-router-dom'
 import { Crosshair, List, Map as MapIcon } from 'lucide-react'
+import type { ClosedRoad } from '@bantayog/shared-validators'
 import { useAlerts } from '../../hooks/useAlerts.js'
 import { useHomeTown } from '../../hooks/useHomeTown.js'
 import { useLanguage } from '../../hooks/useLanguage.js'
@@ -20,13 +21,14 @@ import { useNow } from '../../hooks/useNow.js'
 import { usePublicIncidents } from '../../hooks/usePublicIncidents.js'
 import { useReducedMotion } from '../../hooks/useReducedMotion.js'
 import { useWithdrawReport } from '../../hooks/useWithdrawReport.js'
+import { ClosedRoads, useClosedRoads } from '../ClosedRoads.js'
 import { DeleteSheet } from '../DeleteSheet.js'
 import { DoneThisWeek, HappeningNow, byNews } from '../HomeTab/HappeningList.js'
 import { getTownStatus, isActiveIncident } from '../HomeTab/town-status.js'
 import { MUNI_LABELS_SORTED, MUNICIPALITY_LABELS } from '../SubmitReportForm/location-constants.js'
 import { TownSelect } from '../TownSelect.js'
-import { IncidentPins, MyReportPins } from './MapPin.js'
-import { IncidentCard, MyReportCard } from './PinCard.js'
+import { IncidentPins, MyReportPins, RoadPins } from './MapPin.js'
+import { IncidentCard, MyReportCard, RoadCard } from './PinCard.js'
 import type { MyReport, PublicIncident } from './types.js'
 import { TownBubble } from './TownBubble.js'
 import { isValidCoordinate } from './coordinates.js'
@@ -34,23 +36,26 @@ import { NO_NUDGE, nudgePins } from './nudge-pins.js'
 import { centerPin, showTown, useLeafletMap, useZoom } from './useLeafletMap.js'
 import { canWithdraw } from './withdrawable.js'
 
-type SelectedPin = { type: 'incident' | 'myReport'; id: string } | null
+type SelectedPin = { type: 'incident' | 'myReport' | 'road'; id: string } | null
 
-type OpenPin = { incident: PublicIncident } | { report: MyReport }
+type OpenPin = { incident: PublicIncident } | { report: MyReport } | { road: ClosedRoad }
 
 /** The tapped pin, unless it has left the map since. */
 function findPin(
   selected: SelectedPin,
   incidents: PublicIncident[],
   reports: MyReport[],
+  roads: ClosedRoad[],
 ): OpenPin | null {
   if (selected?.type === 'incident') {
     const incident = incidents.find(({ id }) => id === selected.id)
     if (incident) return { incident }
-    // A link from Home can point at my own report, which has its own pin.
+    // A link from Home can point at my own report, which has its own pin, or at a closed road.
     const mine = reports.find(({ id }) => id === selected.id)
-    return mine ? { report: mine } : null
+    if (mine) return { report: mine }
   }
+  const road = roads.find(({ id }) => id === selected?.id)
+  if (road) return { road }
   const report = reports.find(({ publicRef }) => publicRef === selected?.id)
   return report ? { report } : null
 }
@@ -64,6 +69,7 @@ interface PinOnMap {
 }
 
 function keyOf(open: OpenPin): string {
+  if ('road' in open) return open.road.id
   return 'incident' in open ? open.incident.id : open.report.publicRef
 }
 
@@ -73,13 +79,15 @@ function whereIs(
   incidents: PublicIncident[],
   reports: MyReport[],
   pins: readonly PinOnMap[],
+  roads: ClosedRoad[],
 ): { openPin: OpenPin | null; openId: string | null; position: number } {
-  const openPin = findPin(selected, incidents, reports)
+  const openPin = findPin(selected, incidents, reports, roads)
   const openId = openPin && keyOf(openPin)
   return { openPin, openId, position: pins.findIndex(({ open }) => keyOf(open) === openId) }
 }
 
 function spotFor(open: OpenPin): PinOnMap['spot'] {
+  if ('road' in open) return [open.road.location.lat, open.road.location.lng]
   if ('report' in open) return [open.report.lat, open.report.lng]
   // Old documents can lack a location, whatever the type says.
   const location = open.incident.publicLocation as { lat: number; lng: number } | null | undefined
@@ -191,15 +199,18 @@ function NextPinButton({
 
 function PinCard({
   pin,
+  place,
   next,
   onClose,
   onWithdraw,
 }: {
   pin: OpenPin
+  place: string
   next: ReactNode
   onClose: () => void
   onWithdraw: (report: MyReport) => void
 }) {
+  if ('road' in pin) return <RoadCard road={pin.road} place={place} onClose={onClose} />
   if ('incident' in pin) {
     return <IncidentCard incident={pin.incident} next={next} onClose={onClose} />
   }
@@ -321,10 +332,12 @@ function useTownView(
 /** The same pins as rows, for anyone who would rather read than aim. */
 function PinList({
   incidents,
+  townId,
   now,
   place,
 }: {
   incidents: PublicIncident[]
+  townId: string
   now: number
   place: string
 }) {
@@ -338,6 +351,7 @@ function PinList({
         <p className="m-0 text-base text-surface-900">{t('map.noPins')}</p>
       )}
       <HappeningNow incidents={incidents} now={now} place={place} isWhole />
+      <ClosedRoads townId={townId} />
       <DoneThisWeek incidents={incidents} now={now} place={place} isWhole />
     </div>
   )
@@ -426,6 +440,7 @@ function BottomCard({
       <MapCredit />
       <PinCard
         pin={openPin}
+        place={summary.place}
         next={
           <NextPinButton
             position={position + 1}
@@ -464,7 +479,8 @@ function MapScreen({ linkedPinId }: { linkedPinId: string | null }) {
   const map = useLeafletMap(mapElementRef, closeCard)
 
   const { incidents, reports, pins, isLoading, summary } = useTownReports(townId)
-  const { openPin, openId, position } = whereIs(selected, incidents, reports, pins)
+  const roads = useClosedRoads(townId)
+  const { openPin, openId, position } = whereIs(selected, incidents, reports, pins, roads)
   const cardRef = useRef<HTMLDivElement | null>(null)
   const fitTown = useTownView(map, townId, pins, isLoading, openPin, cardRef)
 
@@ -485,6 +501,16 @@ function MapScreen({ linkedPinId }: { linkedPinId: string | null }) {
         />
       ) : null}
 
+      {map ? (
+        <RoadPins
+          map={map}
+          roads={roads}
+          selectedId={openId}
+          onTap={({ id }) => {
+            setSelected({ type: 'road', id })
+          }}
+        />
+      ) : null}
       <TopBar
         townId={townId}
         onTown={(nextTownId) => {
@@ -502,7 +528,9 @@ function MapScreen({ linkedPinId }: { linkedPinId: string | null }) {
           fitTown()
         }}
       />
-      {isList ? <PinList incidents={incidents} now={summary.now} place={summary.place} /> : null}
+      {isList ? (
+        <PinList incidents={incidents} townId={townId} now={summary.now} place={summary.place} />
+      ) : null}
 
       <div
         hidden={isList}
