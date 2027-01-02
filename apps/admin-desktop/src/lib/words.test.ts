@@ -63,6 +63,14 @@ describe('words on screen', () => {
     expect(failure(lost)).toContain('We do not know if this was done')
     expect(failure(new Error('Cannot dispatch from status new'))).toContain('has not checked')
     expect(failure(new Error('something odd'))).toContain('Try again')
+    const limited = (retryAfterSeconds: number) =>
+      failure(
+        Object.assign(new Error('rate limit exceeded'), {
+          ...{ code: 'functions/resource-exhausted', details: { retryAfterSeconds } },
+        }),
+      )
+    expect(limited(200)).toContain('Try again in 4 minutes.')
+    expect(limited(40)).toContain('Try again in 40 seconds.')
   })
 
   it('never says “try again” when the incident is not what it was', () => {

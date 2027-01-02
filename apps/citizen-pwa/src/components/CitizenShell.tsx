@@ -13,8 +13,9 @@ import { useUIStore } from '../lib/store.js'
 import { useReducedMotion } from '../hooks/useReducedMotion.js'
 import { wizardSnapshot } from '../services/wizard-snapshot.js'
 import { AlertPopup } from './AlertPopup.js'
-import { isCurrentAlert } from './HomeTab/town-status.js'
+import { interruptingAlert } from './HomeTab/town-status.js'
 import { HomeDataProvider } from './HomeTab/HomeDataContext.js'
+import { useHomeTown } from '../hooks/useHomeTown.js'
 import { useLanguage } from '../hooks/useLanguage.js'
 import type { MessageKey } from '../utils/translations.js'
 import '../styles/design-tokens.css'
@@ -86,6 +87,7 @@ export function CitizenShell({ children }: { children: ReactNode }) {
   const bannerMotion = bannerMotionProps(prefersReducedMotion)
   const [hasDraft, setHasDraft] = useState(false)
   const [isConfirmingDiscard, setIsConfirmingDiscard] = useState(false)
+  const townId = useHomeTown()
   const [openedAt] = useState(() => Date.now())
 
   // Check for an in-progress wizard snapshot on mount. Hide the banner when
@@ -106,10 +108,6 @@ export function CitizenShell({ children }: { children: ReactNode }) {
       })
   }, [pathname])
 
-  const newestAlert = useMemo(
-    () => [...alerts].sort((a, b) => b.publishedAt - a.publishedAt)[0] ?? null,
-    [alerts],
-  )
   const alertIds = useMemo(() => alerts.map(versionOf), [alerts])
   const unreadAlertCount = unreadCount(alertIds)
   const homeData = useMemo(
@@ -128,13 +126,9 @@ export function CitizenShell({ children }: { children: ReactNode }) {
   // someone in the middle of a report. Elsewhere once per alert: without the read check,
   // the same old alert covered the screen on every visit.
   const canInterrupt = !['/', '/alerts'].includes(pathname) && !pathname.startsWith('/report')
-  const modalAlert =
-    canInterrupt &&
-    newestAlert &&
-    isUnread(versionOf(newestAlert)) &&
-    isCurrentAlert(newestAlert, openedAt)
-      ? newestAlert
-      : null
+  const modalAlert = canInterrupt
+    ? interruptingAlert({ alerts, now: openedAt, townId }, (one) => isUnread(versionOf(one)))
+    : undefined
 
   const closeAlert = useCallback(() => {
     if (modalAlert) markAsRead(versionOf(modalAlert))
@@ -187,6 +181,7 @@ export function CitizenShell({ children }: { children: ReactNode }) {
         <div className="h-[100dvh] flex flex-col overflow-x-hidden bg-surface-100">
           {modalAlert && (
             <AlertPopup
+              key={versionOf(modalAlert)}
               alert={modalAlert}
               onView={() => {
                 closeAlert()

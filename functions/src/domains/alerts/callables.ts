@@ -162,7 +162,8 @@ export const declareAlert = onCall(
 
     await enforceRateLimit(getFirestore(), {
       key: `declareAlert:${uid}`,
-      limit: 5,
+      // Named barangays are in one town, so the province sends one for each of its 12 towns.
+      limit: 30,
       windowSeconds: 300,
       now: Timestamp.now(),
     })
@@ -252,7 +253,7 @@ export const endAlert = onCall(
     await requireActiveAccount(getFirestore(), uid)
     await enforceRateLimit(getFirestore(), {
       key: `endAlert:${uid}`,
-      limit: 10,
+      limit: 30,
       windowSeconds: 300,
       now: Timestamp.now(),
     })

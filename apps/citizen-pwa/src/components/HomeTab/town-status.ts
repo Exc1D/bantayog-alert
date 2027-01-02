@@ -79,6 +79,10 @@ export function isEmergencyAlert(alert: AlertDoc): boolean {
   return alert.severity === 'critical' || alert.severity === 'high'
 }
 
+/** "No classes" is not a danger, and must not look like one. */
+export const isOnlyNews = ({ severity }: AlertDoc): boolean =>
+  severity === 'info' || severity === 'low'
+
 /** People have to leave their home, early or at once. */
 export const isEvacuation = ({ kind }: AlertDoc): boolean =>
   kind === 'evacuation_order' || kind === 'preemptive_evacuation'
@@ -177,6 +181,18 @@ export function leadingAlert({
   return alerts
     .filter((alert) => isCurrentAlert(alert, now) && coversTown(alert, townId))
     .sort(byUrgency)[0]
+}
+
+/**
+ * What may cover the screen: an emergency here that they have not read, an order to leave
+ * before anything else. Once it is closed the next one comes. The bell has the rest.
+ */
+export function interruptingAlert(
+  input: Pick<TownStatusInput, 'alerts' | 'now' | 'townId'>,
+  isUnread: (alert: AlertDoc) => boolean,
+): AlertDoc | undefined {
+  const alerts = input.alerts.filter((one) => isEmergencyAlert(one) && isUnread(one))
+  return leadingAlert({ ...input, alerts })
 }
 
 /** An official emergency for other towns only. Storms do not stop at the town line. */

@@ -119,10 +119,11 @@ it('can be for one barangay, and says whose phone did not ring', async () => {
   expect(await wordsIn('there')).toEqual([])
 })
 
-it('never tells somebody in a fire or in a flood to stay inside', async () => {
+it('never tells somebody to stay inside with a fire, a flood or an attacker', async () => {
   await Promise.all([
     report('fire', { reportType: 'fire' }),
     report('flood'),
+    report('beaten', { reportType: 'security' }),
     report('wind', { reportType: 'typhoon' }),
     report('both1', { reportType: 'typhoon' }, { reporterUid: 'ana' }),
     report('both2', { reportType: 'fire' }, { reporterUid: 'ana' }),
@@ -131,9 +132,10 @@ it('never tells somebody in a fire or in a flood to stay inside', async () => {
   expect(people).toBe(1)
   expect(groups).toContainEqual({ types: ['fire', 'typhoon'], people: 1 })
   expect(rang()).toEqual(['wind'])
-  for (const id of ['fire', 'flood', 'both1', 'both2']) expect(await wordsIn(id)).toEqual([])
+  for (const id of ['fire', 'flood', 'beaten', 'both1', 'both2'])
+    expect(await wordsIn(id)).toEqual([])
 
-  expect(await write({ ready: 'listed' })).toMatchObject({ people: 4 })
+  expect(await write({ ready: 'listed' })).toMatchObject({ people: 5 })
   expect(await wordsIn('fire')).toHaveLength(1)
 })
 

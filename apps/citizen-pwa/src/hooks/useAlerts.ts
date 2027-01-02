@@ -59,6 +59,7 @@ export function useAlerts(): {
             language,
           ),
           facts: facts.filter((one) => one !== undefined),
+          ...(details.barangays.length > 0 && { barangays: details.barangays }),
         }
       }),
     [alerts, language],

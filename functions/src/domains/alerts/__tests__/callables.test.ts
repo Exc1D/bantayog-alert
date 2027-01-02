@@ -151,7 +151,7 @@ describe('declareAlertCore', () => {
       expect.objectContaining({
         notification: {
           title: 'Typhoon warning: only 4 barangays (Daet)',
-          body: 'Only in Lag-on, Bagasbas, Gubat, Camambugan. Signal no. 3 raised',
+          body: 'Lag-on, Bagasbas, Gubat, Camambugan. Signal no. 3 raised',
         },
       }),
     )

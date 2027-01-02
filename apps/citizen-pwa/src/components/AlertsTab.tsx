@@ -19,11 +19,14 @@ import {
   coversTown,
   isCurrentAlert,
   isEmergencyAlert,
+  isOnlyNews,
   townsOf,
   wayOut,
   type WayOut,
 } from './HomeTab/town-status.js'
 import { HighGroundFirst, OverWords } from './OverWords.js'
+import { ChangedLine } from './ChangedLine.js'
+import { IfYouAreNot, IfYouAreThere } from './OnlyThere.js'
 import { BackButton } from './BackButton.js'
 import { SceneHeader } from './SceneHeader.js'
 import { SignalGuide, SignalNote } from './SignalGuide.js'
@@ -65,6 +68,38 @@ function OverLine({ alert }: { alert: AlertDoc }) {
   )
 }
 
+/** How dangerous, and since when. Changed since somebody read it, it says so in red. */
+function HowNew({
+  alert,
+  isCurrent,
+  isUnread,
+}: {
+  alert: AlertDoc
+  isCurrent: boolean
+  isUnread: boolean
+}) {
+  const { t } = useLanguage()
+  const isReadAgain = isCurrent && alert.changedAt !== undefined
+  return (
+    <>
+      <span className="flex flex-wrap items-center gap-2 text-[0.8125rem] text-surface-700">
+        <AlertBadge alert={alert} isCurrent={isCurrent} />
+        {isReadAgain ? null : <span>{sentWhen(alert, t)}</span>}
+        {isUnread && isCurrent ? (
+          <span className="rounded-full bg-danger-600 px-2 py-0.5 text-xs font-bold text-white">
+            {t('alerts.new')}
+          </span>
+        ) : null}
+      </span>
+      {isReadAgain ? (
+        <span className="mt-2 block">
+          <ChangedLine alert={alert} />
+        </span>
+      ) : null}
+    </>
+  )
+}
+
 /** Spans only, so it can sit inside a button. */
 function AlertFacts({
   alert,
@@ -83,15 +118,7 @@ function AlertFacts({
   const townId = useHomeTown()
   return (
     <span className="block min-w-0 flex-1">
-      <span className="flex flex-wrap items-center gap-2 text-[0.8125rem] text-surface-700">
-        <AlertBadge alert={alert} isCurrent={isCurrent} />
-        <span>{sentWhen(alert, t)}</span>
-        {isUnread && isCurrent ? (
-          <span className="rounded-full bg-danger-600 px-2 py-0.5 text-xs font-bold text-white">
-            {t('alerts.new')}
-          </span>
-        ) : null}
-      </span>
+      <HowNew alert={alert} isCurrent={isCurrent} isUnread={isUnread} />
       <span
         className={`mt-2 block text-balance font-display font-extrabold leading-[1.15] ${isWhole ? 'text-2xl' : 'text-[1.3125rem]'}`}
       >
@@ -149,7 +176,7 @@ function AlertCard({
       data-testid={`alert-card-${alert.id}`}
       onClick={onClick}
       className={`flex w-full items-center gap-2 rounded-3xl border-0 p-4 text-left text-surface-900 active:brightness-95 ${
-        isCurrent ? 'bg-[#FFE9E3]' : 'bg-surface-100'
+        isCurrent && !isOnlyNews(alert) ? 'bg-[#FFE9E3]' : 'bg-surface-100'
       }`}
     >
       <span className="min-w-0 flex-1">
@@ -179,12 +206,18 @@ function WhatToDo({ alert, out }: { alert: ListedAlert; out: WayOut | null }) {
   const { t } = useLanguage()
   const townId = useHomeTown()
   const isHere = coversTown(alert, townId)
+  const order = isHere ? out?.alert : undefined
   const steps = isHere ? stepsFor(alert, out) : STEPS.other
   return (
     <section aria-labelledby="alert-do-title" className="mt-4 text-surface-900">
       <h3 id="alert-do-title" className="m-0 font-display text-xl font-extrabold leading-tight">
         {t('alerts.do.title')}
       </h3>
+      {order ? (
+        <p className="m-0 mt-1 text-[1.0625rem] font-bold leading-snug empty:hidden">
+          <IfYouAreThere alert={order} />
+        </p>
+      ) : null}
       <ol className="m-0 mt-2 grid list-none grid-cols-1 gap-2 p-0">
         {steps.map((step, index) => (
           <li
@@ -202,6 +235,7 @@ function WhatToDo({ alert, out }: { alert: ListedAlert; out: WayOut | null }) {
         ))}
       </ol>
       {isHere && out?.to === 'open_place' ? <GoThere townId={townId} /> : null}
+      {order ? <IfYouAreNot alert={order} /> : null}
     </section>
   )
 }
@@ -215,7 +249,9 @@ function LeadingAlert({ alert, out }: { alert: ListedAlert; out: WayOut | null }
     if (isNew) markAsRead(version)
   }, [version, isNew, markAsRead])
   return (
-    <article className="rounded-3xl bg-[#FFE9E3] p-4 text-surface-900">
+    <article
+      className={`rounded-3xl p-4 text-surface-900 ${isOnlyNews(alert) ? 'bg-surface-100' : 'bg-[#FFE9E3]'}`}
+    >
       <NotHere alert={alert} />
       <AlertFacts alert={alert} isUnread={false} out={out} isWhole />
       <EmergencyCalls />
@@ -424,6 +460,11 @@ export function AlertsTab() {
             <LeadingAlert alert={leading} out={out} />
           </section>
         ) : null}
+        {others.length > 0 ? (
+          <AlertGroup title={t(leading ? 'alerts.alsoTitle' : 'alerts.currentTitle')}>
+            {others.map((alert) => card(alert, true))}
+          </AlertGroup>
+        ) : null}
         <div className="grid grid-cols-1 gap-7 px-4 pt-6 empty:hidden">
           {/* From the sea only a high place helps, and the alert says so. */}
           {out?.to === 'high_ground' ? null : (
@@ -431,11 +472,6 @@ export function AlertsTab() {
           )}
           <MoreNumbers townId={townId} />
         </div>
-        {others.length > 0 ? (
-          <AlertGroup title={t(leading ? 'alerts.alsoTitle' : 'alerts.currentTitle')}>
-            {others.map((alert) => card(alert, true))}
-          </AlertGroup>
-        ) : null}
         {earlier.length > 0 ? (
           <AlertGroup title={t('alerts.earlierTitle')}>
             {earlier.map((alert) => card(alert, false))}
