@@ -4,12 +4,17 @@ import { useAlerts } from './useAlerts.js'
 import { setHomeBarangay } from './useHomeBarangay.js'
 import { setHomeTown } from './useHomeTown.js'
 import { setLanguage } from './useLanguage.js'
+import { useTownWatch } from './useTownWatch.js'
 
-const sent = vi.hoisted(() => ({ tell: undefined as unknown as (alerts: unknown[]) => void }))
+const sent = vi.hoisted(() => ({
+  tell: undefined as unknown as (alerts: unknown[]) => void,
+  fail: undefined as unknown as (error: Error) => void,
+  asked: 0,
+}))
 vi.mock('../services/firebase.js', () => ({ db: () => ({}), hasFirebaseConfig: () => true }))
 vi.mock('../services/firebase-web/firestore.js', () => ({
-  subscribeAlerts: (_: unknown, tell: typeof sent.tell) => {
-    sent.tell = tell
+  subscribeAlerts: (_: unknown, tell: typeof sent.tell, fail: typeof sent.fail) => {
+    Object.assign(sent, { tell, fail, asked: sent.asked + 1 })
     return () => undefined
   },
 }))
@@ -75,4 +80,38 @@ it('speaks to somebody whose barangay is named, and only in their own town', () 
     'Evacuation order. Barangay I, this is for you: leave now',
     'Evacuation order. Only Barangay I: leave now',
   ])
+})
+
+it('asks the server once for the whole app, and the next screen knows at once', () => {
+  sent.asked = 0
+  const shell = renderHook(() => useAlerts())
+  act(() => {
+    sent.tell([])
+  })
+  const tab = renderHook(() => useAlerts())
+  expect(sent.asked).toBe(1)
+  expect(tab.result.current).toMatchObject({
+    loading: false,
+    checkedAt: expect.any(Number) as unknown,
+  })
+  act(() => {
+    sent.fail(new Error('gone'))
+  })
+  expect(shell.result.current.error).toEqual(new Error('gone'))
+  // What failed is asked again by the next screen that opens.
+  renderHook(() => useAlerts())
+  expect(sent.asked).toBe(2)
+})
+
+it('never takes "not heard yet" for a quiet day', () => {
+  const { result } = renderHook(() => useTownWatch('daet'))
+  expect(result.current.level).toBe('unknown')
+  act(() => {
+    sent.fail(new Error('no signal'))
+  })
+  expect(result.current.level).toBe('unknown')
+  act(() => {
+    sent.tell([])
+  })
+  expect(result.current.level).toBe('calm')
 })

@@ -15,8 +15,9 @@ export interface TownWatch {
   /**
    * `signal`: a wind signal is up here, in an alert not marked as an emergency.
    * `unsaid`: an order to leave ran out of time here, and no official has ended it.
+   * `unknown`: the alerts are not here yet. Nobody may take that for a quiet day.
    */
-  level: 'emergency' | 'signal' | 'nearby' | 'unsaid' | 'calm'
+  level: 'emergency' | 'signal' | 'nearby' | 'unsaid' | 'unknown' | 'calm'
   /** What the alert says, here or in the nearby town. */
   title?: string
   /** The nearby towns it is for. */
@@ -27,7 +28,7 @@ export interface TownWatch {
 
 /** What officials say about this town, or else about towns nearby. */
 export function useTownWatch(townId: string | undefined): TownWatch {
-  const { alerts } = useAlerts()
+  const { alerts, loading, error, checkedAt } = useAlerts()
   // A minute-old clock is fine here: alerts end on the hour, not the second.
   const [now] = useState(() => Date.now())
   const alert = leadingAlert({ alerts, now, townId })
@@ -39,5 +40,7 @@ export function useTownWatch(townId: string | undefined): TownWatch {
   const nearby = nearbyAlert({ alerts, now, townId })
   if (nearby) return { level: 'nearby', title: titleElsewhere(nearby), place: townsOf(nearby) }
   const unsaid = noAllClear({ alerts, now, townId })
-  return unsaid ? { level: 'unsaid', title: titleElsewhere(unsaid) } : { level: 'calm' }
+  if (unsaid) return { level: 'unsaid', title: titleElsewhere(unsaid) }
+  const isUnknown = checkedAt === null && (loading || error !== null)
+  return { level: isUnknown ? 'unknown' : 'calm' }
 }
