@@ -1,4 +1,5 @@
 import type { Firestore } from 'firebase-admin/firestore'
+import { CAMARINES_NORTE_MUNICIPALITIES } from '@bantayog/shared-validators'
 
 interface GeoPoint {
   lat: number
@@ -8,7 +9,7 @@ interface GeoPoint {
 interface MunicipalityDoc {
   id: string
   label: string
-  centroid?: GeoPoint
+  centroid: GeoPoint
 }
 
 export interface ReverseGeocodeResult {
@@ -22,7 +23,16 @@ let cachedMunis: MunicipalityDoc[] | null = null
 async function loadMunicipalities(db: Firestore): Promise<MunicipalityDoc[]> {
   if (cachedMunis) return cachedMunis
   const snap = await db.collection('municipalities').get()
-  cachedMunis = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<MunicipalityDoc, 'id'>) }))
+  const saved = new Map(
+    snap.docs.map((d) => [d.id, d.data() as Partial<Omit<MunicipalityDoc, 'id'>>]),
+  )
+  // A town that nobody has set up yet still has people who report from there, and a record
+  // that only holds a hotline does not say where the town is.
+  cachedMunis = CAMARINES_NORTE_MUNICIPALITIES.map(({ id, label, centroid }) => ({
+    id,
+    label: saved.get(id)?.label ?? label,
+    centroid: saved.get(id)?.centroid ?? centroid,
+  }))
   return cachedMunis
 }
 
@@ -37,13 +47,11 @@ export async function reverseGeocodeToMunicipality(
   location: GeoPoint,
 ): Promise<ReverseGeocodeResult | null> {
   const munis = await loadMunicipalities(db)
-  if (munis.length === 0) return null
 
   let nearest: MunicipalityDoc | null = null
   let nearestDist = Infinity
 
   for (const m of munis) {
-    if (!m.centroid) continue
     const dist = squaredDistance(location, m.centroid)
     if (dist < nearestDist) {
       nearestDist = dist
@@ -51,7 +59,7 @@ export async function reverseGeocodeToMunicipality(
     }
   }
 
-  if (!nearest?.centroid) return null
+  if (!nearest) return null
 
   const MAX_SQUARED_DIST = 1.0
   if (nearestDist > MAX_SQUARED_DIST) return null

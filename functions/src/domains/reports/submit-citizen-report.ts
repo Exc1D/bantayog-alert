@@ -13,6 +13,7 @@ import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
 import { bantayogErrorToHttps } from '../shared/https-error.js'
 import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
 import { reverseGeocodeToMunicipality } from '../shared/geocode.js'
+import { findTown } from './find-town.js'
 import {
   materializeCitizenReportCore,
   type CitizenReportMaterializationResult,
@@ -59,18 +60,16 @@ async function resolveMunicipality(
   }
 
   if (payload.municipalityId) {
-    const muniSnap = await db.collection('municipalities').doc(payload.municipalityId).get()
-    if (!muniSnap.exists) {
+    const town = await findTown(db, payload.municipalityId)
+    if (!town) {
       throw new BantayogError(
         BantayogErrorCode.MUNICIPALITY_NOT_FOUND,
         `Municipality '${payload.municipalityId}' is not in jurisdiction.`,
       )
     }
-    const muniData = muniSnap.data() as { label?: unknown } | undefined
     return {
       municipalityId: payload.municipalityId,
-      municipalityLabel:
-        typeof muniData?.label === 'string' ? muniData.label : payload.municipalityId,
+      municipalityLabel: town.label,
       barangayId: payload.barangayId ?? 'unknown',
     }
   }

@@ -1,13 +1,11 @@
 import { useCallback, useState } from 'react'
-import { collection, query, where } from 'firebase/firestore'
 import { Landmark, UserPlus } from 'lucide-react'
-import { db } from '../app/firebase'
 import { addOfficeAccount, officeAccount, saveAgency } from '../data/actions'
 import { useLive } from '../data/LiveData'
 import { useNow } from '../data/useNow'
-import { useLiveQuery } from '../data/useLiveQuery'
+import { useOffices } from '../data/useOffices'
 import { agencyCode, type Agency } from '../lib/incidents'
-import { toOffice, type OfficeAccount, type OfficeRole } from '../lib/offices'
+import { type OfficeAccount, type OfficeRole } from '../lib/offices'
 import { isHotline } from '../lib/hotline-form'
 import { TOWNS, townName } from '../lib/scope'
 import { ago } from '../lib/words'
@@ -32,8 +30,6 @@ const needs = (role: OfficeRole) => ({
   agency: role === 'agency_admin',
   town: role !== 'provincial_superadmin',
 })
-
-const OFFICE_ROLES = ROLES.map(({ value }) => value)
 
 function AddOffice({ onClose }: { onClose: () => void }) {
   const [role, setRole] = useState<OfficeRole | ''>('')
@@ -266,11 +262,7 @@ function Agencies() {
 
 /** Who may use this app, and for which office. Only the province sees it. */
 export default function OfficesScreen() {
-  const { items, ready, failed } = useLiveQuery(
-    'offices',
-    () => query(collection(db, 'users'), where('role', 'in', OFFICE_ROLES)),
-    toOffice,
-  )
+  const { items, ready, failed } = useOffices()
   const [adding, setAdding] = useState(false)
   const [managing, setManaging] = useState<OfficeAccount | null>(null)
   const close = useCallback(() => {

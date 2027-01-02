@@ -12,6 +12,7 @@ import {
 } from '@bantayog/shared-validators'
 import { coversTown } from '../dispatches/dispatch-scope.js'
 import { adminCallable, onceForAdmin, type AdminDeps } from '../shared/admin-callable.js'
+import { findTown } from './find-town.js'
 import { materializeCitizenReportCore } from './process-inbox-item.js'
 import { generatePublicRef } from './submit-responder-witnessed-report.js'
 
@@ -77,7 +78,7 @@ export async function logCallCore(
     throw new BantayogError(BantayogErrorCode.FORBIDDEN, 'Not your municipality')
   }
   return onceForAdmin(db, 'logCall', deps, async () => {
-    const town = (await db.collection('municipalities').doc(municipalityId).get()).data()
+    const town = await findTown(db, municipalityId)
     const middle = CAMARINES_NORTE_MUNICIPALITIES.find(({ id }) => id === municipalityId)?.centroid
     const pin = location ?? middle
     if (!town || !pin)
@@ -93,7 +94,7 @@ export async function logCallCore(
       secretHash: createHash('sha256').update(randomBytes(32)).digest('hex'),
       correlationId: randomUUID(),
       municipalityId,
-      municipalityLabel: typeof town.label === 'string' ? town.label : municipalityId,
+      municipalityLabel: town.label,
       barangayId: barangayId ?? 'unknown',
       payload: toPayload(deps, pin),
       now: () => at,
