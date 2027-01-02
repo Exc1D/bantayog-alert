@@ -1,8 +1,8 @@
 import { getFirestore, type Firestore } from 'firebase-admin/firestore'
 import { getStorage, type Storage } from 'firebase-admin/storage'
 import { logDimension } from '@bantayog/shared-validators'
-import { forgetTeamPhotos, teamPhotoFolder } from '../asks/team-photo-store.js'
 import { eraseReporterDetails } from '../dispatches/responder-brief.js'
+import { deleteReportPhotos } from './erasure-sweep.js'
 
 const log = logDimension('retentionSweep')
 
@@ -84,13 +84,7 @@ export async function retentionSweepCore(
       }
 
       // Delete Storage blobs for this report only
-      for (const prefix of [`report_media/${doc.id}/`, teamPhotoFolder(doc.id)]) {
-        const [files] = await input.storage.bucket().getFiles({ prefix })
-        for (const file of files) {
-          await file.delete()
-        }
-      }
-      await forgetTeamPhotos(input.db, doc.id)
+      await deleteReportPhotos(input.db, input.storage.bucket(), doc.id)
 
       await doc.ref.update({
         mediaRedacted: true,

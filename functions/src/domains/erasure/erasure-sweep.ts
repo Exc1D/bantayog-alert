@@ -318,7 +318,11 @@ async function deleteFilesUnder(bucket: Bucket, prefix: string): Promise<void> {
 
 // Each media doc names its photo's path, which stays right even if the report
 // later moved municipality; the folder sweep catches any photo without a doc.
-async function deleteReportPhotos(db: Firestore, bucket: Bucket, reportId: string): Promise<void> {
+export async function deleteReportPhotos(
+  db: Firestore,
+  bucket: Bucket,
+  reportId: string,
+): Promise<void> {
   const reportRef = db.collection('reports').doc(reportId)
   const media = await reportRef.collection('media').get()
   for (const doc of media.docs) {
