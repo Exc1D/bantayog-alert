@@ -24,9 +24,9 @@ import { AlertFactLines } from '../AlertFactLines.js'
 import { AlertTitle } from '../AlertTitle.js'
 import { IfYouAreNot, IfYouAreThere } from '../OnlyThere.js'
 import { EmergencyCalls } from '../EmergencyCalls.js'
-import { LookAtRoads } from '../ClosedRoads.js'
+import { LookAtRoads, useIsRoadShut } from '../ClosedRoads.js'
 import { GoThere } from '../TownHelp.js'
-import { isCalmStatus, moodFor, statusMessage } from './town-message.js'
+import { isCalmStatus, moodWith, statusMessage } from './town-message.js'
 import { SignalCaption } from '../SignalGuide.js'
 import { TownScene } from './TownScene.js'
 
@@ -246,7 +246,10 @@ function StatusBubble({
       {out ? (
         <WayOutActions out={out} />
       ) : (
-        <StatusAction status={status} place={place} hasBag={hasBag} />
+        <>
+          <LookAtRoads townId={townId} />
+          <StatusAction status={status} place={place} hasBag={hasBag} />
+        </>
       )}
       {status.kind === 'alert' ? <OtherAlerts alerts={status.others} /> : null}
       {'alertElsewhere' in status && status.alertElsewhere ? (
@@ -382,7 +385,8 @@ export function TownStatusScene({
   out: WayOut | null
 }) {
   usePageTitle('')
-  const isCalm = isCalmStatus(status)
+  const isRoadShut = useIsRoadShut(townId)
+  const isCalm = isCalmStatus(status) && !isRoadShut
   const sky = skyFor(status, now)
   const place = MUNICIPALITY_LABELS[townId ?? ''] ?? ''
   const hasBag = packed.length > 0
@@ -419,7 +423,7 @@ export function TownStatusScene({
           {isCalm && hasBag ? <BagOnTheHill packed={packed} /> : null}
           <div className="shrink-0 large:hidden">
             <PettableBantay
-              mood={moodFor(status)}
+              mood={moodWith(isRoadShut, status)}
               isCalm={isCalm}
               isSmall={out !== null}
               sky={sky}

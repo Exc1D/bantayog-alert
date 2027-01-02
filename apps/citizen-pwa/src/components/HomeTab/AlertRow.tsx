@@ -65,7 +65,7 @@ export function OtherAlerts({ alerts }: { alerts: AlertDoc[] }) {
       <h2 className="m-0 mt-4 text-base font-bold leading-snug text-surface-900">
         {t('alerts.alsoTitle')}
       </h2>
-      <ul className="m-0 mt-1.5 grid list-none gap-0.5 overflow-hidden rounded-2xl p-0">
+      <ul className="m-0 mt-1.5 grid list-none grid-cols-1 gap-0.5 overflow-hidden rounded-2xl p-0">
         {alerts.slice(0, MOST_OTHERS).map((alert) => (
           <li key={alert.id}>
             <AlertRow title={alert.title} alert={alert} />

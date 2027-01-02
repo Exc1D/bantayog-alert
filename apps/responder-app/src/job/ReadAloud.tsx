@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { Volume2 } from 'lucide-react'
+import type { ClosedRoad } from '@bantayog/shared-validators'
 import type { Job } from '../data/job'
 import { roadWithNote, useRoadsOnTheWay } from '../hooks/useClosedRoads'
 import { t } from '../lib/language'
@@ -19,8 +20,20 @@ function jobAloud(job: Job, roads: string[]): string {
     pin !== 'exact' && t(PIN_DOUBT[pin]),
     ...roads,
   ]
-    .filter(Boolean)
+    .filter((one) => typeof one === 'string' && one !== '')
+    .map((one) => String(one).replace(/\.$/, ''))
     .join('. ')
+}
+
+/** More than these nobody remembers. The newest come first. */
+const MOST_READ = 2
+
+function roadsAloud(roads: ClosedRoad[]): string[] {
+  const more = roads.length - MOST_READ
+  return [
+    ...roads.slice(0, MOST_READ).map((road) => roadWithNote(road, Date.now())),
+    ...(more > 0 ? [t('{n} more closed roads', { n: more })] : []),
+  ]
 }
 
 /** Eyes on the road. Not every phone has a voice for every language. */
@@ -35,12 +48,7 @@ export function ReadAloud({ job }: { job: Job }) {
       className={styles.aloud}
       aria-label={t('Read it to me')}
       onClick={() => {
-        speak(
-          jobAloud(
-            job,
-            roads.map((road) => roadWithNote(road, Date.now())),
-          ),
-        )
+        speak(jobAloud(job, roadsAloud(roads)))
       }}
     >
       <Volume2 size={28} strokeWidth={2.4} aria-hidden="true" />

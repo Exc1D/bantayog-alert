@@ -12,10 +12,16 @@ export function isCalmStatus(status: TownStatus): boolean {
   )
 }
 
-export function moodFor(status: TownStatus): BantayMood {
+function moodFor(status: TownStatus): BantayMood {
   if (status.kind === 'alert' && status.isEmergency) return 'alarm'
   if (status.kind === 'unknown') return 'lost'
   return isCalmStatus(status) ? 'happy' : 'alert'
+}
+
+/** He does not laugh above a closed bridge. */
+export function moodWith(isRoadShut: boolean, status: TownStatus): BantayMood {
+  const mood = moodFor(status)
+  return isRoadShut && mood === 'happy' ? 'alert' : mood
 }
 
 interface Message {

@@ -147,6 +147,23 @@ it('shows an order to leave before a newer "No classes", and says that there is 
   now.alerts = []
 })
 
+it('keeps an order to leave in front after its end time, until the office ends it', () => {
+  const HOUR = 3_600_000
+  const sent = { affectedMunicipalityIds: ['daet'], publishedAtMillis: Date.now() - 60 * HOUR }
+  const order = { id: 'b', hazardType: 'evacuation_order', ...sent }
+  const news = { id: 'a', hazardType: 'class_suspension', ...sent }
+  now.alerts = [news, { ...order, endsAtMillis: Date.now() - 25 * HOUR }]
+  show()
+  expect(screen.getByText('Evacuation order. Leave now')).toBeVisible()
+  expect(screen.getByText(/The office has not said that it is over/)).toBeVisible()
+  cleanup()
+  // An office can forget it. After a week it is no news any more.
+  now.alerts = [news, { ...order, endsAtMillis: Date.now() - 8 * 24 * HOUR }]
+  show()
+  expect(screen.getByText('No classes')).toBeVisible()
+  now.alerts = []
+})
+
 it('shows no warning that is over', () => {
   const sent = { publishedAtMillis: Date.now() - 60_000, affectedMunicipalityIds: ['labo'] }
   now.alerts = [

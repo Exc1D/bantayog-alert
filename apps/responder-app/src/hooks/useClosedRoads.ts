@@ -12,14 +12,19 @@ import { ago } from '../lib/words'
 import { useMyPlace } from './useMyPlace'
 import { useTownRecords } from './useTownRecord'
 
-const EVERY_TOWN = CAMARINES_NORTE_MUNICIPALITIES.map(({ id }) => id).join(',')
+export type RoadInTown = ClosedRoad & { townId: string }
+
+export const EVERY_TOWN = CAMARINES_NORTE_MUNICIPALITIES.map(({ id }) => id).join(',')
 const read = ({ roads = null }: Record<string, unknown>) => ({ roads })
 
 /** The roads that the offices of these towns have closed, the newest word first. */
-export function useClosedRoads(townIds: string): ClosedRoad[] {
+export function useClosedRoads(townIds: string): RoadInTown[] {
   const towns = useTownRecords('roads', townIds, read)
   return useMemo(
-    () => towns.flatMap((town) => closedRoadsOf(town)).sort((a, b) => b.updatedAt - a.updatedAt),
+    () =>
+      towns
+        .flatMap(({ townId, record }) => closedRoadsOf(record).map((road) => ({ ...road, townId })))
+        .sort((a, b) => b.updatedAt - a.updatedAt),
     [towns],
   )
 }
@@ -46,7 +51,7 @@ const isThere = (job: Job | JobNow) => ('now' in job ? job.now : job.stage) === 
  * Near the straight way from here to the job, or near the job while this phone does not
  * know where it is. In every town: a team from Daet drives through two others to Labo.
  */
-export function useRoadsOnTheWay(job: Job | JobNow | undefined): ClosedRoad[] {
+export function useRoadsOnTheWay(job: Job | JobNow | undefined): RoadInTown[] {
   const isReal = job !== undefined && job.id !== PRACTICE_JOB && !isThere(job)
   const roads = useClosedRoads(isReal ? EVERY_TOWN : '')
   const here = useMyPlace()

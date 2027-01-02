@@ -167,8 +167,23 @@ it('names the roads near the way in every town, and how sure that is', () => {
   expect(roads.asked).toHaveLength(12)
   expect(of('ana')).toEqual({
     near: 'way',
-    names: ['Labo bridge (closed)', 'River road (only trucks)', 'Old road (closed 20 hr ago, ask)'],
+    // The nearest to the place first: it holds up everybody.
+    names: ['Old road (closed 20 hr ago, ask)', 'River road (only trucks)', 'Labo bridge (closed)'],
   })
   // Nobody knows where ben is. Silence would read as "the way is free".
   expect(of('ben')).toEqual({ near: 'place', names: ['Old road (closed 20 hr ago, ask)'] })
+})
+
+it('says once which roads hold up everybody, and on each row only what is different', async () => {
+  const user = userEvent.setup()
+  const on = (...names: string[]) => ({ closedRoads: { near: 'way' as const, names } })
+  const same = ['A', 'B', 'C', 'D']
+  const all = [choice('ana', on(...same)), choice('ben', on(...same, 'E'))]
+  render(<ChooseTeam choices={all} located picked={[]} onPick={vi.fn()} />)
+  const line = screen.getByText('For all of them. Near the way: A, B and 2 more')
+  expect(screen.getByText('C')).not.toBeVisible()
+  await user.click(line)
+  expect(screen.getByText('C')).toBeVisible()
+  expect(names()[0]).not.toContain('Near the way')
+  expect(names()[1]).toContain('Near the way: E')
 })

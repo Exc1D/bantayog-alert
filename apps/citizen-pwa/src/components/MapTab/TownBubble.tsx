@@ -5,7 +5,7 @@ import type { MessageKey } from '../../utils/translations.js'
 import { AlertElsewhere } from '../HomeTab/AlertRow.js'
 import { AlertFactLines } from '../AlertFactLines.js'
 import { Bantay } from '@bantayog/shared-ui/bantay'
-import { moodFor, statusMessage } from '../HomeTab/town-message.js'
+import { moodWith, statusMessage } from '../HomeTab/town-message.js'
 import type { TownStatus } from '../HomeTab/town-status.js'
 import { Eyebrow } from '../HomeTab/TownStatusScene.js'
 
@@ -44,12 +44,6 @@ function PinGuide({
       ) : null}
     </>
   )
-}
-
-/** He does not laugh above a closed bridge. */
-function moodWith(roadCount: number, status: TownStatus): ReturnType<typeof moodFor> {
-  const mood = moodFor(status)
-  return roadCount > 0 && mood === 'happy' ? 'alert' : mood
 }
 
 function Elsewhere({ status }: { status: TownStatus }) {
@@ -102,7 +96,7 @@ export function TownBubble({
       <div className="flex items-end justify-between">
         {credit}
         <Bantay
-          mood={moodWith(roadCount, status)}
+          mood={moodWith(roadCount > 0, status)}
           className="pointer-events-none -mb-3 mr-3 block h-[104px] w-auto shrink-0 short:h-20 large:hidden"
         />
       </div>
@@ -118,13 +112,13 @@ export function TownBubble({
         {status.kind === 'alert' ? (
           <AlertFactLines alert={status.alert} className="mt-0.5 text-[0.9375rem]" />
         ) : null}
+        <RoadsLine count={roadCount} />
         {body && !isObvious ? (
           <p className="m-0 mt-0.5 line-clamp-2 text-[0.9375rem] leading-snug">{body}</p>
         ) : null}
         {warning ? (
           <p className="m-0 mt-0.5 text-[0.9375rem] font-bold leading-snug">{warning}</p>
         ) : null}
-        <RoadsLine count={roadCount} />
         <Elsewhere status={status} />
         {status.kind === 'alert' ? (
           <Link

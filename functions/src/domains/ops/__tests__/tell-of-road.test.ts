@@ -46,7 +46,12 @@ it('tells only a team that still has the road before it', async () => {
   expect(fakes.send).toHaveBeenCalledWith(
     expect.objectContaining({
       title: 'San Felipe bridge is closed',
-      data: { kind: 'news', dispatchId: 'driving', reportId: 'r-driving' },
+      data: {
+        kind: 'news',
+        dispatchId: 'driving',
+        reportId: 'r-driving',
+        road: 'San Felipe bridge',
+      },
     }),
   )
 })

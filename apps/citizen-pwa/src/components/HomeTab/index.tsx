@@ -8,7 +8,7 @@ import { useMunicipalityContact } from '../../hooks/useMunicipalityContact.js'
 import { useShareLiveReports } from '../../hooks/useLiveReports.js'
 import { usePublicIncidents } from '../../hooks/usePublicIncidents.js'
 import { relativeTimeKey } from '../../lib/time-ago.js'
-import { ClosedRoads } from '../ClosedRoads.js'
+import { ClosedRoads, useIsRoadShut } from '../ClosedRoads.js'
 import { PlacesToGo } from '../TownHelp.js'
 import { MUNI_LABELS_SORTED, MUNICIPALITY_LABELS } from '../SubmitReportForm/location-constants.js'
 import { earnedGifts } from './daily-questions.js'
@@ -225,7 +225,9 @@ function HomeScreen({
   const earlier = unsaid ?? earlierAlert(alerts, townId, now)
   const out = wayOut({ alerts, now, townId })
   const isEmergency = status.kind === 'alert' && status.isEmergency
-  const isPlayful = mayPlay(status, unsaid) && nearbyAlert({ alerts, now, townId }) === null
+  const isRoadShut = useIsRoadShut(townId)
+  const isPlayful =
+    mayPlay(status, unsaid) && !isRoadShut && nearbyAlert({ alerts, now, townId }) === null
   const place = townLabel(townId)
 
   return (

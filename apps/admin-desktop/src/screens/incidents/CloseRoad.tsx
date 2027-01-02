@@ -9,21 +9,23 @@ import { ago } from '../../lib/words'
 import { Button } from '../../ui/ui'
 import { RoadDialog } from '../public/Roads'
 
-function RoadWindow({
+export function RoadWindow({
   townId,
   start,
   isGuess = false,
+  name = '',
   about,
   onClose,
 }: {
   townId: string
-  start: Place | undefined
+  start?: Place | undefined
   isGuess?: boolean
+  name?: string
   about?: string
   onClose: () => void
 }) {
   const roads = useClosedRoads([townId])
-  return <RoadDialog {...{ townId, roads, start, isGuess, about, onClose }} />
+  return <RoadDialog {...{ townId, roads, start, isGuess, name, about, onClose }} />
 }
 
 /** The caller says that nobody gets through: then nobody else should drive there. */

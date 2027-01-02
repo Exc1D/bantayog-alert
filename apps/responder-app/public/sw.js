@@ -201,7 +201,7 @@ function read(event) {
 }
 
 async function ringPhone({ notification, data = {} }) {
-  const { kind = 'call', dispatchId = '' } = data
+  const { kind = 'call', dispatchId = '', road = '' } = data
   const { title, ...alert } = {
     ...(RING[kind] ?? RING.news),
     ...UNREADABLE,
@@ -213,8 +213,9 @@ async function ringPhone({ notification, data = {} }) {
     data: { dispatchId },
     icon: '/icons/icon-192.png',
     badge: '/icons/badge.png',
-    // "Called off" takes the place of the call itself. News and questions stand beside it.
-    tag: `${BESIDE.includes(kind) ? kind : 'job'}-${dispatchId}`,
+    // "Called off" takes the place of the call itself. News and questions stand beside it,
+    // and each road beside the others.
+    tag: `${BESIDE.includes(kind) ? kind : 'job'}-${dispatchId}${road ? `-${road}` : ''}`,
     renotify: true,
   })
 }

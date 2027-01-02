@@ -54,10 +54,11 @@ function draftOf(
   editing: ClosedRoad | undefined,
   start: Place | undefined,
   isGuess: boolean,
+  name: string,
 ): Draft {
-  if (!editing) return { name: '', state: 'closed', note: '', place: isGuess ? undefined : start }
-  const { name, state, note = '', location } = editing
-  return { name, state, note, place: location }
+  if (!editing) return { name, state: 'closed', note: '', place: isGuess ? undefined : start }
+  const { state, note = '', location } = editing
+  return { name: editing.name, state, note, place: location }
 }
 
 function entryOf({ name, state, note }: Draft, { lat, lng }: Place): ClosedRoadInput {
@@ -112,6 +113,7 @@ export function RoadDialog({
   editing,
   start,
   isGuess = false,
+  name = '',
   about,
   onClose,
 }: {
@@ -123,11 +125,13 @@ export function RoadDialog({
   start?: Place | undefined
   /** The map opens there, but nobody said that the closed part is there. */
   isGuess?: boolean
+  /** What it is called, when somebody wrote that already. */
+  name?: string
   /** Where the pin stands, and why. */
   about?: string | undefined
   onClose: () => void
 }) {
-  const [draft, setDraft] = useState(() => draftOf(editing, start, isGuess))
+  const [draft, setDraft] = useState(() => draftOf(editing, start, isGuess, name))
   const { save, busy, isOver } = useEntry({ townId, entries: roads, editing, onClose })
   const { place } = draft
   const missing = whatIsMissing(draft)

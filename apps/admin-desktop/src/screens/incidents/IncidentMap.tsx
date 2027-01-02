@@ -163,7 +163,7 @@ const roadIcon = (road: ClosedRoad, now: number, { x, y }: { x: number; y: numbe
     html: renderToStaticMarkup(<RoadMark {...{ road, now }} />),
   })
 
-/** Beside an incident and not under it: many roads are marked from one. */
+/** Beside an incident and not under it: many roads are marked from one. Never on top of one. */
 function RoadPins({ roads, others }: { roads: ClosedRoad[]; others: Place[] }) {
   const now = useNow(60_000)
   const map = useMap()
@@ -179,7 +179,7 @@ function RoadPins({ roads, others }: { roads: ClosedRoad[]; others: Place[] }) {
       key={road.id}
       position={[road.location.lat, road.location.lng]}
       icon={roadIcon(road, now, aside[i] ?? { x: 0, y: 0 })}
-      zIndexOffset={2000}
+      zIndexOffset={aside[i] ? 2000 : -2000}
       alt={roadWords(road, now)}
     >
       <Tooltip direction="top" offset={[aside[i]?.x ?? 0, (aside[i]?.y ?? 0) - 12]}>

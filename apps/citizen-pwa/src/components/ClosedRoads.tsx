@@ -30,6 +30,13 @@ export function useClosedRoads(townId: string | undefined): ClosedRoad[] {
   }, [town, now])
 }
 
+/** No day to laugh: somebody may drive into the water. An old mark may be over. */
+export function useIsRoadShut(townId: string | undefined): boolean {
+  const roads = useClosedRoads(townId)
+  const now = useNow()
+  return roads.some((road) => !isOldRoadWord(road, now))
+}
+
 /** What we know, and no more: after half a day it only was closed. */
 export function useRoadWords(): (road: ClosedRoad) => string {
   const { t } = useLanguage()
@@ -77,7 +84,7 @@ export function ClosedRoads({ townId }: { townId: string | undefined }) {
     <section aria-labelledby={TITLE_ID}>
       <h2
         id={TITLE_ID}
-        className="m-0 font-display text-[1.375rem] font-extrabold leading-tight text-surface-900 text-balance"
+        className="m-0 scroll-mt-4 font-display text-[1.375rem] font-extrabold leading-tight text-surface-900 text-balance"
       >
         {t('roads.title', { town })}
       </h2>

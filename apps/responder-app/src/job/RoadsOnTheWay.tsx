@@ -55,7 +55,8 @@ export function RoadJustClosed() {
   const keys = roads.map(keyOf).join()
   const [read, setRead] = useState('')
   // The job names them, so there they are read.
-  if (pathname === '/' && read !== keys) setRead(keys)
+  const isOnJob = pathname === '/' || pathname === `/dispatches/${job?.id ?? ''}`
+  if (isOnJob && read !== keys) setRead(keys)
   useEffect(() => {
     const fresh = keys.split(',').filter((key) => key && !heard.has(key))
     if (fresh.length === 0) return
@@ -65,7 +66,11 @@ export function RoadJustClosed() {
   const road = roads.find((one) => !read.split(',').includes(keyOf(one)))
   if (!road) return null
   return (
-    <Link to="/" role="alert" className={`${styles.other ?? ''} ${styles.strip ?? ''}`}>
+    <Link
+      to="/"
+      role="alert"
+      className={`${styles.other ?? ''} ${styles.strip ?? ''} ${styles.closed ?? ''}`}
+    >
       <Ban size={24} aria-hidden="true" />
       <strong className={styles.first}>{roadWords(road, now)}</strong>
       <ChevronRight size={24} aria-hidden="true" />

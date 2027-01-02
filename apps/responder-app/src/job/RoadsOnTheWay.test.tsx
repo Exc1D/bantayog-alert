@@ -13,7 +13,8 @@ const town = vi.hoisted<{ roads: Record<string, unknown> }>(() => ({ roads: {} }
 const jobs = vi.hoisted<{ open: unknown[] }>(() => ({ open: [] }))
 vi.mock('../hooks/useTownRecord', () => ({
   // The bridge belongs to a town that they only drive through.
-  useTownRecords: (_: string, ids: string) => (ids.includes('vinzons') ? [town] : []),
+  useTownRecords: (_: string, ids: string) =>
+    ids.includes('vinzons') ? [{ townId: 'vinzons', record: town }] : [],
 }))
 vi.mock('../data/Jobs', () => ({ useJobs: () => jobs }))
 vi.mock('../hooks/useMyPlace', () => ({ useMyPlace: () => ({ lat: 14.1, lng: 122.97 }) }))
@@ -74,6 +75,13 @@ it('sounds once on any page while they drive, also before the office has their t
   again.unmount()
   show(<RoadJustClosed />)
   expect(keepBeeping).toHaveBeenCalledOnce()
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+it('is no second line on the job itself, which names the road', () => {
+  jobs.open = [{ ...job, id: 'd1', now: 'on_the_way' }]
+  town.roads = { b: bridge }
+  show(<RoadJustClosed />, '/dispatches/d1')
   expect(screen.queryByRole('alert')).toBeNull()
 })
 

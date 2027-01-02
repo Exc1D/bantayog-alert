@@ -3,18 +3,25 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { Bell, CloudOff } from 'lucide-react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { kmBetween, type ClosedRoad } from '@bantayog/shared-validators'
+import { kmBetween } from '@bantayog/shared-validators'
 import { MAP_TILES } from '@bantayog/shared-ui/map-tiles'
 import { Button, Notice } from '../components/ui'
 import { useJobs } from '../data/Jobs'
 import { inHand, isWorking } from '../data/job'
-import { roadWords, useClosedRoads, useRoadsOnTheWay } from '../hooks/useClosedRoads'
+import {
+  EVERY_TOWN,
+  roadWords,
+  useClosedRoads,
+  useRoadsOnTheWay,
+  type RoadInTown,
+} from '../hooks/useClosedRoads'
 import { useMyPlace, type Place } from '../hooks/useMyPlace'
 import { useNow } from '../hooks/useNow'
 import { usePublicFeed, type PublicFeedItem } from '../hooks/usePublicFeed'
 import { useTownHelp } from '../hooks/useTownHelp'
 import { useTownNow } from '../hooks/useTownNow'
 import { t } from '../lib/language'
+import { townName } from '../lib/towns'
 import { ago, distance, placeName, typeName } from '../lib/words'
 import { Frame } from './Frame'
 import { TownHelp } from './TownHelp'
@@ -28,16 +35,19 @@ interface Pin extends Place {
   kind: 'me' | 'job' | 'shelter' | 'road' | 'other'
 }
 
-/** Near the way to the job first, then all of their town and of the town of each job. */
-function useRoadsAround(townId: string | undefined): ClosedRoad[] {
+/**
+ * Near the way to the job, and apart from those the rest: of the whole province while they
+ * have a job, because "look for another road" leads through the towns between.
+ */
+function useRoadsAround(townId = ''): { near: RoadInTown[]; others: RoadInTown[] } {
   const { open } = useJobs()
-  const near = useRoadsOnTheWay(inHand(open))
-  const towns = new Set([townId, ...open.map((job) => job.townId)].filter(Boolean))
-  const inTown = useClosedRoads([...towns].sort().join(','))
+  const job = inHand(open)
+  const near = useRoadsOnTheWay(job)
+  const all = useClosedRoads(job ? EVERY_TOWN : townId)
   return useMemo(() => {
     const isNear = new Set(near.map(({ id }) => id))
-    return [...near, ...inTown.filter(({ id }) => !isNear.has(id))]
-  }, [near, inTown])
+    return { near, others: all.filter(({ id }) => !isNear.has(id)) }
+  }, [near, all])
 }
 
 /** What the province already made public, nearest first, and my own job. */
@@ -88,7 +98,7 @@ export function AroundPage() {
       ...shelters.flatMap(({ location, name, state }) =>
         location && state === 'open' ? [{ ...location, name, kind: 'shelter' as const }] : [],
       ),
-      ...roads.map((road) => ({
+      ...[...roads.near, ...roads.others].map((road) => ({
         ...{ ...road.location, name: roadWords(road, now), kind: 'road' as const },
       })),
     ],
@@ -103,7 +113,7 @@ export function AroundPage() {
         {t('Official warnings')}
       </Button>
       <div ref={roadsAt} className={styles.part}>
-        <ClosedRoads {...{ roads, now }} />
+        <ClosedRoads {...roads} now={now} />
       </div>
       <div ref={helpAt} className={styles.part}>
         <TownHelp townId={townId} help={help} here={here} />
@@ -114,26 +124,34 @@ export function AroundPage() {
 }
 
 /** Nothing is said when none is marked: that is not the same as "every road is open". */
-function ClosedRoads({ roads, now }: { roads: ClosedRoad[]; now: number }) {
-  if (roads.length === 0) return null
+function ClosedRoads({ near, others, now }: ReturnType<typeof useRoadsAround> & { now: number }) {
+  if (near.length + others.length === 0) return null
   return (
     <>
       <h2>{t('Closed roads')}</h2>
       <p className={styles.text}>{t('Other roads may be closed too.')}</p>
-      <ul className={styles.list}>
-        {roads.map((road) => (
-          <li key={road.id} className={styles.item}>
-            <strong>{roadWords(road, now)}</strong>
-            {road.note && <span className={styles.text}>{road.note}</span>}
-            <span className={styles.soft}>
-              {t('The office said so {ago}', {
-                ago: ago(road.updatedAt, now),
-              })}
-            </span>
-          </li>
-        ))}
-      </ul>
+      {near.length > 0 && <h3>{t('Near your way')}</h3>}
+      <RoadList roads={near} now={now} />
+      {near.length > 0 && others.length > 0 && <h3>{t('Farther away')}</h3>}
+      <RoadList roads={others} now={now} />
     </>
+  )
+}
+
+function RoadList({ roads, now }: { roads: RoadInTown[]; now: number }) {
+  return (
+    <ul className={styles.list}>
+      {roads.map((road) => (
+        <li key={road.id} className={styles.item}>
+          <strong>{roadWords(road, now)}</strong>
+          <span className={styles.towns}>{townName(road.townId)}</span>
+          {road.note && <span className={styles.text}>{road.note}</span>}
+          <span className={styles.soft}>
+            {t('The office said so {ago}', { ago: ago(road.updatedAt, now) })}
+          </span>
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -218,6 +236,12 @@ const markOf = ({ lat, lng, kind }: Pin): L.Layer =>
         ...{ radius: 11, weight: 3, color: '#ffffff', fillOpacity: 1, fillColor: COLORS[kind] },
       })
 
+/** With a job, from them to there. A closed road at the other end must not make it small. */
+function inFirstView(pins: Pin[]): Pin[] {
+  if (!pins.some(({ kind }) => kind === 'job')) return pins
+  return pins.filter(({ kind }) => kind === 'me' || kind === 'job')
+}
+
 function PinMap({ pins }: { pins: Pin[] }) {
   const box = useRef<HTMLDivElement>(null)
   const map = useRef<L.Map>(undefined)
@@ -255,8 +279,9 @@ function PinMap({ pins }: { pins: Pin[] }) {
     }
     // Their own view stays, once they moved it.
     if (pins.length === 0 || wasMoved.current) return
-    map.current?.fitBounds(L.latLngBounds(pins.map(({ lat, lng }) => [lat, lng])), {
-      ...{ padding: [40, 40], maxZoom: 14, animate: false },
+    map.current?.fitBounds(L.latLngBounds(inFirstView(pins).map(({ lat, lng }) => [lat, lng])), {
+      // The names stand wide above the points.
+      ...{ padding: [72, 48], maxZoom: 14, animate: false },
     })
     wasMoved.current = false
   }, [pins])

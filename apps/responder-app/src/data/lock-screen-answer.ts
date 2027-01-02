@@ -28,7 +28,7 @@ export async function closeAlert(dispatchId: string): Promise<void> {
   const about = dispatchId === NO_JOB ? '' : dispatchId
   const tags = ['job', 'news', 'ask', 'roll_call'].map((kind) => `${kind}-${about}`)
   alerts
-    .filter(({ tag }) => tags.includes(tag))
+    .filter(({ tag }) => tags.some((one) => tag === one || tag.startsWith(`${one}-`)))
     .forEach((alert) => {
       alert.close()
     })

@@ -344,6 +344,11 @@
   cursor: pointer;
 }
 
+/* A closed road ahead, in the colour that it has on the job. */
+.strip.closed {
+  color: var(--warn);
+}
+
 .strip.ringing {
   color: var(--on-look);
 }

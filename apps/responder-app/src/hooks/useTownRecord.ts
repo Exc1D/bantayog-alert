@@ -51,7 +51,7 @@ export function useTownRecords<T>(
   name: string,
   townIds: string,
   read: (data: Record<string, unknown>) => T,
-): T[] {
+): { townId: string; record: T }[] {
   const [found, setFound] = useState<Partial<Record<string, T>>>({})
   const ids = useMemo(() => townIds.split(',').filter(Boolean), [townIds])
   useEffect(() => {
@@ -67,7 +67,11 @@ export function useTownRecords<T>(
     }
   }, [name, ids, read])
   return useMemo(
-    () => ids.flatMap((id) => found[id] ?? (recall(keyOf(name, id)) as T | null) ?? []),
+    () =>
+      ids.flatMap((townId) => {
+        const record = found[townId] ?? (recall(keyOf(name, townId)) as T | null)
+        return record === null ? [] : [{ townId, record }]
+      }),
     [name, ids, found],
   )
 }

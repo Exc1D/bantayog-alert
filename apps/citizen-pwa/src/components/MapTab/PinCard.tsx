@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { MapPin, ShieldCheck, X, type LucideIcon } from 'lucide-react'
-import type { ClosedRoad } from '@bantayog/shared-validators'
+import { isOldRoadWord, type ClosedRoad } from '@bantayog/shared-validators'
 import { ROAD_LOOK, useRoadWords } from '../ClosedRoads.js'
 import { useLanguage } from '../../hooks/useLanguage.js'
+import { useNow } from '../../hooks/useNow.js'
 import { compactTimeKey } from '../../lib/time-ago.js'
 import { placeName } from '../../utils/place-name.js'
 import { statusMeta } from '../../utils/incident-meta.js'
@@ -23,6 +24,7 @@ const BUTTON_CLASS =
 /** Everything about one pin in one card, so a tap on the map is enough. */
 function CardShell({
   look,
+  isOld = false,
   title,
   place,
   time,
@@ -30,6 +32,8 @@ function CardShell({
   children,
 }: {
   look: { icon: StatusIcon | LucideIcon; colorToken: string }
+  /** Nobody said for long if it still holds: dashed, as on the map. */
+  isOld?: boolean
   title: string
   place: string
   time: string
@@ -53,8 +57,12 @@ function CardShell({
       </button>
       <div className="flex items-start gap-3">
         <span
-          className="flex h-14 w-14 shrink-0 large:hidden items-center justify-center rounded-[18px] text-white"
-          style={{ backgroundColor: look.colorToken }}
+          className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-[18px] large:hidden ${isOld ? 'border-[3px] border-dashed bg-white' : 'text-white'}`}
+          style={
+            isOld
+              ? { borderColor: look.colorToken, color: look.colorToken }
+              : { backgroundColor: look.colorToken }
+          }
         >
           <look.icon size={30} />
         </span>
@@ -139,9 +147,11 @@ export function RoadCard({
 }) {
   const { t } = useLanguage()
   const words = useRoadWords()
+  const now = useNow()
   return (
     <CardShell
       look={ROAD_LOOK[road.state]}
+      isOld={isOldRoadWord(road, now)}
       title={road.name}
       place={place}
       time={t('help.saidAt', { time: agoText(road.updatedAt, t) })}

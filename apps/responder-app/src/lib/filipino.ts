@@ -308,6 +308,8 @@ export const FILIPINO = {
   '{name}: only trucks get through': '{name}: trak lang ang nakakalusot',
   '{name} was closed {ago}. Ask the office.':
     'Isinara ang {name} {ago}. Baka bukas na. Magtanong sa opisina.',
+  'Near your way': 'Malapit sa daan mo',
+  'Farther away': 'Mas malayo',
   'Closed roads': 'Mga saradong daan',
   'The office said so {ago}': 'Sinabi ng opisina {ago}',
   'Other roads may be closed too.': 'Baka may iba pang saradong daan.',

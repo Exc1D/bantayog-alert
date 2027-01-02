@@ -27,8 +27,8 @@ import {
   headlineOf,
   isFor,
   isOver,
+  mayStillHold,
   useOfficialAlerts,
-  type OfficialAlertItem,
 } from '../hooks/useOfficialAlerts'
 import { useTownNow } from '../hooks/useTownNow'
 import { useOffice } from '../hooks/useOffice'
@@ -290,25 +290,13 @@ const PAUSES: [Words, Duty][] = [
   ['Sick or hurt', 'unavailable'],
 ]
 
-const DAY_MS = 86_400_000
-
-/**
- * Until the office says that it is over. A clock cannot know that, so after its end time
- * it stays one more day.
- */
-const isKept = ({ overNote, endsAtMillis = Infinity }: OfficialAlertItem, now: number) =>
-  overNote === undefined && now < endsAtMillis + DAY_MS
-
 function WorstWarning() {
   const { alerts } = useOfficialAlerts()
   const now = useNow()
   const townId = useTownNow()
-  const known = alerts.filter((alert) => isKept(alert, now))
+  const known = alerts.filter((alert) => mayStillHold(alert, now))
   const here = known.filter((alert) => isFor(alert, townId))
-  // "No classes" must not cover an order to leave, nor one whose time is up.
-  const [worst, ...more] = (here.length > 0 ? here : known).sort(
-    (a, b) => Number(isOver(a, now)) - Number(isOver(b, now)) || byDanger(a, b),
-  )
+  const [worst, ...more] = (here.length > 0 ? here : known).sort(byDanger(now))
   if (!worst) return null
   return (
     <Link to="/alerts">

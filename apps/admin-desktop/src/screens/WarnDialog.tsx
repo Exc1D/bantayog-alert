@@ -22,6 +22,7 @@ import { factsOf, headlineOf, townsLine, type Warning } from '../lib/warnings'
 import { callables } from '../services/callables'
 import { Button, Dialog, DialogButtons, Field, TextArea, Tick } from '../ui/ui'
 import { useAction } from '../ui/Notices'
+import { RoadWindow } from './incidents/CloseRoad'
 import { useSendAndRing } from './public/useSendAndRing'
 
 const MESSAGE_MAX = 500
@@ -101,6 +102,11 @@ function KindSelect({ value, onChange }: { value: string; onChange: (value: stri
           {isEmergencyWarning(value)
             ? 'Phones show it as an emergency, with what to do, where to go and whom to call.'
             : 'Phones show it as information, not as an emergency.'}
+        </p>
+      )}
+      {SHOWS_ROAD_NAME.has(value) && (
+        <p className="mt-1 text-[14px] font-semibold text-warn">
+          This does not put it on the map, and teams do not hear of it. Mark the road too.
         </p>
       )}
     </div>
@@ -340,6 +346,24 @@ function ReadDialog({
   )
 }
 
+/** A warning about a closed road leaves it open on every map, and for every team. */
+function MarkItToo({
+  values: { selectedMunicipalityIds, roadName },
+  onClose,
+}: {
+  values: Values
+  onClose: () => void
+}) {
+  const [townId = ''] = selectedMunicipalityIds
+  return (
+    <RoadWindow
+      {...{ townId, onClose }}
+      name={roadName.trim()}
+      about="The warning is sent. Now show where it is, so that it is on every map and teams hear of it."
+    />
+  )
+}
+
 /** Write it, read it once more the way citizens will, then send it. */
 export function WarnDialog({
   about,
@@ -363,7 +387,7 @@ export function WarnDialog({
     reportId: about.incidentId && UUID.test(about.incidentId) ? about.incidentId : undefined,
   })
   const now = useNow()
-  const [step, setStep] = useState<'write' | 'read' | 'leave'>('write')
+  const [step, setStep] = useState<'write' | 'read' | 'leave' | 'mark'>('write')
   const write = () => {
     setStep('write')
   }
@@ -371,9 +395,17 @@ export function WarnDialog({
     if (values.message.trim()) setStep('leave')
     else onClose()
   }
+  if (step === 'mark') return <MarkItToo values={values} onClose={onClose} />
   if (step === 'leave') return <LeaveDialog onLeave={onClose} onStay={write} />
   if (step === 'read') {
-    return <ReadDialog values={values} onChange={write} onLeave={leave} onSent={onClose} />
+    // A road lies in one town. For more of them nobody knows which one.
+    const isRoad =
+      SHOWS_ROAD_NAME.has(values.hazardType) && values.selectedMunicipalityIds.size === 1
+    const sent = () => {
+      if (isRoad) setStep('mark')
+      else onClose()
+    }
+    return <ReadDialog values={values} onChange={write} onLeave={leave} onSent={sent} />
   }
   const missing = values.hazardType
     ? Object.values(validateDeclareAlertForm(values, now))[0]

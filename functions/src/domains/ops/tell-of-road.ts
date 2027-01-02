@@ -69,7 +69,7 @@ export async function tellTeamsOfRoad(
         const [filTitle = '', filBody = ''] = WORDS[road.state].fil(road.name)
         await sendFcmToResponder({
           ...{ uid, title, body, fil: { title: filTitle, body: filBody } },
-          data: { kind: 'news', dispatchId, reportId },
+          data: { kind: 'news', dispatchId, reportId, road: road.name },
         })
       }),
     )
