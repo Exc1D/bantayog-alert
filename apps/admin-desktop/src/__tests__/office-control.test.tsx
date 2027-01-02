@@ -592,14 +592,15 @@ describe('everybody who waits', () => {
     const { user } = open('/incidents')
     const cards = () => screen.getAllByRole('link', { name: /Lag-on/ }).length
     await button('Over, they say: 1')
-    expect(cards()).toBe(3)
+    // Two that look the same are folded into one.
+    expect(cards()).toBe(2)
     await user.click(await button('Over, they say: 1'))
     expect(cards()).toBe(1)
     expect(screen.getByText('They say it is over, 5 min ago')).toBeVisible()
     await user.click(await button('Still happening: 1'))
     expect(screen.getByText('They say it still happens, 5 min ago')).toBeVisible()
     await user.click(await button('Still happening: 1'))
-    expect(cards()).toBe(3)
+    expect(cards()).toBe(2)
 
     await user.click(await button('Write to all waiting'))
     await user.click(screen.getByLabelText('Is it still happening?'))
