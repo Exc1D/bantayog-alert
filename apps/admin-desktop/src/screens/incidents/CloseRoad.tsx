@@ -15,6 +15,7 @@ export function RoadWindow({
   isGuess = false,
   name = '',
   about,
+  leave,
   onClose,
 }: {
   townId: string
@@ -22,10 +23,16 @@ export function RoadWindow({
   isGuess?: boolean
   name?: string
   about?: string
+  leave?: string
   onClose: () => void
 }) {
   const roads = useClosedRoads([townId])
-  return <RoadDialog {...{ townId, roads, start, isGuess, name, about, onClose }} />
+  return (
+    <RoadDialog
+      {...{ townId, roads, start, isGuess, name, about, onClose }}
+      {...(leave && { leave })}
+    />
+  )
 }
 
 /** The caller says that nobody gets through: then nobody else should drive there. */

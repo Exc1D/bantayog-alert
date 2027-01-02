@@ -9,6 +9,7 @@ import {
   isFor,
   isOver,
   mayStillHold,
+  MOST_WARNINGS,
   useOfficialAlerts,
   type OfficialAlertItem,
 } from '../hooks/useOfficialAlerts'
@@ -57,6 +58,9 @@ export function WarningsPage() {
           <Warning key={alert.id} alert={alert} now={now} />
         ))}
       </ul>
+      {alerts.length >= MOST_WARNINGS && (
+        <p className={styles.soft}>{t('Older warnings are not shown here. Ask the office.')}</p>
+      )}
       <Button icon={ArrowLeft} onClick={() => void navigate(-1)}>
         {t('Go back')}
       </Button>

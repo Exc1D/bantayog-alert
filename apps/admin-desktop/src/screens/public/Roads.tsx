@@ -115,6 +115,7 @@ export function RoadDialog({
   isGuess = false,
   name = '',
   about,
+  leave = 'Go back',
   onClose,
 }: {
   townId: string
@@ -129,6 +130,8 @@ export function RoadDialog({
   name?: string
   /** Where the pin stands, and why. */
   about?: string | undefined
+  /** What the button says that closes it. */
+  leave?: string
   onClose: () => void
 }) {
   const [draft, setDraft] = useState(() => draftOf(editing, start, isGuess, name))
@@ -164,7 +167,7 @@ export function RoadDialog({
         <RoadFields {...{ draft, set }} />
       </div>
       <DialogButtons missing={missing}>
-        <Button onClick={onClose}>Go back</Button>
+        <Button onClick={onClose}>{leave}</Button>
         <Button
           look="act"
           busy={busy}

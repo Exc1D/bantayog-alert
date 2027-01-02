@@ -73,6 +73,8 @@ export function getFirebaseDb(app: FirebaseApp): Firestore {
   return getFirestore(app)
 }
 
+const ALERTS_LOOK_BACK_MS = 30 * 86_400_000
+
 export function subscribeAlerts(
   db: Firestore,
   callback: (value: ReadAlert[]) => void,
@@ -82,9 +84,10 @@ export function subscribeAlerts(
     query(
       collection(db, 'alerts'),
       where('visibility', '==', 'public'),
+      // Twelve towns send them. By count alone, an order that still holds falls off the list.
+      where('publishedAt', '>=', Date.now() - ALERTS_LOOK_BACK_MS),
       orderBy('publishedAt', 'desc'),
-      // Twelve towns send them. An order that still holds must not fall off the list.
-      limit(40),
+      limit(200),
     ),
     (snapshot) => {
       callback(snapshot.docs.map((item) => mapAlertDoc(item.id, item.data())))

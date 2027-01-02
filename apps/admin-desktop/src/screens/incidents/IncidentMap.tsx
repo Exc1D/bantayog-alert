@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import L from 'leaflet'
 import { MapContainer, Marker, Tooltip, useMap, useMapEvents } from 'react-leaflet'
@@ -155,12 +155,37 @@ function RoadMark({ road, now }: { road: Pick<ClosedRoad, 'state' | 'updatedAt'>
   )
 }
 
+const LINE = '#ffb84d'
+
+/** From the real spot to a mark that had to move aside. Lies under the incidents. */
+const leashIcon = ({ x, y }: { x: number; y: number }) =>
+  L.divIcon({
+    className: '',
+    iconSize: [0, 0],
+    html: renderToStaticMarkup(
+      <svg
+        aria-hidden="true"
+        style={{ overflow: 'visible', display: 'block' }}
+        width={1}
+        height={1}
+      >
+        <line x2={x} y2={y} stroke="#0a0d13" strokeWidth={5} />
+        <line x2={x} y2={y} stroke={LINE} strokeWidth={2.5} />
+        <circle r={5} fill={LINE} stroke="#0a0d13" strokeWidth={2} />
+      </svg>,
+    ),
+  })
+
 const roadIcon = (road: ClosedRoad, now: number, { x, y }: { x: number; y: number }) =>
   L.divIcon({
     className: '',
     iconSize: [28, 28],
     iconAnchor: [14 - x, 14 - y],
-    html: renderToStaticMarkup(<RoadMark {...{ road, now }} />),
+    html: renderToStaticMarkup(
+      <span role="img" aria-label={roadWords(road, now)}>
+        <RoadMark {...{ road, now }} />
+      </span>,
+    ),
   })
 
 /** Beside an incident and not under it: many roads are marked from one. Never on top of one. */
@@ -174,19 +199,33 @@ function RoadPins({ roads, others }: { roads: ClosedRoad[]; others: Place[] }) {
     others.map(at),
     TOUCHING_PX,
   )
-  return roads.map((road, i) => (
-    <Marker
-      key={road.id}
-      position={[road.location.lat, road.location.lng]}
-      icon={roadIcon(road, now, aside[i] ?? { x: 0, y: 0 })}
-      zIndexOffset={aside[i] ? 2000 : -2000}
-      alt={roadWords(road, now)}
-    >
-      <Tooltip direction="top" offset={[aside[i]?.x ?? 0, (aside[i]?.y ?? 0) - 12]}>
-        {roadWords(road, now)}
-      </Tooltip>
-    </Marker>
-  ))
+  return roads.map((road, i) => {
+    const move = aside[i] ?? { x: 0, y: 0 }
+    const spot: [number, number] = [road.location.lat, road.location.lng]
+    const isMoved = move.x !== 0 || move.y !== 0
+    return (
+      <Fragment key={road.id}>
+        {isMoved && (
+          <Marker
+            position={spot}
+            icon={leashIcon(move)}
+            zIndexOffset={-2000}
+            interactive={false}
+            keyboard={false}
+          />
+        )}
+        <Marker
+          position={spot}
+          icon={roadIcon(road, now, move)}
+          zIndexOffset={aside[i] ? 2000 : -2000}
+        >
+          <Tooltip direction="top" offset={[move.x, move.y - 12]}>
+            {roadWords(road, now)}
+          </Tooltip>
+        </Marker>
+      </Fragment>
+    )
+  })
 }
 
 /** Several incidents under one mark, in the colour of the worst. */
@@ -393,6 +432,13 @@ function MapKey() {
         <li className="flex items-center gap-2">
           <RoadMark road={{ state: 'trucks', updatedAt: Infinity }} now={0} /> Only trucks get
           through
+        </li>
+        <li className="flex items-center gap-2">
+          <svg aria-hidden="true" width={26} height={22} className="mx-px">
+            <line x1={5} y1={17} x2={24} y2={3} stroke={LINE} strokeWidth={2.5} />
+            <circle cx={5} cy={17} r={4} fill={LINE} />
+          </svg>
+          The line leads to the closed road
         </li>
         <li className="flex items-center gap-2">
           <span

@@ -100,12 +100,18 @@ function mapOfficialAlert(id: string, data: Record<string, unknown>): OfficialAl
   }
 }
 
+/** Twelve towns send them. By count alone, an order to leave falls off under newer news. */
+const LOOK_BACK_MS = 30 * DAY_MS
+/** Nothing comes near this in a month. If it does, the page says that older ones are missing. */
+export const MOST_WARNINGS = 200
+
 const toQuery = () =>
   query(
     collection(db, 'alerts'),
     where('visibility', '==', 'public'),
+    where('publishedAt', '>=', Date.now() - LOOK_BACK_MS),
     orderBy('publishedAt', 'desc'),
-    limit(20),
+    limit(MOST_WARNINGS),
   )
 
 export function useOfficialAlerts() {

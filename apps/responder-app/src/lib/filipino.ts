@@ -310,6 +310,8 @@ export const FILIPINO = {
     'Isinara ang {name} {ago}. Baka bukas na. Magtanong sa opisina.',
   'Near your way': 'Malapit sa daan mo',
   'Farther away': 'Mas malayo',
+  'Older warnings are not shown here. Ask the office.':
+    'Hindi makikita rito ang mas lumang babala. Magtanong sa opisina.',
   'Closed roads': 'Mga saradong daan',
   'The office said so {ago}': 'Sinabi ng opisina {ago}',
   'Other roads may be closed too.': 'Baka may iba pang saradong daan.',

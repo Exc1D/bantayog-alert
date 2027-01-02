@@ -359,6 +359,7 @@ function MarkItToo({
     <RoadWindow
       {...{ townId, onClose }}
       name={roadName.trim()}
+      leave="Not now"
       about="The warning is sent. Now show where it is, so that it is on every map and teams hear of it."
     />
   )

@@ -41,6 +41,9 @@ it('asks to mark the road too, with the name that was just written', async () =>
   expect(screen.getByDisplayValue('Gaboc bridge')).toBeVisible()
   expect(declareAlert).toHaveBeenCalledOnce()
   expect(onClose).not.toHaveBeenCalled()
+  // "Go back" would sound as if the warning could be taken back.
+  await user.click(screen.getByRole('button', { name: 'Not now' }))
+  expect(onClose).toHaveBeenCalledOnce()
 })
 
 it('just closes after a warning about anything else', async () => {
