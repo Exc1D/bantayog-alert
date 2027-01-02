@@ -80,6 +80,7 @@ describe('ShareTown', () => {
     drawTownCard.mockResolvedValue(undefined)
     show({
       kind: 'alert',
+      others: [],
       alert: { title: 'Signal No. 4', body: 'Stay inside.', publishedAt: CHECKED_AT } as never,
       isEmergency: true,
       signal: 4,

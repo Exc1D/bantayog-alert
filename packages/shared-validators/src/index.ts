@@ -129,11 +129,18 @@ export {
 } from './town-help.js'
 export {
   WARNING_KINDS,
+  byWarningDanger,
   isEmergencyWarning,
   warningDanger,
   warningName,
   type WarningKind,
 } from './warnings.js'
+export {
+  warningDetails,
+  warningHeadline,
+  warningLines,
+  type WarningDetails,
+} from './warning-details.js'
 export { ASK_KINDS, READY_ASKS, type AskKind, type ReadyAsk } from './asks.js'
 export type { BarangayEntry } from './barangays.js'
 export {

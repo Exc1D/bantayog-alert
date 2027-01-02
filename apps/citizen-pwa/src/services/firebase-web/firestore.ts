@@ -9,7 +9,7 @@ import {
 } from 'firebase/firestore'
 import type { FirebaseApp } from 'firebase/app'
 import type { AlertDoc } from '@bantayog/shared-types'
-import { warningDanger } from '@bantayog/shared-validators'
+import { warningDanger, warningDetails, type WarningDetails } from '@bantayog/shared-validators'
 import { onConfirmedSnapshot } from '../confirmed-snapshot.js'
 
 function stringField(data: Record<string, unknown>, key: string): string | undefined {
@@ -43,11 +43,15 @@ function severityField(data: Record<string, unknown>, hazardType: string): Alert
   return warningDanger(hazardType)
 }
 
+/** As read, before its words are put in somebody's language. */
+export type ReadAlert = AlertDoc & { details: WarningDetails }
+
 // fallow-ignore-next-line complexity
-function mapAlertDoc(id: string, data: Record<string, unknown>): AlertDoc {
+function mapAlertDoc(id: string, data: Record<string, unknown>): ReadAlert {
   const hazardType = stringField(data, 'hazardType') ?? 'other'
   const municipalityIds = stringListField(data, 'affectedMunicipalityIds')
-  const endsAt = numberField(data, 'effectiveUntil')
+  const details = warningDetails(data)
+  const { endsAt, changedAt } = details
   const isOver = numberField(data, 'endedAt') !== undefined
   return {
     id: stringField(data, 'id') ?? stringField(data, 'alertId') ?? id,
@@ -57,6 +61,8 @@ function mapAlertDoc(id: string, data: Record<string, unknown>): AlertDoc {
     publishedAt: numberField(data, 'publishedAt') ?? numberField(data, 'declaredAt') ?? 0,
     publishedBy: stringField(data, 'publishedBy') ?? stringField(data, 'declaredBy') ?? '',
     kind: hazardType,
+    details,
+    ...(changedAt === undefined ? {} : { changedAt }),
     ...(municipalityIds ? { municipalityIds } : {}),
     ...(endsAt === undefined ? {} : { endsAt }),
     ...(isOver ? { overNote: stringField(data, 'endMessage') ?? '' } : {}),
@@ -69,7 +75,7 @@ export function getFirebaseDb(app: FirebaseApp): Firestore {
 
 export function subscribeAlerts(
   db: Firestore,
-  callback: (value: AlertDoc[]) => void,
+  callback: (value: ReadAlert[]) => void,
   onError?: (error: Error) => void,
 ): () => void {
   return onConfirmedSnapshot(
@@ -77,7 +83,8 @@ export function subscribeAlerts(
       collection(db, 'alerts'),
       where('visibility', '==', 'public'),
       orderBy('publishedAt', 'desc'),
-      limit(5),
+      // Twelve towns send them. An order that still holds must not fall off the list.
+      limit(40),
     ),
     (snapshot) => {
       callback(snapshot.docs.map((item) => mapAlertDoc(item.id, item.data())))

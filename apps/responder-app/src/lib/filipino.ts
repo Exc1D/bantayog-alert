@@ -40,6 +40,7 @@ export const FILIPINO = {
   'You are late, and someone else may be asked. You can still answer.':
     'Huli ka na, at baka iba na ang tawagin. Puwede ka pa ring sumagot.',
   'Sent {ago}': 'Ipinadala {ago}',
+  'Changed {ago}': 'Binago {ago}',
   'Sound is off': 'Wala nang tunog',
   'Stop the sound': 'Itigil ang tunog',
   "I'm going": 'Pupunta ako',
@@ -108,6 +109,8 @@ export const FILIPINO = {
   'The office has this from you:': 'Natanggap ito ng opisina mula sa iyo:',
   'You need: {what}': 'Kailangan mo: {what}',
   'You need: {what} ({time})': 'Kailangan mo: {what} ({time})',
+  '1 more warning': '1 pang babala',
+  '{n} more warnings': '{n} pang babala',
   'more help': 'dagdag na tulong',
   'The office cannot see where you are. Allow location for this app.':
     'Hindi nakikita ng opisina kung nasaan ka. Payagan ang lokasyon para sa app na ito.',

@@ -40,7 +40,7 @@ function sourceOf(
  * that would be wrong by the time someone reads it.
  */
 function detailsOf(status: TownStatus, body: string, t: Translate): string {
-  if (status.kind === 'alert') return body
+  if (status.kind === 'alert') return [...(status.alert.facts ?? []), body].join('\n')
   if (status.kind === 'active') return whereOf(status.incidents, t)
   if (status.kind !== 'quiet') return ''
   const { alertElsewhere: nearby, noAllClear: unsaid } = status

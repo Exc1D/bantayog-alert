@@ -134,6 +134,19 @@ it('never says that the office has a photo that is still on this phone', () => {
   expect(screen.getByText(/The office has this/)).toBeInTheDocument()
 })
 
+it('shows an order to leave before a newer "No classes", and says that there is more', () => {
+  const sent = { affectedMunicipalityIds: ['daet'] }
+  now.alerts = [
+    { id: 'a', hazardType: 'class_suspension', ...sent, publishedAtMillis: Date.now() - 1_000 },
+    { id: 'b', hazardType: 'evacuation_order', ...sent, publishedAtMillis: Date.now() - 60_000 },
+  ]
+  show()
+  expect(screen.getByText('Evacuation order. Leave now')).toBeVisible()
+  expect(screen.getByText('1 more warning')).toBeVisible()
+  expect(screen.queryByText('No classes')).toBeNull()
+  now.alerts = []
+})
+
 it('shows no warning that is over', () => {
   const sent = { publishedAtMillis: Date.now() - 60_000, affectedMunicipalityIds: ['labo'] }
   now.alerts = [

@@ -14,12 +14,15 @@ import {
   HAZARD_TYPE_LABELS,
   SECTOR_LABELS,
 } from '../lib/declare-alert-options'
-import { isEmergencyWarning, warningName } from '@bantayog/shared-validators'
+import { isEmergencyWarning, warningDetails } from '@bantayog/shared-validators'
 import { useLive } from '../data/LiveData'
+import { useNow } from '../data/useNow'
 import { TOWNS, townName } from '../lib/scope'
+import { factsOf, headlineOf, townsLine, type Warning } from '../lib/warnings'
 import { callables } from '../services/callables'
 import { Button, Dialog, DialogButtons, Field, TextArea, Tick } from '../ui/ui'
 import { useAction } from '../ui/Notices'
+import { useSendAndRing } from './public/useSendAndRing'
 
 const MESSAGE_MAX = 500
 // Only these orders are about a kind of office or school.
@@ -104,21 +107,23 @@ function KindSelect({ value, onChange }: { value: string; onChange: (value: stri
   )
 }
 
-function whereLine(towns: ReadonlySet<string>, barangays: ReadonlySet<string>): string {
-  if (towns.size === TOWNS.length) return 'The whole province'
-  const names = [...towns].map(townName).join(', ')
-  return barangays.size > 0 ? `${names}: ${[...barangays].join(', ')}` : names
-}
-
-function Preview({ values }: { values: DeclareAlertPayloadInput }) {
+/** Word for word what every phone shows. */
+export function Preview({
+  hazard,
+  townIds,
+  details,
+  message,
+}: Pick<Warning, 'hazard' | 'townIds' | 'details' | 'message'>) {
   return (
     <div className="rounded-xl border border-stop bg-stop/15 p-4">
-      <p className="text-[18px] font-bold">{warningName(values.hazardType, 'en')}</p>
-      <p className="text-[14px] text-soft">
-        {whereLine(values.selectedMunicipalityIds, values.selectedBarangayIds)}
-      </p>
-      {values.roadName && <p className="mt-1 font-semibold">{values.roadName}</p>}
-      <p className="mt-2 whitespace-pre-wrap text-[17px]">{values.message.trim()}</p>
+      <p className="text-[18px] font-bold">{headlineOf(hazard, details)}</p>
+      <p className="text-[14px] text-soft">{townsLine(townIds)}</p>
+      {factsOf(details).map((fact) => (
+        <p key={fact} className="mt-1 font-semibold">
+          {fact}
+        </p>
+      ))}
+      <p className="mt-2 whitespace-pre-wrap text-[17px]">{message.trim()}</p>
     </div>
   )
 }
@@ -155,22 +160,30 @@ function TownPicker({ towns, set }: { towns: ReadonlySet<string>; set: Change })
 }
 
 /** Only for a warning to one town: barangay names repeat between towns. */
-function BarangayPicker({ values, set }: { values: Values; set: Change }) {
-  const [townId, ...others] = values.selectedMunicipalityIds
+export function BarangayPicker({
+  townIds,
+  ticked,
+  onChange,
+}: {
+  townIds: Iterable<string>
+  ticked: ReadonlySet<string>
+  onChange: (ticked: ReadonlySet<string>) => void
+}) {
+  const [townId, ...others] = townIds
   const names = townId && others.length === 0 ? (BARANGAYS_BY_MUNICIPALITY[townId] ?? []) : []
   if (names.length === 0) return null
   return (
     <details>
       <summary className="min-h-9 cursor-pointer font-semibold text-info">
-        Only some barangays
+        {ticked.size > 0 ? `Only in ${[...ticked].join(', ')}` : 'Only some barangays'}
       </summary>
       <div className="mt-2 max-h-52 overflow-y-auto pr-1">
         <Ticks
           label="Name these barangays"
           options={names.map((name) => ({ id: name, label: name }))}
-          ticked={values.selectedBarangayIds}
+          ticked={ticked}
           onToggle={(name) => {
-            set({ selectedBarangayIds: toggled(values.selectedBarangayIds, name) })
+            onChange(toggled(ticked, name))
           }}
         />
       </div>
@@ -223,7 +236,13 @@ function WarningForm({ values, set }: { values: Values; set: Change }) {
       ) : (
         <TownPicker towns={values.selectedMunicipalityIds} set={set} />
       )}
-      <BarangayPicker values={values} set={set} />
+      <BarangayPicker
+        townIds={values.selectedMunicipalityIds}
+        ticked={values.selectedBarangayIds}
+        onChange={(selectedBarangayIds) => {
+          set({ selectedBarangayIds })
+        }}
+      />
       {SHOWS_ROAD_NAME.has(hazardType) && (
         <Field
           label="Which road or bridge?"
@@ -290,19 +309,26 @@ function ReadDialog({
   onSent: () => void
 }) {
   const [busy, run] = useAction()
+  const sendAndRing = useSendAndRing()
   const send = () => {
-    void run(() => callables.declareAlert(buildDeclareAlertPayload(values)), 'Warning sent.').then(
-      (ok) => {
-        if (ok) onSent()
-      },
-    )
+    void sendAndRing(
+      (action) => run(action, 'Warning sent.'),
+      () => callables.declareAlert(buildDeclareAlertPayload(values)),
+    ).then((ok) => {
+      if (ok) onSent()
+    })
   }
   return (
     <Dialog title="Read it once more" onClose={onLeave}>
-      <Preview values={values} />
+      <Preview
+        hazard={values.hazardType}
+        townIds={[...values.selectedMunicipalityIds]}
+        details={warningDetails({ ...buildDeclareAlertPayload(values) })}
+        message={values.message}
+      />
       <p className="mt-3 text-[14px] text-soft">
         It appears in the citizens’ app at once, and phones with alerts turned on get a message. You
-        can hide it later, but not unsend it.
+        can change it or end it later, but not unsend it.
       </p>
       <DialogButtons>
         <Button onClick={onChange}>Change it</Button>
@@ -336,6 +362,7 @@ export function WarnDialog({
     message: '',
     reportId: about.incidentId && UUID.test(about.incidentId) ? about.incidentId : undefined,
   })
+  const now = useNow()
   const [step, setStep] = useState<'write' | 'read' | 'leave'>('write')
   const write = () => {
     setStep('write')
@@ -349,7 +376,7 @@ export function WarnDialog({
     return <ReadDialog values={values} onChange={write} onLeave={leave} onSent={onClose} />
   }
   const missing = values.hazardType
-    ? Object.values(validateDeclareAlertForm(values))[0]
+    ? Object.values(validateDeclareAlertForm(values, now))[0]
     : 'Choose what it is about.'
   return (
     <Dialog title="Warn the public" onClose={leave}>

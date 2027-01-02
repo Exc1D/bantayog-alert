@@ -122,7 +122,7 @@ describe('declareAlertCore', () => {
       ...validInput,
       hazardType: 'road_closure',
       effectiveFrom: 1_000,
-      effectiveUntil: 2_000,
+      effectiveUntil: Date.now() + 60_000,
       expectedResolutionAt: 3_000,
       affectedSectors: ['transportation'],
       affectedBarangayIds: ['alawihao'],
@@ -132,6 +132,29 @@ describe('declareAlertCore', () => {
     await declareAlertCore(mockDb, input, { uid: 'admin-1' })
 
     expect(mockDb._setFn).toHaveBeenCalledWith(expect.objectContaining(input))
+  })
+
+  it('refuses a warning that would be over already', async () => {
+    const input = { ...validInput, effectiveUntil: Date.now() - 1 }
+    await expect(declareAlertCore(mockDb, input, { uid: 'admin-1' })).rejects.toThrow(
+      'It must end later than now',
+    )
+    expect(mockDb._setFn).not.toHaveBeenCalled()
+    expect(mockSend).not.toHaveBeenCalled()
+  })
+
+  it('names every barangay when the title only counts them', async () => {
+    const affectedBarangayIds = ['Lag-on', 'Bagasbas', 'Gubat', 'Camambugan']
+    const input = { ...validInput, affectedMunicipalityIds: ['daet'], affectedBarangayIds }
+    await declareAlertCore(mockDb, input, { uid: 'admin-1' })
+    expect(mockSend).toHaveBeenCalledWith(
+      expect.objectContaining({
+        notification: {
+          title: 'Typhoon warning: only 4 barangays (Daet)',
+          body: 'Only in Lag-on, Bagasbas, Gubat, Camambugan. Signal no. 3 raised',
+        },
+      }),
+    )
   })
 
   it('throws ZodError for empty hazardType', async () => {

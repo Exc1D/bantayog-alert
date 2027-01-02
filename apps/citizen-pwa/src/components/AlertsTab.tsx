@@ -6,10 +6,11 @@ import { useAlertReadState } from '../hooks/useAlertReadState.js'
 import { useAlerts } from '../hooks/useAlerts.js'
 import { useHomeTown } from '../hooks/useHomeTown.js'
 import { useLanguage } from '../hooks/useLanguage.js'
-import { compactTimeKey } from '../lib/time-ago.js'
+import { sentWhen, versionOf } from '../lib/sent-when.js'
 import type { MessageKey } from '../utils/translations.js'
 import { AlertBadge } from './AlertBadge.js'
 import { AlertDetailSheet } from './AlertDetailSheet.js'
+import { AlertFactLines } from './AlertFactLines.js'
 import { AlertTitle } from './AlertTitle.js'
 import { EmergencyCalls } from './EmergencyCalls.js'
 import type { BantayMood } from '@bantayog/shared-ui/bantay'
@@ -54,6 +55,16 @@ function WhoAndWhere({ alert }: { alert: ListedAlert }) {
   )
 }
 
+/** Spans only, like everything here: it can sit inside a button. */
+function OverLine({ alert }: { alert: AlertDoc }) {
+  if (alert.overNote === undefined) return null
+  return (
+    <span className="mt-1 block whitespace-pre-wrap text-[1.0625rem] font-bold leading-snug">
+      <OverWords alert={alert} />
+    </span>
+  )
+}
+
 /** Spans only, so it can sit inside a button. */
 function AlertFacts({
   alert,
@@ -70,13 +81,11 @@ function AlertFacts({
 }) {
   const { t } = useLanguage()
   const townId = useHomeTown()
-  const published = compactTimeKey(alert.publishedAt)
-  const isOver = alert.overNote !== undefined
   return (
     <span className="block min-w-0 flex-1">
       <span className="flex flex-wrap items-center gap-2 text-[0.8125rem] text-surface-700">
         <AlertBadge alert={alert} isCurrent={isCurrent} />
-        <span>{t(published.key, { count: published.count })}</span>
+        <span>{sentWhen(alert, t)}</span>
         {isUnread && isCurrent ? (
           <span className="rounded-full bg-danger-600 px-2 py-0.5 text-xs font-bold text-white">
             {t('alerts.new')}
@@ -88,11 +97,8 @@ function AlertFacts({
       >
         <AlertTitle alert={alert} isCurrent={isCurrent} townId={townId} />
       </span>
-      {isOver ? (
-        <span className="mt-1 block whitespace-pre-wrap text-[1.0625rem] font-bold leading-snug">
-          <OverWords alert={alert} />
-        </span>
-      ) : null}
+      <OverLine alert={alert} />
+      <AlertFactLines alert={alert} className={isWhole ? 'mt-1.5 text-[1.0625rem]' : 'mt-1'} />
       {isWhole && out?.to === 'high_ground' ? (
         <span className="mt-1 block text-[1.0625rem] font-bold leading-snug">
           {t('help.askHighGround')}
@@ -203,10 +209,11 @@ function WhatToDo({ alert, out }: { alert: ListedAlert; out: WayOut | null }) {
 /** The one that matters most here: all of it, whom to call, and what to do. */
 function LeadingAlert({ alert, out }: { alert: ListedAlert; out: WayOut | null }) {
   const { isUnread, markAsRead } = useAlertReadState()
-  const isNew = isUnread(alert.id)
+  const version = versionOf(alert)
+  const isNew = isUnread(version)
   useEffect(() => {
-    if (isNew) markAsRead(alert.id)
-  }, [alert.id, isNew, markAsRead])
+    if (isNew) markAsRead(version)
+  }, [version, isNew, markAsRead])
   return (
     <article className="rounded-3xl bg-[#FFE9E3] p-4 text-surface-900">
       <NotHere alert={alert} />
@@ -391,11 +398,11 @@ export function AlertsTab() {
       key={alert.id}
       alert={alert}
       isCurrent={isCurrent}
-      isUnread={isUnread(alert.id)}
+      isUnread={isUnread(versionOf(alert))}
       out={out}
       onClick={() => {
         setSelectedAlert(alert)
-        markAsRead(alert.id)
+        markAsRead(versionOf(alert))
       }}
     />
   )

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage.js'
 import type { MessageKey } from '../../utils/translations.js'
 import { AlertElsewhere } from '../HomeTab/AlertRow.js'
+import { AlertFactLines } from '../AlertFactLines.js'
 import { Bantay } from '@bantayog/shared-ui/bantay'
 import { moodFor, statusMessage } from '../HomeTab/town-message.js'
 import type { TownStatus } from '../HomeTab/town-status.js'
@@ -87,6 +88,9 @@ export function TownBubble({
         <h1 className="m-0 font-display text-[min(1.375rem,7.5vw)] font-extrabold leading-tight">
           {title}
         </h1>
+        {status.kind === 'alert' ? (
+          <AlertFactLines alert={status.alert} className="mt-0.5 text-[0.9375rem]" />
+        ) : null}
         {body && !isObvious ? (
           <p className="m-0 mt-0.5 line-clamp-2 text-[0.9375rem] leading-snug">{body}</p>
         ) : null}

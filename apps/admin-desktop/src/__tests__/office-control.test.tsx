@@ -1,5 +1,6 @@
-import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { toTimeField } from '../lib/declare-alert-form'
 import { historyWords } from '../lib/history'
 import { AGENCY, incident, live, open, PROVINCE, team, TOWN } from './office'
 
@@ -65,6 +66,7 @@ vi.mock('../screens/incidents/PlaceMap', () => ({
   ),
 }))
 
+const MIN = 60_000
 const button = (name: string | RegExp) => screen.findByRole('button', { name })
 const sent = (name: string) => call.mock.calls.filter(([one]) => one === name).map(([, x]) => x)
 
@@ -363,6 +365,77 @@ describe('ending a warning', () => {
     expect(await screen.findByRole('note')).toHaveTextContent(
       /^Do not send people home yet\..*still on in Daet\./,
     )
+  })
+
+  it('changes a warning without telling anybody that it is over', async () => {
+    data.live = live(TOWN, {})
+    data.lists = {
+      alerts: [
+        [
+          'a1',
+          warning(['daet'], { affectedBarangayIds: ['Lag-on'], publishedAt: 7, updatedAt: 9 }),
+        ],
+      ],
+    }
+    const { user } = open('/public')
+    expect(await screen.findByText('Flood warning: only Lag-on')).toBeVisible()
+    await user.click(await button('Change: Go up.'))
+    const dialog = within(await screen.findByRole('dialog'))
+    expect(dialog.getByText('Nothing has changed yet.')).toBeVisible()
+    await user.type(dialog.getByLabelText('Message'), ' Now.')
+    await user.click(dialog.getByText('Only in Lag-on'))
+    await user.click(dialog.getByRole('checkbox', { name: 'Bagasbas' }))
+    // Another barangay has to hear it, so this is no choice.
+    expect(dialog.getByText(/People will be told again/)).toBeVisible()
+    expect(dialog.queryByRole('checkbox', { name: 'Tell people again' })).toBeNull()
+    await user.click(dialog.getByRole('button', { name: 'Next: read it once more' }))
+    const read = within(await screen.findByRole('dialog', { name: 'Read it once more' }))
+    expect(read.getByText('Flood warning: only Lag-on, Bagasbas')).toBeVisible()
+    await user.click(read.getByRole('button', { name: 'Change it and tell people' }))
+    await waitFor(() => {
+      expect(sent('changeAlert')).toEqual([
+        {
+          ...{ alertId: 'a1', message: 'Go up. Now.', barangays: ['Lag-on', 'Bagasbas'] },
+          ...{ startsAt: null, endsAt: null, tellAgain: true, seenAt: 9 },
+          idempotencyKey: expect.any(String) as string,
+        },
+      ])
+    })
+  })
+
+  it('never writes over what the other desk just added', async () => {
+    data.live = live(TOWN, {})
+    const stored = (change: object) => ({
+      alerts: [['a1', warning(['daet'], { publishedAt: 7, ...change })] as [string, object]],
+    })
+    data.lists = stored({ affectedBarangayIds: ['Lag-on'] })
+    const { user, router } = open('/public')
+    await user.click(await button('Change: Go up.'))
+    data.lists = stored({
+      ...{ affectedBarangayIds: ['Lag-on', 'Camambugan'], message: 'Leave now.', updatedAt: 9 },
+    })
+    // The page hears of it.
+    await act(() => router.navigate('/public?again'))
+    const dialog = within(
+      await screen.findByRole('dialog', { name: 'Somebody else just changed it' }),
+    )
+    expect(dialog.getByText('Flood warning: only Lag-on, Camambugan')).toBeVisible()
+    await user.click(dialog.getByRole('button', { name: 'Change this one' }))
+    expect(await screen.findByLabelText('Message')).toHaveValue('Leave now.')
+    expect(sent('changeAlert')).toEqual([])
+  })
+
+  it('asks when it starts, and refuses an end before that', async () => {
+    data.live = live(TOWN, {})
+    const [from, until] = [Date.now() + 48 * 60 * MIN, Date.now() + 60 * 60 * MIN]
+    const classes = { hazardType: 'class_suspension', effectiveFrom: from, effectiveUntil: until }
+    data.lists = { alerts: [['a1', warning(['daet'], classes)]] }
+    const { user } = open('/public')
+    await user.click(await button('Change: Go up.'))
+    const ends = await screen.findByLabelText('Ends')
+    expect(screen.getByLabelText('Starts')).toBeVisible()
+    fireEvent.change(ends, { target: { value: toTimeField(from - 60 * MIN) } })
+    expect(screen.getByText('It must end after it starts.')).toBeVisible()
   })
 
   it('leaves the warning of several towns to the province, and an ended one alone', async () => {

@@ -5,6 +5,7 @@ import { useFocusTrap } from '../hooks/useFocusTrap.js'
 import { useHomeTown } from '../hooks/useHomeTown.js'
 import { useLanguage } from '../hooks/useLanguage.js'
 import { AlertBadge } from './AlertBadge.js'
+import { AlertFactLines } from './AlertFactLines.js'
 import { AlertTitle } from './AlertTitle.js'
 import { EmergencyCalls } from './EmergencyCalls.js'
 import type { WayOut } from './HomeTab/town-status.js'
@@ -92,13 +93,16 @@ export function AlertDetailSheet({
             <AlertTitle alert={alert} isCurrent={isCurrent} townId={townId} />
           </h2>
           <HighGroundFirst alert={alert} out={out} />
+          <AlertFactLines alert={alert} className="mb-2 text-[1.0625rem]" />
 
           {/* Metadata */}
           <div className="space-y-2 text-sm text-surface-600 mb-6">
             <div className="flex items-center gap-2">
               <Clock size={16} aria-hidden="true" />
               <time dateTime={new Date(alert.publishedAt).toISOString()}>
-                {formatTimestamp(alert.publishedAt, language)}
+                {alert.changedAt === undefined
+                  ? formatTimestamp(alert.publishedAt, language)
+                  : t('alerts.changed', { time: formatTimestamp(alert.changedAt, language) })}
               </time>
             </div>
             {towns ? (

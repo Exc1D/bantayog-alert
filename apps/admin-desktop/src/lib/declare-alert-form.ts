@@ -54,13 +54,23 @@ export function defaultSectorsForHazardType(hazardType: string): Set<string> {
   return new Set()
 }
 
-function safeParseDateTime(value: string): number | null {
-  const ts = new Date(value).getTime()
-  return Number.isFinite(ts) ? ts : null
+const MANILA_MS = 8 * 60 * 60_000
+
+/**
+ * What a date and time field says, as the time in the Philippines: every phone shows
+ * that, and the clock of an old computer may stand in another zone.
+ */
+export function timeInField(value: string): number | null {
+  const ts = Date.parse(`${value}Z`)
+  return Number.isFinite(ts) ? ts - MANILA_MS : null
 }
+
+export const toTimeField = (at: number | undefined): string =>
+  at === undefined ? '' : new Date(at + MANILA_MS).toISOString().slice(0, 16)
 
 export function validateDeclareAlertForm(
   values: DeclareAlertValidationInput,
+  now: number,
 ): DeclareAlertValidationErrors {
   const errors: DeclareAlertValidationErrors = {}
   if (!values.hazardType) errors.hazardType = 'Choose what it is about'
@@ -72,8 +82,8 @@ export function validateDeclareAlertForm(
     if (!values.effectiveUntil) errors.effectiveUntil = 'Say when it ends'
   }
   if (values.effectiveFrom && values.effectiveUntil) {
-    const fromMs = safeParseDateTime(values.effectiveFrom)
-    const untilMs = safeParseDateTime(values.effectiveUntil)
+    const fromMs = timeInField(values.effectiveFrom)
+    const untilMs = timeInField(values.effectiveUntil)
     if (fromMs == null) {
       errors.effectiveFrom = 'Check the start time'
     }
@@ -84,6 +94,9 @@ export function validateDeclareAlertForm(
       errors.effectiveUntil = 'It must end after it starts'
     }
   }
+  // "11:00 AM" for "11:00 PM": no phone would show it.
+  const endsAt = values.effectiveUntil && timeInField(values.effectiveUntil)
+  if (endsAt && endsAt <= now) errors.effectiveUntil ??= 'It must end later than now'
   if (SHOWS_ROAD_NAME.has(values.hazardType) && !values.roadName.trim()) {
     errors.roadName = 'Name the road or bridge'
   }
@@ -100,15 +113,15 @@ export function buildDeclareAlertPayload(values: DeclareAlertPayloadInput): Decl
   }
 
   if (values.effectiveFrom) {
-    const ts = safeParseDateTime(values.effectiveFrom)
+    const ts = timeInField(values.effectiveFrom)
     if (ts != null) payload.effectiveFrom = ts
   }
   if (values.effectiveUntil) {
-    const ts = safeParseDateTime(values.effectiveUntil)
+    const ts = timeInField(values.effectiveUntil)
     if (ts != null) payload.effectiveUntil = ts
   }
   if (values.expectedResolutionAt) {
-    const ts = safeParseDateTime(values.expectedResolutionAt)
+    const ts = timeInField(values.expectedResolutionAt)
     if (ts != null) payload.expectedResolutionAt = ts
   }
 

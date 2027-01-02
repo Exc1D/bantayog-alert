@@ -52,7 +52,7 @@ describe('subscribeAlerts', () => {
     expect(mockCollection).toHaveBeenCalledWith({}, 'alerts')
     expect(mockWhere).toHaveBeenCalledWith('visibility', '==', 'public')
     expect(mockOrderBy).toHaveBeenCalledWith('publishedAt', 'desc')
-    expect(mockLimit).toHaveBeenCalledWith(5)
+    expect(mockLimit).toHaveBeenCalledWith(40)
     expect(mockQuery).toHaveBeenCalledWith(
       { _tag: 'collection' },
       { _tag: 'whereVisibility' },
@@ -68,6 +68,7 @@ describe('subscribeAlerts', () => {
         severity: 'high',
         publishedAt: 1,
         publishedBy: '',
+        details: { barangays: [], sectors: [] },
       },
     ])
   })
@@ -92,6 +93,9 @@ describe('subscribeAlerts', () => {
               declaredBy: 'admin-1',
               publishedAt: 1,
               affectedMunicipalityIds: ['daet'],
+              affectedBarangayIds: ['Lag-on'],
+              roadName: 'Vinzons Avenue',
+              changedAt: 7,
               effectiveUntil: 99,
               endedAt: 99,
               endMessage: 'You can go home.',
@@ -116,6 +120,14 @@ describe('subscribeAlerts', () => {
         publishedBy: 'admin-1',
         municipalityIds: ['daet'],
         endsAt: 99,
+        changedAt: 7,
+        details: {
+          barangays: ['Lag-on'],
+          sectors: [],
+          road: 'Vinzons Avenue',
+          endsAt: 99,
+          changedAt: 7,
+        },
         overNote: 'You can go home.',
       },
     ])

@@ -53,6 +53,19 @@ interface AccountInput {
 export type Say = { ready: CitizenAsk } | { words: string; needsAnswer: boolean }
 
 /** What the office says about a post, or does with it. */
+export interface WarningChange {
+  alertId: string
+  message: string
+  /** Empty: the whole town. */
+  barangays: string[]
+  /** Null: nobody knows yet. */
+  /** Null: from the moment it was sent. */
+  startsAt: number | null
+  endsAt: number | null
+  tellAgain: boolean
+  seenAt: number
+}
+
 export type PostChange =
   | { kind: 'verdict'; isTrue: boolean; words: string }
   | { kind: 'no_verdict' | 'keep' }
@@ -295,7 +308,13 @@ export const callables = {
     },
     { dispatchId: string }
   >('updateTeam'),
-  endAlert: callable<{ alertId: string; message?: string }, { alertId: string }>('endAlert'),
+  changeAlert: callable<
+    WarningChange & { idempotencyKey: IdempotencyKey },
+    { alertId: string; rang?: boolean }
+  >('changeAlert'),
+  endAlert: callable<{ alertId: string; message?: string }, { alertId: string; rang?: boolean }>(
+    'endAlert',
+  ),
   approveErasureRequest: callable<{ erasureRequestId: string; approved: boolean }, null>(
     'approveErasureRequest',
   ),
@@ -327,7 +346,7 @@ export const callables = {
       affectedBarangayIds?: string[]
       roadName?: string
     },
-    { alertId: string }
+    { alertId: string; rang?: boolean }
   >('declareAlert'),
   updateMunicipalityContact: callable<
     UpdateMunicipalityContactInput,

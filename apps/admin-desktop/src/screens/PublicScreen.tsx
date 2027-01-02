@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { collection, or, query, where } from 'firebase/firestore'
 import { Megaphone } from 'lucide-react'
+import { warningName } from '@bantayog/shared-validators'
 import { db } from '../app/firebase'
 import { endWarning } from '../data/actions'
 import { useFlagged } from '../data/useCommunity'
@@ -9,17 +10,20 @@ import { useLive } from '../data/LiveData'
 import { useLiveQuery } from '../data/useLiveQuery'
 import { useNow } from '../data/useNow'
 import { useMyTowns } from '../data/useMyTowns'
-import { toMillis, type Incident } from '../lib/incidents'
-import { TOWNS, townName } from '../lib/scope'
+import type { Incident } from '../lib/incidents'
+import { townName } from '../lib/scope'
+import { factsOf, headlineOf, toWarning, townsLine, type Warning } from '../lib/warnings'
 import { ago, placeLine, typeName } from '../lib/words'
 import { Button, Dialog, DialogButtons, Page, Tag, TextArea } from '../ui/ui'
 import { Nothing } from './Nothing'
 import { useWindow } from '../ui/useWindow'
 import { OffMapDialog } from './incidents/dialogs'
 import { useOffice } from './office'
+import { ChangeWarning } from './public/ChangeWarning'
 import { Item, ShowHide } from './public/Item'
 import { Numbers } from './public/Numbers'
 import { Posts } from './public/Posts'
+import { useSendAndRing } from './public/useSendAndRing'
 import { Shelters } from './public/Shelters'
 
 const TABS = [
@@ -29,34 +33,6 @@ const TABS = [
   { id: 'posts', label: 'Community posts' },
   { id: 'hotline', label: 'Phone numbers' },
 ] as const
-
-interface Warning {
-  id: string
-  hazard: string
-  message: string
-  townIds: string[]
-  sentAt: number
-  endsAt: number
-  /** Somebody said that it is over. */
-  wasEnded: boolean
-  shown: boolean
-}
-
-const words = (value: unknown) => (typeof value === 'string' ? value : '')
-
-function toWarning(id: string, data: Record<string, unknown>): Warning {
-  const towns = data.affectedMunicipalityIds
-  return {
-    id,
-    hazard: words(data.hazardType),
-    message: words(data.message),
-    townIds: Array.isArray(towns) ? towns.map(words) : [],
-    sentAt: toMillis(data.publishedAt ?? data.declaredAt),
-    endsAt: toMillis(data.effectiveUntil),
-    wasEnded: typeof data.endedAt === 'number',
-    shown: data.visibility === 'public',
-  }
-}
 
 const inTown = (townId: string) => where(`municipalityScope.${townId}`, '==', true)
 
@@ -98,6 +74,7 @@ function EndDialog({
 }) {
   const over = warning.wasEnded ? 'It was already ended.' : null
   const { act, busy, isOver } = useWindow(onClose, over)
+  const sendAndRing = useSendAndRing()
   const [message, setMessage] = useState('')
   if (isOver) return null
   return (
@@ -114,7 +91,8 @@ function EndDialog({
       />
       {away && (
         <p className="mt-3 rounded-lg bg-warn/15 p-3" role="note">
-          <strong>Do not send people home yet.</strong> “{typeName(away.hazard)}” is still on in{' '}
+          <strong>Do not send people home yet.</strong> “{warningName(away.hazard, 'en')}” is still
+          on in{' '}
           {away.townIds
             .filter((id) => warning.townIds.includes(id))
             .map(townName)
@@ -132,10 +110,9 @@ function EndDialog({
           busy={busy}
           disabled={message.trim() === ''}
           onClick={() => {
-            void act(
+            void sendAndRing(
+              (action) => act(action, 'People were told that it is over.', 'It was already ended.'),
               () => endWarning(warning.id, message),
-              'People were told that it is over.',
-              'It was already ended.',
             )
           }}
         >
@@ -161,8 +138,10 @@ function Warnings({ items, ready }: { items: Warning[]; ready: boolean }) {
   const now = useNow(60_000)
   const towns = useMyTowns()
   const [ending, setEnding] = useState<Warning>()
+  const [changing, setChanging] = useState<Warning>()
   const close = useCallback(() => {
     setEnding(undefined)
+    setChanging(undefined)
   }, [])
   // A warning that also covers another town is for the province to end.
   const canEnd = ({ shown, wasEnded, townIds }: Warning) =>
@@ -187,9 +166,10 @@ function Warnings({ items, ready }: { items: Warning[]; ready: boolean }) {
         {sorted.map((warning) => (
           <Item
             key={warning.id}
-            title={typeName(warning.hazard)}
-            meta={`${warning.townIds.length === TOWNS.length ? 'Whole province' : warning.townIds.map(townName).join(', ')} · sent ${ago(warning.sentAt, now)}`}
+            title={headlineOf(warning.hazard, warning.details)}
+            meta={`${townsLine(warning.townIds)} · ${warning.details.changedAt === undefined ? 'sent' : 'changed'} ${ago(warning.sentAt, now)}`}
             body={warning.message}
+            facts={factsOf(warning.details)}
             shown={warning.shown}
             tag={
               warning.wasEnded ? (
@@ -210,6 +190,16 @@ function Warnings({ items, ready }: { items: Warning[]; ready: boolean }) {
                 It is over
               </Button>
             )}
+            {canEnd(warning) && (
+              <Button
+                aria-label={`Change: ${warning.message}`}
+                onClick={() => {
+                  setChanging(warning)
+                }}
+              >
+                Change
+              </Button>
+            )}
             <ShowHide
               surface="alerts"
               id={warning.id}
@@ -219,6 +209,12 @@ function Warnings({ items, ready }: { items: Warning[]; ready: boolean }) {
           </Item>
         ))}
       </ul>
+      {changing && (
+        <ChangeWarning
+          warning={items.find(({ id }) => id === changing.id) ?? changing}
+          onClose={close}
+        />
+      )}
       {ending && (
         <EndDialog
           warning={items.find(({ id }) => id === ending.id) ?? ending}

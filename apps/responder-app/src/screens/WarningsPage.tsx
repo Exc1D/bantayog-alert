@@ -1,16 +1,18 @@
 import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, CircleCheck, Clock, CloudOff } from 'lucide-react'
-import { warningName } from '@bantayog/shared-validators'
 import { Button, Notice } from '../components/ui'
 import { useNow } from '../hooks/useNow'
 import {
+  byDanger,
+  factsOf,
+  headlineOf,
   isFor,
   isOver,
   useOfficialAlerts,
   type OfficialAlertItem,
 } from '../hooks/useOfficialAlerts'
 import { useTownNow } from '../hooks/useTownNow'
-import { currentLanguage, t } from '../lib/language'
+import { t } from '../lib/language'
 import { townsText } from '../lib/towns'
 import { ago } from '../lib/words'
 import { Frame } from './Frame'
@@ -25,7 +27,9 @@ export function WarningsPage() {
   const { alerts, loading, error, savedAt, isUnknown, retry } = useOfficialAlerts()
   const townId = useTownNow()
   const now = useNow()
-  const sorted = [...alerts].sort((a, b) => rank(a, now, townId) - rank(b, now, townId))
+  const sorted = [...alerts].sort(
+    (a, b) => rank(a, now, townId) - rank(b, now, townId) || byDanger(a, b),
+  )
   return (
     <Frame>
       <h1>{t('Official warnings')}</h1>
@@ -62,11 +66,18 @@ function Warning({ alert, now }: { alert: OfficialAlertItem; now: number }) {
   const isPast = isOver(alert, now)
   return (
     <li className={styles.item}>
-      <strong>{warningName(alert.hazardType, currentLanguage())}</strong>
+      <strong>{headlineOf(alert)}</strong>
       <span className={styles.towns}>{townsText(alert.affectedMunicipalityIds)}</span>
+      {factsOf(alert).map((fact) => (
+        <strong key={fact}>{fact}</strong>
+      ))}
       {isPast && <HowItEnded overNote={alert.overNote} />}
       <p className={isPast ? styles.soft : styles.text}>{alert.message}</p>
-      <p className={styles.soft}>{t('Sent {ago}', { ago: ago(alert.publishedAtMillis, now) })}</p>
+      <p className={styles.soft}>
+        {t(alert.details?.changedAt === undefined ? 'Sent {ago}' : 'Changed {ago}', {
+          ago: ago(alert.publishedAtMillis, now),
+        })}
+      </p>
     </li>
   )
 }
