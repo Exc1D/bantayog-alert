@@ -4,6 +4,7 @@ import { getFirestore, type Firestore } from 'firebase-admin/firestore'
 import { logDimension } from '@bantayog/shared-validators'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
 import { getCitizenCallableCorsOrigins } from '../shared/callable-config.js'
+import { forgetPhones } from '../alerts/phones.js'
 import { requestDataErasureCore } from '../erasure/request-data-erasure.js'
 import { streamAuditEvent } from '../ops/audit-stream.js'
 
@@ -58,7 +59,7 @@ export async function deleteOwnAnonymousAccountCore(
     return { deleted: false }
   }
 
-  await db.collection('users').doc(uid).delete()
+  await Promise.all([db.collection('users').doc(uid).delete(), forgetPhones(db, uid)])
   await auth.deleteUser(uid)
 
   void streamAuditEvent({

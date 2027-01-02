@@ -69,14 +69,26 @@ export function warningBody(data: Record<string, unknown>, message: string): str
     .join(' ')
 }
 
+const DAY_S = 24 * 60 * 60
+/**
+ * How long a phone without signal still gets it. An old warning that rings after it is over
+ * frightens people, and one that is given up too early warns nobody.
+ */
+export const keepTryingFor = (until: unknown, now: number): number =>
+  typeof until === 'number' && Number.isFinite(until)
+    ? Math.min(Math.max(Math.round((until - now) / 1000), 60), DAY_S)
+    : DAY_S / 2
+
 /** False: the warning is in the app, but no phone rang. The office has to know that. */
 export async function ring(
   notification: { title: string; body: string },
   data: Record<string, string>,
+  until?: unknown,
 ): Promise<boolean> {
   if (process.env.FUNCTIONS_EMULATOR === 'true') return true
   try {
-    await getMessaging().send({ topic: 'alerts', notification, data })
+    const headers = { Urgency: 'high', TTL: String(keepTryingFor(until, Date.now())) }
+    await getMessaging().send({ topic: 'alerts', notification, data, webpush: { headers } })
     return true
   } catch (err: unknown) {
     console.error('FCM push failed:', err)
@@ -134,6 +146,7 @@ export async function declareAlertCore(
   const rang = await ring(
     { title: about, body: warningBody(validated, validated.message) },
     { alertId, hazardType: validated.hazardType },
+    validated.effectiveUntil,
   )
 
   void streamAuditEvent({

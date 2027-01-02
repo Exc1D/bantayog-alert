@@ -304,7 +304,8 @@ describe('erasureSweepCore', () => {
       const stop = { kind: 'posting_stop', uid: 'uid-gone', lastWords: 'My street' }
       await db.doc('moderation_incidents/posting_stop:daet:uid-gone').set(stop)
       await db.doc('moderation_incidents/log').set({ uid: 'uid-gone', action: 'stopped' })
-      await db.doc('users/uid-gone').set({ fcmToken: 'phone' })
+      await db.doc('users/uid-gone').set({ displayName: 'Ana' })
+      await db.doc('phones/uid-gone').set({ tokens: ['phone'] })
       // A guest's sign-in is cleaned up after a month, and the office can take longer.
       mockDeleteUser.mockRejectedValue(
         Object.assign(new Error('no user'), { code: 'auth/user-not-found' }),
@@ -317,6 +318,7 @@ describe('erasureSweepCore', () => {
       expect(await isThere('situation_updates/mine/reports/f1')).toBe(false)
       expect(await isThere('moderation_incidents/posting_stop:daet:uid-gone')).toBe(false)
       expect(await isThere('users/uid-gone')).toBe(false)
+      expect(await isThere('phones/uid-gone')).toBe(false)
       expect(await isThere('situation_updates/theirs')).toBe(true)
       // What an office did stays written down. It holds none of their words.
       expect(await isThere('moderation_incidents/log')).toBe(true)

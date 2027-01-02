@@ -28,6 +28,12 @@ vi.mock('../hooks/useToast.js', () => ({
   useToast: () => ({ toast: vi.fn() }),
 }))
 
+vi.mock('../lib/ringing.js', () => ({
+  useRinging: () => 'off',
+  turnOnRinging: vi.fn(),
+  turnOffRinging: vi.fn(),
+}))
+
 vi.mock('../services/callables.js', () => ({
   requestDataExport: vi.fn().mockResolvedValue(undefined),
 }))
@@ -44,7 +50,6 @@ describe('SettingsPage', () => {
     )
     expect(screen.getByText('Settings')).toBeInTheDocument()
     expect(screen.getByText('Alerts on this phone')).toBeInTheDocument()
-    expect(screen.getByText('Alert sounds')).toBeInTheDocument()
     expect(screen.getByText('Find my location for me')).toBeInTheDocument()
     expect(screen.getByText(/Reports you write are saved on this phone/)).toBeInTheDocument()
     // Download my data is gated on authenticated user
@@ -74,7 +79,7 @@ describe('SettingsPage', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Filipino' }))
 
     expect(screen.getByRole('heading', { name: 'Mga Setting' })).toBeInTheDocument()
-    expect(screen.getByText('Tunog ng alerto')).toBeInTheDocument()
+    expect(screen.getByText('Mga alerto sa phone na ito')).toBeInTheDocument()
     expect(screen.getByRole('main')).toHaveAttribute('lang', 'fil')
 
     fireEvent.click(screen.getByRole('radio', { name: 'English' }))

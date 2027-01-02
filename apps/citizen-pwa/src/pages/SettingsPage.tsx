@@ -13,17 +13,14 @@ import { SceneHeader } from '../components/SceneHeader.js'
 import { Toggle } from '../components/Toggle.js'
 import { DeleteAccountFlow } from '../components/DeleteAccountFlow.js'
 import { useToast } from '../hooks/useToast.js'
-import { useFcmToken } from '../hooks/useFcmToken.js'
+import { CannotRing } from '../components/RingOffer.js'
+import { turnOffRinging, turnOnRinging, useRinging } from '../lib/ringing.js'
 import { useLanguage } from '../hooks/useLanguage.js'
 import { LanguagePicker } from '../components/LanguagePicker.js'
 import { auth, hasFirebaseConfig } from '../services/firebase.js'
 import { requestDataExport } from '../services/callables.js'
 import { deleteGuestAndSignOut } from '../services/erasure.js'
-import {
-  getAlertSoundsEnabled,
-  getAutoLocationEnabled,
-  SETTINGS_KEYS,
-} from '../lib/userSettings.js'
+import { getAutoLocationEnabled, SETTINGS_KEYS } from '../lib/userSettings.js'
 
 const ROW_CLASS =
   'block min-h-14 w-full border-0 bg-transparent px-0 py-3.5 text-left text-base font-bold leading-snug text-surface-900 no-underline'
@@ -78,44 +75,12 @@ function WhereYouAre() {
   )
 }
 
-const UNBLOCK_STEPS = ['settings.pushStep1', 'settings.pushStep2', 'settings.pushStep3'] as const
-
-/** The app cannot ask again once the phone says no: only the person can undo it. */
-function BlockedAlerts() {
-  const { t } = useLanguage()
-  return (
-    <div className="py-3 text-surface-900">
-      <p className="m-0 text-base font-bold leading-snug">{t('settings.push')}</p>
-      <p className="m-0 text-[0.9375rem] leading-snug">{t('settings.pushBlocked')}</p>
-      <details className="group mt-2">
-        <summary className="btn btn--secondary btn--full list-none [&::-webkit-details-marker]:hidden">
-          {t('settings.pushHow')}
-        </summary>
-        <ol className="m-0 mt-3 grid list-none grid-cols-1 gap-3 p-0">
-          {UNBLOCK_STEPS.map((step, index) => (
-            <li key={step} className="flex items-center gap-3 text-base leading-snug">
-              <span
-                aria-hidden="true"
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FFC93C] font-display text-lg font-extrabold"
-              >
-                {index + 1}
-              </span>
-              {t(step)}
-            </li>
-          ))}
-        </ol>
-      </details>
-    </div>
-  )
-}
-
 export function SettingsPage() {
   const navigate = useNavigate()
   const { toast } = useToast()
   const { language, t } = useLanguage()
-  const { enabled, requestPermission, disable } = useFcmToken()
+  const ringing = useRinging()
   const [user, setUser] = useState<User | null>(null)
-  const [alertSounds, setAlertSounds] = useState(getAlertSoundsEnabled)
   const [autoLocation, setAutoLocation] = useState(getAutoLocationEnabled)
 
   useEffect(() => {
@@ -124,16 +89,6 @@ export function SettingsPage() {
       setUser(u)
     })
   }, [])
-
-  const handleAlertSoundsToggle = (next: boolean) => {
-    setAlertSounds(next)
-    try {
-      localStorage.setItem(SETTINGS_KEYS.alertSounds, String(next))
-    } catch (err) {
-      console.error('Failed to persist alert sounds setting:', err)
-      setAlertSounds((prev) => !prev)
-    }
-  }
 
   const handleAutoLocationToggle = (next: boolean) => {
     setAutoLocation(next)
@@ -190,15 +145,18 @@ export function SettingsPage() {
   }, [navigate, t, toast, user])
 
   const isRegistered = user !== null && !user.isAnonymous
-  const isBlocked = typeof Notification !== 'undefined' && Notification.permission === 'denied'
 
-  const handlePushToggle = async (next: boolean) => {
-    if (!next) {
-      await disable()
-      return
-    }
-    const isAllowed = await requestPermission()
-    if (!isAllowed) toast(t('settings.pushFailed'), 'error')
+  const setRinging = async (next: boolean) => {
+    const isDone = next
+      ? await turnOnRinging()
+      : await turnOffRinging().then(
+          () => true,
+          (err: unknown) => {
+            console.error('[settings] the phone still rings', err)
+            return false
+          },
+        )
+    if (!isDone) toast(t(next ? 'ring.failed' : 'settings.pushStillOn'), 'error')
   }
 
   return (
@@ -221,24 +179,23 @@ export function SettingsPage() {
 
           <WhereYouAre />
 
-          <Section title={t('settings.notifications')}>
-            {isBlocked ? (
-              <BlockedAlerts />
-            ) : (
-              <SwitchRow
-                label={t('settings.push')}
-                isOn={enabled}
-                onChange={(next) => {
-                  void handlePushToggle(next)
-                }}
-              />
-            )}
-            <SwitchRow
-              label={t('settings.alertSounds')}
-              isOn={alertSounds}
-              onChange={handleAlertSoundsToggle}
-            />
-          </Section>
+          {ringing === 'never' ? null : (
+            <Section title={t('settings.notifications')}>
+              {ringing === 'blocked' || ringing === 'homeScreen' ? (
+                <div className="py-3">
+                  <CannotRing why={ringing} />
+                </div>
+              ) : (
+                <SwitchRow
+                  label={t('settings.push')}
+                  isOn={ringing === 'on'}
+                  onChange={(next) => {
+                    void setRinging(next)
+                  }}
+                />
+              )}
+            </Section>
+          )}
 
           <Section title={t('settings.phone')}>
             <SwitchRow

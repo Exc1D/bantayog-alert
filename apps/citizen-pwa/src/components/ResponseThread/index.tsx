@@ -26,6 +26,7 @@ import { useWithdrawReport } from '../../hooks/useWithdrawReport.js'
 import { BackButton } from '../BackButton.js'
 import type { BantayMood } from '@bantayog/shared-ui/bantay'
 import type { MyReport } from '../MapTab/types.js'
+import { RingOffer } from '../RingOffer.js'
 import { SceneHeader } from '../SceneHeader.js'
 import { Talk } from './Talk.js'
 
@@ -334,6 +335,7 @@ function TalkAndProgress({
   return (
     <>
       {isAsked ? talk : null}
+      {isFinished(report) || !canTalk(report) ? null : <RingOffer about="report" />}
       <Help report={report} />
       <Progress stages={stages} since={report.lastStatusAt ?? report.submittedAt} />
       {isAsked ? null : talk}

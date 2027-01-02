@@ -103,7 +103,8 @@ function notificationTargetUrl(data) {
   }
 
   const reportId = nonEmptyString(data.reportId)
-  const target = new URL('/', self.location.origin)
+  // A warning opens where all warnings are.
+  const target = new URL(nonEmptyString(data.alertId) ? '/alerts' : '/', self.location.origin)
   if (reportId) target.searchParams.set('reportId', reportId)
   return target.href
 }
@@ -115,6 +116,7 @@ function buildNotification(payload) {
   const body =
     nonEmptyString(notification.body) ?? nonEmptyString(data.body) ?? 'Open Bantayog Alert.'
   const reportId = nonEmptyString(data.reportId)
+  const alertId = nonEmptyString(data.alertId)
 
   return {
     title,
@@ -123,7 +125,10 @@ function buildNotification(payload) {
       data: { ...data, url: notificationTargetUrl(data) },
       icon: nonEmptyString(notification.icon) ?? '/icons/icon-192.png',
       badge: '/icons/icon-192.png',
-      tag: reportId ? `report-${reportId}` : 'bantayog-alert',
+      // One line for each warning and each report, never one in place of another. News about
+      // the same one takes its place, and still rings.
+      tag: reportId ? `report-${reportId}` : alertId ? `warning-${alertId}` : 'bantayog-alert',
+      renotify: true,
     },
   }
 }
