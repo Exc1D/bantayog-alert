@@ -10,6 +10,7 @@ export function Item({
   title,
   meta,
   body,
+  facts = [],
   shown,
   tag,
   note,
@@ -18,6 +19,8 @@ export function Item({
   title: string
   meta: string
   body: string
+  /** Said before the words, each on its own line. */
+  facts?: string[]
   shown: boolean
   tag?: ReactNode
   /** Said about it, right under the words. */
@@ -35,6 +38,11 @@ export function Item({
         {tag}
       </div>
       <p className="mt-0.5 text-[14px] text-quiet">{meta}</p>
+      {facts.map((fact) => (
+        <p key={fact} className="mt-1 font-semibold">
+          {fact}
+        </p>
+      ))}
       <p className="mt-2 whitespace-pre-wrap break-words">{body || 'No text.'}</p>
       {note}
       <div className="mt-3 flex flex-wrap gap-2">{children}</div>

@@ -53,6 +53,17 @@ interface AccountInput {
 export type Say = { ready: CitizenAsk } | { words: string; needsAnswer: boolean }
 
 /** What the office says about a post, or does with it. */
+export interface WarningChange {
+  alertId: string
+  message: string
+  /** Empty: the whole town. */
+  barangays: string[]
+  /** Null: nobody knows yet. */
+  endsAt: number | null
+  tellAgain: boolean
+  seenAt: number
+}
+
 export type PostChange =
   | { kind: 'verdict'; isTrue: boolean; words: string }
   | { kind: 'no_verdict' | 'keep' }
@@ -295,6 +306,9 @@ export const callables = {
     },
     { dispatchId: string }
   >('updateTeam'),
+  changeAlert: callable<WarningChange & { idempotencyKey: IdempotencyKey }, { alertId: string }>(
+    'changeAlert',
+  ),
   endAlert: callable<{ alertId: string; message?: string }, { alertId: string }>('endAlert'),
   approveErasureRequest: callable<{ erasureRequestId: string; approved: boolean }, null>(
     'approveErasureRequest',

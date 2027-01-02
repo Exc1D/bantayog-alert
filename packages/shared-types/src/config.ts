@@ -22,6 +22,10 @@ export interface AlertDoc {
   endsAt?: number
   /** Only once the office said that it is over: what people must know now, or ''. */
   overNote?: string
+  /** "Only in Lag-on", "Until 6:00 PM", "For public schools": what the office said besides the message. */
+  facts?: string[]
+  /** When the office last changed it and told everybody again. */
+  changedAt?: number
 }
 
 export interface UpdateUrlsDoc {

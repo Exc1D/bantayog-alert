@@ -110,6 +110,7 @@ describe('useOfficialAlerts', () => {
       declaredAtMillis: 1_700_000_000_000,
       publishedAtMillis: 1_700_000_060_000,
       declaredBy: 'admin-1',
+      details: { barangays: [], sectors: [] },
     })
     expect(result.current.loading).toBe(false)
     expect(result.current.error).toBeNull()

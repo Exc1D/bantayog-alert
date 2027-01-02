@@ -9,14 +9,16 @@ import { useLive } from '../data/LiveData'
 import { useLiveQuery } from '../data/useLiveQuery'
 import { useNow } from '../data/useNow'
 import { useMyTowns } from '../data/useMyTowns'
-import { toMillis, type Incident } from '../lib/incidents'
-import { TOWNS, townName } from '../lib/scope'
+import type { Incident } from '../lib/incidents'
+import { townName } from '../lib/scope'
+import { factsOf, toWarning, townsLine, type Warning } from '../lib/warnings'
 import { ago, placeLine, typeName } from '../lib/words'
 import { Button, Dialog, DialogButtons, Page, Tag, TextArea } from '../ui/ui'
 import { Nothing } from './Nothing'
 import { useWindow } from '../ui/useWindow'
 import { OffMapDialog } from './incidents/dialogs'
 import { useOffice } from './office'
+import { ChangeWarning } from './public/ChangeWarning'
 import { Item, ShowHide } from './public/Item'
 import { Numbers } from './public/Numbers'
 import { Posts } from './public/Posts'
@@ -29,34 +31,6 @@ const TABS = [
   { id: 'posts', label: 'Community posts' },
   { id: 'hotline', label: 'Phone numbers' },
 ] as const
-
-interface Warning {
-  id: string
-  hazard: string
-  message: string
-  townIds: string[]
-  sentAt: number
-  endsAt: number
-  /** Somebody said that it is over. */
-  wasEnded: boolean
-  shown: boolean
-}
-
-const words = (value: unknown) => (typeof value === 'string' ? value : '')
-
-function toWarning(id: string, data: Record<string, unknown>): Warning {
-  const towns = data.affectedMunicipalityIds
-  return {
-    id,
-    hazard: words(data.hazardType),
-    message: words(data.message),
-    townIds: Array.isArray(towns) ? towns.map(words) : [],
-    sentAt: toMillis(data.publishedAt ?? data.declaredAt),
-    endsAt: toMillis(data.effectiveUntil),
-    wasEnded: typeof data.endedAt === 'number',
-    shown: data.visibility === 'public',
-  }
-}
 
 const inTown = (townId: string) => where(`municipalityScope.${townId}`, '==', true)
 
@@ -161,8 +135,10 @@ function Warnings({ items, ready }: { items: Warning[]; ready: boolean }) {
   const now = useNow(60_000)
   const towns = useMyTowns()
   const [ending, setEnding] = useState<Warning>()
+  const [changing, setChanging] = useState<Warning>()
   const close = useCallback(() => {
     setEnding(undefined)
+    setChanging(undefined)
   }, [])
   // A warning that also covers another town is for the province to end.
   const canEnd = ({ shown, wasEnded, townIds }: Warning) =>
@@ -188,8 +164,9 @@ function Warnings({ items, ready }: { items: Warning[]; ready: boolean }) {
           <Item
             key={warning.id}
             title={typeName(warning.hazard)}
-            meta={`${warning.townIds.length === TOWNS.length ? 'Whole province' : warning.townIds.map(townName).join(', ')} · sent ${ago(warning.sentAt, now)}`}
+            meta={`${townsLine(warning.townIds)} · ${warning.details.changedAt === undefined ? 'sent' : 'changed'} ${ago(warning.sentAt, now)}`}
             body={warning.message}
+            facts={factsOf(warning.details)}
             shown={warning.shown}
             tag={
               warning.wasEnded ? (
@@ -210,6 +187,16 @@ function Warnings({ items, ready }: { items: Warning[]; ready: boolean }) {
                 It is over
               </Button>
             )}
+            {canEnd(warning) && (
+              <Button
+                aria-label={`Change: ${warning.message}`}
+                onClick={() => {
+                  setChanging(warning)
+                }}
+              >
+                Change
+              </Button>
+            )}
             <ShowHide
               surface="alerts"
               id={warning.id}
@@ -219,6 +206,12 @@ function Warnings({ items, ready }: { items: Warning[]; ready: boolean }) {
           </Item>
         ))}
       </ul>
+      {changing && (
+        <ChangeWarning
+          warning={items.find(({ id }) => id === changing.id) ?? changing}
+          onClose={close}
+        />
+      )}
       {ending && (
         <EndDialog
           warning={items.find(({ id }) => id === ending.id) ?? ending}

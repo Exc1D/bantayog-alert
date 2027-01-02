@@ -1,18 +1,18 @@
 import type { ReactNode } from 'react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { House, Map, MessagesSquare, Megaphone, User, WifiOff, FileText } from 'lucide-react'
 import { useOfflineQueueCount } from '../hooks/useOfflineQueueCount.js'
-import { SignalNote } from './SignalGuide.js'
 import { ResponderNotice } from './ResponderNotice.js'
 import { useAlertReadState } from '../hooks/useAlertReadState.js'
+import { versionOf } from '../lib/sent-when.js'
 import { useAlerts } from '../hooks/useAlerts.js'
 import { useMyActiveReports } from '../hooks/useMyActiveReports.js'
 import { useUIStore } from '../lib/store.js'
 import { useReducedMotion } from '../hooks/useReducedMotion.js'
 import { wizardSnapshot } from '../services/wizard-snapshot.js'
-import { Bantay } from '@bantayog/shared-ui/bantay'
+import { AlertPopup } from './AlertPopup.js'
 import { isCurrentAlert } from './HomeTab/town-status.js'
 import { HomeDataProvider } from './HomeTab/HomeDataContext.js'
 import { useLanguage } from '../hooks/useLanguage.js'
@@ -87,8 +87,6 @@ export function CitizenShell({ children }: { children: ReactNode }) {
   const [hasDraft, setHasDraft] = useState(false)
   const [isConfirmingDiscard, setIsConfirmingDiscard] = useState(false)
   const [openedAt] = useState(() => Date.now())
-  const modalAlertRef = useRef<HTMLDivElement | null>(null)
-  const previousFocusRef = useRef<HTMLElement | null>(null)
 
   // Check for an in-progress wizard snapshot on mount. Hide the banner when
   // the user is already on the /report route (they're actively filling it).
@@ -112,7 +110,7 @@ export function CitizenShell({ children }: { children: ReactNode }) {
     () => [...alerts].sort((a, b) => b.publishedAt - a.publishedAt)[0] ?? null,
     [alerts],
   )
-  const alertIds = useMemo(() => alerts.map((alert) => alert.id), [alerts])
+  const alertIds = useMemo(() => alerts.map(versionOf), [alerts])
   const unreadAlertCount = unreadCount(alertIds)
   const homeData = useMemo(
     () => ({
@@ -131,43 +129,15 @@ export function CitizenShell({ children }: { children: ReactNode }) {
   // the same old alert covered the screen on every visit.
   const canInterrupt = !['/', '/alerts'].includes(pathname) && !pathname.startsWith('/report')
   const modalAlert =
-    canInterrupt && newestAlert && isUnread(newestAlert.id) && isCurrentAlert(newestAlert, openedAt)
+    canInterrupt &&
+    newestAlert &&
+    isUnread(versionOf(newestAlert)) &&
+    isCurrentAlert(newestAlert, openedAt)
       ? newestAlert
       : null
 
-  // Focus trap + Escape handling for foreground alert modal
-  useEffect(() => {
-    if (!modalAlert) return
-    previousFocusRef.current = document.activeElement as HTMLElement | null
-    // Focus the dialog container on open (screen readers will announce it)
-    modalAlertRef.current?.focus()
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        markAsRead(modalAlert.id)
-        return
-      }
-      if (event.key !== 'Tab') return
-      const focusable = modalAlertRef.current?.querySelectorAll<HTMLElement>(
-        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
-      )
-      if (!focusable || focusable.length === 0) return
-      const first = focusable.item(0)
-      const last = focusable.item(focusable.length - 1)
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault()
-        last.focus()
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault()
-        first.focus()
-      }
-    }
-
-    document.addEventListener('keydown', handleKeyDown)
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown)
-      previousFocusRef.current?.focus()
-    }
+  const closeAlert = useCallback(() => {
+    if (modalAlert) markAsRead(versionOf(modalAlert))
   }, [modalAlert, markAsRead])
 
   const handleNav = (path: string) => {
@@ -216,46 +186,14 @@ export function CitizenShell({ children }: { children: ReactNode }) {
       <HomeDataProvider value={homeData}>
         <div className="h-[100dvh] flex flex-col overflow-x-hidden bg-surface-100">
           {modalAlert && (
-            <div className="fixed inset-0 z-[10000] bg-surface-900/60">
-              <div
-                ref={modalAlertRef}
-                tabIndex={-1}
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="foreground-alert-title"
-                lang={language}
-                className="absolute left-1/2 top-1/2 max-h-[85dvh] w-[min(92vw,24rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-[26px] bg-white p-5 text-center text-surface-900"
-              >
-                <Bantay mood="alarm" className="mx-auto block h-32 w-auto" />
-                <h2
-                  id="foreground-alert-title"
-                  className="m-0 mt-2 text-balance font-display text-[1.6875rem] font-extrabold leading-tight"
-                >
-                  {modalAlert.title}
-                </h2>
-                <p className="m-0 mt-1 text-base leading-snug">{modalAlert.body}</p>
-                <SignalNote alert={modalAlert} />
-                <button
-                  type="button"
-                  className="btn btn--red btn--full mt-4"
-                  onClick={() => {
-                    markAsRead(modalAlert.id)
-                    handleNav('/alerts')
-                  }}
-                >
-                  {t('shell.alert.view')}
-                </button>
-                <button
-                  type="button"
-                  className="mt-1 min-h-11 w-full border-0 bg-transparent text-base font-bold text-surface-900"
-                  onClick={() => {
-                    markAsRead(modalAlert.id)
-                  }}
-                >
-                  {t('common.close')}
-                </button>
-              </div>
-            </div>
+            <AlertPopup
+              alert={modalAlert}
+              onView={() => {
+                closeAlert()
+                handleNav('/alerts')
+              }}
+              onClose={closeAlert}
+            />
           )}
 
           {/* Offline banner — shrinks the flex-1 main area when visible */}

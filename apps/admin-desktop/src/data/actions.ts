@@ -10,6 +10,7 @@ import {
   type IdempotencyKey,
   type Say,
   type RollCallInput,
+  type WarningChange,
 } from '../services/callables'
 import type { Incident, Place, Team } from '../lib/incidents'
 import type { Scope } from '../lib/scope'
@@ -222,6 +223,10 @@ export const updateTeam = (
   dispatchId: string,
   told: Pick<Parameters<typeof callables.updateTeam>[0], 'to' | 'summary' | 'reason'>,
 ) => once((key) => callables.updateTeam({ dispatchId, ...told, ...key }))
+
+/** Sent twice, the phones still ring once. */
+export const changeWarning = (change: WarningChange) =>
+  once((key) => callables.changeAlert({ ...change, ...key }))
 
 /** Sent twice, it still ends once and the phones ring once. */
 export const endWarning = (alertId: string, message: string) =>

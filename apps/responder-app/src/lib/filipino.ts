@@ -40,6 +40,7 @@ export const FILIPINO = {
   'You are late, and someone else may be asked. You can still answer.':
     'Huli ka na, at baka iba na ang tawagin. Puwede ka pa ring sumagot.',
   'Sent {ago}': 'Ipinadala {ago}',
+  'Changed {ago}': 'Binago {ago}',
   'Sound is off': 'Wala nang tunog',
   'Stop the sound': 'Itigil ang tunog',
   "I'm going": 'Pupunta ako',

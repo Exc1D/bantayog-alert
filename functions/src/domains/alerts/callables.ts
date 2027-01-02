@@ -6,6 +6,7 @@ import { z } from 'zod'
 import {
   CAMARINES_NORTE_MUNICIPALITIES,
   WARNING_KINDS,
+  warningDetails,
   warningName,
 } from '@bantayog/shared-validators'
 import { requireAuth, requireMfaAuth } from '../shared/https-error.js'
@@ -40,16 +41,27 @@ const declareAlertInputSchema = z.object({
   roadName: z.string().trim().min(1).max(200).optional(),
 })
 
-/** "Flood warning: Daet, Labo". Every phone rings, so it must say at once who it is for. */
-function warningTitle(hazardType: string, townIds: string[]): string {
+const MOST_NAMED = 3
+
+/** "Flood warning: Lag-on, Daet". Every phone rings, so it must say at once who it is for. */
+export function warningTitle(
+  hazardType: string,
+  townIds: string[],
+  data: Record<string, unknown>,
+): string {
   const towns = CAMARINES_NORTE_MUNICIPALITIES.filter(({ id }) => townIds.includes(id))
   const isEverywhere = towns.length === CAMARINES_NORTE_MUNICIPALITIES.length
-  const where = isEverywhere ? 'Camarines Norte' : towns.map(({ label }) => label).join(', ')
-  return `${warningName(hazardType, 'en')}: ${where || townIds.join(', ')}`
+  const town = isEverywhere ? 'Camarines Norte' : towns.map(({ label }) => label).join(', ')
+  const { barangays, road } = warningDetails(data)
+  // A phone shows one or two lines. The app names them all.
+  const named =
+    barangays.length > MOST_NAMED ? [`${String(barangays.length)} barangays`] : barangays
+  const where = [...(road ? [road] : []), ...named, town || townIds.join(', ')].join(', ')
+  return `${warningName(hazardType, 'en')}: ${where}`
 }
 
 /** Best effort: the warning is in the app already, also when no phone rings. */
-async function ring(
+export async function ring(
   notification: { title: string; body: string },
   data: Record<string, string>,
 ): Promise<void> {
@@ -102,7 +114,7 @@ export async function declareAlertCore(
 
   await db.collection('alerts').doc(alertId).set(alertDoc)
 
-  const about = warningTitle(validated.hazardType, affectedMunicipalityIds)
+  const about = warningTitle(validated.hazardType, affectedMunicipalityIds, validated)
   await ring(
     { title: about, body: validated.message },
     { alertId, hazardType: validated.hazardType },
@@ -151,7 +163,7 @@ const endAlertInputSchema = z
   })
   .strict()
 
-const townsOf = ({ affectedMunicipalityIds: towns }: DocumentData): string[] =>
+export const townsOf = ({ affectedMunicipalityIds: towns }: DocumentData): string[] =>
   Array.isArray(towns) ? towns.filter((id): id is string => typeof id === 'string') : []
 
 /**
@@ -186,7 +198,7 @@ export async function endAlertCore(
   })
   if (!warning) return { alertId }
 
-  const title = warningTitle(String(warning.hazardType), townsOf(warning))
+  const title = warningTitle(String(warning.hazardType), townsOf(warning), warning)
   // It was hidden: nobody can still be waiting for its end.
   if (warning.visibility === 'public') {
     await ring(

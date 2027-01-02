@@ -1,0 +1,98 @@
+import { randomUUID } from 'node:crypto'
+import { Timestamp } from 'firebase-admin/firestore'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const send = vi.hoisted(() => vi.fn(() => Promise.resolve('id')))
+vi.mock('firebase-admin/messaging', () => ({ getMessaging: () => ({ send }) }))
+
+import { adminTestDb } from '../../../__tests__/helpers/admin-test-db.js'
+import { changeAlertCore } from '../change-alert.js'
+
+const db = adminTestDb('change-alert-test')
+const daet = { uid: 'dina', claims: { role: 'municipal_admin', municipalityId: 'daet' } }
+const NOW = 1_800_000_000_000
+const SENT = NOW - 60_000
+const LATER = NOW + 60 * 60_000
+const ref = db.collection('alerts').doc('a1')
+const read = async () => (await ref.get()).data()
+
+const seed = (more: Record<string, unknown> = {}) =>
+  ref.set({
+    ...{ hazardType: 'flood', message: 'Go up.', affectedMunicipalityIds: ['daet'] },
+    ...{ visibility: 'public', declaredAt: SENT, publishedAt: SENT, effectiveUntil: NOW + 1 },
+    ...more,
+  })
+
+type Change = Parameters<typeof changeAlertCore>[1]
+const change = (more: Partial<Change> = {}) =>
+  changeAlertCore(db, {
+    ...{ alertId: 'a1', message: 'Leave now.', barangays: ['Lag-on'], endsAt: LATER },
+    ...{ tellAgain: true, seenAt: SENT, idempotencyKey: randomUUID() },
+    ...{ actor: daet, now: Timestamp.fromMillis(NOW) },
+    ...more,
+  })
+
+beforeEach(async () => {
+  send.mockClear()
+  vi.stubEnv('FUNCTIONS_EMULATOR', 'false')
+  const logs = await db.collection('audit_events').get()
+  await Promise.all(logs.docs.map((doc) => doc.ref.delete()))
+})
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
+
+describe('changing a warning', () => {
+  it('shows it as new and rings once, also when it is sent twice', async () => {
+    await seed()
+    const idempotencyKey = randomUUID()
+    await change({ idempotencyKey })
+    await change({ idempotencyKey })
+
+    expect(await read()).toMatchObject({
+      ...{ message: 'Leave now.', affectedBarangayIds: ['Lag-on'], effectiveUntil: LATER },
+      ...{ declaredAt: SENT, publishedAt: NOW, changedAt: NOW },
+    })
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(send).toHaveBeenCalledWith(
+      expect.objectContaining({
+        notification: { title: 'Changed. Flood warning: Lag-on, Daet', body: 'Leave now.' },
+      }),
+    )
+    const logs = await db.collection('audit_events').get()
+    expect(logs.docs.map((doc) => doc.data())).toEqual([
+      expect.objectContaining({
+        ...{ eventType: 'warning_changed', actor: 'dina', municipalityId: 'daet' },
+        before: { message: 'Go up.', barangays: [], endsAt: NOW + 1 },
+      }),
+    ])
+  })
+
+  it('corrects a spelling mistake without waking anybody', async () => {
+    await seed({ affectedBarangayIds: ['Lag-on'] })
+    await change({ tellAgain: false, barangays: [], endsAt: null })
+    const after = await read()
+    expect(after).toMatchObject({ message: 'Leave now.', publishedAt: SENT })
+    expect(after).not.toHaveProperty('changedAt')
+    expect(after).not.toHaveProperty('effectiveUntil')
+    expect(after).not.toHaveProperty('affectedBarangayIds')
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['one that somebody else just changed', { updatedAt: SENT + 1 }, {}],
+    [
+      'one for several towns, which is the province’s',
+      { affectedMunicipalityIds: ['daet', 'labo'] },
+      {},
+    ],
+    ['one that is over', { endedAt: SENT }, {}],
+    ['one that is hidden', { visibility: 'internal' }, {}],
+    ['an end that has passed', {}, { endsAt: NOW }],
+  ])('refuses %s', async (_, stored, sent) => {
+    await seed(stored)
+    await expect(change(sent)).rejects.toThrow()
+    expect(await read()).toMatchObject({ message: 'Go up.' })
+    expect(send).not.toHaveBeenCalled()
+  })
+})

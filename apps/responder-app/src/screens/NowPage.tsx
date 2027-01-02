@@ -21,7 +21,7 @@ import { useReach, type Reachable } from '../data/Reach'
 import { useMe, type Duty, type Me } from '../data/useMe'
 import type { Line } from '../data/useOpenJobs'
 import { useNow } from '../hooks/useNow'
-import { isFor, isOver, useOfficialAlerts } from '../hooks/useOfficialAlerts'
+import { factsOf, isFor, isOver, useOfficialAlerts } from '../hooks/useOfficialAlerts'
 import { useTownNow } from '../hooks/useTownNow'
 import { useOffice } from '../hooks/useOffice'
 import type { Words } from '../lib/filipino'
@@ -298,6 +298,11 @@ function LatestWarning() {
       <Notice tone="warn" icon={Bell}>
         <strong>{t('Warning, {ago}', { ago: ago(latest.publishedAtMillis, now) })}</strong>
         <p className={styles.towns}>{townsText(latest.affectedMunicipalityIds)}</p>
+        {factsOf(latest).map((fact) => (
+          <p key={fact}>
+            <strong>{fact}</strong>
+          </p>
+        ))}
         <p className={styles.text}>{latest.message}</p>
       </Notice>
     </Link>

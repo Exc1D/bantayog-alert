@@ -365,6 +365,36 @@ describe('ending a warning', () => {
     )
   })
 
+  it('changes a warning without telling anybody that it is over', async () => {
+    data.live = live(TOWN, {})
+    data.lists = {
+      alerts: [
+        [
+          'a1',
+          warning(['daet'], { affectedBarangayIds: ['Lag-on'], publishedAt: 7, updatedAt: 9 }),
+        ],
+      ],
+    }
+    const { user } = open('/public')
+    expect(await screen.findByText('Only in Lag-on')).toBeVisible()
+    await user.click(await button('Change: Go up.'))
+    const dialog = within(await screen.findByRole('dialog'))
+    expect(dialog.getByText('Nothing has changed yet.')).toBeVisible()
+    await user.type(dialog.getByLabelText('Message'), ' Now.')
+    await user.click(dialog.getByText('Only in Lag-on'))
+    await user.click(dialog.getByRole('checkbox', { name: 'Bagasbas' }))
+    await user.click(dialog.getByRole('button', { name: 'Change it and tell people' }))
+    await waitFor(() => {
+      expect(sent('changeAlert')).toEqual([
+        {
+          ...{ alertId: 'a1', message: 'Go up. Now.', barangays: ['Lag-on', 'Bagasbas'] },
+          ...{ endsAt: null, tellAgain: true, seenAt: 9 },
+          idempotencyKey: expect.any(String) as string,
+        },
+      ])
+    })
+  })
+
   it('leaves the warning of several towns to the province, and an ended one alone', async () => {
     data.live = live(TOWN, {})
     data.lists = {

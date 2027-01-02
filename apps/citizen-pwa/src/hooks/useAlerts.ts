@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { warningName } from '@bantayog/shared-validators'
-import { subscribeAlerts } from '../services/firebase-web/firestore.js'
+import { warningLines, warningName } from '@bantayog/shared-validators'
+import { subscribeAlerts, type ReadAlert } from '../services/firebase-web/firestore.js'
 import { db, hasFirebaseConfig } from '../services/firebase.js'
 import type { AlertDoc } from '@bantayog/shared-types'
 import { useLanguage } from './useLanguage.js'
@@ -14,7 +14,7 @@ export function useAlerts(): {
 } {
   const firebaseConfigured = hasFirebaseConfig()
   const { language } = useLanguage()
-  const [alerts, setAlerts] = useState<AlertDoc[]>([])
+  const [alerts, setAlerts] = useState<ReadAlert[]>([])
   const [loading, setLoading] = useState(firebaseConfigured)
   const [error, setError] = useState<Error | null>(null)
   const [checkedAt, setCheckedAt] = useState<number | null>(null)
@@ -47,9 +47,16 @@ export function useAlerts(): {
 
   const named = useMemo(
     () =>
-      alerts.map((alert) =>
-        alert.title ? alert : { ...alert, title: warningName(alert.kind ?? 'other', language) },
-      ),
+      alerts.map(({ details, ...alert }): AlertDoc => {
+        const { where, when, who } = warningLines(details, language)
+        // Once it is over, until when it would have been only confuses.
+        const facts = [where, alert.overNote === undefined ? when : undefined, who]
+        return {
+          ...alert,
+          title: alert.title || warningName(alert.kind ?? 'other', language),
+          facts: facts.filter((one) => one !== undefined),
+        }
+      }),
     [alerts, language],
   )
   return { alerts: named, loading, error, checkedAt }

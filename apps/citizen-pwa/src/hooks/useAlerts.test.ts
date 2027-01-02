@@ -1,6 +1,5 @@
 import { act, renderHook } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
-import type { AlertDoc } from '@bantayog/shared-types'
 import { useAlerts } from './useAlerts.js'
 import { setLanguage } from './useLanguage.js'
 
@@ -14,7 +13,8 @@ vi.mock('../services/firebase-web/firestore.js', () => ({
 }))
 
 it('calls a warning by its name in the language of the phone', () => {
-  const alert: AlertDoc = {
+  const alert = {
+    details: { barangays: [], sectors: [] },
     ...{ id: 'a', title: '', body: 'Go to the gym', severity: 'critical' },
     ...{ publishedAt: 1, publishedBy: '' },
   }
@@ -34,4 +34,19 @@ it('calls a warning by its name in the language of the phone', () => {
   act(() => {
     setLanguage('en')
   })
+})
+
+it('says for which barangays and until when, but no end time once it is over', () => {
+  const alert = {
+    ...{ id: 'a', title: '', body: 'Leave', severity: 'critical', publishedAt: 1, publishedBy: '' },
+    details: { barangays: ['Lag-on'], sectors: [], endsAt: Date.parse('2027-01-03T18:00+08:00') },
+  }
+  const { result } = renderHook(() => useAlerts())
+  act(() => {
+    sent.tell([alert, { ...alert, id: 'b', overNote: 'Go home' }])
+  })
+  expect(result.current.alerts.map(({ facts }) => facts)).toEqual([
+    ['Only in Lag-on', 'Until Sun, Jan 3, 6:00 PM'],
+    ['Only in Lag-on'],
+  ])
 })

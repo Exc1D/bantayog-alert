@@ -1,0 +1,88 @@
+/**
+ * Everything an office says in a warning besides its message: which barangays,
+ * which road, from when until when, for whom. In one place, so that the office
+ * reads exactly what every phone shows.
+ */
+
+type Language = 'en' | 'fil'
+
+export interface WarningDetails {
+  /** Names. Empty means the whole town. */
+  barangays: string[]
+  road?: string
+  startsAt?: number
+  endsAt?: number
+  sectors: string[]
+  /** When the office last changed it and told everybody again. */
+  changedAt?: number
+}
+
+// DRAFT: the Filipino words have not yet been reviewed by a native speaker.
+const SECTORS: Partial<Record<string, Record<Language, string>>> = {
+  public_schools: { en: 'public schools', fil: 'pampublikong paaralan' },
+  private_schools: { en: 'private schools', fil: 'pribadong paaralan' },
+  government_offices: { en: 'government offices', fil: 'opisina ng gobyerno' },
+  private_business: { en: 'private businesses', fil: 'pribadong negosyo' },
+  healthcare: { en: 'hospitals and clinics', fil: 'ospital at klinika' },
+  transportation: { en: 'transport', fil: 'transportasyon' },
+}
+
+const strings = (value: unknown) =>
+  Array.isArray(value)
+    ? value.filter((one): one is string => typeof one === 'string' && one !== '')
+    : []
+const time = (value: unknown) =>
+  typeof value === 'number' && Number.isFinite(value) ? value : undefined
+
+/** Reads them from the stored warning. What is missing or unreadable is left out. */
+export function warningDetails(data: Record<string, unknown>): WarningDetails {
+  const road = typeof data.roadName === 'string' ? data.roadName.trim() : ''
+  const startsAt = time(data.effectiveFrom)
+  const endsAt = time(data.effectiveUntil)
+  const changedAt = time(data.changedAt)
+  return {
+    barangays: strings(data.affectedBarangayIds),
+    sectors: strings(data.affectedSectors),
+    ...(road && { road }),
+    ...(startsAt !== undefined && { startsAt }),
+    ...(endsAt !== undefined && { endsAt }),
+    ...(changedAt !== undefined && { changedAt }),
+  }
+}
+
+const DAY = { weekday: 'short', month: 'short', day: 'numeric' } as const
+const HOUR = { hour: 'numeric', minute: '2-digit' } as const
+const format = (at: number, parts: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat('en-PH', { ...parts, timeZone: 'Asia/Manila' }).format(at)
+
+function whenLine({ startsAt, endsAt }: WarningDetails, isEnglish: boolean): string | undefined {
+  const full = (at: number) => format(at, { ...DAY, ...HOUR })
+  const [from, until] = isEnglish ? ['From', 'until'] : ['Mula', 'hanggang']
+  if (startsAt === undefined) {
+    if (endsAt === undefined) return undefined
+    return `${isEnglish ? 'Until' : 'Hanggang'} ${full(endsAt)}`
+  }
+  if (endsAt === undefined) return `${from} ${full(startsAt)}`
+  const isOneDay = format(startsAt, DAY) === format(endsAt, DAY)
+  return `${from} ${full(startsAt)} ${until} ${isOneDay ? format(endsAt, HOUR) : full(endsAt)}`
+}
+
+/** The lines under a warning's title. A line that has nothing to say is not there. */
+export function warningLines(
+  details: WarningDetails,
+  language: Language,
+): { where?: string; when?: string; who?: string } {
+  const isEnglish = language === 'en'
+  const { barangays, road, sectors } = details
+  const only =
+    barangays.length > 0 &&
+    `${isEnglish ? 'Only in' : 'Sa'} ${barangays.join(', ')}${isEnglish ? '' : ' lang'}`
+  const where = [road, only].filter(Boolean).join('. ')
+  const when = whenLine(details, isEnglish)
+  const names = sectors.flatMap((id) => SECTORS[id]?.[language] ?? [])
+  return {
+    ...(where && { where }),
+    ...(when && { when }),
+    ...(names.length > 0 && { who: `${isEnglish ? 'For' : 'Para sa'} ${names.join(', ')}` }),
+  }
+}
