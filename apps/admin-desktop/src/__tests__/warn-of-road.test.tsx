@@ -9,7 +9,7 @@ import { live, TOWN } from './office'
 vi.mock('../app/firebase', () => ({ db: {}, rtdb: {}, auth: {}, functions: {} }))
 vi.mock('../data/LiveData', () => ({ useLive: () => live(TOWN, {}) }))
 vi.mock('../data/useClosedRoads', () => ({ useClosedRoads: () => [] }))
-vi.mock('../screens/public/PickPlace', () => ({ PickPlace: () => null }))
+vi.mock('../screens/incidents/PickPlace', () => ({ PickPlace: () => null }))
 const declareAlert = vi.hoisted(() => vi.fn(() => Promise.resolve({ rang: true })))
 vi.mock('../services/callables', () => ({ callables: { declareAlert } }))
 

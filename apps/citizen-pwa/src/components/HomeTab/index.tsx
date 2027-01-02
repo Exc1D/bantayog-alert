@@ -192,9 +192,16 @@ function SinceLastTime({
   )
 }
 
-/** Without news the phone may be in the middle of the storm. */
-const mayPlay = (status: TownStatus, unsaid: AlertDoc | null) =>
-  status.kind !== 'unknown' && !hasSeriousTrouble(status) && !unsaid
+/** Without news the phone may be in the middle of the storm, and somebody may drive to a closed bridge. */
+function useMayPlay(
+  status: TownStatus,
+  townId: string | undefined,
+  warnings: { unsaid: AlertDoc | null; nearby: AlertDoc | null },
+): boolean {
+  const isRoadShut = useIsRoadShut(townId)
+  const isWarned = warnings.unsaid !== null || warnings.nearby !== null
+  return status.kind !== 'unknown' && !hasSeriousTrouble(status) && !isWarned && !isRoadShut
+}
 
 function HomeScreen({
   incidentResult,
@@ -225,9 +232,8 @@ function HomeScreen({
   const earlier = unsaid ?? earlierAlert(alerts, townId, now)
   const out = wayOut({ alerts, now, townId })
   const isEmergency = status.kind === 'alert' && status.isEmergency
-  const isRoadShut = useIsRoadShut(townId)
-  const isPlayful =
-    mayPlay(status, unsaid) && !isRoadShut && nearbyAlert({ alerts, now, townId }) === null
+  const nearby = nearbyAlert({ alerts, now, townId })
+  const isPlayful = useMayPlay(status, townId, { unsaid, nearby })
   const place = townLabel(townId)
 
   return (

@@ -348,6 +348,34 @@ function BagOnTheHill({ packed }: { packed: GoBag['packed'] }) {
   )
 }
 
+/** Who stands under the bubble: the pins of today, the bag, and Bantay himself. */
+function OnTheGround({
+  active,
+  place,
+  packed,
+  isCalm,
+  ...bantay
+}: {
+  active: Extract<TownStatus, { kind: 'active' }>['incidents']
+  place: string
+  packed: GoBag['packed']
+  mood: BantayMood
+  isCalm: boolean
+  isSmall: boolean
+  sky: Sky
+}) {
+  const hasBag = packed.length > 0
+  return (
+    <div className={`flex items-end justify-end pr-4 ${bantay.isSmall ? LOW_GROUND : GROUND}`}>
+      {active.length > 0 ? <LivePins incidents={active} place={place} /> : null}
+      {isCalm && hasBag ? <BagOnTheHill packed={packed} /> : null}
+      <div className="shrink-0 large:hidden">
+        <PettableBantay {...bantay} isCalm={isCalm} hasBag={hasBag} />
+      </div>
+    </div>
+  )
+}
+
 function TopRow({ townId, children }: { townId: string | undefined; children: ReactNode }) {
   const { t } = useLanguage()
   return (
@@ -418,19 +446,11 @@ export function TownStatusScene({
           hasBag={hasBag}
           out={out}
         />
-        <div className={`flex items-end justify-end pr-4 ${out ? LOW_GROUND : GROUND}`}>
-          {active.length > 0 ? <LivePins incidents={active} place={place} /> : null}
-          {isCalm && hasBag ? <BagOnTheHill packed={packed} /> : null}
-          <div className="shrink-0 large:hidden">
-            <PettableBantay
-              mood={moodWith(isRoadShut, status)}
-              isCalm={isCalm}
-              isSmall={out !== null}
-              sky={sky}
-              hasBag={hasBag}
-            />
-          </div>
-        </div>
+        <OnTheGround
+          {...{ active, place, packed, isCalm, sky }}
+          mood={moodWith(isRoadShut, status)}
+          isSmall={out !== null}
+        />
       </header>
       {status.kind === 'alert' && status.signal ? <SignalCaption level={status.signal} /> : null}
     </>
