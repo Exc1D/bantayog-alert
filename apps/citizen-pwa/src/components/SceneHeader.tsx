@@ -27,6 +27,9 @@ function shareSky(
   if (level === 'calm') {
     return isTownBusy ? { sky: 'active', mood: 'alert', gifts: NO_GIFTS } : { sky, mood, gifts }
   }
+  if (level === 'unknown') {
+    return mood === 'happy' ? { sky: 'fog', mood: 'alert', gifts: NO_GIFTS } : { sky, mood, gifts }
+  }
   const isEmergency = level === 'emergency' || sky === 'emergency'
   return {
     sky: signal ? stormSky(signal) : isEmergency ? 'emergency' : 'active',

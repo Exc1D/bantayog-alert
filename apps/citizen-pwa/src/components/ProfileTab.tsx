@@ -247,16 +247,20 @@ export function ProfileTab() {
   const { language } = useLanguage()
   const reports = useMyActiveReports()
   const { name, isRegistered, leave } = useAccount()
-  const isEmergency = useTownWatch(useHomeTown()).level !== 'calm'
+  const { level } = useTownWatch(useHomeTown())
 
   return (
     <div lang={language} className="h-full overflow-y-auto bg-white">
       <div className="mx-auto w-full max-w-lg pb-12">
-        <Greeting name={name} sentCount={reports.reports.length} isEmergency={isEmergency} />
+        <Greeting
+          name={name}
+          sentCount={reports.reports.length}
+          isEmergency={level !== 'calm' && level !== 'unknown'}
+        />
 
         <div className="grid grid-cols-1 gap-6 px-4 pt-5">
           <MyReports reports={reports} />
-          <ReadyCard isEmergency={isEmergency} />
+          <ReadyCard isEmergency={level !== 'calm'} />
           <MoreRows isRegistered={isRegistered} leave={leave} />
           {isRegistered ? null : <KeepReportsCard />}
         </div>
