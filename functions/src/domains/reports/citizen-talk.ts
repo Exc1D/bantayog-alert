@@ -25,6 +25,7 @@ import { getCitizenCallableCorsOrigins } from '../shared/callable-config.js'
 import { officeName } from '../shared/office-name.js'
 import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
 import { bantayogErrorToHttps } from '../shared/https-error.js'
+import { writeReportEvent } from './report-event.js'
 import { reportIdFor } from './report-secret.js'
 import { reportInTown } from './town-report.js'
 import { withoutWaiting, withWords } from './waiting.js'
@@ -44,9 +45,10 @@ const words = z.string().trim().min(1).max(MAX_TALK_WORDS)
 const officeSchema = z
   .object({
     reportId: z.string().min(1).max(128),
-    /** Null when there is nothing to answer: it was read. */
+    /** Null when there is nothing to answer: it was read. "called": and they were called. */
     say: z
       .union([
+        z.literal('called'),
         z
           .object({ ready: z.enum(Object.keys(CITIZEN_ASKS) as [CitizenAsk, ...CitizenAsk[]]) })
           .strict(),
@@ -60,14 +62,21 @@ const officeSchema = z
   .strict()
 
 type OfficeDeps = AdminDeps<z.infer<typeof officeSchema>>
-type Say = NonNullable<OfficeDeps['say']>
+type Say = Exclude<OfficeDeps['say'], 'called' | null>
 
-const toOfficeMessage = (say: Say, id: string, at: number, office: string): TalkMessage => ({
-  ...{ id, from: 'office', at, office },
-  ...('ready' in say
+const wordsOf = (say: Say) =>
+  'ready' in say
     ? { ready: say.ready, words: CITIZEN_ASKS[say.ready].en, kind: CITIZEN_ASKS[say.ready].kind }
-    : { words: say.words, kind: say.needsAnswer ? 'words' : 'tell' }),
-})
+    : { words: say.words, kind: say.needsAnswer ? ('words' as const) : ('tell' as const) }
+
+/** Nothing when they only read it, or called. */
+function toOfficeMessage(
+  { say, idempotencyKey: id, actor }: OfficeDeps,
+  at: number,
+): TalkMessage | null {
+  if (say === null || say === 'called') return null
+  return { ...{ id, from: 'office', at, office: officeName(actor.claims) }, ...wordsOf(say) }
+}
 
 /** Where the office looks: a joined report is shown with the one it was joined into. */
 const shownWith = (reportId: string, report: DocumentData) =>
@@ -125,9 +134,15 @@ async function putOfficeWords(db: Firestore, deps: OfficeDeps): Promise<TalkMess
     const sent = talk.find((one) => one.id === id)
     if (sent) return sent
     const at = momentFor(deps.now.toMillis(), known)
-    const message = say && toOfficeMessage(say, id, at, officeName(actor.claims))
+    const message = toOfficeMessage(deps, at)
     const isMore = hasUnread(talk, readUpTo)
     if (!isMore) await stopWaiting(tx, db, reportId, report)
+    if (say === 'called') {
+      writeReportEvent(tx, db, {
+        ...{ eventType: 'citizen_called', reportId: shownWith(reportId, report) },
+        ...{ actor: actor.uid, at },
+      })
+    }
     tx.update(privateRef, {
       officeSeenAt: isMore ? readUpTo : at,
       ...(message && { talk: withMessage(known, { ...message, byUid: actor.uid }) }),

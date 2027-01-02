@@ -10,7 +10,14 @@ import { useReportHistory } from '../hooks/useReportHistory.js'
 import { useWriteToOffice } from '../hooks/useWriteToOffice.js'
 import { isWordMissing, lastOfOffice } from '../lib/report-talk.js'
 import { ErrorNote } from './ErrorNote.js'
-import { AnswerCard, answersTo, DangerCard, english, useWordsOf } from './ResponseThread/answers.js'
+import {
+  AnswerCard,
+  answersTo,
+  DangerCard,
+  english,
+  MissingWords,
+  useWordsOf,
+} from './ResponseThread/answers.js'
 import { Bantay } from '@bantayog/shared-ui/bantay'
 import type { MyReport } from './MapTab/types.js'
 
@@ -59,7 +66,9 @@ function OfficeWords({ report }: { report: MyReport }) {
   const story = useReportHistory(report.publicRef, report.status, report.talkAt)
   const { isSending, problem, write } = useWriteToOffice(report.publicRef, story)
   const message = lastOfOffice(story.talk)
-  if (!message || isWordMissing(report, story.talk)) return null
+  if (!message || isWordMissing(report, story.talk)) {
+    return <MissingWords isTall hasFailed={story.hasFailed} onRetry={story.retry} />
+  }
   if (saidDanger(story.talk)) return <DangerCard />
   const question = openQuestion(story.talk)
   if (!question && message.kind !== 'tell') {
@@ -73,6 +82,7 @@ function OfficeWords({ report }: { report: MyReport }) {
   return (
     <div className="grid gap-3">
       <AnswerCard
+        key={shown.id}
         question={wordsOf(shown)}
         answers={answersTo(shown)}
         isSending={isSending}

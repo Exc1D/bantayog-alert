@@ -523,9 +523,17 @@ function dangerRank({ lifeSafety, partial, severity }: Incident): number {
   return lives * 3 + { high: 0, medium: 1, low: 2 }[severity]
 }
 
-/** Trapped, then injured, then severity, then whoever has waited longest. */
-export function byDanger(a: Incident, b: Incident): number {
-  return dangerRank(a) - dangerRank(b) || a.reportedAt - b.reportedAt
+/** Trapped, then injured, then severity, then what is `urgent`, then whoever has waited longest. */
+export function byDanger(
+  a: Incident,
+  b: Incident,
+  isUrgent: (incident: Incident) => boolean = () => false,
+): number {
+  return (
+    dangerRank(a) - dangerRank(b) ||
+    Number(isUrgent(b)) - Number(isUrgent(a)) ||
+    a.reportedAt - b.reportedAt
+  )
 }
 
 export const isLifeAtRisk = (incident: Pick<Incident, 'lifeSafety'>) =>

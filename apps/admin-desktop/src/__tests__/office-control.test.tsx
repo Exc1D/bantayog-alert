@@ -519,6 +519,62 @@ describe('the citizen who reported', () => {
     expect(dialog.getByText('“There is a live wire in the water”')).toBeVisible()
   })
 
+  it('never hides the worst words behind the newest', async () => {
+    const citizen = { since: Date.now() - MINUTE, from: ['i1'] }
+    data.live = live(TOWN, { incidents: [incident({ citizen })] })
+    knows({ talk: [wrote('My child fell in the water'), wrote('Hello? Please hurry')] })
+    const { user } = open('/incidents/i1')
+    const list = within(await screen.findByRole('region', { name: /Act now/ }))
+    expect(list.getByText('“My child fell in the water”')).toBeVisible()
+    await user.click(await button(/^Not real/))
+    const dialog = within(await screen.findByRole('dialog'))
+    expect(dialog.getByText('“My child fell in the water”')).toBeVisible()
+    expect(dialog.getByText('“Hello? Please hurry”')).toBeVisible()
+  })
+
+  it('is on the bar of every page, also when something older is worse', async () => {
+    const citizen = { since: Date.now() - MINUTE, from: ['i1'] }
+    const older = { status: 'verified', severity: 'high', changedAt: Date.now() - 60 * MINUTE }
+    data.live = live(TOWN, {
+      incidents: [
+        incident({ id: 'old', type: 'medical', ...older } as Parameters<typeof incident>[0]),
+        incident({ citizen }),
+      ],
+    })
+    knows({ talk: [wrote('First'), wrote('My father is under the roof')] })
+    open('/responders')
+    const bars = await screen.findAllByRole('status')
+    const bar = bars.find((one) => one.textContent.includes('A citizen wrote.'))
+    expect(bar).toHaveTextContent('1 more message before this:“My father is under the roof”')
+    expect(within(bar!).getByRole('link', { name: 'Open' })).toHaveAttribute(
+      'href',
+      '/incidents/i1',
+    )
+  })
+
+  it('tells where they are, and the words go to the team with one press', async () => {
+    data.live = live(TOWN, { incidents: [incident({ doubt: 'caller' })] })
+    knows({ talk: [wrote('Behind the blue church, second house'), wrote('Yes')] })
+    const { user } = open('/incidents/i1')
+    await user.click(await button(/Set the place/))
+    const dialog = within(await screen.findByRole('dialog'))
+    await user.click(dialog.getByRole('button', { name: /Use these words/ }))
+    expect(dialog.getByLabelText('What is near them?')).toHaveValue(
+      'Behind the blue church, second house',
+    )
+  })
+
+  it('is called about it, and then it stays closed without any typing', async () => {
+    const citizen = { since: Date.now() - MINUTE, from: ['i1'], isNotSolved: true }
+    data.live = live(TOWN, { incidents: [incident({ status: 'closed', citizen })] })
+    knows({ talk: [wrote('No, not yet', { isSolved: false })] })
+    const { user } = open('/incidents/i1')
+    await user.click(await button('We called. It stays closed'))
+    await waitFor(() => {
+      expect(sent('writeToCitizen')).toEqual([expect.objectContaining({ say: 'called' })])
+    })
+  })
+
   it('can say that it is not solved after it was closed, and it is opened again', async () => {
     const citizen = { since: Date.now() - MINUTE, from: ['i1'], isNotSolved: true }
     const closed = incident({ status: 'closed', citizen })

@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 
 const call = vi.hoisted(() => vi.fn<(name: string, sent: unknown) => Promise<unknown>>())
@@ -13,6 +13,8 @@ vi.mock('../services/localForageReports.js', () => ({
 }))
 
 import type { MyReport } from './MapTab/types.js'
+import { saveStory, toStory } from '../lib/story-store.js'
+import { YourReportCard } from './HomeTab/YourReportCard.js'
 import { ResponderNotice } from './ResponderNotice.js'
 
 const report: MyReport = {
@@ -58,6 +60,44 @@ it('is answered right there, and somebody in danger gets the 911 button', async 
     'writeToOffice',
     expect.objectContaining({ publicRef: 'abcd1234', words: 'No' }),
   )
+})
+
+it('keeps the place of the question until it is there, and a tap meant for what was there is no answer', async () => {
+  let arrive: (data: unknown) => void = () => undefined
+  call.mockImplementation((name) =>
+    name === 'requestLookup'
+      ? new Promise((resolve) => (arrive = resolve))
+      : Promise.resolve({ at: 2500 }),
+  )
+  render(show([{ ...report, officeWroteAt: 2000, talkAt: 2000 }]))
+  expect(screen.getByText('Getting the message of the office…')).toBeVisible()
+  await waitFor(() => {
+    expect(call).toHaveBeenCalled()
+  })
+  arrive(asks(2000))
+  // `detail` is the number of taps by a finger.
+  fireEvent.click(await screen.findByRole('button', { name: 'No' }), { detail: 1 })
+  expect(call).not.toHaveBeenCalledWith('writeToOffice', expect.anything())
+  await new Promise((resolve) => setTimeout(resolve, 650))
+  fireEvent.click(screen.getByRole('button', { name: 'No' }), { detail: 1 })
+  expect(await screen.findByRole('link', { name: 'Call 911' })).toBeVisible()
+})
+
+it('is not asked again on the card at home once it is answered', () => {
+  const asked = { ...report, lastStatusAt: 1500, officeWroteAt: 2000 }
+  const question = { id: 'q', from: 'office', words: 'Are you safe?', at: 2000, kind: 'yes_no' }
+  const answer = { id: 'a', from: 'citizen', words: 'Yes', at: 2500, kind: 'words' }
+  saveStory('abcd1234', toStory({ talk: [question] }))
+  render(
+    <MemoryRouter>
+      <YourReportCard reports={[asked]} />
+    </MemoryRouter>,
+  )
+  expect(screen.getByText('The office asks you something')).toBeVisible()
+  act(() => {
+    saveStory('abcd1234', toStory({ talk: [question, answer] }))
+  })
+  expect(screen.queryByText('The office asks you something')).toBeNull()
 })
 
 it('comes back when the words of the office were never shown', async () => {

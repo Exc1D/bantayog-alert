@@ -18,7 +18,7 @@ import {
   toIncident,
   type Incident,
 } from '../../lib/incidents'
-import { GROUPS, isSos } from '../../lib/troubles'
+import { GROUPS, isSos, troubleKey } from '../../lib/troubles'
 import { TOWNS } from '../../lib/scope'
 import { saveFile, toSpreadsheet } from '../../lib/spreadsheet'
 import { ago, count, doneStatus, headline, teamNow } from '../../lib/words'
@@ -99,12 +99,17 @@ function OpenList({ townId, selectedId }: { townId: string | undefined; selected
       </div>
     )
   }
+  // Nobody has opened what they wrote. It may be worse than what the report says.
+  const isUnheard = (incident: Incident) =>
+    incident.citizen !== undefined &&
+    !isSeen(troubleKey(incident.id, { kind: 'citizen', at: incident.citizen.since }))
   const looked = shown
     .map((incident) => ({ incident, look: look(incident) }))
     .sort(
       (a, b) =>
         // Our own person in danger comes before everything, as on the bar.
-        Number(isSos(b.look)) - Number(isSos(a.look)) || byDanger(a.incident, b.incident),
+        Number(isSos(b.look)) - Number(isSos(a.look)) ||
+        byDanger(a.incident, b.incident, isUnheard),
     )
   return GROUPS.map((group) => {
     const rows = looked
@@ -123,7 +128,7 @@ function OpenList({ townId, selectedId }: { townId: string | undefined; selected
           problem: alsoOver(incident, problem),
           unread: group.id === 'check' && !isSeen(incident.id),
           note: progress(incident),
-          words: incident.citizen && <CitizenWords incident={incident} />,
+          words: incident.citizen && <CitizenWords incident={incident} atMost={3} />,
           hasCamera: teamsOn(incident.id).some(hasCamera),
         }}
       />

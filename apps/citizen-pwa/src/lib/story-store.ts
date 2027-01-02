@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react'
 import { talkOf, type TalkMessage } from '@bantayog/shared-validators'
 import type { StatusHistoryEntry } from '../utils/tracking-timeline.js'
 import { readFromPhone, saveToPhone } from './phone-store.js'
@@ -47,9 +48,24 @@ export function toStory(data: unknown): ReportStory {
 
 export const savedStory = (publicRef: string) => toStory(readFromPhone(storeOf(publicRef)))
 
+const listeners = new Set<() => void>()
+let version = 0
+
 export function saveStory(publicRef: string, story: ReportStory): void {
   saveToPhone(storeOf(publicRef), story)
+  version += 1
+  listeners.forEach((listener) => {
+    listener()
+  })
 }
+
+const subscribe = (listener: () => void) => {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+/** For a card that shows what is still to be answered: it must stop asking once they have. */
+export const useSavedStories = () => useSyncExternalStore(subscribe, () => version)
 
 /** Sent, but the server has not said that it arrived. Trying again keeps its name. */
 export interface Tried {

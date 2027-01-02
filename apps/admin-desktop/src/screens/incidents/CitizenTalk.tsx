@@ -3,6 +3,7 @@ import {
   Check,
   MessageSquareText,
   MessageSquareWarning,
+  PhoneCall,
   RotateCcw,
   Send,
   ShieldAlert,
@@ -14,7 +15,7 @@ import {
   type CitizenAsk,
   type TalkMessage,
 } from '@bantayog/shared-validators'
-import { openAgain, readCitizen, writeToCitizen } from '../../data/actions'
+import { calledCitizen, openAgain, readCitizen, writeToCitizen } from '../../data/actions'
 import { useNow } from '../../data/useNow'
 import { useTalk, type Talk } from '../../data/useTalk'
 import { useUnsent } from '../../data/useUnsent'
@@ -88,6 +89,35 @@ function useSay({ incident, talk }: Pick<Facing, 'incident' | 'talk'>, onDone: (
   return { busy, send }
 }
 
+function ReadyAsks({ disabled, onAsk }: { disabled: boolean; onAsk: (ready: CitizenAsk) => void }) {
+  return (
+    <div>
+      <p className="mb-1 text-[14px] font-semibold text-soft">
+        One press sends it. They see it in their own language.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {ASKS.map(([ready, { en }]) => (
+          <Button
+            key={ready}
+            disabled={disabled}
+            className="text-left"
+            onClick={() => {
+              onAsk(ready)
+            }}
+          >
+            {en}
+          </Button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+const CAN_OPEN_AGAIN = ['resolved', 'closed']
+
+const saysNotSolved = ({ citizen, status }: Incident) =>
+  citizen?.isNotSolved === true && CAN_OPEN_AGAIN.includes(status)
+
 function Composer({ incident, talk, onDone }: Pick<Facing, 'incident' | 'talk'> & Done) {
   const {
     unsent: { words, needsAnswer },
@@ -99,29 +129,20 @@ function Composer({ incident, talk, onDone }: Pick<Facing, 'incident' | 'talk'> 
     onDone()
   }
   const { busy, send } = useSay({ incident, talk }, close)
+  // Why it stays closed is no question, and the box for it must not be far down.
+  const isOver = saysNotSolved(incident)
   return (
     <div className="space-y-3">
-      <div>
-        <p className="mb-1 text-[14px] font-semibold text-soft">
-          One press sends it. They see it in their own language.
-        </p>
-        <div className="flex flex-wrap gap-2">
-          {ASKS.map(([ready, { en }]) => (
-            <Button
-              key={ready}
-              disabled={busy}
-              className="text-left"
-              onClick={() => {
-                send({ ready })
-              }}
-            >
-              {en}
-            </Button>
-          ))}
-        </div>
-      </div>
+      {!isOver && (
+        <ReadyAsks
+          disabled={busy}
+          onAsk={(ready) => {
+            send({ ready })
+          }}
+        />
+      )}
       <TextArea
-        label="Or write it yourself, in the words they use"
+        label={isOver ? 'Why does it stay closed?' : 'Or write it yourself, in the words they use'}
         rows={2}
         maxLength={MAX_TALK_WORDS}
         value={words}
@@ -174,6 +195,24 @@ function OpenAgain({ incident, talk }: Pick<Facing, 'incident' | 'talk'>) {
   )
 }
 
+/** They said no, somebody called them, and it is fine now. Nobody has to type that. */
+function Called({ incident, talk }: Pick<Facing, 'incident' | 'talk'>) {
+  const [busy, run] = useAction()
+  return (
+    <Button
+      busy={busy}
+      onClick={() => {
+        void run(
+          () => calledCitizen(incident.id, talk.readUpTo),
+          'Noted in the history. It stays closed.',
+        )
+      }}
+    >
+      <PhoneCall size={18} aria-hidden="true" /> We called. It stays closed
+    </Button>
+  )
+}
+
 function ReadIt({ incident, talk }: Pick<Facing, 'incident' | 'talk'>) {
   const [busy, run] = useAction()
   return (
@@ -191,8 +230,6 @@ function ReadIt({ incident, talk }: Pick<Facing, 'incident' | 'talk'>) {
   )
 }
 
-const CAN_OPEN_AGAIN = ['resolved', 'closed']
-
 /** Why it stands out, or null while nobody waits for us. */
 function whatIsNew({ citizen }: Incident, isNew: boolean): string | null {
   if (isNew && citizen?.isNotSolved) return 'The citizen says it is not solved'
@@ -203,9 +240,6 @@ function whatIsNew({ citizen }: Incident, isNew: boolean): string | null {
 const writeLabel = (isNews: boolean, asksAgain: boolean) =>
   asksAgain ? 'Write why it stays closed' : isNews ? 'No answer? Write back' : 'Write to them'
 
-const saysNotSolved = ({ citizen, status }: Incident) =>
-  citizen?.isNotSolved === true && CAN_OPEN_AGAIN.includes(status)
-
 function Answers({ incident, talk, news, onCorrect, onWrite }: Facing & { onWrite: () => void }) {
   const isNew = talk.unread.length > 0
   const asksAgain = saysNotSolved(incident)
@@ -213,6 +247,7 @@ function Answers({ incident, talk, news, onCorrect, onWrite }: Facing & { onWrit
     <div className="flex flex-wrap gap-2">
       {asksAgain && <OpenAgain incident={incident} talk={talk} />}
       {isNew && <Reporter incidentId={incident.id} isNext={!asksAgain} />}
+      {asksAgain && <Called incident={incident} talk={talk} />}
       <Button onClick={onWrite}>
         <MessageSquareText size={18} aria-hidden="true" />
         {writeLabel(news !== null, asksAgain)}

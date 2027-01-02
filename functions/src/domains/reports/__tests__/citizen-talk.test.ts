@@ -69,6 +69,15 @@ describe('the office and the person who reported', () => {
     expect(await talk()).toHaveLength(2)
   })
 
+  it('stop waiting after a call too, and the history says who called', async () => {
+    await citizen('The water is rising')
+    await office('called')
+    expect(await report()).not.toHaveProperty('citizen')
+    expect(await talk()).toHaveLength(1)
+    const events = (await db.collection('report_events').get()).docs.map((one) => one.data())
+    expect(events).toMatchObject([{ eventType: 'citizen_called', reportId: 'r1', actor: daet.uid }])
+  })
+
   it('tell the citizen what was written, but not who wrote it or if a phone rang', async () => {
     sendFcmToCitizen.mockResolvedValue({ warnings: ['fcm_no_token'] })
     expect(await office({ words: 'A team is near.', needsAnswer: false })).toEqual({

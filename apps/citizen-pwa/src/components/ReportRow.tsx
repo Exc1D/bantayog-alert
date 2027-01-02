@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { ChevronRight, MessageCircleQuestion } from 'lucide-react'
 import { useLanguage } from '../hooks/useLanguage.js'
 import { waitingFor } from '../lib/report-talk.js'
+import { useSavedStories } from '../lib/story-store.js'
 import {
   getHazardTypePresentation,
   getOperationalStagePresentation,
@@ -14,6 +15,7 @@ const WAITS = { wrote: 'row.wrote', asks: 'row.asks', solved: 'row.solved' } as 
 /** One of the person's own reports and how far it has got. Opens its tracking page. */
 export function ReportRow({ report, detail }: { report: MyReport; detail: string }) {
   const { t } = useLanguage()
+  useSavedStories()
   const hazard = getHazardTypePresentation(report.reportType)
   const stage = getOperationalStagePresentation(buildTrackingTimeline(report).currentStage)
   const waits = waitingFor(report)

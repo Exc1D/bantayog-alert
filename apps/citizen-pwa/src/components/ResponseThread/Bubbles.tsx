@@ -63,7 +63,7 @@ export function Bubbles({ talk, officeSeenAt }: { talk: TalkMessage[]; officeSee
           }}
           className="min-h-11 w-full border-0 bg-transparent text-base font-bold text-brand-600"
         >
-          {t('talk.earlier', { count: hidden })}
+          {hidden === 1 ? t('talk.earlierOne') : t('talk.earlier', { count: hidden })}
         </button>
       ) : null}
       <ol

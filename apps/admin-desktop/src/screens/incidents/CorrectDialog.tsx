@@ -6,6 +6,7 @@ import { DANGER_OPTIONS, KIND_OPTIONS, toDanger, toKind } from '../../lib/kinds'
 import { alreadyOver } from '../../lib/over'
 import { Button, Dialog, DialogButtons, Select } from '../../ui/ui'
 import { useWindow } from '../../ui/useWindow'
+import { WhatTheyWrote } from './CitizenWords'
 import { countOf, HOW_MANY_MISSING, InDanger, isCount, type PeopleThere } from './InDanger'
 
 const knownOf = ({ lifeSafety: life }: Incident): PeopleThere => ({
@@ -41,6 +42,7 @@ export function CorrectDialog({ incident, onClose }: { incident: Incident; onClo
   const isSomeoneGoing = around(incident.id).teams.some(isWorking)
   return (
     <Dialog title="What is it really?" onClose={onClose}>
+      <WhatTheyWrote incident={incident} />
       <div className="space-y-4">
         <Select
           label="What happened?"

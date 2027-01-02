@@ -37,6 +37,8 @@ module.exports = {
       screens: {
         short: { raw: '(max-height: 700px)' },
         large: { raw: '(max-width: 19.5rem)' },
+        // Letters so large that two words do not fit side by side.
+        huge: { raw: '(max-width: 14rem)' },
         // The small phones most people here have.
         narrow: { raw: '(max-width: 379px)' },
       },

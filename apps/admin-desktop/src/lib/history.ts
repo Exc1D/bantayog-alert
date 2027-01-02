@@ -89,6 +89,7 @@ const LINES: Record<string, Words> = {
   near_answered: ({ team }) => `${team}, nearby, answered`,
   backup_requested: ({ team }) => `${team} asked for more help`,
   office_wrote: ({ who }) => `${who} wrote to the citizen`,
+  citizen_called: ({ who }) => `${who} called the citizen`,
   citizen_wrote: () => 'The citizen wrote',
   sos: ({ team }) => `${team} pressed SOS`,
   sos_seen: ({ who, team }) => `${who} opened the SOS of ${team}`,

@@ -17,6 +17,7 @@ import type { MyReport } from '../MapTab/types.js'
 import {
   AnswerCard,
   answersTo,
+  Call911,
   DangerCard,
   english,
   MissingWords,
@@ -48,6 +49,7 @@ function First({ report, story, question, isSending, onAnswer }: FirstProps): Re
   if (question) {
     return (
       <AnswerCard
+        key={question.id}
         question={wordsOf(question)}
         answers={answersTo(question)}
         isSending={isSending}
@@ -85,11 +87,12 @@ function Ending({ answer, asksMore }: { answer: TalkMessage; asksMore: boolean }
 function whatIsOpen(report: MyReport, { talk, officeSeenAt }: LiveStory) {
   const question = openQuestion(talk)
   const ending = solvedAnswer(talk, report)
-  // Said no, and not yet what is wrong.
-  const asksMore = ending?.isSolved === false && talk.at(-1) === ending
+  const isFull = unreadOf(talk, officeSeenAt).length >= MAX_UNREAD
+  // Said no, and not yet what is wrong. Never asked when they may not write the answer.
+  const asksMore = !isFull && ending?.isSolved === false && talk.at(-1) === ending
   return {
     ...{ question, ending, asksMore },
-    isFull: unreadOf(talk, officeSeenAt).length >= MAX_UNREAD,
+    isFull,
     isWanted: question?.kind === 'words' || asksMore,
   }
 }
@@ -111,7 +114,10 @@ export function Talk({ report, story }: { report: MyReport; story: LiveStory }) 
     return isSent
   }
   const box = isFull ? (
-    <p className="m-0 text-base font-bold leading-snug">{t('talk.tooMany')}</p>
+    <div className="grid gap-3">
+      <p className="m-0 text-base font-bold leading-snug">{t('talk.tooMany')}</p>
+      <Call911 />
+    </div>
   ) : (
     <WriteBox
       publicRef={report.publicRef}

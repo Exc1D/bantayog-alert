@@ -312,6 +312,10 @@ export const writeToCitizen = (
 export const readCitizen = (reportId: string, readUpTo: number) =>
   once((key) => callables.writeToCitizen({ reportId, readUpTo, say: null, ...key }))
 
+/** The same after a call, and the history says who made it. */
+export const calledCitizen = (reportId: string, readUpTo: number) =>
+  once((key) => callables.writeToCitizen({ reportId, readUpTo, say: 'called', ...key }))
+
 export const takeOffMap = (reportId: string) =>
   once((key) => callables.unpublishReport({ reportId, reason: 'sensitive_content', ...key }))
 
