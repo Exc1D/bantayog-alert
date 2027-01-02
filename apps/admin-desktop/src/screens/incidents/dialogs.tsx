@@ -598,10 +598,10 @@ function AskForm({
 export function CloseDialog({ incident, onClose }: Props) {
   const { around, teamsOn } = useLive()
   const names = useNames()
-  // They said so themselves. The office can still write something else.
-  const [note, setNote] = useState(() =>
-    helpNeeded(incident) === 'over' ? 'The people there say they need no help.' : '',
-  )
+  const [written, setNote] = useState<string | null>(null)
+  // They said so themselves, for as long as it is true. The office can write something else.
+  const theirs = helpNeeded(incident) === 'over' ? 'The people there say they need no help.' : ''
+  const note = written ?? theirs
   const { act, busy, isOver } = useWindow(onClose, alreadyOver(incident))
   const finished = incident.status === 'resolved'
   const working = teamsOn(incident.id).filter(isWorking)

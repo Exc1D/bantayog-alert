@@ -1,4 +1,4 @@
-import { isTapped, type TalkMessage } from '@bantayog/shared-validators'
+import { dangerIn, isTapped, questionOf, type TalkMessage } from '@bantayog/shared-validators'
 import { useTalk } from '../../data/useTalk'
 import type { Incident } from '../../lib/incidents'
 import { count } from '../../lib/words'
@@ -13,9 +13,25 @@ interface OfOne {
   atMost?: number | undefined
 }
 
+/** "No" alone reads as "no help needed", also when the question was "Are you safe?". */
+export const askedBefore = (messages: TalkMessage[], message: TalkMessage) =>
+  isTapped(message) || message.answers !== undefined ? questionOf(messages, message) : undefined
+
+function Said({ message, messages }: { message: TalkMessage; messages: TalkMessage[] }) {
+  const question = askedBefore(messages, message)
+  if (!question) return `“${message.words}”`
+  const danger = dangerIn(messages, message)
+  return (
+    <>
+      {danger && <strong className="text-alarm">{danger}. </strong>}
+      {question.words} <strong>{message.words}</strong>
+    </>
+  )
+}
+
 /** "Hurry, please" must never hide "my child fell in the water": what is left out is counted. */
 function UnreadOf({ id, townId, atMost = Infinity }: OfOne) {
-  const unread = useTalk({ id, townId })?.unread ?? []
+  const { messages = [], unread = [] } = useTalk({ id, townId }) ?? {}
   const shown = unread.slice(-atMost)
   const before = unread.length - shown.length
   return (
@@ -30,7 +46,7 @@ function UnreadOf({ id, townId, atMost = Infinity }: OfOne) {
           key={message.id}
           className={atMost === Infinity ? 'block break-words' : 'line-clamp-2 break-words'}
         >
-          “{message.words}”
+          <Said message={message} messages={messages} />
         </span>
       ))}
     </>

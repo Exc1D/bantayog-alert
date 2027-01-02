@@ -893,6 +893,28 @@ describe('the citizen who reported', () => {
     expect(dialog.getByText('“Hello? Please hurry”')).toBeVisible()
   })
 
+  it('never shows a bare "No": it can mean that they are not safe', async () => {
+    const at = Date.now() - 3 * MINUTE
+    const citizen = { since: Date.now() - MINUTE, from: ['i1'] }
+    data.live = live(TOWN, { incidents: [incident({ citizen })] })
+    const ask = { ...{ from: 'office', kind: 'yes_no', at }, words: 'Are you safe where you are?' }
+    knows({
+      talk: [
+        { ...ask, id: 'q1', ready: 'safe' },
+        { ...ask, id: 'q2', ready: 'needed', toAll: true, at: at + 1000, words: 'Help there?' },
+        wrote('No', { answers: 'q1' }),
+      ],
+    })
+    open('/incidents/i1')
+    const talk = within(await screen.findByRole('region', { name: 'Messages with the citizen' }))
+    const said = 'They say that they are not safe'
+    expect(talk.getByText('No').closest('li')).toHaveTextContent(
+      `${said}.Are you safe where you are?No`,
+    )
+    expect(screen.getAllByText(new RegExp(said))).not.toHaveLength(1)
+    expect(screen.queryByText('“No”')).toBeNull()
+  })
+
   it('is on the bar of every page, also when something older is worse', async () => {
     const citizen = { since: Date.now() - MINUTE, from: ['i1'] }
     const older = { status: 'verified', severity: 'high', changedAt: Date.now() - 60 * MINUTE }

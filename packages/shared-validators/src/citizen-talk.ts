@@ -197,14 +197,22 @@ export function unreadOf(talk: TalkMessage[], officeSeenAt = 0): TalkMessage[] {
 }
 
 const isCitizen = ({ from }: TalkMessage) => from === 'citizen'
-const isDanger = (asked: TalkMessage | undefined, { words }: TalkMessage) =>
-  (asked?.ready === 'safe' && words === 'No') || (asked?.ready === 'hurt' && words === 'Yes')
+/** One tap that cannot wait. */
+const DANGER: Partial<Record<ReadyTalk, { tap: string; en: string }>> = {
+  safe: { tap: 'No', en: 'They say that they are not safe' },
+  hurt: { tap: 'Yes', en: 'They say that somebody is hurt' },
+}
+
+/** What a tap on a question means, when it is danger. */
+export function dangerIn(talk: TalkMessage[], message: TalkMessage): string | undefined {
+  const ready = questionOf(talk, message)?.ready
+  const danger = ready && DANGER[ready]
+  return danger?.tap === message.words ? danger.en : undefined
+}
 
 /** They said that they are not safe, or that somebody is hurt, and the office has not answered. */
 export function saidDanger(talk: TalkMessage[]): boolean {
   const own = between(talk)
   const wroteAt = own.filter((one) => !isCitizen(one)).pop()?.at ?? 0
-  return own.some(
-    (one) => isCitizen(one) && one.at > wroteAt && isDanger(questionOf(own, one), one),
-  )
+  return own.some((one) => isCitizen(one) && one.at > wroteAt && dangerIn(own, one) !== undefined)
 }

@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 import {
   CITIZEN_ASKS,
+  dangerIn,
   MAX_TALK_WORDS,
   openQuestion,
   type CitizenAsk,
@@ -24,6 +25,7 @@ import type { IdempotencyKey, Say } from '../../services/callables'
 import { ago } from '../../lib/words'
 import { useAction, useNotices } from '../../ui/Notices'
 import { Button, TextArea, TickRow } from '../../ui/ui'
+import { askedBefore } from './CitizenWords'
 import { Reporter } from './Reporter'
 
 interface Done {
@@ -32,8 +34,11 @@ interface Done {
 
 const ASKS = Object.entries(CITIZEN_ASKS) as [CitizenAsk, { en: string }][]
 
-function Words({ message, state }: { message: TalkMessage; state?: string | undefined }) {
+function Words({ message, messages }: { message: TalkMessage; messages: TalkMessage[] }) {
   const now = useNow(60_000)
+  const state = stateOf(message, messages)
+  const question = askedBefore(messages, message)
+  const danger = dangerIn(messages, message)
   const isOurs = message.from === 'office'
   const who = isOurs ? (message.office ?? 'We') : 'The citizen'
   return (
@@ -42,7 +47,13 @@ function Words({ message, state }: { message: TalkMessage; state?: string | unde
         {who} wrote {message.toAll && 'to everyone who waits, '}
         {ago(message.at, now)}
       </p>
-      <p className="whitespace-pre-wrap break-words text-[16px]">{message.words}</p>
+      {danger && <p className="font-semibold text-alarm">{danger}.</p>}
+      {question && <p className="break-words text-soft">{question.words}</p>}
+      <p
+        className={`whitespace-pre-wrap break-words text-[16px] ${question ? 'font-semibold' : ''}`}
+      >
+        {message.words}
+      </p>
       {state && <p className="text-[14px] font-semibold text-warn">{state}</p>}
     </li>
   )
@@ -295,7 +306,7 @@ function Conversation(facing: Facing) {
       {messages.length > 0 && (
         <ol aria-live="polite" className="max-h-80 space-y-2 overflow-y-auto">
           {messages.map((message) => (
-            <Words key={message.id} message={message} state={stateOf(message, messages)} />
+            <Words key={message.id} message={message} messages={messages} />
           ))}
         </ol>
       )}
