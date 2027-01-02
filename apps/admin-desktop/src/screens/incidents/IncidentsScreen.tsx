@@ -22,7 +22,7 @@ import {
 import { GROUPS, isSos, troubleKey } from '../../lib/troubles'
 import { TOWNS } from '../../lib/scope'
 import { saveFile, toSpreadsheet } from '../../lib/spreadsheet'
-import { ago, count, doneStatus, headline, teamNow } from '../../lib/words'
+import { ago, clock, count, doneStatus, headline, teamNow } from '../../lib/words'
 import { MapGuard } from '../../providers/ErrorBoundary'
 import { Button, Select } from '../../ui/ui'
 import { useWide } from '../../ui/useWide'
@@ -35,6 +35,7 @@ import { CitizenWords } from './CitizenWords'
 import { Detail } from './Detail'
 import { ListLayout } from './ListLayout'
 import { Alike, QueueGroup, QueueItem } from './Queue'
+import { LeaveNote, NotesForMe } from './ShiftNotes'
 
 const SHOWN_TEAMS = 2
 const SHOWN_DONE = 50
@@ -186,7 +187,7 @@ function DoneList({ townId, selectedId }: { townId: string | undefined; selected
     () =>
       items
         .filter((incident) => DONE_STATUSES.includes(incident.status))
-        .sort((a, b) => b.reportedAt - a.reportedAt)
+        .sort((a, b) => b.changedAt - a.changedAt)
         .slice(0, SHOWN_DONE),
     [items],
   )
@@ -209,7 +210,7 @@ function DoneList({ townId, selectedId }: { townId: string | undefined; selected
       <Button className="mb-4 w-full" onClick={save}>
         <Download size={18} aria-hidden="true" /> Save open and finished as a spreadsheet
       </Button>
-      <QueueGroup title="Finished" hint="Newest first." count={newest.length}>
+      <QueueGroup title="Finished" hint="The last one finished is first." count={newest.length}>
         {newest.map((incident) => (
           <QueueItem
             key={incident.id}
@@ -217,7 +218,7 @@ function DoneList({ townId, selectedId }: { townId: string | undefined; selected
             row={{
               ...incident,
               when: ago(incident.reportedAt, now),
-              note: doneStatus(incident.status),
+              note: `${doneStatus(incident.status)}, ${clock(incident.changedAt)}`,
             }}
           />
         ))}
@@ -366,7 +367,9 @@ function StaffIncidents() {
               >
                 <PhoneIncoming size={18} aria-hidden="true" /> Write down a call
               </Button>
+              <NotesForMe />
               <Lists {...shown} />
+              <LeaveNote />
             </>
           )
         }

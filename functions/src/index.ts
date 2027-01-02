@@ -61,6 +61,7 @@ export { correctIncident } from './domains/reports/correct-incident.js'
 export { updateTeam } from './domains/dispatches/update-team.js'
 export { incidentHistory } from './domains/reports/incident-history.js'
 export { officeSeen } from './domains/ops/office-seen.js'
+export { shiftNote } from './domains/ops/shift-notes.js'
 
 export { subscribeToAlerts } from './domains/alerts/subscribe-to-alerts.js'
 export { unsubscribeFromAlerts } from './domains/alerts/unsubscribe-to-alerts.js'

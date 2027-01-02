@@ -35,6 +35,7 @@ import { DetailHead, DetailPane, InlineMap, RiskBanner } from './Detail'
 import { History } from './History'
 import { PlaceDoubt } from './PlaceDoubt'
 import { QueueGroup, QueueItem } from './Queue'
+import { LeaveNote, NotesForMe } from './ShiftNotes'
 import { Teams } from './Teams'
 import { HearTeam, TellTeam } from './TellTeam'
 import { SendButton } from './SendButton'
@@ -391,7 +392,15 @@ export function AgencyCases() {
 
   return (
     <ListLayout
-      list={(desktop || !id) && <CaseList cases={cases} selectedId={id} />}
+      list={
+        (desktop || !id) && (
+          <>
+            <NotesForMe />
+            <CaseList cases={cases} selectedId={id} />
+            <LeaveNote />
+          </>
+        )
+      }
       map={
         ((desktop && !id) || wide) && (
           <MapGuard>

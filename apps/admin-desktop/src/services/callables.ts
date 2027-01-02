@@ -9,6 +9,7 @@ import type {
   ReadyAsk,
   RollCallKind,
   RollCallWho,
+  ShiftNote,
   StopReason,
 } from '@bantayog/shared-validators'
 import type { ReportStatus, DispatchStatus } from '@bantayog/shared-types'
@@ -301,7 +302,13 @@ export const callables = {
     'setErasureLegalHold',
   ),
   incidentHistory: callable<{ reportId: string }, { lines: HistoryLine[] }>('incidentHistory'),
-  officeSeen: callable<Record<string, never>, OfficesSeen>('officeSeen'),
+  officeSeen: callable<Record<string, never>, OfficesSeen & { notes?: ShiftNote[] }>('officeSeen'),
+  shiftNote: callable<
+    ({ kind: 'leave'; words: string } | { kind: 'got_it'; noteId: string }) & {
+      idempotencyKey: IdempotencyKey
+    },
+    { notes: ShiftNote[] }
+  >('shiftNote'),
   cancelDispatch: callable<
     { dispatchId: string; reason: CancelDispatchReason; idempotencyKey: IdempotencyKey },
     { dispatchId: string; status: DispatchStatus }

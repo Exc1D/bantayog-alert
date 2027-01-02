@@ -1,0 +1,130 @@
+import { useState } from 'react'
+import { NotebookPen } from 'lucide-react'
+import { MAX_SHIFT_NOTE, type ShiftNote } from '@bantayog/shared-validators'
+import { gotShiftNote, leaveShiftNote } from '../../data/actions'
+import { useLive } from '../../data/LiveData'
+import { clock } from '../../lib/words'
+import { useAction } from '../../ui/Notices'
+import { Button, Dialog, DialogButtons, TextArea } from '../../ui/ui'
+
+/** "Read by Ben Cruz", without the one who wrote it. */
+function readWords({ readBy, byUid }: ShiftNote): string {
+  const others = readBy.filter(({ uid }) => uid !== byUid).map(({ name }) => name)
+  return others.length > 0 ? `Read by ${others.join(', ')}` : 'Nobody else has read it yet'
+}
+
+function Words({ note }: { note: ShiftNote }) {
+  return <p className="whitespace-pre-wrap break-words text-[15px]">{note.words}</p>
+}
+
+/**
+ * What the last shift left, above the incidents until this person has read it. Whoever
+ * wrote it sees it too: in some offices everybody uses one account.
+ */
+export function NotesForMe() {
+  const { scope, notes, setNotes } = useLive()
+  const [busy, run] = useAction()
+  const unread = notes.filter(({ readBy }) => !readBy.some(({ uid }) => uid === scope.uid))
+  if (unread.length === 0) return null
+  return (
+    <ul aria-label="From the last shift" className="mb-4 space-y-2">
+      {unread.map((note) => (
+        <li key={note.id} className="rounded-xl border border-info bg-panel p-3">
+          <p className="mb-1 flex items-center gap-2 text-[14px] text-soft">
+            <NotebookPen size={16} className="shrink-0 text-info" aria-hidden="true" />
+            <span>
+              {note.byUid === scope.uid ? 'You left a note' : `${note.by} left a note`},{' '}
+              {clock(note.at)}
+            </span>
+          </p>
+          <Words note={note} />
+          {note.byUid === scope.uid && (
+            <p className="mt-1 text-[13px] text-quiet">{readWords(note)}</p>
+          )}
+          <Button
+            className="mt-2"
+            busy={busy}
+            onClick={() => {
+              void run(async () => {
+                setNotes((await gotShiftNote(note.id)).notes)
+              })
+            }}
+          >
+            Got it
+          </Button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function NoteDialog({ onClose }: { onClose: () => void }) {
+  const { notes, setNotes } = useLive()
+  const [words, setWords] = useState('')
+  const [busy, run] = useAction()
+  const leave = async () => {
+    const isLeft = await run(async () => {
+      setNotes((await leaveShiftNote(words)).notes)
+    }, 'Your note waits for the next shift.')
+    if (isLeft) onClose()
+  }
+  return (
+    <Dialog title="A note for the next shift" isKept={words.trim() !== ''} onClose={onClose}>
+      <TextArea
+        label="What must they know that is not in the app?"
+        hint="They see every incident by themselves. Do not write names or numbers of citizens here."
+        placeholder="The rescue boat is broken until noon. Use the one of the coast guard."
+        maxLength={MAX_SHIFT_NOTE}
+        value={words}
+        onChange={(e) => {
+          setWords(e.target.value)
+        }}
+      />
+      {notes.length > 0 && (
+        <section aria-label="Notes of the last 7 days" className="mt-4">
+          <h3 className="mb-2 text-[14px] font-semibold text-soft">Notes of the last 7 days</h3>
+          <ul className="space-y-3">
+            {notes.map((note) => (
+              <li key={note.id} className="border-l-2 border-line pl-3">
+                <p className="text-[13px] text-quiet">
+                  {note.by}, {clock(note.at)}. {readWords(note)}.
+                </p>
+                <Words note={note} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <DialogButtons>
+        <Button onClick={onClose}>Close</Button>
+        <Button look="act" busy={busy} disabled={words.trim() === ''} onClick={() => void leave()}>
+          Leave the note
+        </Button>
+      </DialogButtons>
+    </Dialog>
+  )
+}
+
+export function LeaveNote() {
+  const [isOpen, setIsOpen] = useState(false)
+  return (
+    <>
+      <Button
+        look="bare"
+        className="w-full"
+        onClick={() => {
+          setIsOpen(true)
+        }}
+      >
+        <NotebookPen size={18} aria-hidden="true" /> Note for the next shift
+      </Button>
+      {isOpen && (
+        <NoteDialog
+          onClose={() => {
+            setIsOpen(false)
+          }}
+        />
+      )}
+    </>
+  )
+}
