@@ -1,10 +1,10 @@
 import { useState } from 'react'
+import { warningName } from '@bantayog/shared-validators'
 import { Megaphone } from 'lucide-react'
 import { changeWarning } from '../../data/actions'
 import { useNow } from '../../data/useNow'
 import { REQUIRES_EFFECTIVE_PERIOD, timeInField, toTimeField } from '../../lib/declare-alert-form'
 import { townsLine, type Warning } from '../../lib/warnings'
-import { typeName } from '../../lib/words'
 import { Button, Dialog, DialogButtons, Field, TextArea, TickRow } from '../../ui/ui'
 import { useWindow } from '../../ui/useWindow'
 import { BarangayPicker, Preview } from '../WarnDialog'
@@ -273,7 +273,7 @@ export function ChangeWarning({ warning, onClose }: { warning: Warning; onClose:
     )
   }
   return (
-    <Dialog title={`Change: ${typeName(warning.hazard)}`} onClose={onClose}>
+    <Dialog title={`Change: ${warningName(warning.hazard, 'en')}`} onClose={onClose}>
       <div className="space-y-4">
         <p className="text-soft">
           For {townsLine(warning.townIds)}. Another danger, or another town? Send a new warning.

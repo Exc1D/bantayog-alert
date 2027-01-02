@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { collection, or, query, where } from 'firebase/firestore'
 import { Megaphone } from 'lucide-react'
+import { warningName } from '@bantayog/shared-validators'
 import { db } from '../app/firebase'
 import { endWarning } from '../data/actions'
 import { useFlagged } from '../data/useCommunity'
@@ -88,7 +89,8 @@ function EndDialog({
       />
       {away && (
         <p className="mt-3 rounded-lg bg-warn/15 p-3" role="note">
-          <strong>Do not send people home yet.</strong> “{typeName(away.hazard)}” is still on in{' '}
+          <strong>Do not send people home yet.</strong> “{warningName(away.hazard, 'en')}” is still
+          on in{' '}
           {away.townIds
             .filter((id) => warning.townIds.includes(id))
             .map(townName)
