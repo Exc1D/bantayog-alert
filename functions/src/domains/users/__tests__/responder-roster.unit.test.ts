@@ -164,6 +164,7 @@ describe('suspendResponder Auth propagation', () => {
         ref: 'responders/responder-1',
         accountStatus: 'suspended',
         availabilityStatus: 'off_duty',
+        availabilityReason: 'Set by the office',
         changedAt: 1765000000000,
       },
     ])

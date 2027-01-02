@@ -5,6 +5,7 @@ import { ADMIN_ROLES, managesResponder } from '../dispatches/dispatch-scope.js'
 import { adminCallable, onceForAdmin, type AdminDeps } from '../shared/admin-callable.js'
 import { refuseOtherTowns } from './manage-account.js'
 import { openAccount, personFields, requireAgency } from './open-account.js'
+import { dutyByOffice } from './duty-by-office.js'
 
 const log = logDimension('createResponder')
 
@@ -45,7 +46,7 @@ export async function createResponderCore(
           municipalityId: municipalityId ?? null,
           specializations: deps.specializations ?? [],
           // Nobody is ready before they have the app. They say so themselves, or their office does.
-          availabilityStatus: 'off_duty',
+          ...dutyByOffice('off_duty'),
           isActive: true,
           createdAt: at,
           updatedAt: at,

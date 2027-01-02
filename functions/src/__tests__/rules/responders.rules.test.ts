@@ -1,7 +1,16 @@
 import { assertFails, assertSucceeds } from '@firebase/rules-unit-testing'
 import type { RulesTestEnvironment } from '@firebase/rules-unit-testing'
-import { arrayUnion, doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore'
+import {
+  arrayRemove,
+  arrayUnion,
+  doc,
+  getDoc,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+} from 'firebase/firestore'
 import { afterAll, beforeAll, describe, it } from 'vitest'
+import { dutyByOffice } from '../../domains/users/duty-by-office.js'
 import { authed, createTestEnvSafe } from '../helpers/rules-harness.js'
 import { seedActiveAccount, seedResponder, staffClaims, ts } from '../helpers/seed-factories.js'
 
@@ -81,6 +90,46 @@ describe('responders rules', () => {
       staffClaims({ role: 'responder', municipalityId: 'daet', agencyId: 'bfp' }),
     )
     await assertSucceeds(setDoc(doc(db, 'responders/resp-1'), phoneRegistration, { merge: true }))
+  })
+
+  // Whoever has just been added is off duty. Their phone has to ring all the same.
+  itif(!!env)(
+    'somebody the office set off duty can register their phone and sign out',
+    async () => {
+      if (!env) return
+      const offDuty = { ...savedByCreateResponder, ...dutyByOffice('off_duty') }
+      await seedResponder(env, 'resp-1', offDuty)
+      const db = authed(
+        env,
+        'resp-1',
+        staffClaims({ role: 'responder', municipalityId: 'daet', agencyId: 'bfp' }),
+      )
+      const me = doc(db, 'responders/resp-1')
+      await assertSucceeds(updateDoc(me, { ...phoneRegistration, updatedAt: Date.now() }))
+      await assertSucceeds(
+        updateDoc(me, { fcmTokens: arrayRemove('phone-token'), updatedAt: Date.now() }),
+      )
+    },
+  )
+
+  // Records from before the office wrote a reason. The app adds it with the first registration.
+  itif(!!env)('an off-duty record without a reason is mended by registering a phone', async () => {
+    if (!env) return
+    await seedResponder(env, 'resp-1', {
+      ...{ ...savedByCreateResponder, availabilityStatus: 'off_duty' },
+    })
+    const db = authed(
+      env,
+      'resp-1',
+      staffClaims({ role: 'responder', municipalityId: 'daet', agencyId: 'bfp' }),
+    )
+    const me = doc(db, 'responders/resp-1')
+    await assertFails(updateDoc(me, { ...phoneRegistration, updatedAt: Date.now() }))
+    await assertSucceeds(
+      updateDoc(me, {
+        ...{ ...phoneRegistration, updatedAt: Date.now(), availabilityReason: 'Off duty' },
+      }),
+    )
   })
 
   // The same write as saveDuty in the responder app. If the second one is refused,
