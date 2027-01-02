@@ -12,6 +12,7 @@ import {
   CITIZEN_ASKS,
   MAX_TALK_WORDS,
   MAX_UNREAD,
+  isCounted,
   READY_TALK,
   talkOf,
   unreadOf,
@@ -29,6 +30,7 @@ import { bantayogErrorToHttps } from '../shared/https-error.js'
 import { writeReportEvent } from './report-event.js'
 import { reportIdFor } from './report-secret.js'
 import { reportInTown } from './town-report.js'
+import { answered } from './asked-all.js'
 import { withoutWaiting, withWords } from './waiting.js'
 
 /**
@@ -80,7 +82,7 @@ function toOfficeMessage(
 }
 
 /** Where the office looks: a joined report is shown with the one it was joined into. */
-const shownWith = (reportId: string, report: DocumentData) =>
+export const shownWith = (reportId: string, report: DocumentData) =>
   typeof report.mergedInto === 'string' ? report.mergedInto : reportId
 
 /** Far more than anybody reads, and still small enough for one document. */
@@ -212,6 +214,8 @@ const citizenSchema = z
     words,
     /** Their answer to "Is the problem solved?" */
     isSolved: z.boolean().optional(),
+    /** The question they were looking at. The office may have asked another one meanwhile. */
+    answers: z.string().min(1).max(64).optional(),
   })
   .strict()
 
@@ -242,9 +246,25 @@ async function readTheirs(tx: Transaction, db: Firestore, reportId: string) {
   return { known, shownRef: at('reports', shownId), shown: shown ?? own }
 }
 
+/** What the incident shows from now on. */
+function newsFor(
+  shown: DocumentData,
+  said: { reportId: string; talk: TalkMessage[]; message: TalkMessage },
+): DocumentData {
+  const { reportId, talk, message } = said
+  const { at, isSolved } = message
+  // Eighty people were asked at once. Their one tap is counted, and nobody has to read it.
+  if (isCounted(talk, message)) return answered(shown, said)
+  // Good news waits for nobody, and ends the waiting.
+  const citizen = isSolved
+    ? withoutWaiting(reportId, shown)
+    : withWords(shown, { reportId, at, isSolved })
+  return { ...answered(shown, said), citizen }
+}
+
 export async function writeToOfficeCore(
   db: Firestore,
-  { publicRef, secret, id, words: said, isSolved, now }: CitizenWords & { now: number },
+  { publicRef, secret, id, words: said, isSolved, answers, now }: CitizenWords & { now: number },
 ): Promise<{ at: number }> {
   const reportId = await reportIdFor(db, { publicRef, secret })
   return db.runTransaction(async (tx) => {
@@ -260,15 +280,13 @@ export async function writeToOfficeCore(
     const message: TalkMessage = {
       ...{ id, from: 'citizen', words: said, at, kind: 'words' },
       ...(isSolved !== undefined && { isSolved }),
+      ...(answers !== undefined && { answers }),
     }
     tx.update(db.collection('report_private').doc(reportId), {
       talk: withMessage(known, message),
     })
-    // Good news waits for nobody, and ends the waiting.
-    const citizen = isSolved
-      ? withoutWaiting(reportId, shown)
-      : withWords(shown, { reportId, at, isSolved })
-    tx.update(shownRef, { citizen })
+    const news = newsFor(shown, { reportId, talk, message })
+    if (Object.keys(news).length > 0) tx.update(shownRef, news)
     return { at }
   })
 }

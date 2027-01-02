@@ -248,9 +248,34 @@ describe('the office and the person who reported', () => {
     })
     expect(screen.getByText('Oo')).toBeVisible()
     expect(written()).toEqual([
-      expect.objectContaining({ publicRef: 'ABC123DE', secret: 's3cret', words: 'Yes' }),
+      expect.objectContaining({
+        publicRef: 'ABC123DE',
+        secret: 's3cret',
+        words: 'Yes',
+        answers: 'q1',
+      }),
     ])
     setLanguage('en')
+  })
+
+  it('never sends "No" to one question again as the answer to another', async () => {
+    mockReports.current = [heard]
+    mockTalk.current = { talk: [office({ ready: 'safe' })], officeSeenAt: 0 }
+    mockWrite.mockRejectedValueOnce(new Error('offline'))
+    const view = renderThread()
+    tap('No')
+    await waitFor(() => {
+      expect(written()).toHaveLength(1)
+    })
+    view.unmount()
+    const newer = office({ id: 'q2', ready: 'needed', toAll: true, at: flood.submittedAt + 3000 })
+    mockTalk.current = { talk: [office({ ready: 'safe' }), newer], officeSeenAt: 0 }
+    renderThread()
+    tap('No')
+    await waitFor(() => {
+      expect(written().map(({ answers }) => answers)).toEqual(['q1', 'q2'])
+    })
+    expect(new Set(written().map(({ id }) => id)).size).toBe(2)
   })
 
   it('keeps the words when they were not sent, and sends them once', async () => {
@@ -303,6 +328,17 @@ describe('the office and the person who reported', () => {
     tap('Try again')
     expect(mockRetry).toHaveBeenCalled()
     expect(localStorage.getItem('bantayog_responder_notice_seen')).toBeNull()
+  })
+
+  it('never leaves a counted answer waiting to be read', () => {
+    mockReports.current = [{ ...heard, officeWroteAt: heard.submittedAt + 2000 }]
+    const asked = office({ ready: 'needed', toAll: true })
+    const answer = { id: 'no', from: 'citizen', words: 'No', kind: 'words', answers: asked.id }
+    const no = { ...answer, at: asked.at + 1 }
+    mockTalk.current = { talk: [asked, no as TalkMessage], officeSeenAt: 0 }
+    renderThread()
+    expect(screen.getByText('The office has your answer')).toBeVisible()
+    expect(screen.queryByText('Sent. Not read yet.')).toBeNull()
   })
 
   it('shows 911 to somebody who is not safe, and moves the keyboard to the story', async () => {

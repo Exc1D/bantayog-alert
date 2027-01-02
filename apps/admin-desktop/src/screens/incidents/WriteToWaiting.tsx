@@ -58,6 +58,12 @@ function ChooseWords({ say, onChange }: { say: SayToAll; onChange: (say: SayToAl
           </label>
         ))}
       </fieldset>
+      {chosen === 'needed' && (
+        <p className="font-semibold">
+          They answer with one press. Above the list you see who still needs help, who needs no
+          help, and who did not answer.
+        </p>
+      )}
       <TextArea
         label="Or write it yourself, in the words they use"
         rows={2}

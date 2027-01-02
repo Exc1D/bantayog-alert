@@ -579,6 +579,78 @@ describe('everybody who waits', () => {
     expect(await button('Send to 0 people')).toBeDisabled()
   })
 
+  const said = (is: string) => ({
+    askedAll: {
+      ...{ yes: 0, no: 0, unknown: 0, wrote: 0, waiting: 0, called: 0, [is]: 1 },
+      askedAt: Date.now() - 5 * 60_000,
+      ...(is !== 'waiting' && { answeredAt: Date.now() - 5 * 60_000 }),
+    },
+  })
+
+  it('is asked who still needs help, and one press shows only who does, or who is silent', async () => {
+    const [first, second, third] = three
+    const answered = [
+      { ...first, status: 'verified', ...said('no') },
+      { ...second, ...said('yes') },
+      { ...third, ...said('waiting') },
+    ] as typeof three
+    data.live = live(TOWN, { incidents: answered })
+    call.mockResolvedValue(counted)
+    const { user } = open('/incidents')
+    await user.click(await button('Need no help: 1'))
+    expect(screen.getByText('They say no help is needed, 5 min ago')).toBeVisible()
+    expect(screen.getByText('Showing 1 of 3 incidents.')).toBeVisible()
+    await user.click(await button('Still need help: 1'))
+    expect(screen.getByText('They still need help, 5 min ago')).toBeVisible()
+    await user.click(await button('No clear answer: 1'))
+    expect(screen.getByText('No answer yet, asked 5 min ago')).toBeVisible()
+    await user.click(await button('Show all'))
+    expect(screen.queryByText(/^Showing/)).toBeNull()
+
+    await user.click(await button('Write to all waiting'))
+    await user.click(screen.getByLabelText('Do you still need help there?'))
+    expect(screen.getByText(/They answer with one press/)).toBeVisible()
+    await user.click(await button('Send to 4 people'))
+    expect(sent('writeToWaiting').at(-1)).toMatchObject({ say: { ready: 'needed' } })
+  })
+
+  it('has no quick way to close an incident where people were hurt', async () => {
+    const lifeSafety = { trapped: false, injured: true }
+    const hurt = incident({ status: 'verified', lifeSafety, ...said('no') })
+    data.live = live(TOWN, { incidents: [hurt] })
+    open('/incidents/i1')
+    expect(await screen.findAllByText(/But people were hurt, so call them/)).not.toHaveLength(0)
+    expect(screen.queryByRole('button', { name: 'Close it' })).toBeNull()
+  })
+
+  it('can be closed from its page when they say that it is over', async () => {
+    const over = said('no')
+    data.live = live(TOWN, { incidents: [incident({ status: 'verified', ...over })] })
+    const { user } = open('/incidents/i1')
+    await user.click(await button('Close it'))
+    expect(await screen.findByRole('dialog')).toBeVisible()
+  })
+
+  it('is confirmed and closed in one go when nobody had checked it yet', async () => {
+    const over = said('no')
+    data.live = live(TOWN, { incidents: [incident({ status: 'new', ...over })] })
+    call.mockResolvedValue({ status: 'verified' })
+    const { user } = open('/incidents/i1')
+    await user.click(await button('It was real. Close it'))
+    const asks = within(await screen.findByRole('dialog'))
+    expect(asks.getByText('This also says that the report was real.')).toBeVisible()
+    await user.click(asks.getByRole('button', { name: 'Close incident' }))
+    await waitFor(() => {
+      expect(sent('closeReport')).toEqual([
+        expect.objectContaining({
+          reportId: 'i1',
+          closureSummary: 'The people there say they need no help.',
+        }),
+      ])
+    })
+    expect(sent('verifyReport')).toHaveLength(1)
+  })
+
   it('is no button while there are only a few, or somebody is on the way', async () => {
     data.live = live(TOWN, { incidents: three, teams: [team({ incidentId: 'i1' })] })
     open('/incidents')
@@ -821,6 +893,41 @@ describe('the citizen who reported', () => {
     expect(dialog.getByText('“Hello? Please hurry”')).toBeVisible()
   })
 
+  const notSafe = () => {
+    const at = Date.now() - 3 * MINUTE
+    const citizen = { since: Date.now() - MINUTE, from: ['i1'] }
+    data.live = live(TOWN, { incidents: [incident({ citizen })] })
+    const ask = { ...{ from: 'office', kind: 'yes_no', at }, words: 'Are you safe where you are?' }
+    knows({
+      talk: [
+        { ...ask, id: 'q1', ready: 'safe' },
+        { ...ask, id: 'q2', ready: 'needed', toAll: true, at: at + 1000, words: 'Help there?' },
+        wrote('No', { answers: 'q1' }),
+        wrote('Please', { at: Date.now() - 1000 }),
+      ],
+    })
+  }
+
+  it('never shows a bare "No": it can mean that they are not safe', async () => {
+    notSafe()
+    open('/incidents/i1')
+    const talk = within(await screen.findByRole('region', { name: 'Messages with the citizen' }))
+    const said = 'They say that they are not safe'
+    expect(talk.getByText('No').closest('li')).toHaveTextContent(
+      `${said}.Are you safe where you are?No`,
+    )
+    expect(screen.getAllByText(new RegExp(said))).not.toHaveLength(1)
+    expect(screen.queryByText('“No”')).toBeNull()
+  })
+
+  it('says danger first on the bar, also when they wrote again after it', async () => {
+    notSafe()
+    open('/responders')
+    const link = await screen.findByRole('link', { name: 'Open' })
+    expect(link.parentElement).toHaveTextContent(
+      '1 more message with this:They say that they are not safe. Are you safe where you are? No',
+    )
+  })
   it('is on the bar of every page, also when something older is worse', async () => {
     const citizen = { since: Date.now() - MINUTE, from: ['i1'] }
     const older = { status: 'verified', severity: 'high', changedAt: Date.now() - 60 * MINUTE }

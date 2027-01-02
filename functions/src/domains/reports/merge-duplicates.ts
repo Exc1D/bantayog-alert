@@ -47,6 +47,7 @@ import {
   withJoined,
   type Known,
 } from './joined-reports.js'
+import { askedTogether } from './asked-all.js'
 import { writeReportEvent } from './report-event.js'
 import { reportedAt } from './report-time.js'
 import { waitingTogether } from './waiting.js'
@@ -293,6 +294,7 @@ export async function mergeDuplicatesCore(
           more: {
             ...buildPrimaryMergeReportUpdate(primaryReportId, reportRows),
             ...waitingTogether(known.map(({ report }) => report)),
+            ...askedTogether(known.map(({ report }, i) => ({ id: allIds[i] ?? '', data: report }))),
             updatedAt: Timestamp.now(),
           },
           moreOps: { ...placeEventId, updatedAt: Timestamp.now() },

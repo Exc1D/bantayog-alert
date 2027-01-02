@@ -13,7 +13,8 @@ import {
 import { ACTIVE_TEAM_STATUSES, coversTown } from '../dispatches/dispatch-scope.js'
 import { adminCallable, type AdminDeps } from '../shared/admin-callable.js'
 import { officeName } from '../shared/office-name.js'
-import { appRefOf, momentFor, noteSilence, ring, withMessage } from './citizen-talk.js'
+import { nowAsked } from './asked-all.js'
+import { appRefOf, momentFor, noteSilence, ring, shownWith, withMessage } from './citizen-talk.js'
 
 /**
  * One message to everybody whose report is open and has no team yet. Eighty people
@@ -109,22 +110,28 @@ interface Person {
 
 const typesOf = ({ reports }: Person) => [...new Set(reports.map(({ type }) => type))].sort()
 
-/** Everybody once, however often they reported. `called`: incidents that came by phone call. */
+/** A report that came by phone call, and the incident it is shown with. */
+interface Called {
+  id: string
+  shownId: string
+}
+
+/** Everybody once, however often they reported. */
 async function peopleOf(
   db: Firestore,
   reports: DocumentSnapshot[],
-): Promise<{ people: Person[]; called: string[] }> {
+): Promise<{ people: Person[]; called: Called[] }> {
   if (reports.length === 0) return { people: [], called: [] }
   const known = await db.getAll(...reports.map(({ id }) => db.collection('report_private').doc(id)))
   const people = new Map<string, Person>()
-  const called = new Set<string>()
+  const called: Called[] = []
   reports.forEach((report, i) => {
     const its = known[i]?.data()
     const ref = appRefOf(report.data() ?? {}, its)
     if (ref === undefined) {
       // A responder who reported it knows already. A caller does not.
       if (report.get('reporterRole') === 'citizen') {
-        called.add((report.get('mergedInto') as string | undefined) ?? report.id)
+        called.push({ id: report.id, shownId: shownWith(report.id, report.data() ?? {}) })
       }
       return
     }
@@ -134,7 +141,24 @@ async function peopleOf(
     person.reports.push({ id: report.id, ref, type: typeof type === 'string' ? type : 'other' })
     people.set(who, person)
   })
-  return { people: [...people.values()], called: [...called] }
+  return { people: [...people.values()], called }
+}
+
+/** Everybody answers it with one tap, and the incident shows who did. */
+const isCountedQuestion = ({ ready }: TalkMessage) => ready === 'needed'
+
+/** They cannot read the question, so the incident says that somebody has to call them. */
+async function noteCalled(db: Firestore, called: Called[], { id, at }: TalkMessage): Promise<void> {
+  const byIncident = new Map<string, DocumentData>()
+  for (const one of called) {
+    const asked = nowAsked(one.id, { question: id, at }, 'called')
+    byIncident.set(one.shownId, { ...byIncident.get(one.shownId), ...asked })
+  }
+  const batch = db.batch()
+  for (const [shownId, asked] of byIncident) {
+    batch.update(db.collection('reports').doc(shownId), asked)
+  }
+  await batch.commit()
 }
 
 /** False when it stands there already, from a try whose answer was lost. */
@@ -144,13 +168,19 @@ function putWords(
   { message, byUid }: { message: TalkMessage; byUid: string },
 ): Promise<boolean> {
   const privateRef = db.collection('report_private').doc(id)
+  const ownRef = db.collection('reports').doc(id)
   return db.runTransaction(async (tx) => {
-    const known: DocumentData | undefined = (await tx.get(privateRef)).data()
+    const [knownSnap, ownSnap] = await Promise.all([tx.get(privateRef), tx.get(ownRef)])
+    const known: DocumentData | undefined = knownSnap.data()
     if (talkOf(known?.talk).some((one) => one.id === message.id)) return false
     const at = momentFor(message.at, known)
     // Not `officeSeenAt`: nobody has read what they wrote.
     tx.update(privateRef, { talk: withMessage(known, { ...message, at, byUid }) })
     tx.update(db.collection('report_lookup').doc(ref), { talkAt: at, officeWroteAt: at })
+    if (isCountedQuestion(message)) {
+      const shownRef = db.collection('reports').doc(shownWith(id, ownSnap.data() ?? {}))
+      tx.update(shownRef, nowAsked(id, { question: message.id, at }))
+    }
     return true
   })
 }
@@ -175,10 +205,10 @@ async function tell(
 function toMessage(say: NonNullable<Deps['say']>, { idempotencyKey: id, actor, now }: Deps) {
   return {
     ...{ id, from: 'office' as const, at: now.toMillis(), office: officeName(actor.claims) },
-    ...{ kind: 'tell' as const, toAll: true as const },
+    toAll: true as const,
     ...('ready' in say
-      ? { ready: say.ready, words: WORDS_TO_ALL[say.ready].en }
-      : { words: say.words }),
+      ? { ready: say.ready, words: WORDS_TO_ALL[say.ready].en, kind: WORDS_TO_ALL[say.ready].kind }
+      : { words: say.words, kind: 'tell' as const }),
   }
 }
 
@@ -214,11 +244,13 @@ export async function writeToWaitingCore(db: Firestore, deps: Deps): Promise<Wri
   const people =
     say && 'ready' in say ? all.filter((one) => isRightFor(say.ready, typesOf(one))) : all
   const counted = {
-    ...{ people: people.length, groups: groupsByType(all), called },
+    ...{ people: people.length, groups: groupsByType(all) },
+    called: [...new Set(called.map(({ shownId }) => shownId))],
     ...{ silent: 0, missed: 0 },
   }
   if (say === null) return counted
   const words = { message: toMessage(say, deps), byUid: actor.uid }
+  if (isCountedQuestion(words.message)) await noteCalled(db, called, words.message)
   for (const some of groupsOf(people, AT_ONCE)) {
     const told = await Promise.allSettled(some.map((person) => tell(db, person, words)))
     for (const one of told) {

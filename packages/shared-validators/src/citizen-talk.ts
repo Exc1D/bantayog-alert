@@ -30,8 +30,19 @@ export const CITIZEN_ASKS = {
 
 export type CitizenAsk = keyof typeof CITIZEN_ASKS
 
+/** One tap on the phone of the citizen. It says nothing without the question. */
+const TAPPED: readonly string[] = ['Yes', 'No', "I don't know"]
+export const isTapped = ({ from, words }: Pick<TalkMessage, 'from' | 'words'>) =>
+  from === 'citizen' && TAPPED.includes(words)
+
 /** For everybody who still waits for a team. Nothing here promises that one is coming. */
 export const WORDS_TO_ALL = {
+  /** Not "Is it over?": the crash is over, and the man still bleeds. */
+  needed: {
+    kind: 'yes_no',
+    en: 'Do you still need help there?',
+    fil: 'Kailangan pa ba ng tulong diyan?',
+  },
   listed: {
     kind: 'tell',
     en: 'Many people need help right now. We have your report. Keep your phone near you.',
@@ -88,6 +99,8 @@ export interface TalkMessage {
   kind: TalkKind
   /** Then the phone has it in Filipino too. */
   ready?: ReadyTalk
+  /** The id of the question this answers. Another one may be newer when it gets here. */
+  answers?: string
   /** Their answer to "Is the problem solved?" */
   isSolved?: boolean
   /** Which office wrote it, like "Daet MDRRMO". */
@@ -107,16 +120,18 @@ const isWriter = (value: unknown): value is TalkMessage['from'] =>
 /** What a message may also carry. Anything that is not right is left out. */
 const extras = ({
   ready,
+  answers,
   isSolved,
   noRing,
   toAll,
   office,
 }: Record<string, unknown>): Pick<
   TalkMessage,
-  'ready' | 'isSolved' | 'noRing' | 'toAll' | 'office'
+  'ready' | 'answers' | 'isSolved' | 'noRing' | 'toAll' | 'office'
 > => ({
   ...(typeof office === 'string' && { office }),
   ...(isReady(ready) && { ready }),
+  ...(typeof answers === 'string' && { answers }),
   ...(typeof isSolved === 'boolean' && { isSolved }),
   ...(noRing === true && { noRing: true as const }),
   ...(toAll === true && { toAll: true as const }),
@@ -135,38 +150,69 @@ function toMessage(value: unknown): TalkMessage[] {
 export const talkOf = (value: unknown): TalkMessage[] =>
   Array.isArray(value) ? value.flatMap(toMessage).sort((a, b) => a.at - b.at) : []
 
-/** The question that still waits for the citizen, if there is one. */
-export function openQuestion(talk: TalkMessage[]): TalkMessage | undefined {
-  const last = talk.filter(({ kind, from }) => from === 'citizen' || kind !== 'tell').pop()
+const needsAnswer = ({ kind, from }: TalkMessage) => from === 'citizen' || kind !== 'tell'
+
+/** What this person answers with it. Without a name on it, the question right before it. */
+export function questionOf(talk: TalkMessage[], message: TalkMessage): TalkMessage | undefined {
+  const before = talk.filter(({ at }) => at < message.at)
+  if (message.answers !== undefined) {
+    return before.find(({ id, from }) => id === message.answers && from === 'office')
+  }
+  const last = before.filter(needsAnswer).pop()
   return last?.from === 'office' ? last : undefined
 }
 
+/**
+ * One tap on a question to everybody. It counts at once, so it never waits to be read. Only
+ * when it says itself which question it answers: "No" to "Are you safe?" can arrive later.
+ */
+export const isCounted = (talk: TalkMessage[], message: TalkMessage): boolean =>
+  isTapped(message) && message.answers !== undefined && questionOf(talk, message)?.toAll === true
+
 /** What was written to this one person. A message to everybody is no answer to them. */
-const between = (talk: TalkMessage[]) => talk.filter(({ toAll }) => toAll !== true)
+const between = (talk: TalkMessage[]): TalkMessage[] =>
+  talk.filter((message) => message.toAll !== true && !isCounted(talk, message))
+
+/** The question that still waits for the citizen, the newest first. */
+export function openQuestion(talk: TalkMessage[]): TalkMessage | undefined {
+  const asked = talk.filter((one) => one.from === 'office' && needsAnswer(one))
+  const isOpen = (question: TalkMessage) =>
+    !talk.some(
+      ({ from, at, answers = question.id }) =>
+        from === 'citizen' && at > question.at && answers === question.id,
+    )
+  // A question to everybody came on top of one to them, and that one is still open.
+  const newest = [
+    asked.filter(({ toAll }) => !toAll).pop(),
+    asked.filter(({ toAll }) => toAll).pop(),
+  ]
+  return newest.flatMap((one) => (one && isOpen(one) ? [one] : [])).sort((a, b) => b.at - a.at)[0]
+}
 
 /** What the office has not read: a word from the office means that it read what stood there. */
 export function unreadOf(talk: TalkMessage[], officeSeenAt = 0): TalkMessage[] {
-  const wroteAt =
-    between(talk)
-      .filter(({ from }) => from === 'office')
-      .pop()?.at ?? 0
-  return talk.filter(({ from, at }) => from === 'citizen' && at > Math.max(wroteAt, officeSeenAt))
+  const own = between(talk)
+  const wroteAt = own.filter(({ from }) => from === 'office').pop()?.at ?? 0
+  return own.filter(({ from, at }) => from === 'citizen' && at > Math.max(wroteAt, officeSeenAt))
 }
 
 const isCitizen = ({ from }: TalkMessage) => from === 'citizen'
-const isDanger = ({ ready }: TalkMessage, { words }: TalkMessage) =>
-  (ready === 'safe' && words === 'No') || (ready === 'hurt' && words === 'Yes')
+/** One tap that cannot wait. */
+const DANGER: Partial<Record<ReadyTalk, { tap: string; en: string }>> = {
+  safe: { tap: 'No', en: 'They say that they are not safe' },
+  hurt: { tap: 'Yes', en: 'They say that somebody is hurt' },
+}
+
+/** What a tap on a question means, when it is danger. */
+export function dangerIn(talk: TalkMessage[], message: TalkMessage): string | undefined {
+  const ready = questionOf(talk, message)?.ready
+  const danger = ready && DANGER[ready]
+  return danger?.tap === message.words ? danger.en : undefined
+}
 
 /** They said that they are not safe, or that somebody is hurt, and the office has not answered. */
-export function saidDanger(all: TalkMessage[]): boolean {
-  const talk = between(all)
-  const asked = talk.filter(({ from, kind }) => from === 'office' && kind !== 'tell').pop()
-  if (!asked) return false
-  const after = talk.slice(talk.indexOf(asked) + 1)
-  const answer = after.find(isCitizen)
-  return (
-    answer !== undefined &&
-    isDanger(asked, answer) &&
-    after.slice(after.indexOf(answer)).every(isCitizen)
-  )
+export function saidDanger(talk: TalkMessage[]): boolean {
+  const own = between(talk)
+  const wroteAt = own.filter((one) => !isCitizen(one)).pop()?.at ?? 0
+  return own.some((one) => isCitizen(one) && one.at > wroteAt && dangerIn(own, one) !== undefined)
 }

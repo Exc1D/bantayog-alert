@@ -35,6 +35,7 @@ import { AgencyCases } from './AgencyCases'
 import { CallDialog } from './CallDialog'
 import { CitizenWords } from './CitizenWords'
 import { Detail } from './Detail'
+import { HelpNeededLine, useHelpNeeded } from './HelpNeeded'
 import { ListLayout } from './ListLayout'
 import { Alike, QueueGroup, QueueItem } from './Queue'
 import { LeaveNote, NotesForMe } from './ShiftNotes'
@@ -92,8 +93,8 @@ function OpenList({ townId, selectedId }: { townId: string | undefined; selected
   const names = useNames()
   const progress = useProgress(now)
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set())
-  const shown = [...incidents, ...writtenAfter].filter(
-    (incident) => !townId || incident.townId === townId,
+  const { some: shown, buttons } = useHelpNeeded(
+    [...incidents, ...writtenAfter].filter((incident) => !townId || incident.townId === townId),
   )
   if (shown.length === 0) {
     return (
@@ -116,7 +117,7 @@ function OpenList({ townId, selectedId }: { townId: string | undefined; selected
         Number(isSos(b.look)) - Number(isSos(a.look)) ||
         byDanger(a.incident, b.incident, isUnheard),
     )
-  return GROUPS.map((group) => {
+  const groups = GROUPS.map((group) => {
     const rows = looked
       .filter((one) => one.look.group === group.id)
       .map(({ incident, look: { troubles, overdue } }) => ({
@@ -133,6 +134,7 @@ function OpenList({ townId, selectedId }: { townId: string | undefined; selected
           problem: alsoOver(incident, problem),
           unread: group.id === 'check' && !isSeen(incident.id),
           note: progress(incident),
+          says: incident.askedAll && <HelpNeededLine incident={incident} />,
           words: incident.citizen && <CitizenWords incident={incident} atMost={3} />,
           hasCamera: teamsOn(incident.id).some(hasCamera),
         }}
@@ -168,6 +170,12 @@ function OpenList({ townId, selectedId }: { townId: string | undefined; selected
       </QueueGroup>
     )
   })
+  return (
+    <>
+      {buttons}
+      {groups}
+    </>
+  )
 }
 
 function DoneList({ townId, selectedId }: { townId: string | undefined; selectedId?: string }) {

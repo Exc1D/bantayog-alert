@@ -5,7 +5,7 @@ import { useLanguage } from '../hooks/useLanguage.js'
 import { markSeen, officeWordsId, readSeen } from '../lib/notice-seen.js'
 import { getHazardTypePresentation } from '../utils/status-registry.js'
 import type { MessageKey } from '../utils/translations.js'
-import { openQuestion, saidDanger } from '@bantayog/shared-validators'
+import { isCounted, openQuestion, saidDanger, type TalkMessage } from '@bantayog/shared-validators'
 import { useReportHistory } from '../hooks/useReportHistory.js'
 import { useWriteToOffice } from '../hooks/useWriteToOffice.js'
 import { isWordMissing, lastOfOffice } from '../lib/report-talk.js'
@@ -59,9 +59,18 @@ function newsOf(reports: MyReport[], seen: string[]): News | undefined {
   return wrote.filter(isNew).sort(byTime)[0] ?? onTheWay.filter(isNew).sort(byTime)[0]
 }
 
+function AnswerSent({ talk }: { talk: TalkMessage[] }) {
+  const { t } = useLanguage()
+  const mine = talk.filter(({ from }) => from === 'citizen').pop()
+  return (
+    <p role="status" className="m-0 text-base font-bold leading-snug">
+      {t(mine && isCounted(talk, mine) ? 'talk.counted' : 'talk.sentNotRead')}
+    </p>
+  )
+}
+
 /** The words of the office themselves, answered with one tap on any tab. */
 function OfficeWords({ report }: { report: MyReport }) {
-  const { t } = useLanguage()
   const wordsOf = useWordsOf()
   const story = useReportHistory(report.publicRef, report.status, report.talkAt)
   const { isSending, problem, write } = useWriteToOffice(report.publicRef, story)
@@ -71,13 +80,7 @@ function OfficeWords({ report }: { report: MyReport }) {
   }
   if (saidDanger(story.talk)) return <DangerCard />
   const question = openQuestion(story.talk)
-  if (!question && message.kind !== 'tell') {
-    return (
-      <p role="status" className="m-0 text-base font-bold leading-snug">
-        {t('talk.sentNotRead')}
-      </p>
-    )
-  }
+  if (!question && message.kind !== 'tell') return <AnswerSent talk={story.talk} />
   const shown = question ?? message
   return (
     <div className="grid gap-3">
@@ -86,7 +89,9 @@ function OfficeWords({ report }: { report: MyReport }) {
         question={wordsOf(shown)}
         answers={answersTo(shown)}
         isSending={isSending}
-        onAnswer={(key) => void write({ words: english(key) })}
+        onAnswer={(key) =>
+          void write({ words: english(key), ...(question && { answers: question.id }) })
+        }
       />
       {problem ? <ErrorNote message={problem} /> : null}
     </div>

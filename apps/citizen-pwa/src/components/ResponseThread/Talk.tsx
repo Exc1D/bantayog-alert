@@ -144,7 +144,13 @@ export function Talk({ report, story }: { report: MyReport; story: LiveStory }) 
         <First
           {...{ report, story, question, isSending }}
           onAnswer={(key, isSolved) =>
-            void send({ words: english(key), ...(isSolved !== undefined && { isSolved }) }, 'card')
+            void send(
+              {
+                words: english(key),
+                ...(isSolved === undefined ? question && { answers: question.id } : { isSolved }),
+              },
+              'card',
+            )
           }
         />
       </div>

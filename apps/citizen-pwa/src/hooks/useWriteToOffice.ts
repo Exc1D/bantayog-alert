@@ -10,6 +10,8 @@ interface Said {
   words: string
   /** Their answer to "Is the problem solved?" */
   isSolved?: boolean
+  /** The question on the card. The office may ask another one before this gets there. */
+  answers?: string
 }
 
 interface ToServer extends Said {
@@ -28,11 +30,14 @@ export function useWriteToOffice(publicRef: string, { talk, add }: LiveStory) {
   const [isSending, setSending] = useState(false)
   const [problem, setProblem] = useState<MessageKey | null>(null)
   async function write(said: Said): Promise<boolean> {
-    // The same words keep their id, so trying again never writes them twice.
+    // The same words keep their id, so trying again never writes them twice. "No" to another
+    // question is something else.
     const tried = savedTry(publicRef)
-    const isAgain = tried?.words === said.words && !talk.some(({ id }) => id === tried.id)
+    const isSame = tried?.words === said.words && tried.answers === said.answers
+    const isAgain = isSame && !talk.some(({ id }) => id === tried.id)
     const id = isAgain ? tried.id : crypto.randomUUID()
-    saveTry(publicRef, { words: said.words, id })
+    const { words, answers } = said
+    saveTry(publicRef, { words, id, ...(answers !== undefined && { answers }) })
     setSending(true)
     setProblem(null)
     try {

@@ -4,6 +4,7 @@ import { BantayogError, BantayogErrorCode } from '@bantayog/shared-validators'
 import { adminCallable, onceForAdmin, type AdminDeps } from '../shared/admin-callable.js'
 import { isAboutPlace, pushNews, readCopies, writeCopies, writeKnown } from './incident-copies.js'
 import { joinedOf, photosOf, placeOf, withJoined, type Known } from './joined-reports.js'
+import { askedApart } from './asked-all.js'
 import { writeReportEvent } from './report-event.js'
 import { reportedAt } from './report-time.js'
 import { reportInTown } from './town-report.js'
@@ -52,10 +53,12 @@ export function separateReportCore(db: Firestore, deps: AdminDeps<z.infer<typeof
       ])
       const at = deps.now.toMillis()
       const waiting = waitingApart(reportId, keptSnap.data())
+      const asked = askedApart(reportId, keptSnap.data())
 
       tx.update(ref, {
         status: 'new',
         ...waiting.its,
+        ...asked.its,
         mergedInto: FieldValue.delete(),
         lastStatusAt: at,
         lastStatusBy: actor.uid,
@@ -86,6 +89,7 @@ export function separateReportCore(db: Firestore, deps: AdminDeps<z.infer<typeof
           firstReportedAt: Math.min(own, ...others.map(reportedAt)),
           ...photosWithout(report, kept, others),
           ...waiting.stays,
+          ...asked.stays,
         },
         moreOps: isPlaceBack ? { placeEventId: eventId } : {},
       })

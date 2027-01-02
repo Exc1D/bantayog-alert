@@ -1,6 +1,6 @@
 import { Fragment, useState } from 'react'
 import { Check, CheckCheck } from 'lucide-react'
-import type { TalkMessage } from '@bantayog/shared-validators'
+import { isCounted, type TalkMessage } from '@bantayog/shared-validators'
 import { useLanguage } from '../../hooks/useLanguage.js'
 import { useWordsOf } from './answers.js'
 
@@ -16,12 +16,12 @@ interface BubbleProps {
   /** "Daet MDRRMO". Older messages do not say it. */
   office?: string | undefined
   /** Only under the newest of their own. */
-  isRead?: boolean | undefined
+  sent?: 'read' | 'notRead' | 'counted' | undefined
 }
 
-function Bubble({ isMine, at, words, office, isRead }: BubbleProps) {
+function Bubble({ isMine, at, words, office, sent }: BubbleProps) {
   const { t } = useLanguage()
-  const Mark = isRead ? CheckCheck : Check
+  const Mark = sent === 'notRead' ? Check : CheckCheck
   return (
     <li
       className={`max-w-[88%] rounded-3xl px-4 py-3 ${
@@ -35,10 +35,10 @@ function Bubble({ isMine, at, words, office, isRead }: BubbleProps) {
         </time>
       </p>
       <p className="m-0 mt-0.5 whitespace-pre-wrap break-words text-base leading-snug">{words}</p>
-      {isRead === undefined ? null : (
+      {sent === undefined ? null : (
         <p className="m-0 mt-1 flex items-center gap-1 text-sm text-surface-700">
           <Mark aria-hidden="true" className="h-[1.2em] w-[1.2em] shrink-0 text-brand-600" />
-          {t(isRead ? 'talk.read' : 'talk.notRead')}
+          {t(`talk.${sent}`)}
         </p>
       )}
     </li>
@@ -53,6 +53,11 @@ export function Bubbles({ talk, officeSeenAt }: { talk: TalkMessage[]; officeSee
   const hidden = showsAll ? 0 : Math.max(0, talk.length - SHOWN)
   const shown = talk.slice(hidden)
   const lastMine = talk.filter(({ from }) => from === 'citizen').pop()
+  const sentAs = (message: TalkMessage) => {
+    if (message !== lastMine) return undefined
+    if (isCounted(talk, message)) return 'counted'
+    return message.at <= officeSeenAt ? 'read' : 'notRead'
+  }
   return (
     <>
       {hidden > 0 ? (
@@ -85,7 +90,7 @@ export function Bubbles({ talk, officeSeenAt }: { talk: TalkMessage[]; officeSee
               )}
               <Bubble
                 {...{ isMine, at: message.at, words: wordsOf(message), office: message.office }}
-                isRead={message === lastMine ? message.at <= officeSeenAt : undefined}
+                sent={sentAs(message)}
               />
             </Fragment>
           )

@@ -1,4 +1,4 @@
-import type { TalkMessage } from '@bantayog/shared-validators'
+import { dangerIn, isTapped, questionOf, type TalkMessage } from '@bantayog/shared-validators'
 import { useTalk } from '../../data/useTalk'
 import type { Incident } from '../../lib/incidents'
 import { count } from '../../lib/words'
@@ -13,16 +13,35 @@ interface OfOne {
   atMost?: number | undefined
 }
 
+/** "No" alone reads as "no help needed", also when the question was "Are you safe?". */
+export const askedBefore = (messages: TalkMessage[], message: TalkMessage) =>
+  isTapped(message) || message.answers !== undefined ? questionOf(messages, message) : undefined
+
+function Said({ message, messages }: { message: TalkMessage; messages: TalkMessage[] }) {
+  const question = askedBefore(messages, message)
+  if (!question) return `“${message.words}”`
+  const danger = dangerIn(messages, message)
+  return (
+    <>
+      {danger && <strong className="text-alarm">{danger}. </strong>}
+      {question.words} <strong>{message.words}</strong>
+    </>
+  )
+}
+
 /** "Hurry, please" must never hide "my child fell in the water": what is left out is counted. */
 function UnreadOf({ id, townId, atMost = Infinity }: OfOne) {
-  const unread = useTalk({ id, townId })?.unread ?? []
-  const shown = unread.slice(-atMost)
+  const { messages = [], unread = [] } = useTalk({ id, townId }) ?? {}
+  const newest = unread.slice(-atMost)
+  // "No, I am not safe", and then "please": the bar on the other pages shows only one of them.
+  const worst = unread.find((one) => dangerIn(messages, one))
+  const shown = worst && !newest.includes(worst) ? [worst, ...newest.slice(1)] : newest
   const before = unread.length - shown.length
   return (
     <>
       {before > 0 && (
         <span className="block font-semibold text-warn">
-          {count(before, 'more message')} before this:
+          {count(before, 'more message')} {shown === newest ? 'before this' : 'with this'}:
         </span>
       )}
       {shown.map((message) => (
@@ -30,7 +49,7 @@ function UnreadOf({ id, townId, atMost = Infinity }: OfOne) {
           key={message.id}
           className={atMost === Infinity ? 'block break-words' : 'line-clamp-2 break-words'}
         >
-          “{message.words}”
+          <Said message={message} messages={messages} />
         </span>
       ))}
     </>
@@ -65,9 +84,8 @@ export function UnreadWords({ incident }: { incident: Written }) {
 const LAST_SAID = 3
 
 /** These say nothing without the question. One word of their own can be the worst: "Drowning!" */
-const TAPPED = ['Yes', 'No', "I don't know"]
-const isOwnWords = ({ from, words, isSolved }: TalkMessage) =>
-  from === 'citizen' && isSolved === undefined && !TAPPED.includes(words)
+const isOwnWords = (message: TalkMessage) =>
+  message.from === 'citizen' && message.isSolved === undefined && !isTapped(message)
 
 function SaidBy({ id, townId, onUse }: OfOne & { onUse?: ((words: string) => void) | undefined }) {
   const { messages = [], unread = [] } = useTalk({ id, townId }) ?? {}
