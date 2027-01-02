@@ -54,6 +54,8 @@ describe('ClosedRoads', () => {
   it('speaks Filipino', () => {
     setLanguage('fil')
     show({ b: road() })
-    expect(screen.getByRole('heading', { name: 'Mga saradong daan sa Daet' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'Mga daan na dapat bantayan sa Daet' }),
+    ).toBeInTheDocument()
   })
 })

@@ -14,13 +14,16 @@ import {
   type Incident,
   type Place,
 } from '../../lib/incidents'
-import { townName, type Scope } from '../../lib/scope'
+import { roadOnWay } from '../../lib/roads'
+import { townName, TOWNS, type Scope } from '../../lib/scope'
 import { SKILL } from '../../lib/skills'
 import { distance, teamStatus } from '../../lib/words'
 import { Button, Tag, Tick } from '../../ui/ui'
 import { usePaused } from '../../ui/usePaused'
 import { CallResponder } from './CallResponder'
 
+/** A team from Labo drives through two other towns. */
+const EVERY_TOWN = TOWNS.map(({ id }) => id)
 const SHOWN = 3
 /** A finger that is already on its way down. */
 const MOVED_MS = 500
@@ -45,7 +48,7 @@ export function useChoices(
   const places = useWhereabouts(free, Math.floor(now / 60_000))
   // Also those who were replaced, so someone who went silent is not suggested again.
   const before = useTeamsSentTo(incident.id)
-  const roads = useClosedRoads([incident.townId])
+  const roads = useClosedRoads(EVERY_TOWN)
   const ranked = useMemo(
     () =>
       rankChoices({
@@ -58,12 +61,14 @@ export function useChoices(
   const { place } = incident
   const choices = useMemo(
     () =>
-      ranked.map((choice) => {
+      ranked.map((choice): Choice => {
         const from = places?.get(choice.responder.uid)
-        const near = from && place ? roadsNearWay(roads, from, place) : []
-        return near.length > 0 ? { ...choice, closedRoads: near.map(({ name }) => name) } : choice
+        const near = place ? roadsNearWay(roads, from ?? place, place) : []
+        if (near.length === 0) return choice
+        const names = near.map((road) => roadOnWay(road, now))
+        return { ...choice, closedRoads: { near: from ? 'way' : 'place', names } }
       }),
-    [ranked, roads, places, place],
+    [ranked, roads, places, place, now],
   )
   return {
     choices,
@@ -107,6 +112,27 @@ function ChoiceTags({
   )
 }
 
+/** An agency, what they can do, and how far. */
+function whereLine(
+  { responder, code, km, local }: Choice,
+  { located, allFar }: { located: boolean; allFar: boolean },
+): string {
+  const skills = responder.skills.map((skill) => SKILL[skill].short)
+  if (km !== undefined) return [code, ...skills, `${distance(km)} away`].join(' · ')
+  const missing = located ? 'distance not known' : 'Getting the distance…'
+  const from = !local && `from ${townName(responder.townId)}`
+  return [code, ...skills, from, !allFar && missing].filter(Boolean).join(' · ')
+}
+
+function RoadsToAsk({ near, names }: NonNullable<Choice['closedRoads']>) {
+  return (
+    <span className="block text-[14px] font-semibold text-warn">
+      <Ban size={14} aria-hidden="true" className="mr-1 inline align-[-2px]" />
+      {near === 'way' ? 'Near the way' : 'Near the place'}: {names.join(', ')}
+    </span>
+  )
+}
+
 function ChoiceRow({
   choice,
   picked,
@@ -128,14 +154,6 @@ function ChoiceRow({
   onToggle: () => void
 }) {
   const id = useId()
-  const { responder, code, km, local } = choice
-  const missing = located ? 'distance not known' : 'Getting the distance…'
-  const where = [
-    code,
-    ...responder.skills.map((skill) => SKILL[skill].short),
-    km === undefined && !local && `from ${townName(responder.townId)}`,
-    km === undefined ? !allFar && missing : `${distance(km)} away`,
-  ]
   return (
     <label
       htmlFor={id}
@@ -149,14 +167,11 @@ function ChoiceRow({
         onChange={onToggle}
       />
       <span className="min-w-0 flex-1 basis-40">
-        <span className="block truncate font-semibold">{responder.name}</span>
-        <span className="block text-[14px] text-soft">{where.filter(Boolean).join(' · ')}</span>
-        {choice.closedRoads && (
-          <span className="block text-[14px] font-semibold text-warn">
-            <Ban size={14} aria-hidden="true" className="mr-1 inline align-[-2px]" />
-            Closed near the way: {choice.closedRoads.join(', ')}
-          </span>
-        )}
+        <span className="block truncate font-semibold">{choice.responder.name}</span>
+        <span className="block text-[14px] text-soft">
+          {whereLine(choice, { located, allFar })}
+        </span>
+        {choice.closedRoads && <RoadsToAsk {...choice.closedRoads} />}
       </span>
       <ChoiceTags choice={choice} reason={reason} gone={gone} />
     </label>

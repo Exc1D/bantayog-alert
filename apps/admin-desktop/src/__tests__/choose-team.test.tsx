@@ -8,6 +8,13 @@ import { incident, live, person, TOWN } from './office'
 vi.mock('../app/firebase', () => ({ db: {}, rtdb: {}, auth: {}, functions: {} }))
 let known: Partial<ReturnType<typeof live>> = {}
 vi.mock('../data/LiveData', () => ({ useLive: () => ({ ...live(TOWN, {}), ...known }) }))
+const roads = vi.hoisted<{ now: unknown[]; asked: string[] }>(() => ({ now: [], asked: [] }))
+vi.mock('../data/useClosedRoads', () => ({
+  useClosedRoads: (towns: string[]) => {
+    roads.asked = towns
+    return roads.now
+  },
+}))
 let places: Map<string, Place> | undefined
 vi.mock('../data/useIncident', () => ({
   useTeamsSentTo: () => [],
@@ -141,4 +148,27 @@ it('does not settle on anyone before the report, the agencies and the distances 
   places = new Map()
   expect(isSettled()).toBe(false)
   known = {}
+})
+
+it('names the roads near the way in every town, and how sure that is', () => {
+  const at = (lat: number) => ({ location: { lat, lng: 122.9 } })
+  const now = Date.now()
+  roads.now = [
+    { ...at(14.16), id: 'a', name: 'Labo bridge', state: 'closed', updatedAt: now },
+    { ...at(14.19), id: 'b', name: 'River road', state: 'trucks', updatedAt: now },
+    { ...at(14.2), id: 'c', name: 'Old road', state: 'closed', updatedAt: now - 20 * 3_600_000 },
+  ]
+  known = { responders: [person('ana'), person('ben')] }
+  places = new Map([['ana', { lat: 14.1, lng: 122.9 }]])
+  const here: Incident = { ...incident(), place: { lat: 14.2, lng: 122.9 } }
+  const { result } = renderHook(() => useChoices(here))
+  const of = (uid: string) =>
+    result.current.choices.find(({ responder }) => responder.uid === uid)?.closedRoads
+  expect(roads.asked).toHaveLength(12)
+  expect(of('ana')).toEqual({
+    near: 'way',
+    names: ['Labo bridge (closed)', 'River road (only trucks)', 'Old road (closed 20 hr ago, ask)'],
+  })
+  // Nobody knows where ben is. Silence would read as "the way is free".
+  expect(of('ben')).toEqual({ near: 'place', names: ['Old road (closed 20 hr ago, ask)'] })
 })

@@ -24,6 +24,7 @@ import { AlertFactLines } from '../AlertFactLines.js'
 import { AlertTitle } from '../AlertTitle.js'
 import { IfYouAreNot, IfYouAreThere } from '../OnlyThere.js'
 import { EmergencyCalls } from '../EmergencyCalls.js'
+import { LookAtRoads } from '../ClosedRoads.js'
 import { GoThere } from '../TownHelp.js'
 import { isCalmStatus, moodFor, statusMessage } from './town-message.js'
 import { SignalCaption } from '../SignalGuide.js'
@@ -160,6 +161,7 @@ function WayOutActions({ out }: { out: WayOut }) {
           {t('help.askHighGround')}
         </p>
       )}
+      <LookAtRoads townId={townId} />
       <IfYouAreNot alert={out.alert} />
       <EmergencyCalls />
       <Link

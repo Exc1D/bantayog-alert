@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { groupNear, spreadAround } from './pins'
+import { besides, groupNear, spreadAround } from './pins'
 
 const at = (x: number) => ({ x, y: 0 })
 
@@ -16,4 +16,12 @@ it('spreads pins on the same spot so each can be tapped', () => {
       })
     })
   }
+})
+
+it('moves a mark beside what it would cover, and leaves one alone that stands free', () => {
+  const spot = { x: 50, y: 50 }
+  const [first, second, free] = besides([spot, spot, { x: 300, y: 300 }], [spot], 36)
+  expect(first).not.toEqual({ x: 0, y: 0 })
+  expect(second).not.toEqual(first)
+  expect(free).toEqual({ x: 0, y: 0 })
 })

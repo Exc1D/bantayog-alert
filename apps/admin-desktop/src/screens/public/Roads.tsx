@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useState } from 'react'
 import { Ban, Plus } from 'lucide-react'
 import {
   isOldRoadWord,
@@ -31,7 +31,7 @@ import {
 } from '../../ui/ui'
 import { usePaused } from '../../ui/usePaused'
 import { PickPlace } from '../incidents/PickPlace'
-import { useEntry } from './useEntry'
+import { useEditing, useEntry } from './useEntry'
 
 const TONE: Record<RoadState, Tone> = { closed: 'alarm', trucks: 'warn' }
 const OTHER: Record<RoadState, { to: RoadState; label: string }> = {
@@ -50,12 +50,68 @@ function whatIsMissing({ name, place }: Draft): string | undefined {
   return place ? undefined : 'Move the map until the pin stands on the closed part.'
 }
 
+function draftOf(
+  editing: ClosedRoad | undefined,
+  start: Place | undefined,
+  isGuess: boolean,
+): Draft {
+  if (!editing) return { name: '', state: 'closed', note: '', place: isGuess ? undefined : start }
+  const { name, state, note = '', location } = editing
+  return { name, state, note, place: location }
+}
+
+function entryOf({ name, state, note }: Draft, { lat, lng }: Place): ClosedRoadInput {
+  return {
+    ...{ name: name.trim(), state, location: { lat, lng } },
+    ...(note?.trim() && { note: note.trim() }),
+  }
+}
+
+function RoadFields({ draft, set }: { draft: Draft; set: (change: Partial<Draft>) => void }) {
+  return (
+    <>
+      <Field
+        label="Which road or bridge?"
+        placeholder="Bagasbas bridge"
+        autoComplete="off"
+        maxLength={80}
+        value={draft.name}
+        onChange={(e) => {
+          set({ name: e.target.value })
+        }}
+      />
+      <Select
+        label="Who gets through?"
+        value={draft.state}
+        onChange={(value) => {
+          set({ state: value === 'trucks' ? 'trucks' : 'closed' })
+        }}
+        options={[
+          { value: 'closed', label: 'Nobody' },
+          { value: 'trucks', label: 'Only trucks' },
+        ]}
+      />
+      <Field
+        label="Why, and until when?"
+        placeholder="Fallen tree. Open again tonight, we hope."
+        autoComplete="off"
+        maxLength={MAX_ROAD_NOTE}
+        value={draft.note}
+        onChange={(e) => {
+          set({ note: e.target.value })
+        }}
+      />
+    </>
+  )
+}
+
 /** Closes a road, or changes what is said about one. */
 export function RoadDialog({
   townId,
   roads,
   editing,
   start,
+  isGuess = false,
   about,
   onClose,
 }: {
@@ -65,16 +121,15 @@ export function RoadDialog({
   editing?: ClosedRoad | undefined
   /** Where somebody told of it. */
   start?: Place | undefined
+  /** The map opens there, but nobody said that the closed part is there. */
+  isGuess?: boolean
   /** Where the pin stands, and why. */
   about?: string | undefined
   onClose: () => void
 }) {
-  const [draft, setDraft] = useState<Draft>({
-    ...{ name: editing?.name ?? '', state: editing?.state ?? 'closed', note: editing?.note ?? '' },
-    place: editing?.location ?? start,
-  })
+  const [draft, setDraft] = useState(() => draftOf(editing, start, isGuess))
   const { save, busy, isOver } = useEntry({ townId, entries: roads, editing, onClose })
-  const { name, state, note, place } = draft
+  const { place } = draft
   const missing = whatIsMissing(draft)
   const same =
     place &&
@@ -102,37 +157,7 @@ export function RoadDialog({
             {same.name} is already marked here. Change that one, if it is the same.
           </p>
         )}
-        <Field
-          label="Which road or bridge?"
-          placeholder="Bagasbas bridge"
-          autoComplete="off"
-          maxLength={80}
-          value={name}
-          onChange={(e) => {
-            set({ name: e.target.value })
-          }}
-        />
-        <Select
-          label="Who gets through?"
-          value={state}
-          onChange={(value) => {
-            set({ state: value === 'trucks' ? 'trucks' : 'closed' })
-          }}
-          options={[
-            { value: 'closed', label: 'Nobody' },
-            { value: 'trucks', label: 'Only trucks' },
-          ]}
-        />
-        <Field
-          label="Why, and until when?"
-          placeholder="Fallen tree. Open again tonight, we hope."
-          autoComplete="off"
-          maxLength={MAX_ROAD_NOTE}
-          value={note}
-          onChange={(e) => {
-            set({ note: e.target.value })
-          }}
-        />
+        <RoadFields {...{ draft, set }} />
       </div>
       <DialogButtons missing={missing}>
         <Button onClick={onClose}>Go back</Button>
@@ -142,11 +167,10 @@ export function RoadDialog({
           disabled={missing !== undefined}
           onClick={() => {
             if (!place) return
-            const entry = {
-              ...{ name: name.trim(), state, location: { lat: place.lat, lng: place.lng } },
-              ...(note?.trim() && { note: note.trim() }),
-            }
-            void save({ list: 'roads', entry }, 'Saved. Citizens and responders see it now.')
+            void save(
+              { list: 'roads', entry: entryOf(draft, place) },
+              'Saved. Citizens and responders see it now.',
+            )
           }}
         >
           {editing ? 'Save' : 'Close this road'}
@@ -268,30 +292,43 @@ function RoadRow({
   )
 }
 
+function RoadsHead({
+  town,
+  isProvince,
+  disabled,
+  onNew,
+}: {
+  town: string
+  isProvince: boolean
+  disabled: boolean
+  onNew: () => void
+}) {
+  return (
+    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+      {isProvince && <h2 className="text-[17px] font-bold">{town}</h2>}
+      <Button look={isProvince ? 'plain' : 'act'} disabled={disabled} onClick={onNew}>
+        <Plus size={18} aria-hidden="true" /> Close a road
+        <span className="sr-only"> in {town}</span>
+      </Button>
+    </div>
+  )
+}
+
 function TownRoads({ townId }: { townId: string }) {
   const { scope } = useLive()
   const roads = useTownInfo(townId)?.roads
-  const [editing, setEditing] = useState<ClosedRoad | 'new'>()
-  const close = useCallback(() => {
-    setEditing(undefined)
-  }, [])
+  const { editing, setEditing, close } = useEditing<ClosedRoad>()
   const town = townName(townId)
   const isProvince = scope.level === 'province'
   return (
     <section aria-label={`Closed roads in ${town}`} className="mb-6">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        {isProvince && <h2 className="text-[17px] font-bold">{town}</h2>}
-        <Button
-          look={isProvince ? 'plain' : 'act'}
-          disabled={!roads}
-          onClick={() => {
-            setEditing('new')
-          }}
-        >
-          <Plus size={18} aria-hidden="true" /> Close a road
-          <span className="sr-only"> in {town}</span>
-        </Button>
-      </div>
+      <RoadsHead
+        {...{ town, isProvince }}
+        disabled={!roads}
+        onNew={() => {
+          setEditing('new')
+        }}
+      />
       {!roads && <Getting>Getting the closed roads in {town}…</Getting>}
       {roads?.length === 0 && <NoRoads isProvince={isProvince} />}
       <ul className="space-y-3">

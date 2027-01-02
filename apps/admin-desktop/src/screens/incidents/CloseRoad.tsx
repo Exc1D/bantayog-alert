@@ -5,22 +5,25 @@ import { useClosedRoads } from '../../data/useClosedRoads'
 import { readPlace } from '../../data/useIncident'
 import { useLive } from '../../data/LiveData'
 import type { Incident, Place, Team } from '../../lib/incidents'
+import { ago } from '../../lib/words'
 import { Button } from '../../ui/ui'
 import { RoadDialog } from '../public/Roads'
 
 function RoadWindow({
   townId,
   start,
+  isGuess = false,
   about,
   onClose,
 }: {
   townId: string
   start: Place | undefined
+  isGuess?: boolean
   about?: string
   onClose: () => void
 }) {
   const roads = useClosedRoads([townId])
-  return <RoadDialog {...{ townId, roads, start, about, onClose }} />
+  return <RoadDialog {...{ townId, roads, start, isGuess, about, onClose }} />
 }
 
 /** The caller says that nobody gets through: then nobody else should drive there. */
@@ -55,7 +58,11 @@ export function RoadFromTeam({
 }) {
   const { scope } = useLive()
   const [busy, setBusy] = useState(false)
-  const [start, setStart] = useState<{ place: Place | undefined; isTheirs: boolean }>()
+  const [start, setStart] = useState<{
+    place: Place | undefined
+    about: string
+    isGuess: boolean
+  }>()
   const close = useCallback(() => {
     setStart(undefined)
   }, [])
@@ -69,7 +76,18 @@ export function RoadFromTeam({
       return null
     })
     setBusy(false)
-    setStart({ place: theirs ?? place, isTheirs: theirs !== null })
+    setStart(
+      theirs
+        ? {
+            place: theirs,
+            about: `The pin stands where ${name} was last seen, ${ago(theirs.at, Date.now())}. Move it if the closed part is somewhere else.`,
+            isGuess: false,
+          }
+        : {
+            ...{ place, isGuess: true },
+            about: `We do not know where ${name} is. Ask them where it is closed, and move the pin there.`,
+          },
+    )
   }
   return (
     <>
@@ -78,12 +96,7 @@ export function RoadFromTeam({
       </Button>
       {start && (
         <RoadWindow
-          {...{ townId, start: start.place }}
-          about={
-            start.isTheirs
-              ? `The pin stands where ${name} was last seen. Move it if the closed part is somewhere else.`
-              : `We do not know where ${name} is. Ask them where it is closed, and move the pin there.`
-          }
+          {...{ townId, start: start.place, about: start.about, isGuess: start.isGuess }}
           onClose={close}
         />
       )}

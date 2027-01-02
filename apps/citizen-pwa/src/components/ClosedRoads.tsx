@@ -22,7 +22,12 @@ export const ROAD_LOOK: Record<RoadState, { icon: LucideIcon; colorToken: string
 /** Kept on the phone too, for when the internet is gone. */
 export function useClosedRoads(townId: string | undefined): ClosedRoad[] {
   const town = useTownRecord(townId === '' ? undefined : townId)
-  return useMemo(() => closedRoadsOf(town), [town])
+  const now = useNow()
+  // What may be open again comes last.
+  return useMemo(() => {
+    const isOld = (road: ClosedRoad) => Number(isOldRoadWord(road, now))
+    return closedRoadsOf(town).sort((a, b) => isOld(a) - isOld(b))
+  }, [town, now])
 }
 
 /** What we know, and no more: after half a day it only was closed. */
@@ -35,17 +40,43 @@ export function useRoadWords(): (road: ClosedRoad) => string {
       : t(road.state === 'trucks' ? 'roads.trucks' : 'roads.closed')
 }
 
+const TITLE_ID = 'roads-title'
+
+/** Under "Go there": the way may lead over a closed bridge, and the list is further down. */
+export function LookAtRoads({ townId }: { townId: string | undefined }) {
+  const { t } = useLanguage()
+  const count = useClosedRoads(townId).length
+  if (count === 0) return null
+  return (
+    <a
+      href={`#${TITLE_ID}`}
+      onClick={(event) => {
+        // The address bar belongs to the router.
+        event.preventDefault()
+        document.getElementById(TITLE_ID)?.scrollIntoView({ block: 'start' })
+      }}
+      className="mt-2 flex min-h-11 items-center gap-2 text-base font-bold leading-snug text-surface-900"
+    >
+      <Ban size={20} aria-hidden="true" className="shrink-0 text-danger-600" />
+      <span>
+        {t(count === 1 ? 'roads.countOne' : 'roads.countMany', { count })}. {t('roads.look')}
+      </span>
+    </a>
+  )
+}
+
 /** Not there at all when none is marked: that does not mean that every road is open. */
 export function ClosedRoads({ townId }: { townId: string | undefined }) {
   const { t } = useLanguage()
   const roads = useClosedRoads(townId)
   const words = useRoadWords()
+  const now = useNow()
   const town = MUNICIPALITY_LABELS[townId ?? ''] ?? ''
   if (roads.length === 0) return null
   return (
-    <section aria-labelledby="roads-title">
+    <section aria-labelledby={TITLE_ID}>
       <h2
-        id="roads-title"
+        id={TITLE_ID}
         className="m-0 font-display text-[1.375rem] font-extrabold leading-tight text-surface-900 text-balance"
       >
         {t('roads.title', { town })}
@@ -60,8 +91,12 @@ export function ClosedRoads({ townId }: { townId: string | undefined }) {
                 className="flex min-h-16 items-center gap-3 py-2 text-surface-900 no-underline"
               >
                 <span
-                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-white"
-                  style={{ backgroundColor: colorToken }}
+                  className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full large:hidden ${isOldRoadWord(road, now) ? 'border-[3px] border-dashed bg-white' : 'text-white'}`}
+                  style={
+                    isOldRoadWord(road, now)
+                      ? { borderColor: colorToken, color: colorToken }
+                      : { backgroundColor: colorToken }
+                  }
                 >
                   <Icon size={26} aria-hidden="true" />
                 </span>

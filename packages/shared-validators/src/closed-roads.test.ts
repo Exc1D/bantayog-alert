@@ -22,6 +22,15 @@ describe('closed roads', () => {
     expect(roadsNearWay([near], to, to)).toEqual([])
   })
 
+  it('looks wider on a long way: the highway bends 1.6 km off the line to the next town', () => {
+    const bridge = { location: { lat: 14.16, lng: 122.985 } }
+    const to = { lat: 14.16, lng: 122.97 }
+    expect(roadsNearWay([bridge], { lat: 14.09, lng: 122.97 }, { ...to, lat: 14.22 })).toHaveLength(
+      1,
+    )
+    expect(roadsNearWay([bridge], { lat: 14.15, lng: 122.97 }, to)).toEqual([])
+  })
+
   it('is only sure for half a day', () => {
     expect(isOldRoadWord({ updatedAt: 0 }, 11 * 3_600_000)).toBe(false)
     expect(isOldRoadWord({ updatedAt: 0 }, 13 * 3_600_000)).toBe(true)

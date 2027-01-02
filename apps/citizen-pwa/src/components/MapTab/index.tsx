@@ -38,6 +38,8 @@ import { canWithdraw } from './withdrawable.js'
 
 type SelectedPin = { type: 'incident' | 'myReport' | 'road'; id: string } | null
 
+const linkedPin = (id: string | null): SelectedPin => (id ? { type: 'incident', id } : null)
+
 type OpenPin = { incident: PublicIncident } | { report: MyReport } | { road: ClosedRoad }
 
 /** The tapped pin, unless it has left the map since. */
@@ -134,25 +136,30 @@ function Pins({
   map,
   incidents,
   reports,
+  roads,
   selectedId,
   onSelect,
 }: {
   map: LeafletMap
   incidents: PublicIncident[]
   reports: MyReport[]
+  roads: ClosedRoad[]
   selectedId: string | null
   onSelect: (pin: SelectedPin) => void
 }) {
   // Two reports from one street would cover each other: nudge the later one aside.
   const zoom = useZoom(map)
-  const pins = listPins(incidents, reports)
+  const pins = [
+    ...listPins(incidents, reports).map(({ spot, open }) => ({ spot, key: keyOf(open) })),
+    ...roads.map((road) => ({ spot: spotFor({ road }), key: road.id })),
+  ]
   const nudges = nudgePins(
     pins.map(({ spot }) => {
       const { x, y } = map.project(spot, zoom)
       return [x, y]
     }),
   )
-  const nudgeById = new Map(pins.map(({ open }, index) => [keyOf(open), nudges[index] ?? NO_NUDGE]))
+  const nudgeById = new Map(pins.map(({ key }, index) => [key, nudges[index] ?? NO_NUDGE]))
   return (
     <>
       <IncidentPins
@@ -171,6 +178,15 @@ function Pins({
         selectedId={selectedId}
         onTap={({ publicRef }) => {
           onSelect({ type: 'myReport', id: publicRef })
+        }}
+      />
+      <RoadPins
+        map={map}
+        roads={roads}
+        nudgeById={nudgeById}
+        selectedId={selectedId}
+        onTap={({ id }) => {
+          onSelect({ type: 'road', id })
         }}
       />
     </>
@@ -345,7 +361,7 @@ function PinList({
   return (
     <div
       data-testid="map-list"
-      className="absolute inset-0 z-[700] grid grid-cols-1 content-start gap-6 overflow-y-auto bg-white px-4 pb-8 pt-20"
+      className="absolute inset-0 z-[700] grid grid-cols-1 content-start gap-6 overflow-y-auto bg-white px-4 pb-8 pt-20 large:pt-52"
     >
       {incidents.length > 0 ? null : (
         <p className="m-0 text-base text-surface-900">{t('map.noPins')}</p>
@@ -410,6 +426,7 @@ function BottomCard({
   openPin,
   position,
   pins,
+  roadCount,
   summary,
   onOpen,
   onClose,
@@ -418,6 +435,7 @@ function BottomCard({
   openPin: OpenPin | null
   position: number
   pins: readonly PinOnMap[]
+  roadCount: number
   summary: ReturnType<typeof useTownReports>['summary']
   onOpen: (index: number) => void
   onClose: () => void
@@ -428,6 +446,7 @@ function BottomCard({
       <TownBubble
         {...summary}
         pinCount={pins.length}
+        roadCount={roadCount}
         onShowPins={() => {
           onOpen(0)
         }}
@@ -468,9 +487,7 @@ function MapScreen({ linkedPinId }: { linkedPinId: string | null }) {
   usePageTitle(t('shell.tab.map'))
   const mapElementRef = useRef<HTMLDivElement | null>(null)
   const [townId, setTownId] = useMapTown()
-  const [selected, setSelected] = useState<SelectedPin>(
-    linkedPinId ? { type: 'incident', id: linkedPinId } : null,
-  )
+  const [selected, setSelected] = useState(() => linkedPin(linkedPinId))
   const [isList, setIsList] = useState(false)
   const withdrawal = useWithdrawReport()
   const closeCard = useCallback(() => {
@@ -496,19 +513,9 @@ function MapScreen({ linkedPinId }: { linkedPinId: string | null }) {
           map={map}
           incidents={incidents}
           reports={reports}
-          selectedId={openId}
-          onSelect={setSelected}
-        />
-      ) : null}
-
-      {map ? (
-        <RoadPins
-          map={map}
           roads={roads}
           selectedId={openId}
-          onTap={({ id }) => {
-            setSelected({ type: 'road', id })
-          }}
+          onSelect={setSelected}
         />
       ) : null}
       <TopBar
@@ -541,6 +548,7 @@ function MapScreen({ linkedPinId }: { linkedPinId: string | null }) {
             openPin={openPin}
             position={position}
             pins={pins}
+            roadCount={roads.length}
             summary={summary}
             onOpen={openPinAt}
             onClose={closeCard}

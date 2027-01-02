@@ -280,6 +280,7 @@ describe('closed roads', () => {
       },
     }
     renderMap()
+    expect(screen.getByText('1 road to watch for.')).toBeInTheDocument()
     tapPin('Bagasbas bridge. Closed. Nobody gets through.')
     const card = screen.getByRole('region', { name: /Bagasbas bridge/ })
     expect(within(card).getByText(/Never drive or walk through a flood/)).toBeInTheDocument()

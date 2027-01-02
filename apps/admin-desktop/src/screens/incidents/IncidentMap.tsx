@@ -14,7 +14,7 @@ import {
   type Severity,
   type What,
 } from '../../lib/incidents'
-import { groupNear, spreadAround } from '../../lib/pins'
+import { besides, groupNear, spreadAround } from '../../lib/pins'
 import { TOWNS } from '../../lib/scope'
 import { roadWords } from '../../lib/roads'
 import { count, DANGER, placeLine, typeName } from '../../lib/words'
@@ -155,25 +155,34 @@ function RoadMark({ road, now }: { road: Pick<ClosedRoad, 'state' | 'updatedAt'>
   )
 }
 
-const roadIcon = (road: ClosedRoad, now: number) =>
+const roadIcon = (road: ClosedRoad, now: number, { x, y }: { x: number; y: number }) =>
   L.divIcon({
     className: '',
     iconSize: [28, 28],
-    iconAnchor: [14, 14],
+    iconAnchor: [14 - x, 14 - y],
     html: renderToStaticMarkup(<RoadMark {...{ road, now }} />),
   })
 
-function RoadPins({ roads }: { roads: ClosedRoad[] }) {
+/** Beside an incident and not under it: many roads are marked from one. */
+function RoadPins({ roads, others }: { roads: ClosedRoad[]; others: Place[] }) {
   const now = useNow(60_000)
-  return roads.map((road) => (
+  const map = useMap()
+  const zoom = useMapZoom()
+  const at = ({ lat, lng }: Place) => map.project([lat, lng], zoom)
+  const aside = besides(
+    roads.map(({ location }) => at(location)),
+    others.map(at),
+    TOUCHING_PX,
+  )
+  return roads.map((road, i) => (
     <Marker
       key={road.id}
       position={[road.location.lat, road.location.lng]}
-      icon={roadIcon(road, now)}
-      zIndexOffset={-500}
+      icon={roadIcon(road, now, aside[i] ?? { x: 0, y: 0 })}
+      zIndexOffset={2000}
       alt={roadWords(road, now)}
     >
-      <Tooltip direction="top" offset={[0, -12]}>
+      <Tooltip direction="top" offset={[aside[i]?.x ?? 0, (aside[i]?.y ?? 0) - 12]}>
         {roadWords(road, now)}
       </Tooltip>
     </Marker>
@@ -262,6 +271,17 @@ type Placed = Pin & { place: Place }
 const CLOSEST = 16
 const TOUCHING_PX = 36
 
+function useMapZoom(): number {
+  const map = useMap()
+  const [zoom, setZoom] = useState(map.getZoom())
+  useMapEvents({
+    zoomend: () => {
+      setZoom(map.getZoom())
+    },
+  })
+  return zoom
+}
+
 /** Pins that would cover each other share one mark, or stand in a ring when close in. */
 function Pins({
   pins,
@@ -273,12 +293,7 @@ function Pins({
   onPick: ((id: string) => void) | undefined
 }) {
   const map = useMap()
-  const [zoom, setZoom] = useState(map.getZoom())
-  useMapEvents({
-    zoomend: () => {
-      setZoom(map.getZoom())
-    },
-  })
+  const zoom = useMapZoom()
   const icons = useMemo(
     () => new Map(pins.map((pin) => [pin.id, incidentIcon(pin, pin.id === selectedId)])),
     [pins, selectedId],
@@ -441,7 +456,7 @@ export default function IncidentMap({
           </Marker>
         ))}
         <Pins pins={placed} selectedId={selectedId} onPick={onPick} />
-        <RoadPins roads={roads} />
+        <RoadPins roads={roads} others={[...placed, ...people].map(({ place }) => place)} />
         {people.map((person) => (
           <Marker
             key={person.uid}

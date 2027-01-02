@@ -138,6 +138,22 @@ function WhereToGo({
   return isFirst ? <div className="px-4 pt-5">{places}</div> : places
 }
 
+/** Right under the place to go: nobody should be sent to a gym behind a closed bridge. */
+function RoadsInEmergency({
+  townId,
+  isEmergency,
+}: {
+  townId: string | undefined
+  isEmergency: boolean
+}) {
+  if (!isEmergency) return null
+  return (
+    <div className="px-4 pt-5 empty:hidden">
+      <ClosedRoads townId={townId} />
+    </div>
+  )
+}
+
 function EmergencyCards({
   townId,
   out,
@@ -226,6 +242,7 @@ function HomeScreen({
           out={out}
         />
         <WhereToGo townId={townId} out={out} isFirst />
+        <RoadsInEmergency townId={townId} isEmergency={isEmergency} />
         <SinceLastTime earlier={out ? null : earlier} unsaid={unsaid} reports={reports} now={now} />
         <QuickReport
           contact={contact}
@@ -236,8 +253,11 @@ function HomeScreen({
           <HappeningNow incidents={incidentResult.incidents} now={now} place={place} />
         </QuickReport>
         <div className="grid grid-cols-1 gap-5 px-4">
-          {isEmergency ? <EmergencyCards townId={townId} out={out} bag={bag} /> : null}
-          <ClosedRoads townId={townId} />
+          {isEmergency ? (
+            <EmergencyCards townId={townId} out={out} bag={bag} />
+          ) : (
+            <ClosedRoads townId={townId} />
+          )}
           <DoneThisWeek incidents={incidentResult.incidents} now={now} place={place} />
           {isEmergency ? null : <EverydayCards bag={bag} daily={daily} isPlayful={isPlayful} />}
           {earlier && out ? <EarlierAlertLink alert={earlier} unsaid={unsaid} now={now} /> : null}

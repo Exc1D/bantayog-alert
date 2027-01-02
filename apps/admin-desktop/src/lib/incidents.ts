@@ -727,8 +727,11 @@ export interface Choice {
   before?: string
   /** They work in the town where it happened. */
   local: boolean
-  /** Near the straight way there: worth asking about, and no reason not to send them. */
-  closedRoads?: string[]
+  /**
+   * Near the straight way there, or near the place while nobody knows where they are: worth
+   * asking about, and no reason not to send them.
+   */
+  closedRoads?: { near: 'way' | 'place'; names: string[] }
   /** The closest of everyone whose place is known. */
   nearest: boolean
 }

@@ -41,24 +41,24 @@ function CardShell({
     <section
       aria-label={title}
       lang={language}
-      className="relative rounded-[26px] bg-white p-4 text-surface-900 shadow-lg"
+      className="relative max-h-[60dvh] overflow-y-auto rounded-[26px] bg-white p-4 text-surface-900 shadow-lg"
     >
       <button
         type="button"
         aria-label={t('common.close')}
         onClick={onClose}
-        className="absolute right-2.5 top-2.5 flex h-11 w-11 items-center justify-center rounded-full border-0 bg-surface-100 text-surface-900"
+        className="sticky top-0 z-10 float-right -mr-1.5 -mt-1.5 flex h-11 w-11 items-center justify-center rounded-full border-0 bg-surface-100 text-surface-900"
       >
         <X size={20} aria-hidden="true" />
       </button>
-      <div className="flex items-start gap-3 pr-12">
+      <div className="flex items-start gap-3">
         <span
-          className="flex h-14 w-14 shrink-0 items-center justify-center rounded-[18px] text-white"
+          className="flex h-14 w-14 shrink-0 large:hidden items-center justify-center rounded-[18px] text-white"
           style={{ backgroundColor: look.colorToken }}
         >
           <look.icon size={30} />
         </span>
-        <div className="min-w-0">
+        <div className="min-w-0 break-words">
           <h2 className="m-0 font-display text-[1.375rem] font-extrabold leading-tight">{title}</h2>
           <p className="m-0 mt-0.5 flex items-start gap-1 text-[0.9375rem] font-semibold leading-snug">
             <MapPin size={16} aria-hidden="true" className="mt-0.5 shrink-0" />

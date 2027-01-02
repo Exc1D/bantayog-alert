@@ -46,6 +46,31 @@ function PinGuide({
   )
 }
 
+/** He does not laugh above a closed bridge. */
+function moodWith(roadCount: number, status: TownStatus): ReturnType<typeof moodFor> {
+  const mood = moodFor(status)
+  return roadCount > 0 && mood === 'happy' ? 'alert' : mood
+}
+
+function Elsewhere({ status }: { status: TownStatus }) {
+  if (!('alertElsewhere' in status) || !status.alertElsewhere) return null
+  return (
+    <div className="mt-2 overflow-hidden rounded-2xl">
+      <AlertElsewhere alert={status.alertElsewhere} />
+    </div>
+  )
+}
+
+function RoadsLine({ count }: { count: number }) {
+  const { t } = useLanguage()
+  if (count === 0) return null
+  return (
+    <p className="m-0 mt-0.5 text-[0.9375rem] font-bold leading-snug">
+      {t(count === 1 ? 'roads.countOne' : 'roads.countMany', { count })}.
+    </p>
+  )
+}
+
 /** Bantay sums up the town while no pin is open. Same words as on Home. */
 export function TownBubble({
   status,
@@ -54,6 +79,7 @@ export function TownBubble({
   checkedAt,
   hasDonePins,
   pinCount,
+  roadCount,
   onShowPins,
   credit,
 }: {
@@ -63,6 +89,7 @@ export function TownBubble({
   checkedAt: number | null
   hasDonePins: boolean
   pinCount: number
+  roadCount: number
   onShowPins: () => void
   credit: ReactNode
 }) {
@@ -75,7 +102,7 @@ export function TownBubble({
       <div className="flex items-end justify-between">
         {credit}
         <Bantay
-          mood={moodFor(status)}
+          mood={moodWith(roadCount, status)}
           className="pointer-events-none -mb-3 mr-3 block h-[104px] w-auto shrink-0 short:h-20 large:hidden"
         />
       </div>
@@ -97,11 +124,8 @@ export function TownBubble({
         {warning ? (
           <p className="m-0 mt-0.5 text-[0.9375rem] font-bold leading-snug">{warning}</p>
         ) : null}
-        {'alertElsewhere' in status && status.alertElsewhere ? (
-          <div className="mt-2 overflow-hidden rounded-2xl">
-            <AlertElsewhere alert={status.alertElsewhere} />
-          </div>
-        ) : null}
+        <RoadsLine count={roadCount} />
+        <Elsewhere status={status} />
         {status.kind === 'alert' ? (
           <Link
             to="/alerts"

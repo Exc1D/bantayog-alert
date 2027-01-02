@@ -34,29 +34,36 @@ const name = 'Mark this road as closed'
 beforeEach(() => {
   vi.clearAllMocks()
   data.live = live(TOWN, {})
-  data.place = { lat: 14.13, lng: 122.97 }
+  data.place = { lat: 14.13, lng: 122.97, at: Date.now() - 17 * 60_000 }
 })
 
 it('closes the road where the team stands', async () => {
   const user = userEvent.setup()
   show(BLOCKED)
   await user.click(screen.getByRole('button', { name }))
-  expect(await screen.findByText(/^The pin stands where Ben was last seen/)).toBeVisible()
+  expect(
+    await screen.findByText(/^The pin stands where Ben was last seen, 17 min ago/),
+  ).toBeVisible()
   await user.type(screen.getByLabelText('Which road or bridge?'), 'Bagasbas bridge')
   await user.click(screen.getByRole('button', { name: 'Close this road' }))
   expect(changeTownHelp).toHaveBeenCalledWith(
     'daet',
-    { list: 'roads', entry: expect.objectContaining({ location: data.place }) as unknown },
+    {
+      list: 'roads',
+      entry: expect.objectContaining({ location: { lat: 14.13, lng: 122.97 } }) as unknown,
+    },
     undefined,
   )
 })
 
-it('says so when nobody knows where the team is', async () => {
+it('closes nothing until the pin is moved when nobody knows where the team is', async () => {
   const user = userEvent.setup()
   data.place = null
   show(BLOCKED)
   await user.click(screen.getByRole('button', { name }))
   expect(await screen.findByText(/^We do not know where Ben is/)).toBeVisible()
+  await user.type(screen.getByLabelText('Which road or bridge?'), 'Bagasbas bridge')
+  expect(screen.getByRole('button', { name: 'Close this road' })).toBeDisabled()
 })
 
 it('is not there for other words, or for an agency', () => {

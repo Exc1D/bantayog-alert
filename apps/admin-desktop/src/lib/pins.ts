@@ -23,3 +23,26 @@ export function spreadAround(center: Point, n: number, px: number): Point[] {
     return { x: center.x + radius * Math.cos(angle), y: center.y + radius * Math.sin(angle) }
   })
 }
+
+const AROUND = [
+  [0, 0],
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+  [0.8, 0.8],
+  [-0.8, 0.8],
+] as const
+
+/** How far to move each of these to the side, so that none covers another or one of `taken`. */
+export function besides(points: Point[], taken: Point[], px: number): Point[] {
+  const all = [...taken]
+  return points.map(({ x, y }) => {
+    const [dx, dy] =
+      AROUND.find(([stepX, stepY]) =>
+        all.every((one) => Math.hypot(x + stepX * px - one.x, y + stepY * px - one.y) >= px * 0.9),
+      ) ?? AROUND[0]
+    all.push({ x: x + dx * px, y: y + dy * px })
+    return { x: dx * px, y: dy * px }
+  })
+}

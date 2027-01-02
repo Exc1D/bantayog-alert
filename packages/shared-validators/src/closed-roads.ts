@@ -15,8 +15,9 @@ export const MAX_ROAD_NOTE = 160
 
 /** Water falls and trees are cleared: after this long it only *was* closed. */
 const OLD_MS = 12 * 60 * 60_000
-/** Roads wind, so the way is wider than the straight line. */
+/** Roads wind, so the way is wider than the straight line, and the longer it is the more. */
 const NEAR_WAY_KM = 0.5
+const NEAR_WAY_PART = 0.15
 
 const pointSchema = z.object({
   lat: z.number().min(-90).max(90),
@@ -74,4 +75,7 @@ export const roadsNearWay = <T extends { location: Point }>(
   roads: T[],
   from: Point,
   to: Point,
-): T[] => roads.filter(({ location }) => kmFromWay(location, from, to) <= NEAR_WAY_KM)
+): T[] => {
+  const near = Math.max(NEAR_WAY_KM, kmBetween(from, to) * NEAR_WAY_PART)
+  return roads.filter(({ location }) => kmFromWay(location, from, to) <= near)
+}

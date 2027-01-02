@@ -120,7 +120,7 @@ function RoadFace({
   const { icon: Icon, colorToken } = ROAD_LOOK[road.state]
   return (
     <span
-      className={`mx-auto mt-[18px] flex h-10 w-10 items-center justify-center rounded-full border-[3px] bg-white transition-transform duration-150 motion-reduce:transition-none ${isOld ? 'border-dashed' : ''} ${isSelected ? 'scale-125' : ''}`}
+      className={`mx-auto mt-[18px] flex h-[40px] w-[40px] items-center justify-center rounded-full border-[3px] bg-white transition-transform duration-150 motion-reduce:transition-none ${isOld ? 'border-dashed' : ''} ${isSelected ? 'scale-125' : ''}`}
       style={{ borderColor: colorToken, color: colorToken }}
     >
       <Icon size={24} />
@@ -132,11 +132,13 @@ export function RoadPins({
   map,
   roads,
   selectedId,
+  nudgeById,
   onTap,
 }: {
   map: L.Map
   roads: ClosedRoad[]
   selectedId: string | null
+  nudgeById: ReadonlyMap<string, readonly [number, number]>
   onTap: (road: ClosedRoad) => void
 }) {
   const words = useRoadWords()
@@ -148,7 +150,8 @@ export function RoadPins({
       lat={road.location.lat}
       lng={road.location.lng}
       label={`${road.name}. ${words(road)}`}
-      isOnTop={selectedId === road.id}
+      isOnTop
+      nudge={nudgeById.get(road.id)}
       onTap={() => {
         onTap(road)
       }}
