@@ -7,6 +7,7 @@ import { requireActiveAccount } from '../shared/active-account.js'
 import { PRIVILEGED_ROLES } from '../../constants/roles.js'
 import { streamAuditEvent } from '../ops/audit-stream.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
+import { evenIfGone } from './sign-in-gone.js'
 
 const inputSchema = z.object({
   erasureRequestId: z.string().min(1),
@@ -65,7 +66,7 @@ export async function approveErasureRequestCore(
   }
   const citizenUid = initialData.citizenUid as string
 
-  await auth.updateUser(citizenUid, { disabled: false })
+  await evenIfGone(auth.updateUser(citizenUid, { disabled: false }))
 
   try {
     await db.runTransaction(async (tx) => {

@@ -14,7 +14,8 @@ import { useFcmToken } from '../hooks/useFcmToken.js'
 import { useLanguage } from '../hooks/useLanguage.js'
 import { LanguagePicker } from '../components/LanguagePicker.js'
 import { auth, hasFirebaseConfig } from '../services/firebase.js'
-import { requestAnonymousDeletion, requestDataExport } from '../services/callables.js'
+import { requestDataExport } from '../services/callables.js'
+import { deleteGuestAndSignOut } from '../services/erasure.js'
 import {
   getAlertSoundsEnabled,
   getAutoLocationEnabled,
@@ -150,10 +151,9 @@ export function SettingsPage() {
     if (!user?.isAnonymous) return
     if (!window.confirm(t('settings.deleteSessionConfirm'))) return
     try {
-      await requestAnonymousDeletion()
-      await signOut(auth())
-      void navigate('/', { replace: true })
-      toast(t('settings.deleteSessionDone'), 'success')
+      const isDone = await deleteGuestAndSignOut()
+      void navigate(isDone ? '/' : '/goodbye', { replace: true })
+      if (isDone) toast(t('settings.deleteSessionDone'), 'success')
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err)
       if (msg.includes('permission-denied')) {

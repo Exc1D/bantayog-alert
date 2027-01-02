@@ -99,6 +99,7 @@ export function DeleteAccountFlow({ onGoodbye }: Props) {
           </p>
           <ul className="text-[0.9375rem] leading-snug text-surface-900 mb-4 pl-5 space-y-1 list-disc">
             <li>{t('account.deleteRemovesContact')}</li>
+            <li>{t('account.deletePosts')}</li>
             <li>{t('account.deleteAnonymizes')}</li>
             <li>{t('account.deleteSignsOut')}</li>
           </ul>

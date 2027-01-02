@@ -7,6 +7,7 @@ import { streamAuditEvent } from '../ops/audit-stream.js'
 import { eraseReporterDetails } from '../dispatches/responder-brief.js'
 import { forgetTeamPhotos, teamPhotoFolder } from '../asks/team-photo-store.js'
 import { reportMediaFolder } from '../media/attach.js'
+import { evenIfGone } from './sign-in-gone.js'
 
 const log = logDimension('erasureSweep')
 const STALE_EXECUTING_MS = 30 * 60 * 1000
@@ -152,8 +153,8 @@ async function executeErasure(
 ): Promise<void> {
   const reportCount = await eraseCitizenData(input, citizenUid, requestId)
 
-  // Step 6: Hard-delete Firebase Auth account — LAST, non-reversible
-  await input.auth.deleteUser(citizenUid)
+  // Step 7: Hard-delete Firebase Auth account — LAST, non-reversible
+  await evenIfGone(input.auth.deleteUser(citizenUid))
 
   // Sentinel deletion happens in the caller after this function returns
   log({
@@ -165,7 +166,7 @@ async function executeErasure(
 }
 
 /**
- * Steps 1–5: everything but the Auth account. Idempotent and resumable through
+ * Steps 1–6: everything but the Auth account. Idempotent and resumable through
  * the reportIds and checkpoint saved on the request. Returns the report count.
  * Also used by scripts/rerun-erasures.ts.
  */
@@ -189,7 +190,7 @@ export async function eraseCitizenData(
     await erasureRef.update({ reportIds })
   }
 
-  // Steps 2–5, each idempotent; the step named by the saved checkpoint is skipped.
+  // Steps 2–6, each idempotent; the step named by the saved checkpoint is skipped.
   const ctx: StepContext = { db: input.db, storage: input.storage, citizenUid, reportIds }
   for (const step of ERASURE_STEPS) {
     if (checkpoint === step.checkpoint) continue
@@ -268,11 +269,28 @@ async function deleteStoredPhotos({ db, storage, reportIds, citizenUid }: StepCo
   await deleteFilesUnder(bucket, `staged/${citizenUid}/`)
 }
 
+// Step 6: Delete what they posted in the community feed, and their profile with its phone token
+async function deletePostsAndProfile({ db, citizenUid }: StepContext): Promise<void> {
+  const posts = await db.collection('situation_updates').where('authorUid', '==', citizenUid).get()
+  for (const post of posts.docs) {
+    const flags = await post.ref.collection('reports').get()
+    for (const flag of flags.docs) await flag.ref.delete()
+    await post.ref.delete()
+  }
+  // A stop of their posting keeps the words it was for. The log of it does not.
+  const about = await db.collection('moderation_incidents').where('uid', '==', citizenUid).get()
+  for (const doc of about.docs) {
+    if (doc.get('kind') === 'posting_stop') await doc.ref.delete()
+  }
+  await db.collection('users').doc(citizenUid).delete()
+}
+
 const ERASURE_STEPS: { checkpoint: string; run: (ctx: StepContext) => Promise<void> }[] = [
   { checkpoint: 'reports_anonymized', run: anonymizeReports },
   { checkpoint: 'private_nulled', run: nullPrivateDetails },
   { checkpoint: 'contacts_nulled', run: nullContacts },
   { checkpoint: 'storage_deleted', run: deleteStoredPhotos },
+  { checkpoint: 'posts_deleted', run: deletePostsAndProfile },
 ]
 
 /** Only report_private records who filed a citizen report; the report itself does not. */
