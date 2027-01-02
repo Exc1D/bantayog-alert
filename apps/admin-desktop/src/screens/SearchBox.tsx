@@ -113,13 +113,26 @@ function useEyes(): Found[] {
   }, [teams, responders, names, navigate, now])
 }
 
+/** Long enough that it is no house number or year. */
+const PART_OF_NUMBER = /^\s*\+?(?:\d[\s()-]*){5,}$/
+
 /** "I have reported already." A whole number finds what it reported, also what is finished. */
 function useCaller(typed: string): { calls: Found[]; says: string | null } {
   const navigate = useNavigate()
   const now = useNow(60_000)
-  const { isAsked, reports } = useReportsOf(toMobile(typed))
-  if (!isAsked) return { calls: [], says: null }
-  if (!reports) return { calls: [], says: 'Looking who reported with this number…' }
+  const { scope } = useLive()
+  const phone = toMobile(typed)
+  const { isAsked, reports, failing, where } = useReportsOf(phone)
+  if (!isAsked) {
+    const isPart = scope.level !== 'agency' && phone === null && PART_OF_NUMBER.test(typed)
+    return { calls: [], says: isPart ? 'Write all 11 digits of the number.' : null }
+  }
+  if (!reports) {
+    const says = failing
+      ? 'We could not check this number. Trying again…'
+      : 'Looking who reported with this number…'
+    return { calls: [], says }
+  }
   const calls = reports.map((incident): Found => {
     const isDone = DONE_STATUSES.includes(incident.status)
     return {
@@ -130,7 +143,9 @@ function useCaller(typed: string): { calls: Found[]; says: string | null } {
       open: () => void navigate(`/incidents/${incident.id}`),
     }
   })
-  return { calls, says: calls.length === 0 ? 'Nobody reported with this number.' : null }
+  if (calls.length > 0) return { calls, says: null }
+  const elsewhere = where && ' It can be in another town: ask the province.'
+  return { calls, says: `Nobody${where} reported with this number.${elsewhere}` }
 }
 
 interface Case {

@@ -66,6 +66,7 @@ export async function retentionSweepCore(
           citizenName: null,
           rawPhone: null,
           contactPhone: null,
+          phoneBefore: null,
           gpsExact: null,
           addressText: null,
           exactLocation: null,

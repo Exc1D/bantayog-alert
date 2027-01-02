@@ -247,6 +247,19 @@ describe('the number of the caller', () => {
     expect(JSON.stringify(history)).not.toContain('9179999999')
   })
 
+  it('can be put back after a slip, also for whoever is going', async () => {
+    const { reportId, dispatchId } = await sendCarlo()
+    const known = () => read(`report_private/${reportId}`)
+    await setNumber(reportId, null)
+    expect(await known()).toMatchObject({ contactPhone: null, phoneBefore: CALL.callerPhone })
+    await setNumber(reportId, CALL.callerPhone)
+    expect(await known()).toMatchObject({ contactPhone: CALL.callerPhone })
+    expect(await known()).not.toHaveProperty('phoneBefore')
+    expect((await read(`dispatch_contacts/${dispatchId}`))?.phone).toBe(CALL.callerPhone)
+    await setNumber(reportId, '+639179999999')
+    expect((await known())?.phoneBefore).toBe(CALL.callerPhone)
+  })
+
   it('does not go to a team that has finished', async () => {
     const { reportId, dispatchId } = await sendCarlo()
     await db.collection('dispatches').doc(dispatchId).update({ status: 'resolved' })

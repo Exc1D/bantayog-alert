@@ -9,27 +9,31 @@ import { toMobile } from '../people/person'
 export function NumberDialog({
   incidentId,
   phone,
+  before,
   onClose,
 }: {
   incidentId: string
   phone: string | null
+  /** The number that was there before this one. */
+  before: string | undefined
   onClose: () => void
 }) {
-  const [before] = useState(phone)
+  const [opened] = useState(phone)
   const [typed, setTyped] = useState('')
-  const isSomeoneElseFirst = phone !== before ? 'Somebody has just changed this number.' : null
+  const isSomeoneElseFirst = phone !== opened ? 'Somebody has just changed this number.' : null
   const { act, busy, isOver } = useWindow(onClose, isSomeoneElseFirst)
   if (isOver) return null
   const mobile = toMobile(typed)
   const missing =
     mobile === null
       ? 'Write an 11-digit mobile number, like 0917 123 4567.'
-      : mobile === before && 'That is the number we have.'
+      : mobile === opened && 'That is the number we have.'
   return (
-    <Dialog title={before ? 'Correct their number' : 'Write down their number'} onClose={onClose}>
-      {before && (
+    <Dialog title={opened ? 'Correct their number' : 'Write down their number'} onClose={onClose}>
+      {opened && (
         <p className="tnum mb-3 text-soft">
-          Now it is <strong className="text-ink">{phoneNumber(before)}</strong>
+          Now it is <strong className="text-ink">{phoneNumber(opened)}</strong>
+          {before && `. Before it was ${phoneNumber(before)}.`}
         </p>
       )}
       <Field
@@ -43,13 +47,28 @@ export function NumberDialog({
           setTyped(e.target.value)
         }}
       />
-      {before && (
+      {opened && before && (
+        <Button
+          look="bare"
+          className="mt-2 mr-5 px-0"
+          disabled={busy}
+          onClick={() => {
+            void act(() => setCallerNumber(incidentId, before), 'The number is back.')
+          }}
+        >
+          Put {phoneNumber(before)} back
+        </Button>
+      )}
+      {opened && (
         <Button
           look="bare"
           className="mt-2 px-0"
           disabled={busy}
           onClick={() => {
-            void act(() => setCallerNumber(incidentId, null), 'The wrong number is gone.')
+            void act(
+              () => setCallerNumber(incidentId, null),
+              'The number is taken out. You can put it back.',
+            )
           }}
         >
           It is a stranger’s number. Take it out

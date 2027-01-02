@@ -51,6 +51,14 @@ it('shows the right number as soon as a colleague has corrected it', () => {
   expect(result.current.value).toBe('+639179999999')
 })
 
+it('knows the number before, so that it can be put back', () => {
+  const { result } = renderHook(() => useReporterContact('r1'))
+  says({ contactPhone: null, phoneBefore: '+639171234567' })
+  expect(result.current).toMatchObject({ value: null, before: '+639171234567' })
+  says({ contactPhone: null, phoneBefore: null })
+  expect(result.current.before).toBeUndefined()
+})
+
 it('says when this account may not read it', () => {
   const { result } = renderHook(() => useReporterContact('r1'))
   act(() => {

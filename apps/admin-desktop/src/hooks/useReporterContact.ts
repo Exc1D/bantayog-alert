@@ -4,9 +4,16 @@ import { db } from '../app/firebase'
 
 const RETRY_MS = 5_000
 
+interface Numbers {
+  contactPhone?: string | null
+  phoneBefore?: string | null
+}
+
 interface Contact {
   /** Null when no number was given, or it was erased. Undefined until the server has answered. */
   value: string | null | undefined
+  /** The number before somebody changed it or took it out, so that it can be put back. */
+  before?: string | undefined
   /** This account may not read it. */
   refused: boolean
 }
@@ -28,8 +35,13 @@ export function useReporterContact(reportId: string): Contact {
       (snapshot) => {
         // Nothing in memory does not mean that they gave no number.
         if (!snapshot.exists() && snapshot.metadata.fromCache) return
-        const phone: unknown = snapshot.data()?.contactPhone
-        setKnown({ id: reportId, value: typeof phone === 'string' ? phone : null, refused: false })
+        const { contactPhone: value, phoneBefore: before } = (snapshot.data() ?? {}) as Numbers
+        setKnown({
+          id: reportId,
+          value: value ?? null,
+          before: before ?? undefined,
+          refused: false,
+        })
       },
       (err) => {
         console.warn('[caller]', reportId, err)

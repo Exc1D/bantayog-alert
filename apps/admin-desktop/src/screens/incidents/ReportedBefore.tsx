@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useReportsOf } from '../../data/useReportsOf'
 import { useNow } from '../../data/useNow'
 import { DONE_STATUSES } from '../../lib/incidents'
@@ -16,8 +17,21 @@ export function ReportedBefore({
   onOpen: (incidentId: string) => void
 }) {
   const now = useNow(60_000)
-  const { reports = [] } = useReportsOf(toMobile(mobile))
-  if (reports.length === 0) return null
+  const [isLong, setIsLong] = useState(false)
+  const { isAsked, reports, failing, where } = useReportsOf(toMobile(mobile))
+  if (!isAsked) return null
+  if (!reports) {
+    return failing ? (
+      <p role="status" className="font-semibold text-warn">
+        We could not check if this number has reported before. Trying again…
+      </p>
+    ) : (
+      <p className="text-[14px] text-quiet">Looking if this number has reported before…</p>
+    )
+  }
+  if (reports.length === 0) {
+    return <p className="text-[14px] text-quiet">This number has not reported{where} before.</p>
+  }
   return (
     <section
       role="status"
@@ -26,28 +40,42 @@ export function ReportedBefore({
     >
       <p className="font-semibold text-warn">This number has reported before. Is it the same?</p>
       <ul className="mt-2 space-y-2">
-        {reports.slice(0, SHOWN).map(({ id, type, severity, status, reportedAt, ...where }) => (
-          <li key={id} className="flex items-center gap-3">
-            <TypeIcon type={type} severity={severity} size={34} />
-            <p className="min-w-0 flex-1">
-              <span className="block font-semibold">
-                {typeName(type)}, {placeLine(where)}
-              </span>
-              <span className="block text-[14px] text-soft">
-                {ago(reportedAt, now)}
-                {DONE_STATUSES.includes(status) && ` · ${doneStatus(status)}`}
-              </span>
-            </p>
-            <Button
-              onClick={() => {
-                onOpen(id)
-              }}
-            >
-              Open it
-            </Button>
-          </li>
-        ))}
+        {reports
+          .slice(0, isLong ? undefined : SHOWN)
+          .map(({ id, type, severity, status, reportedAt, ...place }) => (
+            <li key={id} className="flex items-center gap-3">
+              <TypeIcon type={type} severity={severity} size={34} />
+              <p className="min-w-0 flex-1">
+                <span className="block font-semibold">
+                  {typeName(type)}, {placeLine(place)}
+                </span>
+                <span className="block text-[14px] text-soft">
+                  {ago(reportedAt, now)}
+                  {DONE_STATUSES.includes(status) && ` · ${doneStatus(status)}`}
+                </span>
+                <span className="block truncate text-[14px] text-quiet">{place.description}</span>
+              </p>
+              <Button
+                onClick={() => {
+                  onOpen(id)
+                }}
+              >
+                Open it
+              </Button>
+            </li>
+          ))}
       </ul>
+      {!isLong && reports.length > SHOWN && (
+        <Button
+          look="bare"
+          className="mt-1 px-0"
+          onClick={() => {
+            setIsLong(true)
+          }}
+        >
+          And {reports.length - SHOWN} more. Show all
+        </Button>
+      )}
     </section>
   )
 }

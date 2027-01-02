@@ -8,9 +8,13 @@ const data = vi.hoisted<{
   live: unknown
   lists: Record<string, [string, object][]>
   citizen: object
+  caller: { value: string | null; before?: string }
+  isOffline: boolean
   /** By the number in `where`. */
   reportsOf: Record<string, Record<string, object>>
 }>(() => ({
+  caller: { value: null },
+  isOffline: false,
   reportsOf: {},
   live: {},
   citizen: {},
@@ -35,6 +39,7 @@ vi.mock('firebase/firestore', async (actual) => ({
   getDoc: () => Promise.resolve({ data: () => data.citizen }),
   getDocsFromServer: (parts: unknown[]) => {
     const phone = (parts[1] as string[])[2] ?? ''
+    if (data.isOffline) return Promise.reject(new Error('offline'))
     return Promise.resolve({
       docs: Object.keys(data.reportsOf[phone] ?? {})
         .filter((id) => !id.startsWith('kept'))
@@ -72,7 +77,7 @@ vi.mock('../data/useIncident', () => ({
   useJoined: () => [],
 }))
 vi.mock('../hooks/useReporterContact', () => ({
-  useReporterContact: () => ({ value: '+639171234567' }),
+  useReporterContact: () => data.caller,
 }))
 vi.mock('../screens/incidents/IncidentMap', () => ({ default: () => null }))
 vi.mock('../screens/incidents/PlaceMap', () => ({
@@ -100,6 +105,8 @@ beforeEach(() => {
   call.mockReset().mockResolvedValue({ reportId: 'i1' })
   data.lists = {}
   data.reportsOf = {}
+  data.isOffline = false
+  data.caller = { value: '+639171234567' }
   sessionStorage.clear()
   data.citizen = { displayName: 'Rosa Diaz' }
 })
@@ -609,12 +616,18 @@ describe('somebody who calls about what they reported', () => {
     expect(router.state.location.pathname).toBe('/incidents/kept')
   })
 
-  it('says so when nobody reported with it', async () => {
+  it('is never told that they did not report: it can be in another town', async () => {
     data.live = live(TOWN, {})
     const { user } = open('/incidents')
     await user.click(await button(/Find/))
     await user.type(await screen.findByRole('combobox'), '0917 999 9999')
-    expect(await screen.findByText('Nobody reported with this number.')).toBeVisible()
+    expect(
+      await screen.findByText(
+        'Nobody in Daet reported with this number. It can be in another town: ask the province.',
+      ),
+    ).toBeVisible()
+    await user.type(screen.getByRole('combobox'), '{Backspace}')
+    expect(await screen.findByText('Write all 11 digits of the number.')).toBeVisible()
   })
 
   it('is not looked for by an agency, which may not know whose number it is', async () => {
@@ -651,6 +664,38 @@ describe('somebody who calls about what they reported', () => {
     await user.click(await button('Open it'))
     expect(await screen.findByText('Throw this call away?')).toBeVisible()
     expect(router.state.location.pathname).toBe('/incidents')
+  })
+
+  it('is never taken for somebody new when the number could not be checked', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    data.live = live(TOWN, {})
+    data.isOffline = true
+    const { user } = open('/incidents')
+    await user.click(await button('Write down a call'))
+    await user.type(screen.getByLabelText('Their mobile number'), '09171234567')
+    expect(await screen.findByText(/We could not check if this number/)).toBeVisible()
+  })
+
+  it('shows all that they reported, not only the first three', async () => {
+    data.live = live(TOWN, {})
+    data.reportsOf = { [NUMBER]: { r1: report(), r2: report(), r3: report(), r4: report() } }
+    const { user } = open('/incidents')
+    await user.click(await button('Write down a call'))
+    await user.type(screen.getByLabelText('Their mobile number'), '09171234567')
+    expect(await screen.findAllByRole('button', { name: 'Open it' })).toHaveLength(3)
+    await user.click(await button('And 1 more. Show all'))
+    expect(screen.getAllByRole('button', { name: 'Open it' })).toHaveLength(4)
+  })
+
+  it('has a number that was taken out by mistake put back', async () => {
+    data.live = live(TOWN, { incidents: [incident()] })
+    data.caller = { value: null, before: NUMBER }
+    const { user } = open('/incidents/i1')
+    expect(await screen.findByText(/A wrong number was taken out: 0917 123 4567/)).toBeVisible()
+    await user.click(await button('Put it back'))
+    await waitFor(() => {
+      expect(sent('setCallerNumber')).toEqual([expect.objectContaining({ phone: NUMBER })])
+    })
   })
 
   it('gets the right number when one digit was wrong', async () => {

@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { Phone } from 'lucide-react'
 import { useReporterContact } from '../../hooks/useReporterContact'
+import { setCallerNumber } from '../../data/actions'
 import { phoneNumber } from '../../lib/words'
+import { useAction } from '../../ui/Notices'
 import { Button, Getting } from '../../ui/ui'
 import { NumberDialog } from './NumberDialog'
 
@@ -14,8 +16,9 @@ export function Reporter({
   /** Calling them is what has to happen now. */
   isNext?: boolean
 }) {
-  const { value: phone, refused } = useReporterContact(incidentId)
+  const { value: phone, before, refused } = useReporterContact(incidentId)
   const [isOpen, setIsOpen] = useState(false)
+  const [busy, run] = useAction()
   if (refused) return null
   if (phone === undefined) return <Getting>Getting the citizen’s number…</Getting>
   return (
@@ -27,6 +30,18 @@ export function Reporter({
         >
           <Phone size={18} aria-hidden="true" /> Call the citizen: {phoneNumber(phone)}
         </a>
+      ) : before ? (
+        <p className="tnum flex flex-wrap items-center gap-x-3 text-soft">
+          A wrong number was taken out: {phoneNumber(before)}
+          <Button
+            busy={busy}
+            onClick={() => {
+              void run(() => setCallerNumber(incidentId, before), 'The number is back.')
+            }}
+          >
+            Put it back
+          </Button>
+        </p>
       ) : (
         <p className="text-[14px] text-quiet">The caller left no number.</p>
       )}
@@ -39,13 +54,14 @@ export function Reporter({
             setIsOpen(true)
           }}
         >
-          {phone ? 'Wrong number?' : 'Write it down'}
+          {phone ? 'Wrong number?' : before ? 'Write the right one' : 'Write it down'}
         </Button>
       )}
       {isOpen && (
         <NumberDialog
           incidentId={incidentId}
           phone={phone}
+          before={before}
           onClose={() => {
             setIsOpen(false)
           }}

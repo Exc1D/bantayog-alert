@@ -1,4 +1,4 @@
-import type { Firestore } from 'firebase-admin/firestore'
+import { FieldValue, type Firestore } from 'firebase-admin/firestore'
 import { z } from 'zod'
 import { BantayogError, BantayogErrorCode, msisdnPhSchema } from '@bantayog/shared-validators'
 import { isActiveTeamStatus } from '../dispatches/dispatch-scope.js'
@@ -14,6 +14,21 @@ const schema = z
     idempotencyKey: z.uuid(),
   })
   .strict()
+
+interface Numbers {
+  contactPhone?: string | null
+  /** The one before it, so that it can be put back. Erased together with it. */
+  phoneBefore?: string
+}
+
+/** One slip must not lose the only way to reach somebody on a roof. */
+function changed({ contactPhone, phoneBefore }: Numbers, phone: string | null) {
+  const before = contactPhone ?? phoneBefore
+  return {
+    contactPhone: phone,
+    phoneBefore: before && before !== phone ? before : FieldValue.delete(),
+  }
+}
 
 /**
  * In an emergency the office calls. One wrong digit, or no number at all, and nobody can.
@@ -37,12 +52,12 @@ export async function setCallerNumberCore(
       if (!known.exists || report.submittedBy === 'citizen_deleted') {
         throw new BantayogError(BantayogErrorCode.FAILED_PRECONDITION, 'Their data was deleted')
       }
-      if (known.data()?.contactPhone === phone) return
+      if ((known.get('contactPhone') ?? null) === phone) return
       const going = sent.docs.filter((one) => isActiveTeamStatus(one.data().status))
       const copies = await Promise.all(
         going.map(({ id }) => tx.get(db.collection('dispatch_contacts').doc(id))),
       )
-      tx.update(privateRef, { contactPhone: phone })
+      tx.update(privateRef, changed(known.data() as Numbers, phone))
       for (const copy of copies) if (copy.exists) tx.update(copy.ref, { phone })
       // Without the number: the history can be read by more people than it.
       writeReportEvent(tx, db, {

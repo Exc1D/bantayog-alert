@@ -9,6 +9,7 @@ import {
 } from 'firebase/firestore'
 import { db } from '../app/firebase'
 import { DONE_STATUSES, toIncident, type Incident } from '../lib/incidents'
+import { townName } from '../lib/scope'
 import { useLive } from './LiveData'
 import { useRead } from './useRead'
 
@@ -52,5 +53,7 @@ export function useReportsOf(phone: string | null) {
   const { value, failing } = useRead(isAsked ? `reports of ${phone}` : null, () =>
     read(phone ?? '', townId),
   )
-  return { isAsked, reports: value, failing }
+  /** A town sees only its own reports, so "nobody" is true only there. */
+  const where = townId ? ` in ${townName(townId)}` : ''
+  return { isAsked, reports: value, failing, where }
 }
