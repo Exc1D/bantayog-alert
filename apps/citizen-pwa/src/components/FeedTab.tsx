@@ -560,7 +560,10 @@ export function FeedTab() {
             isOnline={navigatorOnline}
             onRetry={retry}
           />
-          <FeedNotice notice={notice} />
+          {/* Stays in sight: the flagged post can be far below. */}
+          <div className="sticky top-0 z-float empty:hidden">
+            <FeedNotice notice={notice} />
+          </div>
           <ComposerArea
             composer={composer}
             townId={townId}
