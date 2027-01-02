@@ -1,4 +1,3 @@
-import { onSchedule } from 'firebase-functions/v2/scheduler'
 import { getFirestore, type Firestore } from 'firebase-admin/firestore'
 import { BigQuery } from '@google-cloud/bigquery'
 
@@ -64,13 +63,10 @@ export async function auditExportBatchCore(opts: {
   return { exported: rows.length }
 }
 
-export const auditExportBatch = onSchedule(
-  { schedule: 'every 5 minutes', region: 'asia-southeast1', timeZone: 'UTC' },
-  async () => {
-    const { Logging } = await import('@google-cloud/logging')
-    const logging = new Logging()
-    const table = bq.dataset('bantayog_audit').table('batch_events')
-    const log = logging.log('cloudaudit.googleapis.com%2Factivity')
-    await auditExportBatchCore({ db: getFirestore(), bqTable: table, loggingLog: log })
-  },
-)
+export async function auditExportBatch(): Promise<void> {
+  const { Logging } = await import('@google-cloud/logging')
+  const logging = new Logging()
+  const table = bq.dataset('bantayog_audit').table('batch_events')
+  const log = logging.log('cloudaudit.googleapis.com%2Factivity')
+  await auditExportBatchCore({ db: getFirestore(), bqTable: table, loggingLog: log })
+}

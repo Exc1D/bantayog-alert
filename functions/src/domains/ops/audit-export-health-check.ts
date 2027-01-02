@@ -1,10 +1,9 @@
-import { onSchedule } from 'firebase-functions/v2/scheduler'
 import { getFirestore, FieldValue, type Firestore } from 'firebase-admin/firestore'
 import { getMessaging, type Messaging } from 'firebase-admin/messaging'
 import { AUDIT_BATCH_HEARTBEAT_DOC } from './audit-export-batch.js'
 import { DEAD_LETTER_CATEGORY_AUDIT_STREAM } from './audit-stream.js'
 
-// Longer than the 10-minute schedule, so a late run cannot miss a failure.
+// Longer than the 5-minute schedule, so a late run cannot miss a failure.
 const STREAM_FAILURE_WINDOW_MS = 15 * 60 * 1000
 // The batch export runs every 5 minutes: this is three missed runs.
 const MAX_BATCH_GAP_SECONDS = 900
@@ -69,9 +68,6 @@ export async function auditExportHealthCheckCore(
   return { streamFailures, batchGapSeconds, healthy }
 }
 
-export const auditExportHealthCheck = onSchedule(
-  { schedule: 'every 10 minutes', region: 'asia-southeast1', timeZone: 'UTC' },
-  async () => {
-    await auditExportHealthCheckCore(getFirestore(), getMessaging(), { now: () => Date.now() })
-  },
-)
+export async function auditExportHealthCheck(): Promise<void> {
+  await auditExportHealthCheckCore(getFirestore(), getMessaging(), { now: () => Date.now() })
+}
