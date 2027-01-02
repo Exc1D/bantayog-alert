@@ -77,6 +77,16 @@ function whenLine({ startsAt, endsAt }: WarningDetails, isEnglish: boolean): str
 const MOST_NAMED = 3
 const small = (words: string) => words.charAt(0).toLowerCase() + words.slice(1)
 
+function headlineForThem(name: string, mine: string, language: Language): string {
+  const [what, order] = name.split('. ')
+  if (language === 'en') {
+    if (!order) return `${name}: ${mine}, your barangay`
+    return `${what ?? ''}. ${mine}, this is for you: ${small(order)}`
+  }
+  if (!order) return `${name}: sa ${mine}, ang barangay mo`
+  return `${what ?? ''}. Taga-${mine}, para sa iyo ito: ${small(order)}`
+}
+
 /**
  * "Flood warning: only Lag-on, Bagasbas". In the title, and before any order, because a
  * small line under "Leave now" is read after people have left.
@@ -85,8 +95,11 @@ export function warningHeadline(
   name: string,
   { barangays }: Pick<WarningDetails, 'barangays'>,
   language: Language,
+  /** The barangay of whoever reads it, when they said so. */
+  mine?: string,
 ): string {
   if (barangays.length === 0) return name
+  if (mine && barangays.includes(mine)) return headlineForThem(name, mine, language)
   const names = barangays.join(', ')
   const number = `${String(barangays.length)} barangay`
   const isMany = barangays.length > MOST_NAMED

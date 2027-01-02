@@ -3,6 +3,8 @@ import { warningHeadline, warningLines, warningName } from '@bantayog/shared-val
 import { subscribeAlerts, type ReadAlert } from '../services/firebase-web/firestore.js'
 import { db, hasFirebaseConfig } from '../services/firebase.js'
 import type { AlertDoc } from '@bantayog/shared-types'
+import { useHomeBarangay } from './useHomeBarangay.js'
+import { useHomeTown } from './useHomeTown.js'
 import { useLanguage } from './useLanguage.js'
 
 export function useAlerts(): {
@@ -14,6 +16,8 @@ export function useAlerts(): {
 } {
   const firebaseConfigured = hasFirebaseConfig()
   const { language } = useLanguage()
+  const townId = useHomeTown()
+  const barangay = useHomeBarangay()
   const [alerts, setAlerts] = useState<ReadAlert[]>([])
   const [loading, setLoading] = useState(firebaseConfigured)
   const [error, setError] = useState<Error | null>(null)
@@ -57,12 +61,14 @@ export function useAlerts(): {
             alert.title || warningName(alert.kind ?? 'other', language),
             details,
             language,
+            // Another town can have a barangay of the same name.
+            townId && alert.municipalityIds?.includes(townId) ? barangay : undefined,
           ),
           facts: facts.filter((one) => one !== undefined),
           ...(details.barangays.length > 0 && { barangays: details.barangays }),
         }
       }),
-    [alerts, language],
+    [alerts, language, townId, barangay],
   )
   return { alerts: named, loading, error, checkedAt }
 }

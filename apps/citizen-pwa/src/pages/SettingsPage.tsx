@@ -6,6 +6,9 @@ import { useNavigate } from 'react-router-dom'
 import { onAuthStateChanged, signOut } from 'firebase/auth'
 import type { User } from 'firebase/auth'
 import { BackButton } from '../components/BackButton.js'
+import { BarangaySelect } from '../components/BarangaySelect.js'
+import { TownSelect } from '../components/TownSelect.js'
+import { setHomeTown, useHomeTown } from '../hooks/useHomeTown.js'
 import { SceneHeader } from '../components/SceneHeader.js'
 import { Toggle } from '../components/Toggle.js'
 import { DeleteAccountFlow } from '../components/DeleteAccountFlow.js'
@@ -50,6 +53,28 @@ function SwitchRow({
       <span className="text-base font-bold leading-snug text-surface-900">{label}</span>
       <Toggle checked={isOn} onChange={onChange} label={label} />
     </div>
+  )
+}
+
+/** Warnings name towns and barangays. This says which ones are meant for them. */
+function WhereYouAre() {
+  const { t } = useLanguage()
+  const townId = useHomeTown()
+  return (
+    <Section title={t('settings.where')}>
+      <div className="py-3">
+        <p className="m-0 text-[0.9375rem] leading-snug text-surface-900">
+          {t('settings.whereWhy')}
+        </p>
+        <TownSelect
+          townId={townId ?? ''}
+          onChange={setHomeTown}
+          label={t('home.town.label')}
+          isLarge
+        />
+        <BarangaySelect className="mt-3" />
+      </div>
+    </Section>
   )
 }
 
@@ -193,6 +218,8 @@ export function SettingsPage() {
               <LanguagePicker />
             </div>
           </Section>
+
+          <WhereYouAre />
 
           <Section title={t('settings.notifications')}>
             {isBlocked ? (

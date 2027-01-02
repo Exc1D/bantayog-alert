@@ -1,13 +1,12 @@
 import { useState } from 'react'
 import { LocateFixed, Map as MapIcon, Navigation, type LucideIcon } from 'lucide-react'
-import { CAMARINES_NORTE_BARANGAYS } from '@bantayog/shared-validators'
 import { useGpsLocation } from '../../hooks/useGpsLocation.js'
 import { useLanguage } from '../../hooks/useLanguage.js'
 import { getAutoLocationEnabled } from '../../lib/userSettings.js'
 import { useRememberedAnswers } from '../../lib/visit-store.js'
 import type { MessageKey } from '../../utils/translations.js'
 import { FIELD_CLASS } from '../field-class.js'
-import { MUNICIPALITY_LABELS, MUNI_LABELS_SORTED } from './location-constants.js'
+import { barangaysOf, MUNICIPALITY_LABELS, MUNI_LABELS_SORTED } from './location-constants.js'
 import {
   choiceOf,
   nearestTown,
@@ -161,9 +160,6 @@ function TownFields({
 }) {
   const { t } = useLanguage()
   const town = MUNICIPALITY_LABELS[townId]
-  const barangays = CAMARINES_NORTE_BARANGAYS.filter(({ municipality }) => municipality === town)
-    .map(({ name }) => name)
-    .sort((a, b) => a.localeCompare(b))
   return (
     <div id="ask-town" className="mt-2 grid grid-cols-2 gap-3">
       <label className={LABEL_CLASS}>
@@ -194,7 +190,7 @@ function TownFields({
           className={`${FIELD_CLASS} disabled:bg-surface-100 disabled:text-surface-700`}
         >
           <option value="">{t('area.selectBarangay')}</option>
-          {barangays.map((name) => (
+          {barangaysOf(townId).map((name) => (
             <option key={name} value={name}>
               {name}
             </option>

@@ -1,6 +1,8 @@
 import { act, renderHook } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { useAlerts } from './useAlerts.js'
+import { setHomeBarangay } from './useHomeBarangay.js'
+import { setHomeTown } from './useHomeTown.js'
 import { setLanguage } from './useLanguage.js'
 
 const sent = vi.hoisted(() => ({ tell: undefined as unknown as (alerts: unknown[]) => void }))
@@ -52,5 +54,25 @@ it('says for which barangays and until when, but no end time once it is over', (
   expect(result.current.alerts.map(({ facts }) => facts)).toEqual([
     ['Until Sun, Jan 3, 6:00 PM'],
     [],
+  ])
+})
+
+it('speaks to somebody whose barangay is named, and only in their own town', () => {
+  setHomeTown('daet')
+  setHomeBarangay('Barangay I')
+  const alert = {
+    ...{ title: '', body: '', severity: 'critical', publishedAt: 1, publishedBy: '' },
+    ...{ kind: 'evacuation_order', details: { barangays: ['Barangay I'], sectors: [] } },
+  }
+  const { result } = renderHook(() => useAlerts())
+  act(() => {
+    sent.tell([
+      { ...alert, id: 'a', municipalityIds: ['daet'] },
+      { ...alert, id: 'b', municipalityIds: ['mercedes'] },
+    ])
+  })
+  expect(result.current.alerts.map(({ title }) => title)).toEqual([
+    'Evacuation order. Barangay I, this is for you: leave now',
+    'Evacuation order. Only Barangay I: leave now',
   ])
 })

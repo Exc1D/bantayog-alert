@@ -49,3 +49,21 @@ it('has no lines for a warning that says nothing more, or is not readable', () =
   expect(lines({})).toEqual({})
   expect(lines({ affectedBarangayIds: 'Lag-on', effectiveUntil: 'soon', roadName: 7 })).toEqual({})
 })
+
+it('speaks to somebody whose barangay is named', () => {
+  const two = { barangays: ['Lag-on', 'Gaboc'] }
+  expect(warningHeadline('Evacuation order. Leave now', two, 'en', 'Gaboc')).toBe(
+    'Evacuation order. Gaboc, this is for you: leave now',
+  )
+  expect(warningHeadline('Utos na lumikas. Umalis na', two, 'fil', 'Gaboc')).toBe(
+    'Utos na lumikas. Taga-Gaboc, para sa iyo ito: umalis na',
+  )
+  expect(warningHeadline('Flood warning', two, 'en', 'Gaboc')).toBe(
+    'Flood warning: Gaboc, your barangay',
+  )
+  expect(warningHeadline('Babala sa baha', two, 'fil', 'Gaboc')).toBe(
+    'Babala sa baha: sa Gaboc, ang barangay mo',
+  )
+  // Not theirs: it names whom it is for, as before.
+  expect(warningHeadline('Flood warning', two, 'en', 'Bagasbas')).toMatch(/only Lag-on, Gaboc$/)
+})

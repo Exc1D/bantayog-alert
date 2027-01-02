@@ -1,5 +1,7 @@
 import type { AlertDoc } from '@bantayog/shared-types'
+import { useHomeBarangay } from '../hooks/useHomeBarangay.js'
 import { useLanguage } from '../hooks/useLanguage.js'
+import { BarangaySelect } from './BarangaySelect.js'
 
 /** More names than this are a list, not a sentence. The warning itself has them all. */
 const MOST_NAMED = 3
@@ -10,19 +12,44 @@ function useWords({ barangays = [] }: AlertDoc) {
   if (barangays.length > MOST_NAMED) {
     return { inside: t('alerts.ifYouAreThere'), outside: t('alerts.notThere') }
   }
-  const place = barangays.join(', ')
+  const last = barangays.at(-1) ?? ''
+  const before = barangays.slice(0, -1).join(', ')
+  const place = before ? t('alerts.orPlace', { before, last }) : last
   return { inside: t('alerts.ifYouAreIn', { place }), outside: t('alerts.notIn', { place }) }
 }
 
-/** Whom the next lines are for. Nothing when that is the whole town. */
+/**
+ * Whom the next lines are for, in an alert for this town. Nothing when that is everybody,
+ * or when the title says already that it is for them.
+ */
 export function IfYouAreThere({ alert }: { alert: AlertDoc }) {
+  const { t } = useLanguage()
   const words = useWords(alert)
-  return words ? <>{words.inside}</> : null
+  const mine = useHomeBarangay()
+  if (!words || (mine && alert.barangays?.includes(mine))) return null
+  if (!mine) return <>{words.inside}</>
+  return (
+    <>
+      <span className="mb-3 block">{t('alerts.youAreElsewhere', { place: mine })}</span>{' '}
+      {words.inside}:
+    </>
+  )
 }
 
-/** For everybody else in the town. Never that they are safe: nobody knows that. */
+/**
+ * For everybody else in the town, and the way to say where they are. Never that they are
+ * safe: nobody knows that.
+ */
 export function IfYouAreNot({ alert }: { alert: AlertDoc }) {
   const words = useWords(alert)
+  const mine = useHomeBarangay()
   if (!words) return null
-  return <p className="m-0 mt-3 text-base font-semibold leading-snug">{words.outside}</p>
+  return (
+    <>
+      {mine ? null : (
+        <p className="m-0 mt-3 text-base font-semibold leading-snug">{words.outside}</p>
+      )}
+      <BarangaySelect className="mt-3" />
+    </>
+  )
 }

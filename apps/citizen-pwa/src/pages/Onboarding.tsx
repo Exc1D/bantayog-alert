@@ -1,6 +1,7 @@
 import { skyForHour } from '@bantayog/shared-ui/sky'
 import { Link, useNavigate } from 'react-router-dom'
 import { Bell, Download, Megaphone, Phone, Truck } from 'lucide-react'
+import { BarangaySelect } from '../components/BarangaySelect.js'
 import { LanguagePicker } from '../components/LanguagePicker.js'
 import { SceneHeader } from '../components/SceneHeader.js'
 import { TownSelect } from '../components/TownSelect.js'
@@ -91,6 +92,7 @@ export function Onboarding() {
             label={t('home.town.label')}
             isLarge
           />
+          <BarangaySelect className="mt-3" />
         </SceneHeader>
 
         <div className="grid grid-cols-1 gap-4 px-4 pt-5">

@@ -162,8 +162,8 @@ function WayOutActions({ out }: { out: WayOut }) {
         </p>
       )}
       <LookAtRoads townId={townId} />
-      <IfYouAreNot alert={out.alert} />
       <EmergencyCalls />
+      <IfYouAreNot alert={out.alert} />
       <Link
         to="/alerts"
         className="mt-1 flex min-h-11 items-center justify-center font-bold text-surface-900 underline"

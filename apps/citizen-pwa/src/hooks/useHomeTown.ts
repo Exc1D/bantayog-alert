@@ -9,7 +9,7 @@ let current: string | undefined
 let hasLoaded = false
 const listeners = new Set<() => void>()
 
-function getHomeTown(): string | undefined {
+export function getHomeTown(): string | undefined {
   if (!hasLoaded) {
     hasLoaded = true
     try {
@@ -31,10 +31,15 @@ export function setHomeTown(townId: string | undefined): void {
   } catch (err: unknown) {
     console.error('[home-town] could not save the town:', err)
   }
+  tellAboutHome()
+}
+
+/** The barangay goes with the town, so whoever watches one hears of both. */
+export function tellAboutHome(): void {
   for (const notify of listeners) notify()
 }
 
-function subscribe(onChange: () => void): () => void {
+export function subscribeToHomeTown(onChange: () => void): () => void {
   listeners.add(onChange)
   return () => {
     listeners.delete(onChange)
@@ -43,5 +48,5 @@ function subscribe(onChange: () => void): () => void {
 
 /** The town this phone watches. Never leaves the phone. */
 export function useHomeTown(): string | undefined {
-  return useSyncExternalStore(subscribe, getHomeTown, getHomeTown)
+  return useSyncExternalStore(subscribeToHomeTown, getHomeTown, getHomeTown)
 }
