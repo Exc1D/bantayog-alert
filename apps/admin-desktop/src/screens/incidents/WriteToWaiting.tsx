@@ -119,7 +119,7 @@ function CallThem({ ids, onClose }: { ids: string[]; onClose: () => void }) {
   )
 }
 
-function Who({
+function WhoGetsIt({
   counted,
   failing,
   say,
@@ -177,30 +177,67 @@ function placesOf(waiting: Incident[]) {
 
 const ALL = ''
 
-function WriteDialog({
-  townId: fixed,
-  onClose,
+interface Who {
+  townId: string
+  /** Not there: the whole town. */
+  barangay?: string
+}
+
+function Where({
+  fixed,
+  who: { townId, barangay = ALL },
+  onChange,
 }: {
-  townId?: string | undefined
-  onClose: () => void
+  fixed: string | undefined
+  who: Who
+  onChange: (who: Who) => void
 }) {
-  const notices = useNotices()
-  const [busy, run] = useAction()
   const everywhere = useWaiting(undefined)
   const towns = TOWNS.filter(({ id }) => everywhere.some((one) => one.townId === id))
-  const [townId, setTownId] = useState(fixed ?? towns[0]?.id ?? '')
-  const [barangay, setBarangay] = useState(ALL)
-  const [say, setSay] = useState<SayToAll>({ words: '' })
-  const tried = useRef<{ what: string; key: IdempotencyKey } | null>(null)
   const { places, unknown } = placesOf(everywhere.filter((one) => one.townId === townId))
-  const who = { townId, ...(barangay !== ALL && { barangay }) }
-  const { value: counted, failing } = useRead(townId && `waiting:${townId}:${barangay}`, () =>
-    countWaiting(who),
+  return (
+    <>
+      {!fixed && (
+        <Select
+          label="Town"
+          value={townId}
+          onChange={(next) => {
+            onChange({ townId: next })
+          }}
+          options={towns.map(({ id, label }) => ({ value: id, label }))}
+        />
+      )}
+      <Select
+        label="Where"
+        value={barangay}
+        onChange={(next) => {
+          onChange({ townId, ...(next !== ALL && { barangay: next }) })
+        }}
+        options={[
+          { value: ALL, label: `All of ${townName(townId)}` },
+          ...places.map(([name, n]) => ({
+            value: name,
+            label: `${name} (${count(n, 'incident')})`,
+          })),
+        ]}
+      />
+      {barangay !== ALL && unknown > 0 && (
+        <p className="text-[14px] text-warn">
+          {unknown === 1
+            ? '1 incident does not say the barangay. They do not get it.'
+            : `${String(unknown)} incidents do not say the barangay. They do not get it.`}
+        </p>
+      )}
+    </>
   )
-  const people = counted && sumOf(counted.groups.filter((group) => isFor(say, group)))
-  const isEmpty = 'words' in say && say.words.trim() === ''
+}
 
-  const send = () => {
+/** Says plainly who did not get it, and never writes to anybody twice. */
+function useSend(onClose: () => void) {
+  const notices = useNotices()
+  const [busy, run] = useAction()
+  const tried = useRef<{ what: string; key: IdempotencyKey } | null>(null)
+  const send = (who: Who, say: SayToAll) => {
     const what = JSON.stringify([who, say])
     // The same message again: whoever has it already does not get it twice.
     if (tried.current?.what !== what) tried.current = { what, key: crypto.randomUUID() }
@@ -223,49 +260,53 @@ function WriteDialog({
       onClose()
     })
   }
+  return { busy, send }
+}
+
+/** How many would get these words now. Undefined while it is not known. */
+function useCounted(who: Who, say: SayToAll) {
+  const { townId, barangay = ALL } = who
+  const { value: counted, failing } = useRead(townId && `waiting:${townId}:${barangay}`, () =>
+    countWaiting(who),
+  )
+  const people = counted && sumOf(counted.groups.filter((group) => isFor(say, group)))
+  return { counted, failing, people }
+}
+
+function WriteDialog({
+  townId: fixed,
+  onClose,
+}: {
+  townId?: string | undefined
+  onClose: () => void
+}) {
+  const { busy, send } = useSend(onClose)
+  const [first] = useWaiting(undefined)
+  const [who, setWho] = useState<Who>({ townId: fixed ?? first?.townId ?? '' })
+  const [say, setSay] = useState<SayToAll>({ words: '' })
+  const { counted, failing, people } = useCounted(who, say)
+  const isEmpty = 'words' in say && say.words.trim() === ''
 
   return (
     <Dialog title="Write to everyone who is waiting" isKept={!isEmpty} onClose={onClose}>
       <div className="space-y-4">
-        {!fixed && (
-          <Select
-            label="Town"
-            value={townId}
-            onChange={(next) => {
-              setTownId(next)
-              setBarangay(ALL)
-            }}
-            options={towns.map(({ id, label }) => ({ value: id, label }))}
-          />
-        )}
-        <Select
-          label="Where"
-          value={barangay}
-          onChange={setBarangay}
-          options={[
-            { value: ALL, label: `All of ${townName(townId)}` },
-            ...places.map(([name, n]) => ({
-              value: name,
-              label: `${name} (${count(n, 'incident')})`,
-            })),
-          ]}
-        />
-        {barangay !== ALL && unknown > 0 && (
-          <p className="text-[14px] text-warn">
-            {unknown === 1
-              ? '1 incident does not say the barangay. They do not get it.'
-              : `${String(unknown)} incidents do not say the barangay. They do not get it.`}
-          </p>
-        )}
+        <Where {...{ fixed, who, onChange: setWho }} />
         <ChooseWords say={say} onChange={setSay} />
-        <Who {...{ counted, failing, say, onClose }} />
+        <WhoGetsIt {...{ counted, failing, say, onClose }} />
         <p className="text-[14px] text-soft">
           Every incident stays where it is. What people wrote to you still waits for an answer.
         </p>
       </div>
       <DialogButtons missing={isEmpty && 'Choose what to say, or write it.'}>
         <Button onClick={onClose}>Go back</Button>
-        <Button look="act" busy={busy} disabled={isEmpty || !people} onClick={send}>
+        <Button
+          look="act"
+          busy={busy}
+          disabled={isEmpty || !people}
+          onClick={() => {
+            send(who, say)
+          }}
+        >
           <Send size={18} aria-hidden="true" />
           {people === undefined ? 'Send' : `Send to ${count(people, 'person', 'people')}`}
         </Button>
