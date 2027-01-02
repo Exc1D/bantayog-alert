@@ -21,8 +21,10 @@ export interface Asked {
   byPhone?: true
   /** The office called, and nobody picked up. */
   noPickUpAt?: number
-  /** What we knew before the call, to put a wrong button right. */
-  before?: Omit<Asked, 'before'>
+  /** What we knew before anybody called. Nobody picking up ends a "no" from an earlier call. */
+  before?: Omit<Asked, 'before' | 'last'>
+  /** All of it before the last button, to take back that one and nothing else. */
+  last?: Omit<Asked, 'last'>
 }
 type AskedAll = Record<string, Asked>
 
@@ -65,19 +67,20 @@ const notAsked = (at: number): Asked => ({ question: '', at, is: 'not_asked' })
 /** `undo`: the office pressed the wrong button. */
 export type SaidByPhone = 'yes' | 'no' | 'unknown' | 'no_pick_up' | 'undo'
 
-function afterCall(known: Asked, said: SaidByPhone, at: number): Asked {
-  const { noPickUpAt: _, ...untried } = known
-  const before = known.before ?? untried
-  if (said === 'undo') return before
+function afterCall({ last, ...known }: Asked, said: SaidByPhone, at: number): Asked {
+  // "They need help" from an earlier call must not go together with one wrong button.
+  if (said === 'undo') return last ?? known
+  const { noPickUpAt: _, before: __, ...untried } = known
   // Nobody was spoken to, so an "all is well" from the phone was a slip, or is too old to
   // trust. Only "they need help" stays: nobody may be forgotten because they do not pick up.
   if (said === 'no_pick_up') {
-    return { ...(known.byPhone && known.is !== 'yes' ? before : known), noPickUpAt: at }
+    const kept = known.byPhone && known.is !== 'yes' ? (known.before ?? untried) : known
+    return { ...kept, noPickUpAt: at, last: known }
   }
-  const { before: __, ...was } = known
+  const { before: ___, ...was } = known
   return {
     ...{ question: known.question, at, is: said, byPhone: true },
-    before: known.before ?? was,
+    ...{ before: known.before ?? was, last: known },
   }
 }
 

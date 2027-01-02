@@ -189,17 +189,24 @@ it('keeps what they say on the phone, and a later tap counts again', async () =>
   await call('fire', 'no_pick_up', START)
   expect((await asked()).fire).toEqual({
     ...{ question: '', is: 'not_asked', at: START, noPickUpAt: START },
+    last: expect.objectContaining({ is: 'no' }) as object,
   })
   await call('fire', 'yes', START)
   await call('fire', 'no_pick_up', START)
   expect((await asked()).fire).toMatchObject({ is: 'yes', noPickUpAt: START })
+  // One button back, and not further: they said that they need help.
   await call('fire', 'undo', START)
+  await call('fire', 'undo', START)
+  expect((await asked()).fire).toEqual({
+    ...{ question: '', is: 'yes', at: START, byPhone: true },
+    before: { question: '', is: 'not_asked', at: START, noPickUpAt: START },
+  })
   await write({ ready: 'needed' })
   await call('joined', 'no_pick_up', START + 1000)
   expect((await asked()).joined).toMatchObject({ is: 'waiting', noPickUpAt: START + 1000 })
   await call('joined', 'no', START + 2000)
   const { question } = (await asked()).joined as { question: string }
-  expect((await asked()).joined).toEqual({
+  expect((await asked()).joined).toMatchObject({
     ...{ question, is: 'no', at: START + 2000, byPhone: true },
     before: { question, is: 'waiting', at: START, noPickUpAt: START + 1000 },
   })
