@@ -495,7 +495,7 @@ export function AlertsTab() {
           )}
           <ClosedRoads townId={townId} />
           <MoreNumbers townId={townId} />
-          <RingOffer about="warnings" />
+          <RingOffer about="warnings" isEmergency={isEmergencyHere} />
         </div>
         {earlier.length > 0 ? (
           <AlertGroup title={t('alerts.earlierTitle')}>

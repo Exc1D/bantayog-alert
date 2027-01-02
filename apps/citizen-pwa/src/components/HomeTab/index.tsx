@@ -9,7 +9,7 @@ import { useShareLiveReports } from '../../hooks/useLiveReports.js'
 import { usePublicIncidents } from '../../hooks/usePublicIncidents.js'
 import { relativeTimeKey } from '../../lib/time-ago.js'
 import { ClosedRoads, useIsRoadShut } from '../ClosedRoads.js'
-import { RingOffer } from '../RingOffer.js'
+import { RingAtHome } from './RingAtHome.js'
 import { PlacesToGo } from '../TownHelp.js'
 import { MUNI_LABELS_SORTED, MUNICIPALITY_LABELS } from '../SubmitReportForm/location-constants.js'
 import { earnedGifts } from './daily-questions.js'
@@ -110,15 +110,17 @@ function EverydayCards({
   bag,
   daily,
   isPlayful,
+  now,
 }: {
   bag: GoBag
   daily: ReturnType<typeof useDailyQuestion>
   isPlayful: boolean
+  now: number
 }) {
   return (
     <>
       {/* On a calm day there is time to say yes to it. */}
-      {isPlayful ? <RingOffer about="warnings" isQuiet /> : null}
+      {isPlayful ? <RingAtHome now={now} /> : null}
       {isPlayful ? <DailyQuestionCard daily={daily} /> : null}
       <GoBagCard bag={bag} isEmergency={!isPlayful} />
     </>
@@ -270,7 +272,7 @@ function HomeScreen({
             <ClosedRoads townId={townId} />
           )}
           <DoneThisWeek incidents={incidentResult.incidents} now={now} place={place} />
-          {isEmergency ? null : <EverydayCards bag={bag} daily={daily} isPlayful={isPlayful} />}
+          {isEmergency ? null : <EverydayCards {...{ bag, daily, isPlayful, now }} />}
           {earlier && out ? <EarlierAlertLink alert={earlier} unsaid={unsaid} now={now} /> : null}
         </div>
       </div>

@@ -25,8 +25,10 @@ const EN = {
   'ring.body':
     'It rings for warnings in Camarines Norte and for news about your reports, also when this app is closed.',
   'ring.willAsk': 'Your phone will ask you. Tap Allow.',
-  'ring.tapAllow': 'Tap Allow',
+  'ring.tapAllow': 'Tap Allow in the question from your phone.',
   'ring.notAllowed': 'Your phone still needs your yes. Try again, then tap Allow.',
+  'ring.justBlocked': 'This phone will not ring. You can change that in Settings.',
+  'ring.toSettings': 'Open Settings',
   'ring.keepOn': 'Keep its sound and internet on.',
   'ring.stopping': 'Turning it off...',
   'ring.cannot': 'This phone will not ring for danger',
@@ -956,8 +958,10 @@ const FIL: Record<MessageKey, string> = {
   'ring.body':
     'Tutunog ito para sa mga babala sa Camarines Norte at sa balita tungkol sa report mo, kahit sarado ang app.',
   'ring.willAsk': 'Magtatanong ang phone mo. Piliin ang Allow.',
-  'ring.tapAllow': 'Piliin ang Allow',
+  'ring.tapAllow': 'Piliin ang Allow sa tanong ng phone mo.',
   'ring.notAllowed': 'Kailangan pa ng phone mo ang oo mo. Subukan ulit, tapos piliin ang Allow.',
+  'ring.justBlocked': 'Hindi tutunog ang phone na ito. Puwede mo itong baguhin sa Settings.',
+  'ring.toSettings': 'Buksan ang Settings',
   'ring.keepOn': 'Panatilihing bukas ang tunog at internet nito.',
   'ring.stopping': 'Ino-off...',
   'ring.cannot': 'Hindi tutunog ang phone na ito kapag may panganib',

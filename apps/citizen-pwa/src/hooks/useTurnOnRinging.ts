@@ -19,6 +19,7 @@ export function useTurnOnRinging() {
     ringing,
     isBusy: state === 'busy',
     isDone: state === 'on',
+    hasTried: state !== 'idle',
     whyNot: WHY_NOT[state],
     /** What happens now. The phone asks in its own window, maybe in another language. */
     busyWords: BUSY[ringing === 'ask' ? 'ask' : 'off'],

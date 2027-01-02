@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import { BellRing } from 'lucide-react'
 import { useLanguage } from '../hooks/useLanguage.js'
 import { useToast } from '../hooks/useToast.js'
@@ -73,7 +74,7 @@ export function HearIt() {
   )
 }
 
-function Done({ isQuiet }: { isQuiet: boolean }) {
+function Done({ canHearIt }: { canHearIt: boolean }) {
   const { t } = useLanguage()
   const line = useRef<HTMLParagraphElement>(null)
   // The button they pressed is gone.
@@ -93,7 +94,31 @@ function Done({ isQuiet }: { isQuiet: boolean }) {
           <strong>{t('ring.done')}</strong> {t('ring.keepOn')}
         </span>
       </p>
-      {isQuiet ? null : <HearIt />}
+      {canHearIt ? <HearIt /> : null}
+    </section>
+  )
+}
+
+/** Else the card is gone, and they wait for a ring that never comes. */
+function JustBlocked() {
+  const { t } = useLanguage()
+  const line = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    line.current?.focus({ preventScroll: true })
+  }, [])
+  return (
+    <section className="rounded-3xl bg-surface-100 p-4 text-surface-900">
+      <p
+        ref={line}
+        tabIndex={-1}
+        role="status"
+        className="m-0 text-base font-bold leading-snug outline-none"
+      >
+        {t('ring.justBlocked')}
+      </p>
+      <Link to="/settings" className="btn btn--secondary btn--full mt-3 no-underline">
+        {t('ring.toSettings')}
+      </Link>
     </section>
   )
 }
@@ -104,15 +129,18 @@ interface Offer {
   about: keyof typeof TITLE
   /** Something here matters more, like 911. Then it only offers. */
   isQuiet?: boolean
+  /** A real alarm is on. Nobody must take a try for the second one. */
+  isEmergency?: boolean
+  children?: ReactNode
 }
 
-function Ask({ about, isQuiet = false, turning }: Offer & { turning: TurningOn }) {
+function Ask({ about, isQuiet = false, children, turning }: Offer & { turning: TurningOn }) {
   const { t } = useLanguage()
   const { ringing, isBusy, whyNot, busyWords, turnOn } = turning
   const words = whyNot ? 'common.tryAgain' : 'ring.yes'
   return (
     <section className="rounded-3xl bg-brand-100 p-4 text-surface-900">
-      <h2 className="m-0 flex items-start gap-2.5 font-display text-xl font-extrabold leading-tight">
+      <h2 className="m-0 flex items-start gap-2.5 font-display text-xl font-extrabold leading-tight large:flex-col">
         <BellRing size={24} aria-hidden="true" className="shrink-0 text-brand-600" />
         {t(TITLE[about])}
       </h2>
@@ -122,31 +150,40 @@ function Ask({ about, isQuiet = false, turning }: Offer & { turning: TurningOn }
           {t(whyNot)}
         </p>
       ) : null}
-      {ringing === 'ask' && !whyNot ? (
+      {ringing === 'ask' && !whyNot && !isBusy ? (
         <p className="m-0 mt-2 text-base font-bold leading-snug">{t('ring.willAsk')}</p>
       ) : null}
-      <button
-        type="button"
-        onClick={() => void turnOn()}
-        disabled={isBusy}
-        className={`btn btn--full mt-3 ${isQuiet ? 'btn--secondary' : 'btn--primary'}`}
-      >
-        {t(isBusy ? busyWords : words)}
-      </button>
+      {isBusy ? (
+        // Not on the button: they would press "Tap Allow" here, and not in the question.
+        <p role="status" className="m-0 mt-3 text-base font-bold leading-snug">
+          {t(busyWords)}
+        </p>
+      ) : (
+        <>
+          <button
+            type="button"
+            onClick={() => void turnOn()}
+            className={`btn btn--full mt-3 ${isQuiet ? 'btn--secondary' : 'btn--primary'}`}
+          >
+            {t(words)}
+          </button>
+          {children}
+        </>
+      )}
     </section>
   )
 }
 
 /** A warning or an answer that nobody hears comes too late. Gone once the phone rings. */
-export function RingOffer({ about, isQuiet = false }: Offer) {
+export function RingOffer({ isEmergency = false, ...offer }: Offer) {
   const turning = useTurnOnRinging()
-  const { ringing, isDone } = turning
-  if (isDone) return <Done isQuiet={isQuiet} />
-  if (ringing === 'ask' || ringing === 'off') {
-    return <Ask about={about} isQuiet={isQuiet} turning={turning} />
-  }
-  // Right after a report the steps would only stand in the way.
-  if (ringing === 'on' || ringing === 'never' || about === 'report' || isQuiet) return null
+  const { ringing, isDone, hasTried } = turning
+  const isInTheWay = offer.about === 'report' || offer.isQuiet
+  if (isDone) return <Done canHearIt={!isEmergency && !offer.isQuiet} />
+  if (ringing === 'ask' || ringing === 'off') return <Ask {...offer} turning={turning} />
+  if (ringing === 'on' || ringing === 'never') return null
+  // All the steps would only stand in the way here.
+  if (isInTheWay) return hasTried ? <JustBlocked /> : null
   return (
     <section className="rounded-3xl bg-surface-100 p-4">
       <CannotRing why={ringing} />

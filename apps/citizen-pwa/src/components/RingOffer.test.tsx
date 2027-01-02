@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { MemoryRouter } from 'react-router-dom'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 const fake = vi.hoisted(() => ({
@@ -28,6 +29,7 @@ vi.mock('../services/firebase.js', () => ({
 }))
 
 import { keepRinging, turnOffRinging } from '../lib/ringing.js'
+import { RingAtHome } from './HomeTab/RingAtHome.js'
 import { RingOffer } from './RingOffer.js'
 import { RingSwitch } from './RingSwitch.js'
 
@@ -87,7 +89,8 @@ it('says what the phone will ask, and never blames the signal for a missing yes'
   render(<RingOffer about="warnings" />)
   expect(screen.getByText('Your phone will ask you. Tap Allow.')).toBeVisible()
   press('Yes, let it ring')
-  expect(screen.getByRole('button', { name: 'Tap Allow' })).toBeDisabled()
+  expect(screen.getByRole('status')).toHaveTextContent('Tap Allow in the question')
+  expect(screen.queryByRole('button')).toBeNull()
   answer('default')
   expect(await screen.findByRole('alert')).toHaveTextContent('Your phone still needs your yes.')
   press('Try again')
@@ -111,6 +114,46 @@ it('lets them hear it, but not while a life is in danger', async () => {
   press('Yes, let it ring')
   expect(await screen.findByText('This phone will ring.')).toBeVisible()
   expect(screen.queryByRole('button', { name: 'Hear it now' })).toBeNull()
+})
+
+it('says so when they block it, and where that can be changed', async () => {
+  phone.requestPermission.mockImplementation(() => {
+    phone.permission = 'denied'
+    return Promise.resolve('denied')
+  })
+  const offer = (
+    <MemoryRouter>
+      <RingOffer about="report" />
+    </MemoryRouter>
+  )
+  const view = render(offer)
+  press('Yes, let it ring')
+  const line = await screen.findByText(/This phone will not ring/)
+  await waitFor(() => {
+    expect(line).toHaveFocus()
+  })
+  expect(screen.getByRole('link', { name: 'Open Settings' })).toHaveAttribute('href', '/settings')
+  view.unmount()
+  expect(render(offer).container).toBeEmptyDOMElement()
+})
+
+it('plays no try while a real alarm is on', async () => {
+  render(<RingOffer about="warnings" isEmergency />)
+  press('Yes, let it ring')
+  expect(await screen.findByText('This phone will ring.')).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Hear it now' })).toBeNull()
+})
+
+it('leaves them alone on Home for a month when they say not now', () => {
+  const now = Date.now()
+  const view = render(<RingAtHome now={now} />)
+  press('Not now')
+  expect(view.container).toBeEmptyDOMElement()
+  view.unmount()
+  const again = render(<RingAtHome now={now + 29 * 86_400_000} />)
+  expect(again.container).toBeEmptyDOMElement()
+  again.rerender(<RingAtHome now={now + 31 * 86_400_000} />)
+  expect(screen.getByRole('button', { name: 'Yes, let it ring' })).toBeVisible()
 })
 
 it('can be switched in Settings, where the switch waits and the old error goes away', async () => {
