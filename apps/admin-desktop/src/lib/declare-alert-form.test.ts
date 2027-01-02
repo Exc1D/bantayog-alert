@@ -13,16 +13,32 @@ describe('declare alert form policy', () => {
     ])
   })
 
+  it('refuses an end that has passed already', () => {
+    const values = {
+      ...{ hazardType: 'flood_advisory', message: 'The river rises.', roadName: '' },
+      ...{ selectedMunicipalityIds: new Set(['daet']), effectiveFrom: '' },
+      effectiveUntil: '2026-06-06T11:00',
+    }
+    const at = (time: string) => Date.parse(`2026-06-06T${time}+08:00`)
+    expect(validateDeclareAlertForm(values, at('14:00'))).toEqual({
+      effectiveUntil: 'It must end later than now',
+    })
+    expect(validateDeclareAlertForm(values, at('10:00'))).toEqual({})
+  })
+
   it('validates required fields and ordered effective period', () => {
     expect(
-      validateDeclareAlertForm({
-        hazardType: 'class_suspension',
-        selectedMunicipalityIds: new Set(['daet']),
-        message: 'Classes are suspended.',
-        effectiveFrom: '2026-06-06T10:00',
-        effectiveUntil: '2026-06-06T09:00',
-        roadName: '',
-      }),
+      validateDeclareAlertForm(
+        {
+          hazardType: 'class_suspension',
+          selectedMunicipalityIds: new Set(['daet']),
+          message: 'Classes are suspended.',
+          effectiveFrom: '2026-06-06T10:00',
+          effectiveUntil: '2026-06-06T09:00',
+          roadName: '',
+        },
+        0,
+      ),
     ).toEqual({
       effectiveUntil: 'It must end after it starts',
     })

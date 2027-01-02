@@ -70,6 +70,7 @@ export const toTimeField = (at: number | undefined): string =>
 
 export function validateDeclareAlertForm(
   values: DeclareAlertValidationInput,
+  now: number,
 ): DeclareAlertValidationErrors {
   const errors: DeclareAlertValidationErrors = {}
   if (!values.hazardType) errors.hazardType = 'Choose what it is about'
@@ -93,6 +94,9 @@ export function validateDeclareAlertForm(
       errors.effectiveUntil = 'It must end after it starts'
     }
   }
+  // "11:00 AM" for "11:00 PM": no phone would show it.
+  const endsAt = values.effectiveUntil && timeInField(values.effectiveUntil)
+  if (endsAt && endsAt <= now) errors.effectiveUntil ??= 'It must end later than now'
   if (SHOWS_ROAD_NAME.has(values.hazardType) && !values.roadName.trim()) {
     errors.roadName = 'Name the road or bridge'
   }

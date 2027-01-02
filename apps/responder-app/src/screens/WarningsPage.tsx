@@ -3,6 +3,7 @@ import { ArrowLeft, CircleCheck, Clock, CloudOff } from 'lucide-react'
 import { Button, Notice } from '../components/ui'
 import { useNow } from '../hooks/useNow'
 import {
+  byDanger,
   factsOf,
   headlineOf,
   isFor,
@@ -26,7 +27,9 @@ export function WarningsPage() {
   const { alerts, loading, error, savedAt, isUnknown, retry } = useOfficialAlerts()
   const townId = useTownNow()
   const now = useNow()
-  const sorted = [...alerts].sort((a, b) => rank(a, now, townId) - rank(b, now, townId))
+  const sorted = [...alerts].sort(
+    (a, b) => rank(a, now, townId) - rank(b, now, townId) || byDanger(a, b),
+  )
   return (
     <Frame>
       <h1>{t('Official warnings')}</h1>

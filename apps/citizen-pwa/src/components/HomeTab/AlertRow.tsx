@@ -6,7 +6,16 @@ import type { TownWatch } from '../../hooks/useTownWatch.js'
 import { titleElsewhere, townsOf } from './town-status.js'
 
 /** A red or amber sky always says why, and leads to the alert. A storm next door is news here too. */
-function AlertRow({ title, place }: { title: string; place?: string | undefined }) {
+function AlertRow({
+  title,
+  fact,
+  place,
+}: {
+  title: string
+  /** For whom, when the title only counts them. */
+  fact?: string | undefined
+  place?: string | undefined
+}) {
   const { t } = useLanguage()
   return (
     <Link
@@ -19,6 +28,7 @@ function AlertRow({ title, place }: { title: string; place?: string | undefined 
           {place ? t('home.now.alertIn', { place }) : t('home.now.alertNearby')}
         </span>
         <span className="block text-[0.9375rem] font-bold">{title}</span>
+        {fact ? <span className="block text-[0.9375rem] leading-snug">{fact}</span> : null}
       </span>
       <ChevronRight size={20} aria-hidden="true" className="shrink-0" />
     </Link>
@@ -40,7 +50,7 @@ export function OtherAlerts({ alerts, place }: { alerts: AlertDoc[]; place: stri
     <ul className="m-0 mt-3 grid list-none gap-0.5 overflow-hidden rounded-2xl p-0">
       {alerts.slice(0, MOST_OTHERS).map((alert) => (
         <li key={alert.id}>
-          <AlertRow title={alert.title} place={place || undefined} />
+          <AlertRow title={alert.title} fact={alert.facts?.[0]} place={place || undefined} />
         </li>
       ))}
     </ul>

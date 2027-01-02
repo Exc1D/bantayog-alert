@@ -109,6 +109,8 @@ export const FILIPINO = {
   'The office has this from you:': 'Natanggap ito ng opisina mula sa iyo:',
   'You need: {what}': 'Kailangan mo: {what}',
   'You need: {what} ({time})': 'Kailangan mo: {what} ({time})',
+  '1 more warning': '1 pang babala',
+  '{n} more warnings': '{n} pang babala',
   'more help': 'dagdag na tulong',
   'The office cannot see where you are. Allow location for this app.':
     'Hindi nakikita ng opisina kung nasaan ka. Payagan ang lokasyon para sa app na ito.',

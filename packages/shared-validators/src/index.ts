@@ -129,6 +129,7 @@ export {
 } from './town-help.js'
 export {
   WARNING_KINDS,
+  byWarningDanger,
   isEmergencyWarning,
   warningDanger,
   warningName,

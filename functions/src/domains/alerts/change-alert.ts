@@ -17,7 +17,7 @@ import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
 import { getAdminCallableCorsOrigins } from '../shared/callable-config.js'
 import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
 import { bantayogErrorToHttps, requireAuth, requireMfaAuth } from '../shared/https-error.js'
-import { ring, townsOf, warningTitle } from './callables.js'
+import { ring, townsOf, warningBody, warningTitle } from './callables.js'
 
 const schema = z
   .object({
@@ -135,10 +135,9 @@ export async function changeAlertCore(db: Firestore, deps: Deps): Promise<{ aler
     })
     if (tellAgain) {
       const hazardType = String(before.hazardType)
-      const title = warningTitle(hazardType, townsOf(before), {
-        ...{ roadName: before.roadName as unknown, affectedBarangayIds: barangays },
-      })
-      await ring({ title: `Changed. ${title}`, body: message }, { alertId, hazardType })
+      const data = { roadName: before.roadName as unknown, affectedBarangayIds: barangays }
+      const title = `Changed. ${warningTitle(hazardType, townsOf(before), data)}`
+      await ring({ title, body: warningBody(data, message) }, { alertId, hazardType })
     }
     return { alertId }
   })

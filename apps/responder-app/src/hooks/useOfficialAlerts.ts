@@ -1,5 +1,6 @@
 import { collection, limit, orderBy, query, where } from 'firebase/firestore'
 import {
+  byWarningDanger,
   warningDetails,
   warningHeadline,
   warningLines,
@@ -31,6 +32,10 @@ export interface OfficialAlertItem {
 export const isFor = (alert: OfficialAlertItem, townId: string | undefined) =>
   alert.affectedMunicipalityIds.length === 0 ||
   (townId !== undefined && alert.affectedMunicipalityIds.includes(townId))
+
+/** The most dangerous first, then the newest, as citizens see them. */
+export const byDanger = (a: OfficialAlertItem, b: OfficialAlertItem) =>
+  byWarningDanger(a.hazardType, b.hazardType) || b.publishedAtMillis - a.publishedAtMillis
 
 /** What it is, and for which barangays when it is not for the whole town. */
 export const headlineOf = ({ hazardType, details }: OfficialAlertItem) =>

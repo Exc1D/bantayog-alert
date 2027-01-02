@@ -8,6 +8,7 @@ import {
   WARNING_KINDS,
   warningDetails,
   warningHeadline,
+  warningLines,
   warningName,
 } from '@bantayog/shared-validators'
 import { requireAuth, requireMfaAuth } from '../shared/https-error.js'
@@ -58,6 +59,13 @@ export function warningTitle(
   return details.barangays.length > 0 ? `${headline} (${where})` : `${headline}: ${where}`
 }
 
+/** The title only counts many barangays. Then the names come before anything else. */
+export function warningBody(data: Record<string, unknown>, message: string): string {
+  const { barangays, sectors } = warningDetails(data)
+  const { where } = warningLines({ barangays, sectors }, 'en')
+  return where ? `${where}. ${message}` : message
+}
+
 /** Best effort: the warning is in the app already, also when no phone rings. */
 export async function ring(
   notification: { title: string; body: string },
@@ -92,6 +100,11 @@ export async function declareAlertCore(
   }
   const alertId = randomUUID()
   const now = Date.now()
+  const { effectiveFrom = 0, effectiveUntil = Infinity } = validated
+  // Over before it began, no phone would show it, while the office believes that people know.
+  if (effectiveUntil <= Math.max(now, effectiveFrom)) {
+    throw new HttpsError('failed-precondition', 'It must end later than now, and after it starts')
+  }
   const municipalityId =
     affectedMunicipalityIds.length === 1 ? affectedMunicipalityIds[0] : undefined
   const municipalityScope = Object.fromEntries(affectedMunicipalityIds.map((id) => [id, true]))
@@ -114,7 +127,7 @@ export async function declareAlertCore(
 
   const about = warningTitle(validated.hazardType, affectedMunicipalityIds, validated)
   await ring(
-    { title: about, body: validated.message },
+    { title: about, body: warningBody(validated, validated.message) },
     { alertId, hazardType: validated.hazardType },
   )
 

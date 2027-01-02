@@ -114,6 +114,10 @@ const aboutWarning = (kind: string) =>
   (WARNINGS as Partial<typeof WARNINGS>)[kind as WarningKind] ?? WARNINGS.other
 
 export const warningDanger = (kind: string): Danger => aboutWarning(kind).danger
+const BY_DANGER: Danger[] = ['critical', 'high', 'medium', 'low', 'info']
+/** The most dangerous first. */
+export const byWarningDanger = (a: string, b: string): number =>
+  BY_DANGER.indexOf(warningDanger(a)) - BY_DANGER.indexOf(warningDanger(b))
 export const warningName = (kind: string, language: 'en' | 'fil'): string =>
   aboutWarning(kind)[language]
 /** Whether the citizen app shows it as an emergency. */

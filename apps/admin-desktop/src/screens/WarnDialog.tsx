@@ -16,6 +16,7 @@ import {
 } from '../lib/declare-alert-options'
 import { isEmergencyWarning, warningDetails } from '@bantayog/shared-validators'
 import { useLive } from '../data/LiveData'
+import { useNow } from '../data/useNow'
 import { TOWNS, townName } from '../lib/scope'
 import { factsOf, headlineOf, townsLine, type Warning } from '../lib/warnings'
 import { callables } from '../services/callables'
@@ -358,6 +359,7 @@ export function WarnDialog({
     message: '',
     reportId: about.incidentId && UUID.test(about.incidentId) ? about.incidentId : undefined,
   })
+  const now = useNow()
   const [step, setStep] = useState<'write' | 'read' | 'leave'>('write')
   const write = () => {
     setStep('write')
@@ -371,7 +373,7 @@ export function WarnDialog({
     return <ReadDialog values={values} onChange={write} onLeave={leave} onSent={onClose} />
   }
   const missing = values.hazardType
-    ? Object.values(validateDeclareAlertForm(values))[0]
+    ? Object.values(validateDeclareAlertForm(values, now))[0]
     : 'Choose what it is about.'
   return (
     <Dialog title="Warn the public" onClose={leave}>
