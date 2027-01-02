@@ -61,29 +61,43 @@ export function UnreadWords({ incident }: { incident: Written }) {
   )
 }
 
+/** Also when all of them were read. */
 const LAST_SAID = 3
 
-/** One tap is no place and no person: "Yes" says nothing without its question. */
+/** These say nothing without the question. One word of their own can be the worst: "Drowning!" */
+const TAPPED = ['Yes', 'No', "I don't know"]
 const isOwnWords = ({ from, words, isSolved }: TalkMessage) =>
-  from === 'citizen' && isSolved === undefined && /\s/.test(words.trim())
+  from === 'citizen' && isSolved === undefined && !TAPPED.includes(words)
 
 function SaidBy({ id, townId, onUse }: OfOne & { onUse?: ((words: string) => void) | undefined }) {
-  const said = (useTalk({ id, townId })?.messages ?? []).filter(isOwnWords).slice(-LAST_SAID)
-  return said.map(({ id: key, words }) => (
-    <li key={key} className="flex flex-wrap items-center gap-x-3 gap-y-1">
-      <span className="min-w-0 flex-1 basis-48 break-words text-[16px]">“{words}”</span>
-      {onUse && (
-        <Button
-          className="px-3"
-          onClick={() => {
-            onUse(words)
-          }}
-        >
-          Use these words<span className="sr-only">: {words}</span>
-        </Button>
+  const { messages = [], unread = [] } = useTalk({ id, townId }) ?? {}
+  const all = messages.filter(isOwnWords)
+  const shown = all.slice(-Math.max(LAST_SAID, unread.filter(isOwnWords).length))
+  const before = all.length - shown.length
+  return (
+    <>
+      {before > 0 && (
+        <li className="text-[14px] text-soft">
+          {count(before, 'more message')} before this, which you have read.
+        </li>
       )}
-    </li>
-  ))
+      {shown.map(({ id: key, words }) => (
+        <li key={key} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="min-w-0 flex-1 basis-48 break-words text-[16px]">“{words}”</span>
+          {onUse && (
+            <Button
+              className="px-3"
+              onClick={() => {
+                onUse(words)
+              }}
+            >
+              Use these words<span className="sr-only">: {words}</span>
+            </Button>
+          )}
+        </li>
+      ))}
+    </>
+  )
 }
 
 /** What the citizen wrote stays in sight while it is written down for the team. */

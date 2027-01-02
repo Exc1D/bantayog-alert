@@ -71,6 +71,7 @@ describe('the office and the person who reported', () => {
 
   it('stop waiting after a call too, and the history says who called', async () => {
     await citizen('The water is rising')
+    await db.recursiveDelete(db.collection('report_events'))
     await office('called')
     expect(await report()).not.toHaveProperty('citizen')
     expect(await talk()).toHaveLength(1)

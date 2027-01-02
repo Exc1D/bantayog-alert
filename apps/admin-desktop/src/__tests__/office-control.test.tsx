@@ -564,6 +564,30 @@ describe('the citizen who reported', () => {
     )
   })
 
+  it('keeps every unread word in sight while who is in danger is written down', async () => {
+    const citizen = { since: Date.now() - MINUTE, from: ['i1'] }
+    data.live = live(TOWN, { incidents: [incident({ citizen })] })
+    const words = ['Nalulunod!', 'Hello? please hurry', 'Where are you', 'We are on the roof']
+    knows({ talk: [...words.map((one) => wrote(one)), wrote('Yes')] })
+    const { user } = open('/incidents/i1')
+    await user.click(await button(/Write down who is in danger/))
+    const list = within(await screen.findByRole('list', { name: 'What the citizen wrote' }))
+    expect(list.getAllByRole('listitem').map((one) => one.textContent)).toEqual(
+      words.map((one) => `“${one}”`),
+    )
+  })
+
+  it('counts what was read before, where it does not show it', async () => {
+    data.live = live(TOWN, { incidents: [incident({ doubt: 'caller' })] })
+    const talk = ['One', 'Two', 'Three', 'Four'].map((one) => wrote(one))
+    knows({ talk, officeSeenAt: Date.now() })
+    const { user } = open('/incidents/i1')
+    await user.click(await button(/Set the place/))
+    const list = within(await screen.findByRole('list', { name: 'What the citizen wrote' }))
+    expect(list.getByText(/1 more message before this, which you have read/)).toBeVisible()
+    expect(list.queryByText('“One”')).toBeNull()
+  })
+
   it('is called about it, and then it stays closed without any typing', async () => {
     const citizen = { since: Date.now() - MINUTE, from: ['i1'], isNotSolved: true }
     data.live = live(TOWN, { incidents: [incident({ status: 'closed', citizen })] })

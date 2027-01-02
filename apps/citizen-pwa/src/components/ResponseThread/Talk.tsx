@@ -116,7 +116,8 @@ export function Talk({ report, story }: { report: MyReport; story: LiveStory }) 
   const box = isFull ? (
     <div className="grid gap-3">
       <p className="m-0 text-base font-bold leading-snug">{t('talk.tooMany')}</p>
-      <Call911 />
+      {/* While it is open, 911 already stands right under this. */}
+      {isFinished(report) && <Call911 />}
     </div>
   ) : (
     <WriteBox

@@ -344,6 +344,23 @@ describe('the office and the person who reported', () => {
     expect(screen.queryByText('Message 0')).toBeNull()
     tap('Show 7 earlier messages')
     expect(screen.getByText('Message 0')).toBeVisible()
+    expect(screen.getAllByRole('link', { name: 'Call 911' })).toHaveLength(1)
+  })
+
+  it('does not ask what is still wrong when they cannot write it, and shows 911 in its place', () => {
+    const closed = { ...heard, status: 'closed' as const, lastStatusAt: heard.submittedAt }
+    mockReports.current = [closed]
+    const no = { words: 'No, not yet', isSolved: false }
+    const mine = Array.from({ length: 10 }, (_, i) => ({
+      ...{ id: String(i), from: 'citizen' as const, words: `Message ${String(i)}` },
+      ...{ at: heard.submittedAt + i, kind: 'words' as const },
+      ...(i === 9 && no),
+    }))
+    mockTalk.current = { talk: mine, officeSeenAt: 0 }
+    renderThread()
+    expect(screen.getByText(/You sent 10 messages/)).toBeVisible()
+    expect(screen.queryByText(/What is still wrong/)).toBeNull()
+    expect(screen.getByRole('link', { name: 'Call 911' })).toBeVisible()
   })
 
   it('says when the office has read it', () => {
