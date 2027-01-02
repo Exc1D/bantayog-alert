@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, Check, CheckCircle2, Copy, HandHelping, Siren, XCircle } from 'lucide-react'
+import {
+  AlertTriangle,
+  Check,
+  CheckCircle2,
+  Copy,
+  HandHelping,
+  Landmark,
+  Siren,
+  XCircle,
+} from 'lucide-react'
 import {
   confirmReal,
   markHandled,
@@ -366,12 +375,12 @@ function SentCard({
   incident,
   teams,
   onAdd,
-  askAgency,
+  askOthers,
 }: {
   incident: Incident
   teams: Team[]
   onAdd: () => void
-  askAgency: Other
+  askOthers: Other[]
 }) {
   const { responder } = useLive()
   const names = useNames()
@@ -426,7 +435,7 @@ function SentCard({
           <CallResponder key={person.uid} responder={person} big />
         ))}
         <OtherWays
-          ways={[{ label: 'Send another team', Icon: Siren, onClick: onAdd }, askAgency]}
+          ways={[{ label: 'Send another team', Icon: Siren, onClick: onAdd }, ...askOthers]}
         />
       </div>
       <AskedAgencies incidentId={incident.id} teams={teams} />
@@ -505,6 +514,12 @@ interface StepProps {
   ask: Ask
 }
 
+/** The people of a town can all be out at once. Then somebody above has to know it. */
+const askProvinceWays = (level: string, incident: Incident, ask: Ask): Other[] =>
+  level === 'town' && !incident.provinceAsk
+    ? [{ label: 'Ask the province', Icon: Landmark, onClick: ask('province') }]
+    : []
+
 const askAgencyWay = (ask: StepProps['ask'], check = false): Other => ({
   label: check ? 'It is real. Ask an agency' : 'Ask an agency',
   Icon: HandHelping,
@@ -512,7 +527,7 @@ const askAgencyWay = (ask: StepProps['ask'], check = false): Other => ({
 })
 
 function CheckOrSend({ incident, teams, look, ask, sending }: StepProps & { sending: Sending }) {
-  const { around } = useLive()
+  const { around, scope } = useLive()
   const names = useNames()
   const now = useNow()
   const check = look.stage === 'check'
@@ -540,6 +555,7 @@ function CheckOrSend({ incident, teams, look, ask, sending }: StepProps & { send
             ]
           : [
               askAgencyWay(ask),
+              ...askProvinceWays(scope.level, incident, ask),
               { label: 'No team needed', Icon: CheckCircle2, onClick: ask('close') },
             ]
       }
@@ -551,6 +567,8 @@ function CheckOrSend({ incident, teams, look, ask, sending }: StepProps & { send
 /** Teams are out. Only trouble, or a wish to send more, brings the list of people back. */
 function WhileMoving({ incident, teams, look, ask, sending }: StepProps & { sending: Sending }) {
   const names = useNames()
+  const { scope } = useLive()
+  const askOthers = [askAgencyWay(ask), ...askProvinceWays(scope.level, incident, ask)]
   const [adding, setAdding] = useState(false)
   const dismiss = useDismiss(look.troubles)
   const trouble = look.troubles.length > 0
@@ -562,7 +580,7 @@ function WhileMoving({ incident, teams, look, ask, sending }: StepProps & { send
       <SentCard
         incident={incident}
         teams={teams}
-        askAgency={askAgencyWay(ask)}
+        askOthers={askOthers}
         onAdd={() => {
           setAdding(true)
         }}
@@ -586,7 +604,7 @@ function WhileMoving({ incident, teams, look, ask, sending }: StepProps & { send
       {...words}
       troubles={look.troubles}
       ways={() => [
-        askAgencyWay(ask),
+        ...askOthers,
         trouble ? dismiss : { label: 'Go back', Icon: XCircle, onClick: stopAdding },
       ]}
       sending={sending}

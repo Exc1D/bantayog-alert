@@ -40,6 +40,9 @@ function columnOf(look: Look, { teams, requests }: Around, now: number): Count |
   return requests.some((request) => requestState(request, now) === 'pending') ? 'waiting' : 'send'
 }
 
+const rankOf = (look: Look) =>
+  isSos(look) ? 2 : look.troubles.some(({ kind }) => kind === 'town_asks') ? 1 : 0
+
 export const openWork = (town: Town) => town.check + town.send + town.waiting + town.working
 
 /** The town that needs the province most comes first. */
@@ -80,8 +83,8 @@ export function toTowns(
         town.deciding += 1
       }
     }
-    // Someone of ours in danger is the first thing the province must see.
-    town.stuck.sort((a, b) => Number(isSos(b.look)) - Number(isSos(a.look)))
+    // Someone of ours in danger is the first thing the province must see, then what the town asks.
+    town.stuck.sort((a, b) => rankOf(b.look) - rankOf(a.look))
     return town
   }).sort(
     (a, b) =>

@@ -1,4 +1,10 @@
 export { canonicalPayloadHash } from './idempotency.js'
+export {
+  isProvinceNeed,
+  PROVINCE_NEEDS,
+  type ProvinceAsk,
+  type ProvinceNeed,
+} from './province-help.js'
 export { isMobile, phoneText, phoneToCallSchema, toPhone } from './phone-to-call.js'
 export { normalizeMsisdn, msisdnPhSchema, hashMsisdn, MsisdnInvalidError } from './msisdn.js'
 export {

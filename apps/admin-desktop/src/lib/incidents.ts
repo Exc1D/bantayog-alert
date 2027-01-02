@@ -1,6 +1,7 @@
 import type {
   DispatchLifeSafety,
   Pin,
+  ProvinceAsk,
   RollCall,
   Skill,
   TeamNews,
@@ -11,6 +12,7 @@ import type { Unheard } from './line'
 import { SKILLED_FOR } from './skills'
 import {
   isOnePlace,
+  isProvinceNeed,
   kmBetween,
   lifeSafetyFromOps,
   pinSchema,
@@ -75,6 +77,10 @@ export interface Incident extends What {
   askedAll?: AskedAll
   /** Who is in danger as this one person told it, without the reports joined into it. */
   ownLife?: LifeSafety
+  /** The town asked the province for help with it. */
+  provinceAsk?: ProvinceAsk
+  /** The same, seen from the province: it is for us to answer. */
+  isAskedOfUs?: true
 }
 
 /** What their phone said to one try to see its picture. */
@@ -267,6 +273,22 @@ function toCitizen(value: unknown): Pick<Incident, 'citizen'> {
   }
 }
 
+/** What was asked before it was opened again is about the first time. */
+function toProvinceAsk({
+  provinceAsk: ask,
+  status,
+  lastStatusAt,
+}: Record<string, unknown>): Pick<Incident, 'provinceAsk'> {
+  const { need, at, answer, answeredAt } = (ask ?? {}) as Record<string, unknown>
+  if (!isProvinceNeed(need) || typeof at !== 'number') return {}
+  if (status === 'reopened' && at < toMillis(lastStatusAt)) return {}
+  const asked: ProvinceAsk = { need, at }
+  if (answer === 'helps' || answer === 'cannot') {
+    return { provinceAsk: { ...asked, answer, answeredAt: toMillis(answeredAt) } }
+  }
+  return { provinceAsk: asked }
+}
+
 /** `ops` is the office's own record of the report: who is at risk, and if the pin is right. */
 export function toIncident(
   id: string,
@@ -301,6 +323,7 @@ export function toIncident(
     ...toCitizen(doc.citizen),
     ...(askedAll && { askedAll }),
     ...(ownLife && { ownLife }),
+    ...toProvinceAsk(doc),
   }
 }
 

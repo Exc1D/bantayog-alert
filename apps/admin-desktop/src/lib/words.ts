@@ -1,7 +1,9 @@
 import {
   PEOPLE_POSITION_LABELS,
+  PROVINCE_NEEDS,
   VULNERABLE_GROUP_LABELS,
   type DispatchLifeSafety,
+  type ProvinceNeed,
   type TeamNews,
 } from '@bantayog/shared-validators'
 import { isAfterEnd, type Trouble, type TroubleKind } from './troubles'
@@ -127,12 +129,20 @@ const needs = (who: string, what = '') =>
   what ? `${who} needs: ${what.replace(/[.!\s]+$/, '')}` : `${who} needs more help`
 
 /** One thing that went wrong, in a sentence that names who. */
+/** The town has to look elsewhere, and should not wait for it. */
+export const provinceNo = (need: ProvinceNeed | undefined) =>
+  need && need !== 'other'
+    ? `The province cannot send ${PROVINCE_NEEDS[need]}`
+    : 'The province cannot help'
+
 export function troubleText(trouble: Trouble, names: Names): string {
-  const { kind, team, request, isNotSolved } = trouble
+  const { kind, team, request, isNotSolved, need } = trouble
   const who = team ? names.team(team) : request ? names.agency(request.agencyId) : ''
   if (isUnheard(trouble)) return notHeard(who)
   return {
     sos: `${team?.sosByUid ? names.team({ ...team, responderUid: team.sosByUid }) : who} pressed SOS`,
+    town_asks: `The town asks for ${need ? PROVINCE_NEEDS[need] : 'help'}`,
+    province_no: provinceNo(need),
     backup: needs(who, team?.backupReason),
     late_word: `${who} told us: ${wordsOf(team)}`,
     told: `${who} told us: ${wordsOf(team)}`,
@@ -172,11 +182,11 @@ export function headline(troubles: Trouble[], names: Names): string | null {
   const said = (kinds: TroubleKind[]) =>
     troubles.filter(({ kind }) => kinds.includes(kind)).map((one) => troubleText(one, names))
   const all = [
-    ...said(['sos', 'backup', 'late_word', 'told']),
+    ...said(['sos', 'town_asks', 'backup', 'late_word', 'told']),
     ...lost,
     ...(unheard.length > 0 ? [notHeard(listOf(unheard))] : []),
     ...tellText(troubles, names),
-    ...said(['agency_no', 'agency_silent', 'no_team', 'citizen']),
+    ...said(['agency_no', 'agency_silent', 'province_no', 'no_team', 'citizen']),
   ]
   return all.length > 0 ? all.join('. ') : null
 }

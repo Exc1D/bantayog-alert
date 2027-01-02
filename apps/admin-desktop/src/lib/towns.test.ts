@@ -43,3 +43,21 @@ it('does not wait for the town when the province sent them or the desk is empty'
   expect(daet(6, { sentByProvince: true })).toEqual({ deciding: 0, stuck: 1 })
   expect(daet(6, {}, NOW - 60 * MIN)).toEqual({ deciding: 0, stuck: 1 })
 })
+
+it('shows first what the town asks for, and not behind worse incidents that it is working on', () => {
+  const report = { status: 'verified', municipalityId: 'daet', submittedAt: NOW }
+  const hurt = {
+    ...toIncident('hurt', { ...report, severity: 'high' }),
+    lifeSafety: { trapped: true, injured: false },
+  }
+  const asks = {
+    ...toIncident('asks', { ...report, severity: 'low', provinceAsk: { need: 'boat', at: NOW } }),
+    isAskedOfUs: true as const,
+  }
+  const [town] = toTowns(
+    { incidents: [hurt, asks], teams: [], responders: [] },
+    () => ({ teams: [], requests: [], sos: [] }),
+    { level: 'province', now: NOW, townsSeen: { daet: NOW } },
+  )
+  expect(town?.stuck.map(({ incident }) => incident.id)).toEqual(['asks', 'hurt'])
+})

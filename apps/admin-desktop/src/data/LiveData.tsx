@@ -226,7 +226,7 @@ interface Report {
 }
 
 /** What is open, and what is finished while its reporter still waits for us. */
-function useIncidents(reports: Report[], written: Report[]) {
+function useIncidents(reports: Report[], written: Report[], isProvince: boolean) {
   const all = useMemo(
     () => [
       ...reports,
@@ -236,12 +236,15 @@ function useIncidents(reports: Report[], written: Report[]) {
   )
   const opsOf = useOps(all)
   return useMemo(() => {
-    const known = all.map(({ id, data }) => toLiveIncident(id, data, opsOf(id)))
+    const known = all.map(({ id, data }) => ({
+      ...toLiveIncident(id, data, opsOf(id)),
+      ...(isProvince && { isAskedOfUs: true as const }),
+    }))
     return {
       incidents: known.slice(0, reports.length),
       writtenAfter: known.slice(reports.length),
     }
-  }, [all, opsOf, reports.length])
+  }, [all, opsOf, reports.length, isProvince])
 }
 
 export function LiveData({ scope, children }: { scope: Scope; children: ReactNode }) {
@@ -264,7 +267,11 @@ export function LiveData({ scope, children }: { scope: Scope; children: ReactNod
     heardAt,
     check,
   )
-  const { incidents, writtenAfter } = useIncidents(reports.items, written.items)
+  const { incidents, writtenAfter } = useIncidents(
+    reports.items,
+    written.items,
+    scope.level === 'province',
+  )
 
   const sent = useMemo(() => withLine(teams.items, answerBy, line), [teams.items, line])
   const asked = useMemo(() => withLine(requests.items, expiresAt, line), [requests.items, line])

@@ -1,6 +1,6 @@
 import { collection, getDocsFromServer, query, where } from 'firebase/firestore'
 import { sendPasswordResetEmail } from 'firebase/auth'
-import type { Skill } from '@bantayog/shared-validators'
+import type { ProvinceNeed, Skill } from '@bantayog/shared-validators'
 import { auth, db } from '../app/firebase'
 import {
   callables,
@@ -348,6 +348,13 @@ export const calledCitizen = (reportId: string, readUpTo: number) =>
 /** "Do you still need help there?", asked in a call. */
 export const theySaid = (reportId: string, said: SaidByPhone) =>
   once((key) => callables.theySaid({ reportId, said, ...key }))
+
+/** Null takes it back. */
+export const askProvince = (reportId: string, need: ProvinceNeed | null) =>
+  once((key) => callables.askProvince({ reportId, need, ...key }))
+
+export const answerTown = (reportId: string, answer: 'helps' | 'cannot', askedAt: number) =>
+  once((key) => callables.answerTown({ reportId, answer, askedAt, ...key }))
 
 export const takeOffMap = (reportId: string) =>
   once((key) => callables.unpublishReport({ reportId, reason: 'sensitive_content', ...key }))

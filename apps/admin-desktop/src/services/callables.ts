@@ -6,6 +6,7 @@ import type { HistoryLine } from '../lib/history'
 import type { OfficeRole } from '../lib/offices'
 import type {
   CitizenAsk,
+  ProvinceNeed,
   WordsToAll,
   ReadyAsk,
   RollCallKind,
@@ -360,6 +361,19 @@ export const callables = {
     { reportId: string; said: SaidByPhone; idempotencyKey: IdempotencyKey },
     { reportId: string }
   >('theySaid'),
+  askProvince: callable<
+    { reportId: string; need: ProvinceNeed | null; idempotencyKey: IdempotencyKey },
+    { reportId: string }
+  >('askProvince'),
+  answerTown: callable<
+    {
+      reportId: string
+      answer: 'helps' | 'cannot'
+      askedAt: number
+      idempotencyKey: IdempotencyKey
+    },
+    { reportId: string }
+  >('answerTown'),
   phonesReady: callable<Record<string, never>, { towns: Record<string, number>; anywhere: number }>(
     'phonesReady',
   ),

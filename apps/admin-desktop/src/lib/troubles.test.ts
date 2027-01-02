@@ -319,3 +319,39 @@ describe('news for a team that is going', () => {
     expect(rings(2)).toEqual([`i1:tell:${String(NOW)}`])
   })
 })
+
+describe('help from the province', () => {
+  const ask = { need: 'boat' as const, at: NOW }
+  const ofUs = { status: 'verified', provinceAsk: ask, isAskedOfUs: true as const }
+  const look = (change: Partial<Incident>, about: Partial<Around> = {}) =>
+    lookAt(incident(change), around(about), NOW + MIN)
+  const said = (...given: Parameters<typeof look>) =>
+    look(...given)
+      .troubles.filter(({ need }) => need === 'boat')
+      .map(({ kind }) => kind)
+
+  it('rings at the province at once, and goes away with an answer or with somebody they sent', () => {
+    expect(said(ofUs)).toEqual(['town_asks'])
+    const one = incident(ofUs)
+    const watch = { level: 'province' as const, now: NOW + MIN, townsSeen: { daet: NOW } }
+    expect(alarmKeys(one, look(ofUs), watch)).toEqual([`i1:town_asks:${String(NOW)}`])
+    expect(said({ ...ofUs, provinceAsk: { ...ask, answer: 'helps' } })).toEqual([])
+    expect(said(ofUs, { teams: [team({ sentAt: NOW + 1, sentByProvince: true })] })).toEqual([])
+    expect(said(ofUs, { teams: [team({ sentAt: NOW + 1 })] })).toEqual(['town_asks'])
+    expect(said({ ...ofUs, status: 'closed' })).toEqual([])
+  })
+
+  it('never hides a responder who pressed SOS', () => {
+    const sos = team({ status: 'on_scene', sosAt: NOW })
+    expect(look(ofUs, { teams: [sos], sos: [sos] }).troubles.map(({ kind }) => kind)).toEqual([
+      'sos',
+      'town_asks',
+    ])
+  })
+
+  it('tells the town only when nothing will come', () => {
+    const own = (answer?: 'helps' | 'cannot') =>
+      said({ status: 'verified', provinceAsk: { ...ask, ...(answer && { answer }) } })
+    expect([own(), own('helps'), own('cannot')]).toEqual([[], [], ['province_no']])
+  })
+})

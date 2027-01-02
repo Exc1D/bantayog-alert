@@ -65,6 +65,7 @@ vi.mock('../data/usePhonesThatRing', () => ({
   usePhonesReady: () => ({ value: { towns: { daet: 134, basud: 0 }, anywhere: 2 } }),
   usePhonesThatRing: () => 136,
 }))
+vi.mock('../screens/CallTown', () => ({ CallTown: () => null }))
 vi.mock('../data/useClosedRoads', () => ({ useClosedRoads: () => [] }))
 vi.mock('../data/useLiveQuery', () => ({
   useLiveQuery: (key: string, _: unknown, to: (id: string, doc: object) => unknown) => ({
@@ -703,6 +704,42 @@ describe('everybody who waits', () => {
     open('/incidents')
     await button('Write down a call')
     expect(screen.queryByRole('button', { name: 'Write to all waiting' })).toBeNull()
+  })
+})
+
+describe('a town that asks the province for help', () => {
+  const ask = { need: 'boat' as const, at: Date.now() - 2 * 60_000 }
+
+  it('chooses what it needs, and sees that it waits', async () => {
+    data.live = live(TOWN, { incidents: [incident({ status: 'verified' })] })
+    call.mockResolvedValue({ reportId: 'i1' })
+    const { user } = open('/incidents/i1')
+    await user.click(await button('Ask the province'))
+    const dialog = within(await screen.findByRole('dialog'))
+    await user.click(dialog.getByLabelText('A boat'))
+    await user.click(dialog.getByRole('button', { name: 'Ask the province' }))
+    expect(sent('askProvince')).toMatchObject([{ reportId: 'i1', need: 'boat' }])
+  })
+
+  it('is told when nothing will come', async () => {
+    const provinceAsk = { ...ask, answer: 'cannot' as const, answeredAt: Date.now() }
+    data.live = live(TOWN, { incidents: [incident({ status: 'verified', provinceAsk })] })
+    call.mockResolvedValue({ reportId: 'i1' })
+    const { user } = open('/incidents/i1')
+    expect(await screen.findAllByText(/The province cannot send a boat/)).not.toHaveLength(0)
+    await user.click(await button('Got it'))
+    expect(sent('askProvince')).toMatchObject([{ reportId: 'i1', need: null }])
+  })
+
+  it('is answered by the province, which hears about it at once', async () => {
+    const one = incident({ status: 'verified', provinceAsk: ask, isAskedOfUs: true })
+    data.live = live(PROVINCE, { incidents: [one] })
+    call.mockResolvedValue({ reportId: 'i1' })
+    const { user } = open('/incidents/i1')
+    expect(await screen.findAllByText(/asks for a boat/)).not.toHaveLength(0)
+    expect(screen.queryByRole('button', { name: 'Ask the province' })).toBeNull()
+    await user.click(await button('We are helping'))
+    expect(sent('answerTown')).toMatchObject([{ reportId: 'i1', answer: 'helps', askedAt: ask.at }])
   })
 })
 
