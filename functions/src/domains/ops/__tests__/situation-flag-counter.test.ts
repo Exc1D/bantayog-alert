@@ -53,7 +53,7 @@ describe('situationFlagCounterCore', () => {
   it('increments the parent reportedCount when a flag is created', async () => {
     const db = createMockDb({ 'sit-1': { reportedCount: 2 } })
 
-    await situationFlagCounterCore(db, 'sit-1')
+    await situationFlagCounterCore(db, 'sit-1', 'Needs review')
 
     expect(db._update).toHaveBeenCalledWith(expect.objectContaining({ id: 'sit-1' }), {
       reportedCount: 3,
@@ -61,10 +61,19 @@ describe('situationFlagCounterCore', () => {
     })
   })
 
+  it('counts what citizens say is wrong, and keeps what others said', async () => {
+    const db = createMockDb({ 'sit-1': { reportedCount: 3, flags: { untrue: 2, odd: 'x' } } })
+    await situationFlagCounterCore(db, 'sit-1', 'private')
+    expect(db._update).toHaveBeenCalledWith(expect.objectContaining({ id: 'sit-1' }), {
+      ...{ reportedCount: 4, isFlagged: true },
+      flags: { untrue: 2, private: 1 },
+    })
+  })
+
   it('treats a missing or invalid count as zero', async () => {
     const db = createMockDb({ 'sit-1': { body: 'no count field' } })
 
-    await situationFlagCounterCore(db, 'sit-1')
+    await situationFlagCounterCore(db, 'sit-1', 'Needs review')
 
     expect(db._update).toHaveBeenCalledWith(expect.objectContaining({ id: 'sit-1' }), {
       reportedCount: 1,
@@ -75,7 +84,7 @@ describe('situationFlagCounterCore', () => {
   it('does nothing when the parent update no longer exists', async () => {
     const db = createMockDb({})
 
-    await situationFlagCounterCore(db, 'sit-gone')
+    await situationFlagCounterCore(db, 'sit-gone', 'Needs review')
 
     expect(db._update).not.toHaveBeenCalled()
   })

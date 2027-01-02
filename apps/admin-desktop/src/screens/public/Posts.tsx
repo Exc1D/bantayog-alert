@@ -1,6 +1,6 @@
 import { useCallback, useState, type ReactNode } from 'react'
 import { BadgeCheck, CircleX, PencilLine, Pin } from 'lucide-react'
-import { WHOLE_PROVINCE, type StopReason } from '@bantayog/shared-validators'
+import { WHOLE_PROVINCE, type FlagReason, type StopReason } from '@bantayog/shared-validators'
 import { allowPosting, judgePost } from '../../data/actions'
 import { useCommunity, type Post, type Stopped } from '../../data/useCommunity'
 import { useNow } from '../../data/useNow'
@@ -137,7 +137,7 @@ function PostRow({ post, canChange, isStopped, onAsk }: RowProps & { canChange: 
               <Pin size={14} aria-hidden="true" /> At the top
             </Tag>
           )}
-          {post.isFlagged && <Tag tone="warn">{count(post.flags, 'citizen')} flagged this</Tag>}
+          {post.isFlagged && <Tag tone="warn">{flagLine(post)}</Tag>}
           {isStopped && <Tag>This person may not post now</Tag>}
         </>
       }
@@ -153,6 +153,23 @@ function PostRow({ post, canChange, isStopped, onAsk }: RowProps & { canChange: 
       )}
     </Item>
   )
+}
+
+const FLAGGED_AS: Record<FlagReason, string> = {
+  private: 'shows a name, number or home',
+  hurtful: 'insults or threats',
+  untrue: 'not true',
+  unrelated: 'not about safety',
+}
+
+/** "3 citizens flagged this: not true (2), insults or threats". */
+function flagLine({ flags, flaggedAs }: Post): string {
+  const why = Object.entries(FLAGGED_AS).flatMap(([reason, words]) => {
+    const many = flaggedAs[reason as FlagReason]
+    if (!many) return []
+    return many > 1 ? `${words} (${String(many)})` : words
+  })
+  return [`${count(flags, 'citizen')} flagged this`, why.join(', ')].filter(Boolean).join(': ')
 }
 
 const WHY: Record<StopReason, string> = {

@@ -412,8 +412,13 @@ describe('FeedTab', () => {
     fireEvent.click(
       screen.getByRole('button', { name: 'Flag this post: Flooding, Bagasbas, Daet' }),
     )
+    // The office has to know why, and looks at somebody's home or number first.
+    expect(mockReport).not.toHaveBeenCalled()
+    fireEvent.click(
+      screen.getByRole('button', { name: "It shows somebody's name, number or home" }),
+    )
     await waitFor(() => {
-      expect(mockReport).toHaveBeenCalledWith('u1', 'Needs review')
+      expect(mockReport).toHaveBeenCalledWith('u1', 'private')
     })
     // Nobody else is flagged for agreeing with it.
     expect(mockReport).toHaveBeenCalledOnce()

@@ -29,6 +29,22 @@ export function verdictOf(value: unknown): Verdict | undefined {
 export const STOP_REASONS = ['untrue', 'hurtful', 'unrelated'] as const
 export type StopReason = (typeof STOP_REASONS)[number]
 
+/** What a citizen says is wrong with a post. */
+export const FLAG_REASONS = ['untrue', 'hurtful', 'private', 'unrelated'] as const
+export type FlagReason = (typeof FLAG_REASONS)[number]
+export type FlagCounts = Partial<Record<FlagReason, number>>
+
+/** How many said what. A flag of an older app has no reason and is not in here. */
+export function flagCountsOf(value: unknown): FlagCounts {
+  const counts = (value ?? {}) as Record<string, unknown>
+  return Object.fromEntries(
+    FLAG_REASONS.flatMap((why) => {
+      const many = counts[why]
+      return typeof many === 'number' && many > 0 ? [[why, many]] : []
+    }),
+  )
+}
+
 /** What the person is told when they try to post. */
 export interface PostingStop {
   office: string

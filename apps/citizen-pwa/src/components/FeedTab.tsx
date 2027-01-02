@@ -1,5 +1,5 @@
 import { skyForHour, type Sky } from '@bantayog/shared-ui/sky'
-import { WHOLE_PROVINCE } from '@bantayog/shared-validators'
+import { WHOLE_PROVINCE, type FlagReason } from '@bantayog/shared-validators'
 import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CheckCircle2, ChevronDown } from 'lucide-react'
@@ -18,6 +18,7 @@ import { Composer } from './FeedTab/Composer.js'
 import { CONDITIONS, isTrouble } from './FeedTab/conditions.js'
 import { ComposerBar } from './FeedTab/ComposerBar.js'
 import { AccountSheet } from './FeedTab/AccountSheet.js'
+import { FlagSheet } from './FeedTab/FlagSheet.js'
 import { Stories } from './FeedTab/Stories.js'
 import { FeedCard } from './FeedTab/FeedCard.js'
 import { canAgreeWith, groupPosts, isUntrue, newsAt } from './FeedTab/group-posts.js'
@@ -402,13 +403,14 @@ function useTodaysPosts(town: string, now: number) {
 
 /** Flagging one post for the moderators. */
 function useFlag(onResult: (notice: MessageKey) => void) {
+  const [asking, ask] = useState<SituationUpdate | null>(null)
   const [reportingId, setReportingId] = useState<string | null>(null)
-  async function flag({ id }: SituationUpdate): Promise<void> {
+  async function flag({ id }: SituationUpdate, why: FlagReason): Promise<void> {
+    ask(null)
     if (reportingId) return
     setReportingId(id)
     try {
-      // The reason is read by moderators, not the citizen: keep it in English.
-      await reportSituationUpdate(id, 'Needs review')
+      await reportSituationUpdate(id, why)
       onResult('feed.notice.reported')
     } catch (err: unknown) {
       console.error('Failed to report situation update', err)
@@ -417,7 +419,7 @@ function useFlag(onResult: (notice: MessageKey) => void) {
       setReportingId(null)
     }
   }
-  return { reportingId, flag }
+  return { reportingId, asking, ask, flag }
 }
 
 type Condition = SituationUpdate['condition'] | ''
@@ -513,7 +515,7 @@ export function FeedTab() {
   const { incidents, active, isClear } = useTownReports(town, isQuietAndEmpty ? 7 : 1)
   const { uid: myUid, needsAccount } = useMe()
   const { agreementWith, agree, undo } = useAgree(today, myUid)
-  const { reportingId, flag } = useFlag(setNotice)
+  const { reportingId, asking, ask, flag } = useFlag(setNotice)
 
   const postProps = {
     isEmergency,
@@ -523,7 +525,7 @@ export function FeedTab() {
     agreementWith,
     onReport: (update: SituationUpdate) => {
       if (needsAccount) setNotice('feed.account.flag')
-      else void flag(update)
+      else ask(update)
     },
     // One tap only speaks for the town this phone lives in.
     onAgree: (update: SituationUpdate) => {
@@ -589,6 +591,15 @@ export function FeedTab() {
           )}
         </div>
       </div>
+      {asking ? (
+        <FlagSheet
+          post={asking}
+          onFlag={(why) => void flag(asking, why)}
+          onClose={() => {
+            ask(null)
+          }}
+        />
+      ) : null}
       {agreeing ? (
         <AccountSheet
           post={agreeing}

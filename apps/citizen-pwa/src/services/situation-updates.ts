@@ -1,7 +1,7 @@
 import { addDoc, collection, limit, orderBy, query, where } from 'firebase/firestore'
 import type { QueryDocumentSnapshot, Unsubscribe } from 'firebase/firestore'
 import { httpsCallable } from 'firebase/functions'
-import { verdictOf, type Verdict } from '@bantayog/shared-validators'
+import { verdictOf, type FlagReason, type Verdict } from '@bantayog/shared-validators'
 import { onConfirmedSnapshot } from './confirmed-snapshot.js'
 import { db, ensureSignedIn, fns } from './firebase.js'
 
@@ -218,15 +218,11 @@ export async function createSituationUpdate(input: SituationUpdateInput): Promis
   return data.updateId
 }
 
-export async function reportSituationUpdate(
-  updateId: string,
-  reason = 'Needs review',
-): Promise<string> {
+export async function reportSituationUpdate(updateId: string, reason: FlagReason): Promise<string> {
   const uid = await ensureSignedIn()
-  const normalizedReason = reason.trim() || 'Needs review'
   const docRef = await addDoc(collection(db(), COLLECTION, updateId, 'reports'), {
     reporterUid: uid,
-    reason: normalizedReason.slice(0, 120),
+    reason,
     createdAt: Date.now(),
   })
   return docRef.id

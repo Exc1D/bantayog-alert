@@ -191,12 +191,16 @@ export {
   type WordsToAll,
 } from './citizen-talk.js'
 export {
+  FLAG_REASONS,
+  flagCountsOf,
   MAX_POST_WORDS,
   MAX_VERDICT_WORDS,
   postingStopOf,
   STOP_REASONS,
   verdictOf,
   WHOLE_PROVINCE,
+  type FlagCounts,
+  type FlagReason,
   type PostingStop,
   type StopReason,
   type Verdict,

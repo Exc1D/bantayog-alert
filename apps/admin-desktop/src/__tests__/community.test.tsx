@@ -99,7 +99,8 @@ describe('the community feed in the office', () => {
   })
 
   it('puts what citizens flagged first, with a mark on the tab, until somebody looked', async () => {
-    const flagged = [['p2', post({ isFlagged: true, reportedCount: 3, body: 'Selling rice' })]]
+    const flags = { isFlagged: true, reportedCount: 3, flags: { unrelated: 2, private: 1 } }
+    const flagged = [['p2', post({ ...flags, body: 'Selling rice' })]]
     data.lists = {
       'posts:recent': [['p1', post()]],
       'posts:flagged': flagged as [string, object][],
@@ -107,7 +108,9 @@ describe('the community feed in the office', () => {
     const { user } = posts()
     const part = within(await screen.findByRole('region', { name: 'Citizens flagged these' }))
     expect(part.getByText('Selling rice')).toBeVisible()
-    expect(part.getByText('3 citizens flagged this')).toBeVisible()
+    expect(
+      part.getByText('3 citizens flagged this: shows a name, number or home, not about safety (2)'),
+    ).toBeVisible()
     expect(screen.getAllByText('posts flagged by citizens').length).toBeGreaterThan(0)
     await user.click(part.getByRole('button', { name: 'It can stay' }))
     await waitFor(() => {

@@ -82,11 +82,11 @@ describe('a post of a neighbor', () => {
   })
 
   it('waits for somebody when people flag it, until it is kept or hidden', async () => {
-    await situationFlagCounterCore(db, 'p1')
+    await situationFlagCounterCore(db, 'p1', 'private')
     expect(await post()).toMatchObject({ isFlagged: true, reportedCount: 1 })
     await judge({ kind: 'keep' })
     expect(await post()).toMatchObject({ isFlagged: false, reportedCount: 1 })
-    await situationFlagCounterCore(db, 'p1')
+    await situationFlagCounterCore(db, 'p1', 'private')
     await setCitizenContentVisibilityCore(db, {
       ...{ surface: 'feed', contentId: 'p1', visibility: 'internal', reason: 'other' },
       ...{ actor: daet, now: NOW },
