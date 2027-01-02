@@ -1,7 +1,7 @@
 import { useCallback, useState, type ReactNode } from 'react'
 import { BadgeCheck, CircleX, PencilLine, Pin } from 'lucide-react'
-import type { StopReason } from '@bantayog/shared-validators'
-import { judgePost, stopPosting } from '../../data/actions'
+import { WHOLE_PROVINCE, type StopReason } from '@bantayog/shared-validators'
+import { allowPosting, judgePost } from '../../data/actions'
 import { useCommunity, type Post, type Stopped } from '../../data/useCommunity'
 import { useNow } from '../../data/useNow'
 import { townName } from '../../lib/scope'
@@ -76,43 +76,44 @@ function OfficeButtons({ post }: { post: Post }) {
   )
 }
 
-function NeighborButtons({ post, onAsk }: { post: Post; onAsk: (asking: Asking) => void }) {
+interface RowProps {
+  post: Post
+  isStopped: boolean
+  onAsk: (asking: Asking) => void
+}
+
+function NeighborButtons({ post, isStopped, onAsk }: RowProps) {
   return (
     <>
-      {post.isFlagged && (
-        <Change about={post} look="act" change={{ kind: 'keep' }} done="It stays in the feed.">
-          It can stay
-        </Change>
-      )}
       <Button
+        {...(post.isFlagged && { look: 'act' })}
         onClick={() => {
           onAsk({ kind: 'verdict', post })
         }}
       >
         {post.verdict ? 'Change what we said' : 'Say if it is true'}
       </Button>
+      {post.isFlagged && (
+        <Change about={post} change={{ kind: 'keep' }} done="It stays in the feed.">
+          It can stay
+        </Change>
+      )}
       <ShowHide surface="feed" id={post.id} shown={post.shown} about={post.body} />
-      <Button
-        look="bare"
-        onClick={() => {
-          onAsk({ kind: 'stop', post })
-        }}
-      >
-        Stop this person
-      </Button>
+      {!isStopped && (
+        <Button
+          look="bare"
+          onClick={() => {
+            onAsk({ kind: 'stop', post })
+          }}
+        >
+          Stop this person
+        </Button>
+      )}
     </>
   )
 }
 
-function PostRow({
-  post,
-  canChange,
-  onAsk,
-}: {
-  post: Post
-  canChange: boolean
-  onAsk: (asking: Asking) => void
-}) {
+function PostRow({ post, canChange, isStopped, onAsk }: RowProps & { canChange: boolean }) {
   const now = useNow(60_000)
   const title = post.office ?? `A neighbor in ${post.place}`
   return (
@@ -130,6 +131,7 @@ function PostRow({
             </Tag>
           )}
           {post.isFlagged && <Tag tone="warn">{count(post.flags, 'citizen')} flagged this</Tag>}
+          {isStopped && <Tag>This person may not post now</Tag>}
         </>
       }
     >
@@ -138,7 +140,7 @@ function PostRow({
       ) : post.office ? (
         <OfficeButtons post={post} />
       ) : post.shown ? (
-        <NeighborButtons post={post} onAsk={onAsk} />
+        <NeighborButtons post={post} isStopped={isStopped} onAsk={onAsk} />
       ) : (
         <ShowHide surface="feed" id={post.id} shown={false} about={post.body} />
       )}
@@ -168,7 +170,7 @@ function StoppedRow({ one }: { one: Stopped }) {
         busy={busy}
         aria-label={`Let them post again: ${one.lastWords}`}
         onClick={() => {
-          void run(() => stopPosting(one.postId, null), 'They can post again.')
+          void run(() => allowPosting(one.postId, one.townId), 'They can post again.')
         }}
       >
         Let them post again
@@ -214,12 +216,22 @@ export function Posts() {
   const close = useCallback(() => {
     setAsking(undefined)
   }, [])
+  const stillStopped = stopped.filter(({ until }) => until === null || until > now)
   const row = (post: Post) => (
-    <PostRow key={post.id} post={post} canChange={canChange(post)} onAsk={setAsking} />
+    <PostRow
+      key={post.id}
+      post={post}
+      canChange={canChange(post)}
+      isStopped={stillStopped.some(
+        ({ author, townId }) =>
+          author === post.author && [post.townId, WHOLE_PROVINCE].includes(townId),
+      )}
+      onAsk={setAsking}
+    />
   )
   const flagged = shown.filter((post) => post.isFlagged)
   const others = shown.filter((post) => !post.isFlagged)
-  const stillStopped = stopped.filter(({ until }) => until === null || until > now)
+  const mayAllow = stillStopped.filter(canChange)
   return (
     <>
       <Button
@@ -237,9 +249,9 @@ export function Posts() {
         </Part>
       )}
       {others.length > 0 && <Part title="In the feed now">{others.map(row)}</Part>}
-      {stillStopped.length > 0 && (
+      {mayAllow.length > 0 && (
         <Part title="May not post now" hint="They can still send reports.">
-          {stillStopped.map((one) => (
+          {mayAllow.map((one) => (
             <StoppedRow key={one.id} one={one} />
           ))}
         </Part>

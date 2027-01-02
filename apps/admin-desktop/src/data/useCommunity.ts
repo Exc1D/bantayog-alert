@@ -139,9 +139,9 @@ export function useCommunity() {
     shown,
     hidden: hidden.items,
     stopped: stopped.items.flatMap((one) =>
-      one && here.split(',').includes(one.townId) ? [one] : [],
+      one && [...here.split(','), WHOLE_PROVINCE].includes(one.townId) ? [one] : [],
     ),
     ready: recent.ready,
-    canChange: (post: Post) => here.split(',').includes(post.townId),
+    canChange: ({ townId }: Pick<Post, 'townId'>) => here.split(',').includes(townId),
   }
 }

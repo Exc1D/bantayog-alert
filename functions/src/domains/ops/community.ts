@@ -180,12 +180,15 @@ const stopSchema = z
       })
       .strict()
       .nullable(),
+    /** Whose stop is lifted: a town's, or the province's. Left out, it is their own. */
+    where: z.string().min(1).max(64).optional(),
     idempotencyKey: z.uuid(),
   })
   .strict()
 
 /**
- * A town stops a person in that town only, the province everywhere. They can
+ * A town stops a person in that town only, the province everywhere. The
+ * province can also lift what a town set, and not the other way round. They can
  * always send a report and read the feed: this is only about posting.
  */
 export function stopPostingCore(
@@ -200,10 +203,12 @@ export function stopPostingCore(
       if (post.office) throw no(FAILED_PRECONDITION, 'This is a post of an office')
       const isProvince = actor.claims.role === 'provincial_superadmin'
       const { office } = placeFor(actor.claims, String(post.municipalityId))
-      const where = isProvince ? WHOLE_PROVINCE : String(post.municipalityId)
+      const own = isProvince ? WHOLE_PROVINCE : String(post.municipalityId)
+      const where = stop ? own : (deps.where ?? own)
       const uid = String(post.authorUid)
       const ref = stopRef(db, where, uid)
       if (!stop) {
+        placeFor(actor.claims, where)
         if (!(await tx.get(ref)).exists) throw no(CONFLICT, 'They can already post')
         tx.delete(ref)
         writeDown(tx, db, deps, { action: 'allowed', contentId: postId, more: { uid, where } })

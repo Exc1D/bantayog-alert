@@ -20,7 +20,7 @@ import { ComposerBar } from './FeedTab/ComposerBar.js'
 import { AccountSheet } from './FeedTab/AccountSheet.js'
 import { Stories } from './FeedTab/Stories.js'
 import { FeedCard } from './FeedTab/FeedCard.js'
-import { canAgreeWith, groupPosts, isUntrue } from './FeedTab/group-posts.js'
+import { canAgreeWith, groupPosts, isUntrue, newsAt } from './FeedTab/group-posts.js'
 import { OfficePosts } from './FeedTab/Official.js'
 import { useAgree, type Agreement } from './FeedTab/useAgree.js'
 import { TownToday } from './FeedTab/TownToday.js'
@@ -361,25 +361,37 @@ function FeedNotice({ notice }: { notice: MessageKey | null }) {
   )
 }
 
-/** Those it keeps at the top come first. The list already starts with the newest. */
-const keptFirst = (a: SituationUpdate, b: SituationUpdate) =>
-  Number(b.isPinned ?? false) - Number(a.isPinned ?? false)
+/**
+ * The newest word of the office is always first: it may be "leave now". Then
+ * what it keeps at the top. The list already starts with the newest.
+ */
+function officeOrder([newest, ...others]: SituationUpdate[]): SituationUpdate[] {
+  if (!newest) return []
+  return [
+    newest,
+    ...others.filter(({ isPinned }) => isPinned),
+    ...others.filter(({ isPinned }) => !isPinned),
+  ]
+}
 
 /** Posts of the last day, split into the office, the town on screen and everywhere else. */
 function useTodaysPosts(town: string, now: number) {
   const { updates, loading, error, retry } = useSituationUpdates()
-  const isOfToday = ({ createdAt }: SituationUpdate) => {
-    const age = now - createdAt
+  const isOfToday = (update: SituationUpdate) => {
+    const age = now - newsAt(update)
     return age >= 0 && age <= FEED_WINDOW_MS
   }
   const isHere = ({ municipalityLabel }: SituationUpdate) => !town || municipalityLabel === town
-  const today = updates.filter((update) => !update.office && isOfToday(update))
+  const today = updates
+    .filter((update) => !update.office && isOfToday(update))
+    .sort((a, b) => newsAt(b) - newsAt(a))
   return {
     today,
-    official: updates
-      .filter((update) => update.office && (update.isPinned ?? isOfToday(update)))
-      .filter((update) => isHere(update) || update.municipalityId === WHOLE_PROVINCE)
-      .sort(keptFirst),
+    official: officeOrder(
+      updates
+        .filter((update) => update.office && (update.isPinned ?? isOfToday(update)))
+        .filter((update) => isHere(update) || update.municipalityId === WHOLE_PROVINCE),
+    ),
     visible: today.filter(isHere),
     elsewhere: today.filter((update) => !isHere(update)).slice(0, MAX_ELSEWHERE),
     isLoading: loading,

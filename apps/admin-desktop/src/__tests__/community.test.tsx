@@ -43,6 +43,7 @@ const post = (change: object = {}) => ({
   ...{ municipalityId: 'daet', municipalityLabel: 'Daet', authorUid: 'rosa' },
   ...{ body: 'The bridge fell!', visibility: 'public', createdAt: Date.now(), ...change },
 })
+const untrue = { isTrue: false, office: 'Daet MDRRMO', at: 5 }
 const posts = () => open('/public?show=posts')
 
 beforeEach(() => {
@@ -120,12 +121,15 @@ describe('the community feed in the office', () => {
         ['p1', post()],
         ['p2', post({ body: 'Run!' })],
         ['p3', post({ body: 'Water is low here', authorUid: 'ben' })],
+        ['p4', post({ body: 'The dam broke', verdict: { ...untrue, words: 'It did not' } })],
       ],
     }
     const { user } = posts()
     await user.click((await screen.findAllByRole('button', { name: 'Stop this person' }))[0]!)
     const box = await dialog()
     expect(box.getByText(/can still send reports/)).toBeVisible()
+    // The correction stays for everybody who read the rumour.
+    expect(box.getByText(/^1 post that you called not true/)).toBeVisible()
     await user.click(box.getByLabelText('What they post is not true'))
     await user.selectOptions(box.getByLabelText('For how long?'), '7')
     await user.click(box.getByRole('button', { name: 'Stop them' }))
@@ -147,8 +151,21 @@ describe('the community feed in the office', () => {
     await user.click(await button('Let them post again: Fell'))
     expect(screen.queryByText(/Over/)).toBeNull()
     await waitFor(() => {
-      expect(sent('stopPosting')).toMatchObject([{ postId: 'p1', stop: null }])
+      expect(sent('stopPosting')).toMatchObject([{ postId: 'p1', stop: null, where: 'daet' }])
     })
+  })
+
+  it('shows a town who the province stopped, and leaves that to the province', async () => {
+    const stop = { kind: 'posting_stop', uid: 'rosa', municipalityId: 'province', postId: 'p1' }
+    const more = { office: 'Camarines Norte PDRRMO', why: 'untrue', until: null, lastWords: 'Fell' }
+    data.lists = {
+      'posts:recent': [['p1', post()]],
+      'posting-stops': [['s1', { ...stop, ...more }]],
+    }
+    posts()
+    expect(await screen.findByText('This person may not post now')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Stop this person' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Let them post again/ })).toBeNull()
   })
 
   it('leaves a post of the province to the province', async () => {

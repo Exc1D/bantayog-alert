@@ -124,16 +124,6 @@ function PlaceAndWords({
 /** Why a post did not go through: the office stopped this person, or the line failed. */
 type Failure = PostingStop | 'failed' | null
 
-function WhyNot({ failure }: { failure: Failure }) {
-  if (!failure) return null
-  if (failure !== 'failed') return <PostingStopped stop={failure} />
-  return (
-    <div className="mt-3">
-      <ErrorNote message="feed.notice.postFailed" />
-    </div>
-  )
-}
-
 function PostButton({
   missing,
   failure,
@@ -144,9 +134,15 @@ function PostButton({
   isPosting: boolean
 }) {
   const { t } = useLanguage()
+  // To press it again would only be refused again. Another town brings it back.
+  if (failure && failure !== 'failed') return <PostingStopped stop={failure} />
   return (
     <>
-      <WhyNot failure={failure} />
+      {failure ? (
+        <div className="mt-3">
+          <ErrorNote message="feed.notice.postFailed" />
+        </div>
+      ) : null}
       {missing ? (
         <p role="status" className="m-0 mt-3 text-center text-sm font-bold text-surface-900">
           {t(missing)}
@@ -303,6 +299,7 @@ export function Composer({
   }, [draft])
 
   function change(part: Partial<ComposerDraft>): void {
+    if (part.townId !== undefined) setFailure(null)
     setDraft((current) => ({ ...current, ...part }))
   }
 

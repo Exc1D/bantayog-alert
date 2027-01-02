@@ -26,8 +26,8 @@ type Change = Parameters<typeof judgePostCore>[1]['change']
 const judge = (change: Change, actor: typeof daet | typeof province = daet, postId = 'p1') =>
   judgePostCore(db, { ...by(actor), postId, change })
 type Stop = Parameters<typeof stopPostingCore>[1]['stop']
-const stop = (how: Stop, actor: typeof daet | typeof province = daet) =>
-  stopPostingCore(db, { ...by(actor), postId: 'p1', stop: how })
+const stop = (how: Stop, actor: typeof daet | typeof province = daet, where?: string) =>
+  stopPostingCore(db, { ...by(actor), postId: 'p1', stop: how, ...(where && { where }) })
 const stopped = (townId: string, now = NOW) => findPostingStop(db, { uid: 'ana', townId, now })
 
 beforeEach(async () => {
@@ -111,6 +111,15 @@ describe('a person who may not post', () => {
     await expect(stop(null)).rejects.toThrow('can already post')
     await stop(null, province)
     expect(await stopped('labo')).toBeUndefined()
+  })
+
+  it('gets the word of the province over the word of a town, and not the other way', async () => {
+    await stop({ why: 'untrue', days: null })
+    await stop(null, province, 'daet')
+    expect(await stopped('daet')).toBeUndefined()
+    await stop({ why: 'untrue', days: null }, province)
+    await expect(stop(null, daet, 'province')).rejects.toThrow('Only the province')
+    expect(await stopped('daet')).toBeDefined()
   })
 
   it('is not stopped by another town', async () => {

@@ -3,12 +3,14 @@ import { Link } from 'react-router-dom'
 import { Ellipsis, Flag, Hand, LifeBuoy, Map as MapIcon, UserRound } from 'lucide-react'
 import { useLanguage } from '../../hooks/useLanguage.js'
 import { compactTimeKey } from '../../lib/time-ago.js'
+import { dayAndTime } from '../../lib/when-said.js'
 import type { SituationCondition, SituationUpdate } from '../../services/situation-updates.js'
 import { ACTION_CLASS } from './action-class.js'
 import { CONDITIONS } from './conditions.js'
 import { isUntrue, ownWords, type PostGroup } from './group-posts.js'
-import { VerdictStrip } from './Official.js'
+import { TrueStrip } from './Official.js'
 import { ShareButton } from './ShareButton.js'
+import { Untrue } from './Untrue.js'
 import type { Agreement } from './useAgree.js'
 
 /** During an official alert one person's "no problem" must not look like an all-clear. */
@@ -193,7 +195,7 @@ function Actions({
 
 /**
  * "No problem here" from a stranger never gets the big letters or the colour:
- * someone could walk home on it. Nor does a post that staff say is not true.
+ * someone could walk home on it.
  */
 function QuietWords({
   label,
@@ -215,8 +217,10 @@ function QuietWords({
 
 function Words({ shown, update }: { shown: Presentation; update: SituationUpdate }) {
   const words = ownWords(update)
-  if (update.condition === 'safe' || isUntrue(update)) {
-    return <QuietWords label={shown.label} words={words} isChecked={update.verdict !== undefined} />
+  const { verdict } = update
+  if (verdict?.isTrue === false) return <Untrue verdict={verdict} rumour={words || shown.label} />
+  if (update.condition === 'safe') {
+    return <QuietWords label={shown.label} words={words} isChecked={verdict !== undefined} />
   }
   if (words.length > SHORT_BODY) return <LongWords shown={shown} words={words} />
   return <BigWords shown={shown} words={words} />
@@ -272,11 +276,12 @@ function useShareWords(
   const { t } = useLanguage()
   const about = { condition, place, body, link: `${window.location.origin}/feed` }
   if (!verdict) return t('feed.shareText', about)
-  const { isTrue, office, words } = verdict
+  const { isTrue, office, words, at } = verdict
   return t(isTrue ? 'feed.verdict.shareTrue' : 'feed.verdict.shareFalse', {
     ...about,
     office,
     words,
+    when: dayAndTime(at),
   })
 }
 
@@ -301,7 +306,7 @@ function CardHead({
   return (
     <div className="flex items-center gap-3 px-4">
       <span
-        className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-white"
+        className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-white large:hidden"
         style={{ backgroundColor: isUntrue(update) ? ONE_VIEW.color : color }}
       >
         <Icon size={25} />
@@ -382,7 +387,7 @@ export function FeedCard({
       >
         <PostMenu title={heading} isReporting={isReporting} onReport={onReport} />
       </CardHead>
-      {update.verdict ? <VerdictStrip verdict={update.verdict} /> : null}
+      {update.verdict?.isTrue ? <TrueStrip verdict={update.verdict} /> : null}
       <Words shown={shown} update={update} />
       <Voices group={group} shown={shown} />
       {agreement === 'undoable' ? <UndoBar condition={shown.label} onUndo={onUndo} /> : null}

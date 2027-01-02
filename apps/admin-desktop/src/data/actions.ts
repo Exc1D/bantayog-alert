@@ -340,8 +340,12 @@ export const judgePost = (postId: string, change: PostChange) =>
   once((key) => callables.judgePost({ postId, change, ...key }))
 
 /** Who wrote this post may not post for a while. Null allows it again. */
-export const stopPosting = (postId: string, stop: PostingBan | null) =>
+export const stopPosting = (postId: string, stop: PostingBan) =>
   once((key) => callables.stopPosting({ postId, stop, ...key }))
+
+/** `where` is the town that stopped them, or the province. */
+export const allowPosting = (postId: string, where: string) =>
+  once((key) => callables.stopPosting({ postId, stop: null, where, ...key }))
 
 export const setDuty = (uid: string, onDuty: boolean) =>
   once((key) =>

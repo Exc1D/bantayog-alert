@@ -66,7 +66,12 @@ export const callables = {
     { postId: string }
   >('judgePost'),
   stopPosting: callable<
-    { postId: string; stop: PostingBan | null; idempotencyKey: IdempotencyKey },
+    {
+      postId: string
+      stop: PostingBan | null
+      where?: string
+      idempotencyKey: IdempotencyKey
+    },
     { until: number | null }
   >('stopPosting'),
   suspendResponder: callable<

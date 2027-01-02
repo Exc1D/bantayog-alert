@@ -160,7 +160,19 @@ describe('what the office writes in the feed', () => {
     expect(second).toHaveTextContent('Knee-deep near the bridge.')
   })
 
-  it('keeps a pinned post on top after a day, and lets the others go', () => {
+  it('never hides its newest words behind what it keeps at the top', () => {
+    const old = Date.now() - 30 * 3_600_000
+    const kept = ['a', 'b', 'c'].map((id) =>
+      official({ id, createdAt: old, isPinned: true, body: `Kept ${id}.` }),
+    )
+    setFeed({ updates: [official({ id: 'new', body: 'Leave Zone 1 now.' }), ...kept] })
+    renderFeed()
+    const shown = within(fromOffice()).getAllByRole('article')
+    expect(shown[0]).toHaveTextContent('Leave Zone 1 now.')
+    expect(shown[1]).toHaveTextContent('Kept a.')
+  })
+
+  it('keeps a pinned post after a day, and lets the others go', () => {
     const old = Date.now() - 30 * 3_600_000
     setFeed({
       updates: [
@@ -172,10 +184,10 @@ describe('what the office writes in the feed', () => {
     renderFeed()
     const shown = within(fromOffice()).getAllByRole('article')
     expect(shown.map(({ textContent }) => textContent)).toEqual([
-      expect.stringContaining('The center is open.'),
       expect.stringContaining('Water is back.'),
+      expect.stringContaining('The center is open.'),
     ])
-    expect(shown[0]).toHaveTextContent('Kept at the top')
+    expect(shown[1]).toHaveTextContent('Kept at the top')
   })
 
   it('shows the words of the province in every town, and of another town in none', () => {
@@ -196,10 +208,13 @@ describe('what the office writes in the feed', () => {
   it('puts the correction on a rumour, and nobody can join it', async () => {
     const share = vi.fn().mockResolvedValue(undefined)
     vi.stubGlobal('navigator', Object.assign(Object.create(navigator) as object, { share }))
-    const verdict = { isTrue: false, words: 'The dam is fine.', office: 'Daet MDRRMO', at: 5 }
+    const at = Date.now() - 2 * 3_600_000
+    const verdict = { isTrue: false, words: 'The dam is fine.', office: 'Daet MDRRMO', at }
     setFeed({ updates: [post({ body: 'The dam broke!', verdict })] })
     renderFeed()
-    expect(screen.getByText('Not true, says Daet MDRRMO')).toBeInTheDocument()
+    expect(screen.getByText('NOT TRUE')).toBeInTheDocument()
+    expect(screen.getByText('says Daet MDRRMO, 2h ago')).toBeInTheDocument()
+    expect(screen.getByText('A neighbor wrote this. It is not true:')).toBeInTheDocument()
     expect(screen.getByText('The dam is fine.')).toBeInTheDocument()
     expect(screen.queryByText('Unverified')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Same here' })).not.toBeInTheDocument()
@@ -208,16 +223,29 @@ describe('what the office writes in the feed', () => {
       expect(share).toHaveBeenCalled()
     })
     expect((share.mock.calls[0]?.[0] as { text: string }).text).toMatch(
-      /^NOT TRUE, says Daet MDRRMO: The dam is fine\./,
+      /^NOT TRUE, says Daet MDRRMO \(\w+ \d+, \d+:\d\d\s[AP]M\): The dam is fine\./,
     )
     vi.unstubAllGlobals()
+  })
+
+  it('folds a long rumour, and brings a correction up when it is made', () => {
+    const old = Date.now() - 23 * 3_600_000
+    const verdict = { isTrue: false, words: 'No.', office: 'Daet MDRRMO', at: Date.now() - 1000 }
+    const body = 'All of Daet will be under water before tonight. '.repeat(4)
+    setFeed({
+      updates: [post(), post({ id: 'rumour', authorUid: 'b', createdAt: old, body, verdict })],
+    })
+    renderFeed()
+    expect(screen.getAllByRole('article')[0]).toHaveTextContent('NOT TRUE')
+    fireEvent.click(screen.getByRole('button', { name: 'Show the whole post' }))
+    expect(screen.queryByRole('button', { name: 'Show the whole post' })).not.toBeInTheDocument()
   })
 
   it('says that a post is true', () => {
     const verdict = { isTrue: true, words: '', office: 'Daet MDRRMO', at: 5 }
     setFeed({ updates: [post({ verdict })] })
     renderFeed()
-    expect(screen.getByText('True, says Daet MDRRMO')).toBeInTheDocument()
+    expect(screen.getByText(/^True, says Daet MDRRMO/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Same here' })).toBeInTheDocument()
   })
 
@@ -242,6 +270,9 @@ describe('what the office writes in the feed', () => {
       'href',
       '/report',
     )
+    // Pressing it again would only be refused again.
+    expect(screen.queryByRole('button', { name: 'Share it' })).not.toBeInTheDocument()
+    expect(alert).toHaveFocus()
   })
 })
 

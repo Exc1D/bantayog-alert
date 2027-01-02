@@ -1,7 +1,8 @@
-import { BadgeCheck, ChevronDown, CircleX, Megaphone, Pin } from 'lucide-react'
+import { BadgeCheck, ChevronDown, Landmark, Pin } from 'lucide-react'
 import type { Verdict } from '@bantayog/shared-validators'
 import { useLanguage } from '../../hooks/useLanguage.js'
 import { compactTimeKey } from '../../lib/time-ago.js'
+import { dayAndTime } from '../../lib/when-said.js'
 import type { SituationUpdate } from '../../services/situation-updates.js'
 import { ShareButton } from './ShareButton.js'
 
@@ -19,8 +20,8 @@ function OfficePost({ post }: { post: SituationUpdate & { office: string } }) {
   return (
     <article aria-labelledby={headingId} className="bg-white pt-3 text-surface-900">
       <div className="flex items-center gap-3 px-4">
-        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-600 text-white">
-          <Megaphone size={25} aria-hidden="true" />
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-600 text-white large:hidden">
+          <Landmark size={25} aria-hidden="true" />
         </span>
         <div className="min-w-0 flex-1">
           <h3 id={headingId} className="m-0 break-words text-base font-bold leading-tight">
@@ -60,6 +61,7 @@ function OfficePost({ post }: { post: SituationUpdate & { office: string } }) {
         <ShareButton
           words={t('feed.official.share', {
             office,
+            when: dayAndTime(post.createdAt),
             body,
             link: `${window.location.origin}/feed`,
           })}
@@ -99,22 +101,17 @@ export function OfficePosts({ posts }: { posts: readonly SituationUpdate[] }) {
   )
 }
 
-/** What the office says about a neighbor's post, above the words it is about. */
-export function VerdictStrip({ verdict: { isTrue, office, words } }: { verdict: Verdict }) {
+/** The office looked, and it is so. What is not true has its own card: see `Untrue`. */
+export function TrueStrip({ verdict: { office, words, at } }: { verdict: Verdict }) {
   const { t } = useLanguage()
-  const Icon = isTrue ? BadgeCheck : CircleX
+  const ago = compactTimeKey(at)
   return (
-    <div
-      className={`mt-3 flex items-start gap-3 px-4 py-3 leading-snug ${isTrue ? 'bg-brand-100' : 'bg-[#FFE9E3]'}`}
-    >
-      <Icon
-        size={26}
-        aria-hidden="true"
-        className={`shrink-0 ${isTrue ? 'text-brand-600' : 'text-danger-600'}`}
-      />
+    <div className="mt-3 flex items-start gap-3 bg-brand-100 px-4 py-3 leading-snug">
+      <BadgeCheck size={26} aria-hidden="true" className="shrink-0 text-brand-600" />
       <div className="min-w-0">
         <p className="m-0 text-[1.0625rem] font-bold">
-          {t(isTrue ? 'feed.verdict.true' : 'feed.verdict.false', { office })}
+          {t('feed.verdict.true', { office })},{' '}
+          <span className="text-base font-normal">{t(ago.key, { count: ago.count })}</span>
         </p>
         {words ? (
           <p className="m-0 mt-0.5 whitespace-pre-wrap break-words text-base">{words}</p>

@@ -172,12 +172,15 @@ export function StopDialog({
   const [howLong, setHowLong] = useState('1')
   const [hides, setHides] = useState(true)
   const { act, busy } = useWindow(onClose, null)
+  // To hide the rumour would also hide what is true from everybody who read it.
+  const answered = theirs.filter(({ verdict }) => verdict?.isTrue === false)
+  const toHide = theirs.filter((one) => !answered.includes(one))
   const stop = async () => {
     if (!why) return
     const days = howLong === '1' ? 1 : howLong === '7' ? 7 : null
     await stopPosting(post.id, { why, days })
     // One at a time: the server allows 60 changes a minute.
-    if (hides) for (const { id } of theirs) await showToCitizens('feed', id, false)
+    if (hides) for (const { id } of toHide) await showToCitizens('feed', id, false)
   }
   return (
     <Dialog title="Stop this person from posting?" onClose={onClose}>
@@ -190,14 +193,20 @@ export function StopDialog({
           onChange={setWhy}
         />
         <Select label="For how long?" value={howLong} onChange={setHowLong} options={HOW_LONG} />
-        {theirs.length > 0 && (
+        {toHide.length > 0 && (
           <TickRow
-            label={`Also hide what they posted (${count(theirs.length, 'post')})`}
+            label={`Also hide what they posted (${count(toHide.length, 'post')})`}
             checked={hides}
             onChange={() => {
               setHides(!hides)
             }}
           />
+        )}
+        {answered.length > 0 && (
+          <p className="text-[14px] text-soft">
+            {count(answered.length, 'post')} that you called not true: citizens keep seeing it, with
+            what is true.
+          </p>
         )}
         <p className="text-[14px] text-soft">
           They cannot post in {scope.level === 'town' ? townName(scope.townId) : 'any town'}. They

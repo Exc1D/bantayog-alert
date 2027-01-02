@@ -30,6 +30,10 @@ export function topicOf({
 /** The office looked, and it is not so. */
 export const isUntrue = ({ verdict }: SituationUpdate): boolean => verdict?.isTrue === false
 
+/** A correction is news at the moment it is made, for everybody who read the rumour. */
+export const newsAt = (post: SituationUpdate): number =>
+  isUntrue(post) ? Math.max(post.createdAt, post.verdict?.at ?? 0) : post.createdAt
+
 /**
  * Someone who needs help is never one of many, "something else" is never the
  * same thing, and nobody joins a rumour the office has answered.
