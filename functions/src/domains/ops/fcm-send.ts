@@ -9,6 +9,7 @@ import { getMessaging, type BatchResponse, type MulticastMessage } from 'firebas
 import { FieldValue } from 'firebase-admin/firestore'
 import { logDimension } from '@bantayog/shared-validators'
 import { adminDb } from '../../admin-init.js'
+import { phonesOf, removePhones } from '../alerts/phones.js'
 
 const log = logDimension('fcmSend')
 
@@ -170,92 +171,54 @@ export interface FcmCitizenSendPayload {
   data?: Record<string, string>
 }
 
+/** Somebody waits for it, maybe with a phone that lies still. */
+const NEWS_FOR_CITIZEN = {
+  webpush: { headers: { Urgency: 'high', TTL: String(KEEP_TRYING_S) } },
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- we store FCM registration tokens, not FIDs
+} satisfies Partial<MulticastMessage>
+
+async function phonesOfReporter(reportId: string): Promise<{ uid: string; tokens: string[] }> {
+  const known = await adminDb.collection('report_private').doc(reportId).get()
+  const uid: unknown = known.data()?.reporterUid
+  if (typeof uid !== 'string' || uid === '') return { uid: '', tokens: [] }
+  return { uid, tokens: await phonesOf(adminDb, uid) }
+}
+
 /**
- * Send a push notification to the citizen who reported `reportId`.
+ * Rings every phone of the person who reported, with or without an account.
  *
- * Resolves the target via `report_private/{reportId}.reporterUid` →
- * `users/{uid}.fcmToken` (single token — only registered citizens persist
- * one; anonymous reporters yield `fcm_no_token` by design, see agent-task
- * 3A-06).
- *
- * - Retries once on transport-level failures (`fcm_network_error`).
- * - Clears an invalid stored token best-effort (`fcm_one_token_invalid`).
+ * - No warning when at least one of them was reached.
+ * - Forgets phones that are gone for good.
  * - Never throws; a push failure must never fail the calling command.
  */
 export async function sendFcmToCitizen(payload: FcmCitizenSendPayload): Promise<FcmSendResult> {
   const { reportId, title, body, data } = payload
-  const warnings: string[] = []
-
-  let reporterUid: string | undefined
   try {
-    const privateSnap = await adminDb.collection('report_private').doc(reportId).get()
-    reporterUid = privateSnap.exists ? privateSnap.data()?.reporterUid : undefined
-  } catch (err: unknown) {
-    console.error('FCM citizen reporterUid lookup failed:', err)
-    return { warnings: ['fcm_network_error'] }
-  }
-  if (typeof reporterUid !== 'string' || reporterUid.length === 0) {
-    return { warnings: ['fcm_no_token'] }
-  }
-
-  let token: string | undefined
-  const userRef = adminDb.collection('users').doc(reporterUid)
-  try {
-    const userSnap = await userRef.get()
-    token = userSnap.exists ? userSnap.data()?.fcmToken : undefined
-  } catch (err: unknown) {
-    console.error('FCM citizen token lookup failed:', err)
-    return { warnings: ['fcm_network_error'] }
-  }
-  if (typeof token !== 'string' || token.length === 0) {
-    return { warnings: ['fcm_no_token'] }
-  }
-
-  // eslint-disable-next-line @typescript-eslint/no-deprecated
-  const msg: MulticastMessage = {
-    // eslint-disable-next-line @typescript-eslint/no-deprecated -- we store FCM registration tokens, not FIDs
-    tokens: [token],
-    notification: { title, body },
-  }
-  if (data) msg.data = data
-
-  let result: BatchResponse
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-deprecated
-    result = await getMessaging().sendEachForMulticast(msg)
-  } catch {
-    try {
+    const { uid, tokens } = await phonesOfReporter(reportId)
+    if (tokens.length === 0) return { warnings: ['fcm_no_token'] }
+    const { reached, invalidTokens } = await ringAll(tokens, (to) =>
       // eslint-disable-next-line @typescript-eslint/no-deprecated
-      result = await getMessaging().sendEachForMulticast(msg)
-    } catch (err: unknown) {
-      console.error('FCM citizen send failed after retry:', err)
-      return { warnings: ['fcm_network_error'] }
+      getMessaging().sendEachForMulticast({
+        ...NEWS_FOR_CITIZEN,
+        // eslint-disable-next-line @typescript-eslint/no-deprecated -- we store FCM registration tokens, not FIDs
+        tokens: to,
+        notification: { title, body },
+        ...(data && { data }),
+      }),
+    )
+    if (invalidTokens.length > 0) {
+      await removePhones(adminDb, uid, invalidTokens).catch((err: unknown) => {
+        console.error('FCM citizen cleanup failed:', err)
+      })
     }
-  }
-
-  const response = result.responses[0]
-  if (response && !response.success) {
-    const code = response.error?.code
-    if (
-      code === 'messaging/invalid-registration-token' ||
-      code === 'messaging/registration-token-not-registered'
-    ) {
-      try {
-        // Mirror the client convention (useFcmToken clears with null).
-        await userRef.update({ fcmToken: null })
-      } catch (err) {
-        log({
-          severity: 'WARNING',
-          code: 'fcm.citizen_cleanup.failed',
-          message: err instanceof Error ? err.message : 'Citizen FCM token cleanup failed',
-        })
-      }
-      warnings.push('fcm_one_token_invalid')
-    } else {
-      // Any other per-message failure (e.g. server unavailable) is a warning.
-      warnings.push('fcm_send_failed')
+    if (reached > 0) return { warnings: [] }
+    return {
+      warnings: [
+        invalidTokens.length === tokens.length ? 'fcm_one_token_invalid' : 'fcm_send_failed',
+      ],
     }
+  } catch (err: unknown) {
+    console.error('FCM citizen send failed:', err)
+    return { warnings: ['fcm_network_error'] }
   }
-
-  return { warnings }
 }

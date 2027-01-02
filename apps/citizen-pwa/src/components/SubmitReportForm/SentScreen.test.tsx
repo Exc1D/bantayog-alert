@@ -3,13 +3,10 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import type { Draft } from '../../services/draft-store.js'
 
-const { mockAccount, mockFcm, mockToast } = vi.hoisted(() => ({
-  mockAccount: vi.fn(),
-  mockFcm: vi.fn(),
-  mockToast: vi.fn(),
+const { mockToast } = vi.hoisted(() => ({ mockToast: vi.fn() }))
+vi.mock('../RingOffer.js', () => ({
+  RingOffer: ({ about }: { about: string }) => <p>ring offer for a {about}</p>,
 }))
-vi.mock('../ProfileTab/useAccount.js', () => ({ useAccount: () => mockAccount() as unknown }))
-vi.mock('../../hooks/useFcmToken.js', () => ({ useFcmToken: () => mockFcm() as unknown }))
 vi.mock('../../hooks/useToast.js', () => ({ useToast: () => ({ toast: mockToast }) }))
 vi.mock('../../hooks/useMunicipalityContact.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../hooks/useMunicipalityContact.js')>()
@@ -56,8 +53,6 @@ function renderSent(
 
 beforeEach(() => {
   vi.clearAllMocks()
-  mockAccount.mockReturnValue({ isRegistered: false })
-  mockFcm.mockReturnValue({ permission: 'default', requestPermission: vi.fn() })
 })
 
 afterEach(() => {
@@ -202,17 +197,11 @@ describe('SentScreen', () => {
     expect(screen.queryByRole('button', { name: 'Try sending again' })).not.toBeInTheDocument()
   })
 
-  it('offers notifications only to people with an account', async () => {
-    renderSent('server_confirmed').unmount()
-    expect(screen.queryByRole('button', { name: 'Get notified' })).not.toBeInTheDocument()
-
-    const requestPermission = vi.fn().mockResolvedValue(false)
-    mockAccount.mockReturnValue({ isRegistered: true })
-    mockFcm.mockReturnValue({ permission: 'default', requestPermission })
+  it('offers everybody that their phone rings, once the office has the report', () => {
+    renderSent('queued').unmount()
+    expect(screen.queryByText('ring offer for a report')).not.toBeInTheDocument()
     renderSent('server_confirmed')
-    fireEvent.click(screen.getByRole('button', { name: 'Get notified' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not enable notifications')
-    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+    expect(screen.getByText('ring offer for a report')).toBeInTheDocument()
   })
 
   it('reads in Filipino', () => {

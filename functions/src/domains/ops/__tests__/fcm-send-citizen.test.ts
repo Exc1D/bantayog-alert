@@ -1,153 +1,71 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { mockSendEachForMulticast, mockPrivateGet, mockUserGet, mockUserUpdate } = vi.hoisted(() => {
-  return {
-    mockSendEachForMulticast: vi.fn(),
-    mockPrivateGet: vi.fn(),
-    mockUserGet: vi.fn(),
-    mockUserUpdate: vi.fn(),
-  }
+const sendEachForMulticast = vi.hoisted(() => vi.fn())
+vi.mock('firebase-admin/messaging', () => ({ getMessaging: () => ({ sendEachForMulticast }) }))
+vi.mock('../../../admin-init.js', async () => {
+  const { adminTestDb } = await import('../../../__tests__/helpers/admin-test-db.js')
+  return { adminDb: adminTestDb('fcm-send-citizen-test') }
 })
 
-vi.mock('firebase-admin/messaging', () => ({
-  getMessaging: vi.fn(() => ({
-    sendEachForMulticast: mockSendEachForMulticast,
-  })),
-}))
-
-vi.mock('../../../admin-init.js', () => ({
-  adminDb: {
-    collection: vi.fn((name: string) => ({
-      doc: vi.fn(() =>
-        name === 'report_private'
-          ? { get: mockPrivateGet }
-          : { get: mockUserGet, update: mockUserUpdate },
-      ),
-    })),
-  },
-}))
-
+import { adminDb as db } from '../../../admin-init.js'
+import { phonesOf } from '../../alerts/phones.js'
 import { sendFcmToCitizen } from '../fcm-send.js'
 
-function privateDoc(reporterUid?: string) {
-  mockPrivateGet.mockResolvedValueOnce({
-    exists: true,
-    data: () => (reporterUid === undefined ? {} : { reporterUid }),
-  })
+const news = { reportId: 'r1', title: 'Help is on the way', body: 'A team was sent.' }
+const send = () => sendFcmToCitizen({ ...news, data: { reportId: 'r1' } })
+const phones = (tokens: string[]) => db.doc('phones/ana').set({ tokens, isGuest: true })
+const ok = { success: true }
+const dead = {
+  success: false,
+  error: { code: 'messaging/registration-token-not-registered' },
 }
 
-function userDoc(fcmToken?: unknown) {
-  mockUserGet.mockResolvedValueOnce({
-    exists: true,
-    data: () => (fcmToken === undefined ? {} : { fcmToken }),
-  })
-}
+beforeEach(async () => {
+  sendEachForMulticast.mockReset().mockResolvedValue({ responses: [ok] })
+  await db.recursiveDelete(db.collection('phones'))
+  await db.doc('report_private/r1').set({ reporterUid: 'ana' })
+})
 
 describe('sendFcmToCitizen', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
+  it('rings somebody without an account, at once', async () => {
+    await phones(['phone-1'])
+    expect(await send()).toEqual({ warnings: [] })
+    expect(sendEachForMulticast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tokens: ['phone-1'],
+        notification: { title: news.title, body: news.body },
+        data: { reportId: 'r1' },
+        webpush: { headers: { Urgency: 'high', TTL: '14400' } },
+      }),
+    )
   })
 
-  it('returns warning when report_private doc does not exist', async () => {
-    mockPrivateGet.mockResolvedValueOnce({ exists: false })
-
-    const result = await sendFcmToCitizen({ reportId: 'rep1', title: 'T', body: 'B' })
-    expect(result.warnings).toEqual(['fcm_no_token'])
-    expect(mockSendEachForMulticast).not.toHaveBeenCalled()
+  it('says that there is no phone to ring', async () => {
+    expect(await send()).toEqual({ warnings: ['fcm_no_token'] })
+    await db.doc('report_private/r1').delete()
+    expect(await send()).toEqual({ warnings: ['fcm_no_token'] })
+    expect(sendEachForMulticast).not.toHaveBeenCalled()
   })
 
-  it('returns warning when report_private has no reporterUid', async () => {
-    privateDoc(undefined)
-
-    const result = await sendFcmToCitizen({ reportId: 'rep1', title: 'T', body: 'B' })
-    expect(result.warnings).toEqual(['fcm_no_token'])
+  it('is no failure when one of their phones is gone, and that one is forgotten', async () => {
+    await phones(['old', 'phone-1'])
+    sendEachForMulticast.mockResolvedValue({ responses: [dead, ok] })
+    expect(await send()).toEqual({ warnings: [] })
+    expect(await phonesOf(db, 'ana')).toEqual(['phone-1'])
   })
 
-  it('returns warning when user doc does not exist', async () => {
-    privateDoc('citizen1')
-    mockUserGet.mockResolvedValueOnce({ exists: false })
-
-    const result = await sendFcmToCitizen({ reportId: 'rep1', title: 'T', body: 'B' })
-    expect(result.warnings).toEqual(['fcm_no_token'])
+  it('tells the office when nothing rang', async () => {
+    await phones(['old'])
+    sendEachForMulticast.mockResolvedValue({ responses: [dead] })
+    expect(await send()).toEqual({ warnings: ['fcm_one_token_invalid'] })
+    expect(await phonesOf(db, 'ana')).toEqual([])
   })
 
-  it('returns warning when user has no fcmToken string', async () => {
-    privateDoc('citizen1')
-    userDoc(null)
-
-    const result = await sendFcmToCitizen({ reportId: 'rep1', title: 'T', body: 'B' })
-    expect(result.warnings).toEqual(['fcm_no_token'])
-    expect(mockSendEachForMulticast).not.toHaveBeenCalled()
-  })
-
-  it('sends to the single token and returns empty warnings on success', async () => {
-    privateDoc('citizen1')
-    userDoc('ctoken1')
-    mockSendEachForMulticast.mockResolvedValueOnce({
-      responses: [{ success: true }],
-    })
-
-    const result = await sendFcmToCitizen({
-      reportId: 'rep1',
-      title: 'Help is on the way',
-      body: 'A responder was dispatched.',
-      data: { reportId: 'rep1' },
-    })
-    expect(result.warnings).toEqual([])
-    expect(mockSendEachForMulticast).toHaveBeenCalledWith({
-      tokens: ['ctoken1'],
-      notification: { title: 'Help is on the way', body: 'A responder was dispatched.' },
-      data: { reportId: 'rep1' },
-    })
-  })
-
-  it('retries once on transport failure', async () => {
-    privateDoc('citizen1')
-    userDoc('ctoken1')
-    mockSendEachForMulticast
-      .mockRejectedValueOnce(new Error('Network Error'))
-      .mockResolvedValueOnce({ responses: [{ success: true }] })
-
-    const result = await sendFcmToCitizen({ reportId: 'rep1', title: 'T', body: 'B' })
-    expect(result.warnings).toEqual([])
-    expect(mockSendEachForMulticast).toHaveBeenCalledTimes(2)
-  })
-
-  it('returns network error warning on retry failure', async () => {
-    privateDoc('citizen1')
-    userDoc('ctoken1')
-    mockSendEachForMulticast
-      .mockRejectedValueOnce(new Error('Network Error'))
-      .mockRejectedValueOnce(new Error('Network Error 2'))
-
-    const result = await sendFcmToCitizen({ reportId: 'rep1', title: 'T', body: 'B' })
-    expect(result.warnings).toEqual(['fcm_network_error'])
-    expect(mockSendEachForMulticast).toHaveBeenCalledTimes(2)
-  })
-
-  it('clears the stored token when it is invalid', async () => {
-    privateDoc('citizen1')
-    userDoc('deadtoken')
-    mockSendEachForMulticast.mockResolvedValueOnce({
-      responses: [
-        { success: false, error: { code: 'messaging/registration-token-not-registered' } },
-      ],
-    })
-
-    const result = await sendFcmToCitizen({ reportId: 'rep1', title: 'T', body: 'B' })
-    expect(result.warnings).toEqual(['fcm_one_token_invalid'])
-    expect(mockUserUpdate).toHaveBeenCalledWith({ fcmToken: null })
-  })
-
-  it('never throws when token cleanup fails', async () => {
-    privateDoc('citizen1')
-    userDoc('deadtoken')
-    mockSendEachForMulticast.mockResolvedValueOnce({
-      responses: [{ success: false, error: { code: 'messaging/invalid-registration-token' } }],
-    })
-    mockUserUpdate.mockRejectedValueOnce(new Error('update denied'))
-
-    const result = await sendFcmToCitizen({ reportId: 'rep1', title: 'T', body: 'B' })
-    expect(result.warnings).toEqual(['fcm_one_token_invalid'])
+  it('tries again when the line fails, and never throws', async () => {
+    await phones(['phone-1'])
+    sendEachForMulticast.mockRejectedValueOnce(new Error('offline'))
+    expect(await send()).toEqual({ warnings: [] })
+    sendEachForMulticast.mockRejectedValue(new Error('offline'))
+    expect(await send()).toEqual({ warnings: ['fcm_network_error'] })
   })
 })

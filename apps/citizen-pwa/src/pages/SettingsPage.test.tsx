@@ -14,6 +14,10 @@ vi.mock('../services/firebase.js', () => ({
   hasFirebaseConfig: () => false,
 }))
 
+vi.mock('../components/RingSwitch.js', () => ({
+  RingSwitch: () => <p>switch that lets the phone ring</p>,
+}))
+
 vi.mock('../components/Toggle.js', () => ({
   Toggle: ({ label }: { label: string }) => (
     <div role="switch" aria-label={label} aria-checked="false" />
@@ -26,6 +30,10 @@ vi.mock('../components/DeleteAccountFlow.js', () => ({
 
 vi.mock('../hooks/useToast.js', () => ({
   useToast: () => ({ toast: vi.fn() }),
+}))
+
+vi.mock('../lib/ringing.js', () => ({
+  useRinging: () => 'off',
 }))
 
 vi.mock('../services/callables.js', () => ({
@@ -43,8 +51,7 @@ describe('SettingsPage', () => {
       </MemoryRouter>,
     )
     expect(screen.getByText('Settings')).toBeInTheDocument()
-    expect(screen.getByText('Alerts on this phone')).toBeInTheDocument()
-    expect(screen.getByText('Alert sounds')).toBeInTheDocument()
+    expect(screen.getByText('switch that lets the phone ring')).toBeInTheDocument()
     expect(screen.getByText('Find my location for me')).toBeInTheDocument()
     expect(screen.getByText(/Reports you write are saved on this phone/)).toBeInTheDocument()
     // Download my data is gated on authenticated user
@@ -74,7 +81,6 @@ describe('SettingsPage', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Filipino' }))
 
     expect(screen.getByRole('heading', { name: 'Mga Setting' })).toBeInTheDocument()
-    expect(screen.getByText('Tunog ng alerto')).toBeInTheDocument()
     expect(screen.getByRole('main')).toHaveAttribute('lang', 'fil')
 
     fireEvent.click(screen.getByRole('radio', { name: 'English' }))

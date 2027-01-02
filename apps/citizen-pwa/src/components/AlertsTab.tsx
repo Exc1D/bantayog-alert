@@ -29,6 +29,7 @@ import { ChangedLine } from './ChangedLine.js'
 import { IfYouAreNot, IfYouAreThere } from './OnlyThere.js'
 import { ClosedRoads, LookAtRoads } from './ClosedRoads.js'
 import { BackButton } from './BackButton.js'
+import { RingOffer } from './RingOffer.js'
 import { SceneHeader } from './SceneHeader.js'
 import { SignalGuide, SignalNote } from './SignalGuide.js'
 import { GoThere, MoreNumbers, PlacesToGo } from './TownHelp.js'
@@ -494,6 +495,7 @@ export function AlertsTab() {
           )}
           <ClosedRoads townId={townId} />
           <MoreNumbers townId={townId} />
+          <RingOffer about="warnings" isEmergency={isEmergencyHere} />
         </div>
         {earlier.length > 0 ? (
           <AlertGroup title={t('alerts.earlierTitle')}>

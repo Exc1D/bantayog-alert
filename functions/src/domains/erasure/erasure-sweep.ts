@@ -4,6 +4,7 @@ import { getAuth, type Auth } from 'firebase-admin/auth'
 import { getStorage, type Storage } from 'firebase-admin/storage'
 import { logDimension } from '@bantayog/shared-validators'
 import { streamAuditEvent } from '../ops/audit-stream.js'
+import { forgetPhones } from '../alerts/phones.js'
 import { eraseReporterDetails } from '../dispatches/responder-brief.js'
 import { forgetTeamPhotos, teamPhotoFolder } from '../asks/team-photo-store.js'
 import { reportMediaFolder } from '../media/attach.js'
@@ -270,7 +271,7 @@ async function deleteStoredPhotos({ db, storage, reportIds, citizenUid }: StepCo
   await deleteFilesUnder(bucket, `staged/${citizenUid}/`)
 }
 
-// Step 6: Delete what they posted in the community feed, and their profile with its phone token
+// Step 6: Delete what they posted in the community feed, their profile, and which phone rings for them
 async function deletePostsAndProfile({ db, citizenUid }: StepContext): Promise<void> {
   const posts = await db.collection('situation_updates').where('authorUid', '==', citizenUid).get()
   for (const post of posts.docs) {
@@ -284,6 +285,7 @@ async function deletePostsAndProfile({ db, citizenUid }: StepContext): Promise<v
     if (doc.get('kind') === 'posting_stop') await doc.ref.delete()
   }
   await db.collection('users').doc(citizenUid).delete()
+  await forgetPhones(db, citizenUid)
 }
 
 const ERASURE_STEPS: { checkpoint: string; run: (ctx: StepContext) => Promise<void> }[] = [

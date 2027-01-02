@@ -1,5 +1,6 @@
 import { signOut } from 'firebase/auth'
 import { forgetDraft } from '../components/FeedTab/composer-draft.js'
+import { forgetRinging, turnOffRinging } from '../lib/ringing.js'
 import { auth, fns, httpsCallable } from './firebase.js'
 import { forgetAllReports } from './localForageReports.js'
 
@@ -12,6 +13,10 @@ async function forgetAndSignOut(): Promise<void> {
     console.error('[erasure] could not clear the reports on this phone', err)
   }
   forgetDraft()
+  await turnOffRinging().catch((err: unknown) => {
+    console.warn('[erasure] this phone may still ring for warnings', err)
+    forgetRinging()
+  })
   await signOut(auth())
 }
 

@@ -132,6 +132,22 @@ describe('ResponseThread', () => {
     expect(call.compareDocumentPosition(guide)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 
+  it('says what to do before how far it is, when a life is in danger', () => {
+    const order = () => {
+      const [guide, progress] = [
+        screen.getByRole('region', { name: /while you wait/i }),
+        screen.getByRole('heading', { name: 'Where it is now' }),
+      ]
+      return guide.compareDocumentPosition(progress)
+    }
+    const view = renderThread()
+    expect(order()).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    view.unmount()
+    mockReports.current = [{ ...flood, severity: 'medium' }]
+    renderThread()
+    expect(order()).toBe(Node.DOCUMENT_POSITION_PRECEDING)
+  })
+
   it('keeps the advice when the report was merged into another one, which is still open', () => {
     mockReports.current = [{ ...flood, status: 'merged_as_duplicate' }]
     renderThread()

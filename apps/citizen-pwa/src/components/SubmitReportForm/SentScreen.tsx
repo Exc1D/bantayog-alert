@@ -1,19 +1,19 @@
 import { skyForHour, type Sky } from '@bantayog/shared-ui/sky'
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { MessageSquare, Phone, Share2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { useFcmToken } from '../../hooks/useFcmToken.js'
 import { useLanguage } from '../../hooks/useLanguage.js'
 import { hasOwnHotline, useMunicipalityContact } from '../../hooks/useMunicipalityContact.js'
 import type { SubmissionState } from '../../hooks/useSubmissionMachine.js'
 import { useToast } from '../../hooks/useToast.js'
 import { shareText } from '../../lib/share-text.js'
 import { useHaptics } from '../../lib/haptics.js'
+import { useRinging } from '../../lib/ringing.js'
 import type { Draft } from '../../services/draft-store.js'
 import { buildSmsReportBody } from '../../services/sms-report-body.js'
 import type { MessageKey } from '../../utils/translations.js'
 import type { BantayMood } from '@bantayog/shared-ui/bantay'
-import { useAccount } from '../ProfileTab/useAccount.js'
+import { RingOffer } from '../RingOffer.js'
 import { SceneHeader } from '../SceneHeader.js'
 import { nearestTown } from './place.js'
 import { QUESTION_CLASS, ReportScreen } from './ReportHeader.js'
@@ -151,19 +151,22 @@ function Arrived({
   contact: { hotline: string; label: string }
 }) {
   const { t } = useLanguage()
+  // The page of the report stays one tap away. A phone that does not ring misses the answer.
+  const ringing = useRinging()
+  const isMain = !isUrgent && ringing !== 'ask' && ringing !== 'off'
   return (
     <>
       {isUrgent ? <CallNow {...contact} /> : null}
       <Link
         to={`/track/${encodeURIComponent(publicRef)}`}
-        className={`btn btn--full no-underline ${isUrgent ? 'btn--secondary' : 'btn--primary'}`}
+        className={`btn btn--full no-underline ${isMain ? 'btn--primary' : 'btn--secondary'}`}
       >
         {t('sent.track')}
       </Link>
+      <RingOffer about="report" isQuiet={isUrgent} />
       <Codes publicRef={publicRef} secret={secret} />
       <WhatHappensNext />
       {isUrgent ? null : <CallOffice {...contact} />}
-      <NotificationOffer />
     </>
   )
 }
@@ -344,7 +347,7 @@ function WhatHappensNext() {
             >
               {index + 1}
             </span>
-            <span>
+            <span className="min-w-0 break-words">
               <span className="block text-base font-bold leading-tight">{t(title)}</span>
               <span className="block text-[0.9375rem] leading-snug text-surface-700">
                 {t(body)}
@@ -353,43 +356,6 @@ function WhatHappensNext() {
           </li>
         ))}
       </ol>
-    </section>
-  )
-}
-
-/** Only for people with an account: notifications are tied to one. */
-function NotificationOffer() {
-  const { t } = useLanguage()
-  const { isRegistered } = useAccount()
-  const { permission, requestPermission } = useFcmToken()
-  const [isAsking, setIsAsking] = useState(false)
-  const [hasError, setHasError] = useState(false)
-
-  async function ask(): Promise<void> {
-    setIsAsking(true)
-    const isOn = await requestPermission().catch(() => false)
-    setHasError(!isOn)
-    setIsAsking(false)
-  }
-
-  if (!isRegistered || (permission !== 'default' && !hasError)) return null
-  return (
-    <section className="rounded-3xl bg-surface-100 p-4 [&_p]:m-0">
-      <p className={QUESTION_CLASS}>{t('notify.title')}</p>
-      <p className="mt-1 text-base leading-snug">{t('notify.body')}</p>
-      {hasError ? (
-        <p role="alert" className="mt-2 text-base font-bold text-danger-600">
-          {t('notify.error')}
-        </p>
-      ) : null}
-      <button
-        type="button"
-        onClick={() => void ask()}
-        disabled={isAsking}
-        className="btn btn--primary btn--full mt-3"
-      >
-        {isAsking ? t('notify.asking') : hasError ? t('common.tryAgain') : t('notify.accept')}
-      </button>
     </section>
   )
 }

@@ -2,95 +2,64 @@ import { onCall, type CallableRequest, HttpsError } from 'firebase-functions/v2/
 import { type Firestore, Timestamp } from 'firebase-admin/firestore'
 import { getMessaging } from 'firebase-admin/messaging'
 import { z } from 'zod'
-import { withIdempotency } from '../../idempotency/guard.js'
 import { adminDb } from '../../admin-init.js'
 import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
 import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
+import { addPhone } from './phones.js'
 
-export const tokenSchema = z.object({
-  token: z.string().min(1),
+const tokenSchema = z.object({
+  token: z.string().min(1).max(4096),
 })
 
-export interface SubscribeToAlertsCoreDeps {
+interface SubscribeToAlertsCoreDeps {
   token: string
-  actor: { uid: string }
+  actor: { uid: string; isGuest: boolean }
   now: Timestamp
 }
 
-export async function verifyTokenOwnership(
-  db: Firestore,
-  uid: string,
-  token: string,
-): Promise<void> {
-  const userSnap = await db.collection('users').doc(uid).get()
-  if (userSnap.exists && userSnap.data()?.fcmToken === token) {
-    return
-  }
-
-  const responderSnap = await db.collection('responders').doc(uid).get()
-  const tokens = responderSnap.data()?.fcmTokens
-  if (Array.isArray(tokens) && tokens.includes(token)) {
-    return
-  }
-
-  throw new HttpsError('permission-denied', 'Token does not belong to caller')
-}
-
+/** From now on this phone rings for warnings, and for news about what this person reported. */
 export async function subscribeToAlertsCore(
   db: Firestore,
-  deps: SubscribeToAlertsCoreDeps,
+  { token, actor, now }: SubscribeToAlertsCoreDeps,
 ): Promise<{ success: true }> {
-  const { token, actor, now } = deps
-
   await enforceRateLimit(db, {
     key: `subscribeToAlerts:${actor.uid}`,
     limit: 20,
     windowSeconds: 60,
     now,
   })
+  // First this: the app says "This phone will ring" only when it really will.
+  const { failureCount, errors } = await getMessaging().subscribeToTopic([token], 'alerts')
+  if (failureCount > 0) {
+    throw new Error(`The phone was not added: ${errors[0]?.error.message ?? 'no reason given'}`)
+  }
+  await addPhone(db, { ...actor, token, now: now.toMillis() })
+  return { success: true }
+}
 
-  await verifyTokenOwnership(db, actor.uid, token)
+type Core = (db: Firestore, deps: SubscribeToAlertsCoreDeps) => Promise<{ success: true }>
 
-  const { result } = await withIdempotency(
-    db,
-    {
-      key: `subscribeToAlerts:${actor.uid}:${token}`,
-      payload: { token },
-      now: () => now.toMillis(),
-    },
-    async () => {
-      // Subscribe to the alerts topic
-      await getMessaging().subscribeToTopic([token], 'alerts')
-
-      return { success: true as const }
+/** Both work on the phone that asks, for whoever is signed in on it. */
+export const phoneCallable = (core: Core) =>
+  onCall(
+    { region: 'asia-southeast1', enforceAppCheck: shouldEnforceAppCheck(), maxInstances: 10 },
+    async (request: CallableRequest<unknown>) => {
+      if (!request.auth) throw new HttpsError('unauthenticated', 'Must be signed in')
+      const parsed = tokenSchema.safeParse(request.data)
+      if (!parsed.success) throw new HttpsError('invalid-argument', 'malformed payload')
+      const { uid, token: claims } = request.auth
+      try {
+        return await core(adminDb, {
+          token: parsed.data.token,
+          actor: { uid, isGuest: claims.firebase.sign_in_provider === 'anonymous' },
+          now: Timestamp.now(),
+        })
+      } catch (error: unknown) {
+        if (error instanceof HttpsError) throw error
+        console.error('[phones] could not change whether this phone rings', error)
+        throw new HttpsError('internal', 'Could not change whether this phone rings')
+      }
     },
   )
 
-  return result
-}
-
-export const subscribeToAlerts = onCall(
-  { region: 'asia-southeast1', enforceAppCheck: shouldEnforceAppCheck(), maxInstances: 10 },
-  async (request: CallableRequest<unknown>) => {
-    if (!request.auth) {
-      throw new HttpsError('unauthenticated', 'Must be signed in')
-    }
-
-    const parsed = tokenSchema.safeParse(request.data)
-    if (!parsed.success) {
-      throw new HttpsError('invalid-argument', 'malformed payload')
-    }
-
-    try {
-      return await subscribeToAlertsCore(adminDb, {
-        token: parsed.data.token,
-        actor: { uid: request.auth.uid },
-        now: Timestamp.now(),
-      })
-    } catch (error) {
-      if (error instanceof HttpsError) throw error
-      console.error('Failed to subscribe to alerts topic:', error)
-      throw new HttpsError('internal', 'Failed to subscribe to alerts')
-    }
-  },
-)
+export const subscribeToAlerts = phoneCallable(subscribeToAlertsCore)

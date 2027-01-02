@@ -7,6 +7,7 @@ const SOURCE = readFileSync('public/sw.js', 'utf8')
 
 type Saved = Map<string, Response>
 interface FakeEvent {
+  data?: { json: () => object }
   request?: { url: string; method: string; mode: string; cache: string }
   waitUntil: (work: Promise<unknown>) => void
   respondWith: (answer: Promise<Response>) => void
@@ -46,6 +47,7 @@ const file = (body: string, type = 'text/javascript') =>
 
 describe('the service worker', () => {
   const stores = new Map<string, Saved>()
+  const showNotification = vi.fn<(title: string, options: object) => Promise<void>>()
   const network = vi.fn<(request: string | { url: string }) => Promise<Response>>()
 
   /** Starts the worker of one release, as the build writes it. */
@@ -57,6 +59,7 @@ describe('the service worker', () => {
         listeners.set(name, listener),
       skipWaiting: () => Promise.resolve(),
       clients: { claim: () => Promise.resolve() },
+      registration: { showNotification },
     }
     const source = SOURCE.replace("'dev'", `'${version}'`).replace(
       'BUILD_FILES = []',
@@ -84,6 +87,18 @@ describe('the service worker', () => {
       await Promise.all(work)
     }
     return {
+      /** What the phone shows when this arrives. */
+      push: async (payload: object) => {
+        showNotification.mockClear()
+        const work: Promise<unknown>[] = []
+        listeners.get('push')?.({
+          data: { json: () => payload },
+          waitUntil: (promise) => work.push(promise),
+          respondWith: () => undefined,
+        })
+        await Promise.all(work)
+        return showNotification.mock.calls[0]
+      },
       install: () => lifecycle('install'),
       activate: () => lifecycle('activate'),
       /** The worker's answer, or undefined when it leaves the request alone. */
@@ -148,6 +163,21 @@ describe('the service worker', () => {
 
     await expect(worker.install()).rejects.toThrow('/assets/FeedTab-1.js')
     expect(stores.size).toBe(0)
+  })
+
+  it('shows each warning by itself, rings every time, and opens the warnings', async () => {
+    const worker = release('one', ['/index.html'])
+    const notification = { title: 'Flood warning: Daet', body: 'Go to a higher place.' }
+    const flood = await worker.push({ notification, data: { alertId: 'a1' } })
+    expect(flood).toEqual([
+      'Flood warning: Daet',
+      expect.objectContaining({
+        ...{ body: 'Go to a higher place.', tag: 'warning-a1', renotify: true },
+        data: expect.objectContaining({ url: `${ORIGIN}/alerts` }) as unknown,
+      }),
+    ])
+    const storm = await worker.push({ notification, data: { alertId: 'a2' } })
+    expect(storm?.[1]).toMatchObject({ tag: 'warning-a2' })
   })
 
   it('never answers the signal check or the sign-in pages itself', async () => {

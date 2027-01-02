@@ -1,12 +1,11 @@
-import { onCall, type CallableRequest, HttpsError } from 'firebase-functions/v2/https'
-import { type Firestore, Timestamp } from 'firebase-admin/firestore'
+import { HttpsError } from 'firebase-functions/v2/https'
+import type { Firestore, Timestamp } from 'firebase-admin/firestore'
 import { getMessaging } from 'firebase-admin/messaging'
-import { adminDb } from '../../admin-init.js'
-import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
 import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
-import { tokenSchema, verifyTokenOwnership } from './subscribe-to-alerts.js'
+import { phonesOf, removePhones } from './phones.js'
+import { phoneCallable } from './subscribe-to-alerts.js'
 
-export interface UnsubscribeFromAlertsDeps {
+interface UnsubscribeFromAlertsDeps {
   token: string
   actor: { uid: string }
   now: Timestamp
@@ -14,49 +13,23 @@ export interface UnsubscribeFromAlertsDeps {
 
 export async function unsubscribeFromAlertsCore(
   db: Firestore,
-  deps: UnsubscribeFromAlertsDeps,
+  { token, actor, now }: UnsubscribeFromAlertsDeps,
 ): Promise<{ success: true }> {
   await enforceRateLimit(db, {
-    key: `unsubscribeFromAlerts:${deps.actor.uid}`,
+    key: `unsubscribeFromAlerts:${actor.uid}`,
     limit: 20,
     windowSeconds: 60,
-    now: deps.now,
+    now,
   })
-
-  await verifyTokenOwnership(db, deps.actor.uid, deps.token)
-
-  const response = await getMessaging().unsubscribeFromTopic([deps.token], 'alerts')
-  if (response.failureCount > 0 && response.errors.length > 0) {
-    const errors = response.errors
-      .map((e) => (typeof e.error === 'string' ? e.error : JSON.stringify(e.error)))
-      .join(', ')
-    throw new Error(`Failed to unsubscribe from alerts topic: ${errors}`)
+  if (!(await phonesOf(db, actor.uid)).includes(token)) {
+    throw new HttpsError('permission-denied', 'Token does not belong to caller')
   }
+  const { failureCount, errors } = await getMessaging().unsubscribeFromTopic([token], 'alerts')
+  if (failureCount > 0) {
+    throw new Error(`The phone still rings: ${errors[0]?.error.message ?? 'no reason given'}`)
+  }
+  await removePhones(db, actor.uid, [token])
   return { success: true }
 }
 
-export const unsubscribeFromAlerts = onCall(
-  { region: 'asia-southeast1', enforceAppCheck: shouldEnforceAppCheck(), maxInstances: 10 },
-  async (request: CallableRequest<unknown>) => {
-    if (!request.auth) {
-      throw new HttpsError('unauthenticated', 'Must be signed in')
-    }
-
-    const parsed = tokenSchema.safeParse(request.data)
-    if (!parsed.success) {
-      throw new HttpsError('invalid-argument', 'malformed payload')
-    }
-
-    try {
-      return await unsubscribeFromAlertsCore(adminDb, {
-        token: parsed.data.token,
-        actor: { uid: request.auth.uid },
-        now: Timestamp.now(),
-      })
-    } catch (error) {
-      if (error instanceof HttpsError) throw error
-      console.error('Failed to unsubscribe from alerts topic:', error)
-      throw new HttpsError('internal', 'Failed to unsubscribe from alerts')
-    }
-  },
-)
+export const unsubscribeFromAlerts = phoneCallable(unsubscribeFromAlertsCore)

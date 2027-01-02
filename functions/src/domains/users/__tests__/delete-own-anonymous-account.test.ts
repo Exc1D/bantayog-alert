@@ -24,7 +24,8 @@ beforeEach(async () => {
 })
 
 it('deletes somebody who never sent anything at once', async () => {
-  await db.doc('users/guest').set({ fcmToken: 'phone' })
+  await db.doc('users/guest').set({ displayName: 'Guest' })
+  await db.doc('phones/guest').set({ tokens: ['phone'] })
   expect(await deleteOwnAnonymousAccountCore(db, signIn(), 'guest')).toEqual({ deleted: true })
   expect(deleteUser).toHaveBeenCalledWith('guest')
   expect((await db.doc('users/guest').get()).exists).toBe(false)

@@ -147,7 +147,8 @@ export async function changeAlertCore(
       ...{ effectiveFrom: startsAt, effectiveUntil: endsAt },
     }
     const title = `Changed. ${warningTitle(hazardType, townsOf(before), data)}`
-    const rang = await ring({ title, body: warningBody(data, message) }, { alertId, hazardType })
+    const body = warningBody(data, message)
+    const rang = await ring({ title, body }, { alertId, hazardType }, endsAt)
     return { alertId, rang }
   })
 }
