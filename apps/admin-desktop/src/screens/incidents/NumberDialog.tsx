@@ -25,7 +25,7 @@ export function NumberDialog({
   const phoneNow = toPhone(typed)
   const missing =
     phoneNow === null
-      ? 'Write the whole number, like 0917 123 4567 or 054 721 1216.'
+      ? 'Write the whole number, like 0917 123 4567 or 054 721 1216. From abroad it begins with +.'
       : phoneNow === opened && 'That is the number we have.'
   return (
     <Dialog title={opened ? 'Correct their number' : 'Write down their number'} onClose={onClose}>

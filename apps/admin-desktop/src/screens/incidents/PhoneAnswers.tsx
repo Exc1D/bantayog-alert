@@ -88,7 +88,7 @@ function Person({ person, report, incident }: PersonProps) {
   const [busy, run] = useAction()
   const now = useNow(60_000)
   const { hasApp = true } = useTalk({ id: person.id, townId: incident.townId }) ?? {}
-  const { id, is, byPhone, noPickUpAt } = person
+  const { id, is, byPhone, noPickUpAt, canUndo } = person
   const say = (said: SaidByPhone, done: string) => () => {
     void run(() => theySaid(id, said), done)
   }
@@ -100,7 +100,7 @@ function Person({ person, report, incident }: PersonProps) {
         <span role="status" className="text-[14px] text-soft">
           {saidSoFar(person, now)}
         </span>
-        {(byPhone ?? noPickUpAt !== undefined) && (
+        {canUndo && (
           <Button look="bare" className="!px-1" busy={busy} onClick={say('undo', 'Taken back.')}>
             Undo
           </Button>

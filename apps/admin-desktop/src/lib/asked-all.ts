@@ -10,6 +10,8 @@ export interface AskedPerson {
   byPhone?: true
   /** Nobody picked up when the office called. */
   noPickUpAt?: number
+  /** The last button about them can be taken back. */
+  canUndo?: true
 }
 
 /** How many people say what to "Do you still need help there?" */
@@ -36,7 +38,7 @@ const newest = (times: number[]) => (times.length > 0 ? Math.max(...times) : und
 export function toAskedAll(value: unknown): AskedAll | undefined {
   const all = Object.entries((value ?? {}) as Record<string, unknown>).flatMap(
     ([id, one]): AskedPerson[] => {
-      const { is, at, noPickUpAt, byPhone } = (one ?? {}) as Record<string, unknown>
+      const { is, at, noPickUpAt, byPhone, last } = (one ?? {}) as Record<string, unknown>
       if (!isSays(is) || !isTime(at)) return []
       return [
         {
@@ -45,6 +47,7 @@ export function toAskedAll(value: unknown): AskedAll | undefined {
           at,
           ...(byPhone === true && { byPhone }),
           ...(isTime(noPickUpAt) && { noPickUpAt }),
+          ...(last !== undefined && { canUndo: true }),
         },
       ]
     },

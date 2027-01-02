@@ -18,6 +18,8 @@ export const isMobile = (phone: string): boolean => MOBILE.test(phone)
 
 function withCountry(digits: string): string {
   if (digits.startsWith('+')) return digits
+  // How a call to another country begins on many phones.
+  if (digits.startsWith('00')) return `+${digits.slice(2)}`
   if (/^63\d{9,10}$/.test(digits)) return `+${digits}`
   if (digits.startsWith('0')) return `+63${digits.slice(1)}`
   if (/^[2-8]\d{6}$/.test(digits)) return `+63${OUR_AREA}${digits}`
@@ -33,7 +35,8 @@ export function toPhone(typed: string): string | null {
 /** "+639171234567" the way people here write and read it out: "0917 123 4567" */
 export function phoneText(phone: string): string {
   if (isMobile(phone)) return phone.replace(/^\+63(\d{3})(\d{3})(\d{4})$/, '0$1 $2 $3')
-  if (!LANDLINE.test(phone)) return phone
+  // In threes from the end: a long row of digits cannot be read out.
+  if (!LANDLINE.test(phone)) return phone.replace(/\B(?=(?:\d{3})+$)/g, ' ')
   return phone.startsWith('+632')
     ? phone.replace(/^\+632(\d{4})(\d{4})$/, '(02) $1-$2')
     : phone.replace(/^\+63(\d{2})(\d{3})(\d{4})$/, '(0$1) $2-$3')

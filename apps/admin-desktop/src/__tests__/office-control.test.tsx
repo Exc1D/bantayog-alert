@@ -647,7 +647,10 @@ describe('everybody who waits', () => {
 
   it('takes back what was written down by mistake', async () => {
     const { askedAll } = said('no')
-    const people = askedAll.people.map((one) => ({ ...one, byPhone: true as const }))
+    const people = askedAll.people.map((one) => ({
+      ...one,
+      ...{ byPhone: true as const, canUndo: true as const },
+    }))
     data.live = live(TOWN, {
       incidents: [incident({ status: 'verified', askedAll: { ...askedAll, people } })],
     })
