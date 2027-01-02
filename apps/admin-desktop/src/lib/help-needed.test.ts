@@ -50,3 +50,21 @@ it('says how many say what, how many are silent, and when', () => {
     '1 of 2 still needs help, 1 says no help is needed, 5 min ago',
   )
 })
+
+it('believes a call, also where people were hurt, because somebody could ask about them', () => {
+  const lifeSafety = { trapped: false, injured: true }
+  const over = incident({ a: { ...said('no'), byPhone: true } })
+  expect(helpNeeded({ ...over, lifeSafety })).toBe('over')
+  expect(helpNeeded({ ...over, partial: true })).toBe('unclear')
+  expect(line({ a: { ...said('no'), byPhone: true } }, lifeSafety)).toBe(
+    'They say no help is needed, 5 min ago',
+  )
+})
+
+it('says that nobody picked up, unless somebody was not called yet or has answered', () => {
+  const tried = { ...said('waiting'), noPickUpAt: NOW - MIN }
+  expect(helpNeeded(incident({ a: tried }))).toBe('unclear')
+  expect(line({ a: tried })).toBe('No answer yet, asked 5 min ago. Nobody picked up, 1 min ago')
+  expect(line({ a: tried, b: said('called') })).not.toContain('picked up')
+  expect(line({ a: { ...tried, is: 'no' } })).not.toContain('picked up')
+})

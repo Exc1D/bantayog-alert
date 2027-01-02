@@ -8,8 +8,9 @@ import { ago, count } from './words'
  */
 export type HelpNeeded = 'over' | 'needed' | 'unclear'
 
-const peopleAreIn = ({ lifeSafety: life, partial }: Incident) =>
-  partial === true || life?.trapped === true || life?.injured === true
+/** The crash may be over, and the man still bleed. Only a call can tell. */
+const mayBeHurt = ({ lifeSafety: life, askedAll }: Pick<Incident, 'lifeSafety' | 'askedAll'>) =>
+  (life?.trapped === true || life?.injured === true) && askedAll?.isNoByPhone !== true
 
 const totalOf = ({ yes, no, unknown, wrote, waiting, called }: AskedAll) =>
   yes + no + unknown + wrote + waiting + called
@@ -21,7 +22,9 @@ export function helpNeeded(incident: Incident): HelpNeeded | undefined {
   const { answeredAt = askedAll.askedAt } = askedAll
   if (status === 'reopened' && answeredAt < changedAt) return undefined
   if (askedAll.yes > 0) return 'needed'
-  return askedAll.no === totalOf(askedAll) && !peopleAreIn(incident) ? 'over' : 'unclear'
+  return askedAll.no === totalOf(askedAll) && incident.partial !== true && !mayBeHurt(incident)
+    ? 'over'
+    : 'unclear'
 }
 
 type Says = 'yes' | 'no' | 'unknown' | 'wrote' | 'waiting' | 'called'
@@ -35,7 +38,8 @@ const SAID: [Says, alone: string, one: string, more: string][] = [
   ['called', 'They reported by phone. Call them', 'reported by phone', 'reported by phone'],
 ]
 
-export function helpLine({ askedAll, lifeSafety }: Incident, now: number): string {
+export function helpLine(incident: Incident, now: number): string {
+  const { askedAll, lifeSafety } = incident
   if (!askedAll) return ''
   const total = totalOf(askedAll)
   const said = SAID.filter(([says]) => askedAll[says] > 0)
@@ -45,13 +49,12 @@ export function helpLine({ askedAll, lifeSafety }: Incident, now: number): strin
     if (n === total) return `All ${String(n)} ${more}`
     return `${String(n)}${i === 0 ? ` of ${String(total)}` : ''} ${n === 1 ? one : more}`
   })
-  const { answeredAt, askedAt } = askedAll
+  const { answeredAt, askedAt, noPickUpAt } = askedAll
   const when = answeredAt ? ago(answeredAt, now) : `asked ${ago(askedAt, now)}`
-  const line = `${words.join(', ')}, ${when}`
-  const how = lifeSafety?.trapped ? 'trapped' : lifeSafety?.injured ? 'hurt' : null
-  if (!how || askedAll.no === 0 || askedAll.yes > 0) return line
-  // The crash may be over, and the man still bleed.
-  return `${line}. But people were ${how}, so call them`
+  const tried = noPickUpAt ? `. Nobody picked up, ${ago(noPickUpAt, now)}` : ''
+  const line = `${words.join(', ')}, ${when}${tried}`
+  if (!mayBeHurt(incident) || askedAll.no === 0 || askedAll.yes > 0) return line
+  return `${line}. But people were ${lifeSafety?.trapped ? 'trapped' : 'hurt'}, so call them`
 }
 
 export const showingOf = (some: number, all: number) =>

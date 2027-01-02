@@ -16,10 +16,14 @@ export interface Asked {
    * `wrote`: they wrote something of their own, and somebody has to read it.
    */
   is: 'waiting' | 'called' | 'yes' | 'no' | 'unknown' | 'wrote'
+  /** They told it to the office in a call, so somebody could ask about the hurt as well. */
+  byPhone?: true
+  /** The office called, and nobody picked up. */
+  noPickUpAt?: number
 }
 type AskedAll = Record<string, Asked>
 
-const askedOn = (report: DocumentData | undefined) => (report?.askedAll ?? {}) as AskedAll
+export const askedOn = (report: DocumentData | undefined) => (report?.askedAll ?? {}) as AskedAll
 const fieldOf = (reportId: string) => `askedAll.${reportId}`
 
 /** A new question clears what they said to the last one. */
@@ -38,17 +42,31 @@ export function answered(
 ): DocumentData {
   const known = askedOn(shown)[reportId]
   if (!known || message.isSolved !== undefined) return {}
-  const say = (is: Asked['is']) => ({ [fieldOf(reportId)]: { ...known, at: message.at, is } })
+  const { question } = known
+  const say = (is: Asked['is']) => ({
+    [fieldOf(reportId)]: { question, at: message.at, is } satisfies Asked,
+  })
   if (isCounted(talk, message)) {
-    return message.answers === known.question ? say(TAPS[message.words] ?? 'unknown') : {}
+    return message.answers === question ? say(TAPS[message.words] ?? 'unknown') : {}
   }
   // Another question was answered with one tap. Only bad news says something about this one.
-  if (isTapped(message) && message.answers !== undefined && message.answers !== known.question) {
+  if (isTapped(message) && message.answers !== undefined && message.answers !== question) {
     return saidDanger([...talk, message]) ? say('wrote') : {}
   }
   // "No", and then "The water is back": the "No" is no longer true.
   return say('wrote')
 }
+
+/** What they said when the office called. Nobody picked up: what we knew is still all we know. */
+export const calledAgain = (
+  reportId: string,
+  known: Asked,
+  { said, at }: { said: 'yes' | 'no' | 'unknown' | 'no_pick_up'; at: number },
+): DocumentData => ({
+  [fieldOf(reportId)]: (said === 'no_pick_up'
+    ? { ...known, noPickUpAt: at }
+    : { question: known.question, at, is: said, byPhone: true }) satisfies Asked,
+})
 
 interface Report {
   id: string

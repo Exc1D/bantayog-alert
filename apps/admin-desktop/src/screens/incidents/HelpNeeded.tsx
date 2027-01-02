@@ -1,9 +1,11 @@
 import { useState } from 'react'
-import { MessageCircle } from 'lucide-react'
+import { MessageCircle, Phone } from 'lucide-react'
+import { useLive } from '../../data/LiveData'
 import { useNow } from '../../data/useNow'
 import { helpLine, helpNeeded, showingOf, type HelpNeeded } from '../../lib/help-needed'
 import { stageOf, type Incident, type Team } from '../../lib/incidents'
 import { Button } from '../../ui/ui'
+import { PhoneAnswers } from './PhoneAnswers'
 
 /** One line on the card: what the people there answered, or that they did not. */
 export function HelpNeededLine({ incident }: { incident: Incident }) {
@@ -30,6 +32,8 @@ export function HelpNeededBox({
   teams: Team[]
   onClose: () => void
 }) {
+  const { scope } = useLive()
+  const [isCalling, setIsCalling] = useState(false)
   const says = helpNeeded(incident)
   if (!says) return null
   const stage = stageOf(incident, teams)
@@ -41,10 +45,27 @@ export function HelpNeededBox({
       <div className="min-w-0 flex-1 basis-60">
         <HelpNeededLine incident={incident} />
       </div>
+      {scope.level !== 'agency' && (
+        <Button
+          onClick={() => {
+            setIsCalling(true)
+          }}
+        >
+          <Phone size={18} aria-hidden="true" /> What they said by phone
+        </Button>
+      )}
       {says === 'over' && (stage === 'check' || stage === 'send') && (
         <Button onClick={onClose}>
           {stage === 'check' ? 'It was real. Close it' : 'Close it'}
         </Button>
+      )}
+      {isCalling && (
+        <PhoneAnswers
+          incident={incident}
+          onClose={() => {
+            setIsCalling(false)
+          }}
+        />
       )}
     </div>
   )

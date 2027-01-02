@@ -12,6 +12,7 @@ import {
   type SayToAll,
   type RollCallInput,
   type WarningChange,
+  type SaidByPhone,
 } from '../services/callables'
 import type { Incident, Place, Team } from '../lib/incidents'
 import type { Scope } from '../lib/scope'
@@ -343,6 +344,10 @@ export const readCitizen = (reportId: string, readUpTo: number) =>
 /** The same after a call, and the history says who made it. */
 export const calledCitizen = (reportId: string, readUpTo: number) =>
   once((key) => callables.writeToCitizen({ reportId, readUpTo, say: 'called', ...key }))
+
+/** "Do you still need help there?", asked in a call. */
+export const theySaid = (reportId: string, said: SaidByPhone) =>
+  once((key) => callables.theySaid({ reportId, said, ...key }))
 
 export const takeOffMap = (reportId: string) =>
   once((key) => callables.unpublishReport({ reportId, reason: 'sensitive_content', ...key }))

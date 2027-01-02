@@ -1,3 +1,4 @@
+import type { AskedPerson } from '../lib/asked-all'
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toTimeField } from '../lib/declare-alert-form'
@@ -583,11 +584,12 @@ describe('everybody who waits', () => {
     expect(await button('Send to 0 people')).toBeDisabled()
   })
 
-  const said = (is: string) => ({
+  const said = (is: AskedPerson['is']) => ({
     askedAll: {
       ...{ yes: 0, no: 0, unknown: 0, wrote: 0, waiting: 0, called: 0, [is]: 1 },
       askedAt: Date.now() - 5 * 60_000,
       ...(is !== 'waiting' && { answeredAt: Date.now() - 5 * 60_000 }),
+      ...{ isNoByPhone: false, people: [{ id: 'i1', is, at: Date.now() - 5 * 60_000 }] },
     },
   })
 
@@ -616,6 +618,23 @@ describe('everybody who waits', () => {
     expect(screen.getByText(/They answer with one press/)).toBeVisible()
     await user.click(await button('Send to 4 people'))
     expect(sent('writeToWaiting').at(-1)).toMatchObject({ say: { ready: 'needed' } })
+  })
+
+  it('keeps what they say when the office calls, and that nobody picked up', async () => {
+    const lifeSafety = { trapped: false, injured: true }
+    data.live = live(TOWN, {
+      incidents: [incident({ status: 'verified', lifeSafety, ...said('waiting') })],
+    })
+    call.mockResolvedValue({ reportId: 'i1' })
+    const { user } = open('/incidents/i1')
+    await user.click(await button('What they said by phone'))
+    const dialog = within(await screen.findByRole('dialog'))
+    expect(dialog.getByText('Ask first about the people who were hurt.')).toBeVisible()
+    await user.click(dialog.getByRole('button', { name: 'Nobody picked up' }))
+    expect(sent('theySaid')).toMatchObject([{ reportId: 'i1', said: 'no_pick_up' }])
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
   })
 
   it('has no quick way to close an incident where people were hurt', async () => {

@@ -52,6 +52,9 @@ interface AccountInput {
 // Backend-only operations (erasure, retention, ...) have no frontend
 // wrapper by design; see docs/runbooks/pilot-demo.md#backend-only-operations.
 /** A ready question, or words of our own. */
+/** What they told the office in a call, or that nobody picked up. */
+export type SaidByPhone = 'yes' | 'no' | 'unknown' | 'no_pick_up'
+
 /** To everybody who waits: nobody has to answer it. */
 export type SayToAll = { ready: WordsToAll } | { words: string }
 
@@ -353,6 +356,10 @@ export const callables = {
     'setErasureLegalHold',
   ),
   incidentHistory: callable<{ reportId: string }, { lines: HistoryLine[] }>('incidentHistory'),
+  theySaid: callable<
+    { reportId: string; said: SaidByPhone; idempotencyKey: IdempotencyKey },
+    { reportId: string }
+  >('theySaid'),
   phonesReady: callable<Record<string, never>, { towns: Record<string, number>; anywhere: number }>(
     'phonesReady',
   ),
