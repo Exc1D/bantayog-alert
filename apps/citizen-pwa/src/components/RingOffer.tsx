@@ -1,11 +1,17 @@
-import { useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { BellRing } from 'lucide-react'
 import { useLanguage } from '../hooks/useLanguage.js'
-import { turnOnRinging, useRinging } from '../lib/ringing.js'
+import { useToast } from '../hooks/useToast.js'
+import { useTurnOnRinging, type TurningOn } from '../hooks/useTurnOnRinging.js'
+import { ringOnce } from '../lib/ringing.js'
 import type { MessageKey } from '../utils/translations.js'
 
 const UNBLOCK_STEPS = ['settings.pushStep1', 'settings.pushStep2', 'settings.pushStep3'] as const
+/** The app on the Home Screen has no web address to tap. */
+const UNBLOCK_APP_STEPS = ['ring.app1', 'ring.app2', 'ring.app3'] as const
 const IPHONE_STEPS = ['ring.iphone1', 'ring.iphone2', 'ring.iphone3'] as const
+
+const isInstalled = () => window.matchMedia('(display-mode: standalone)').matches
 
 function HowTo({ steps }: { steps: readonly MessageKey[] }) {
   const { t } = useLanguage()
@@ -35,72 +41,115 @@ function HowTo({ steps }: { steps: readonly MessageKey[] }) {
 export function CannotRing({ why }: { why: 'blocked' | 'homeScreen' }) {
   const { t } = useLanguage()
   const isBlocked = why === 'blocked'
+  const unblock = isInstalled() ? UNBLOCK_APP_STEPS : UNBLOCK_STEPS
   return (
     <div className="text-surface-900">
-      <p className="m-0 text-base font-bold leading-snug">{t('settings.push')}</p>
-      <p className="m-0 text-[0.9375rem] leading-snug">
+      <p className="m-0 text-base font-bold leading-snug">{t('ring.cannot')}</p>
+      <p className="m-0 mt-1 text-[0.9375rem] leading-snug">
         {t(isBlocked ? 'settings.pushBlocked' : 'ring.iphone')}
       </p>
-      <HowTo steps={isBlocked ? UNBLOCK_STEPS : IPHONE_STEPS} />
+      <HowTo steps={isBlocked ? unblock : IPHONE_STEPS} />
     </div>
+  )
+}
+
+/** They hear the sound, learn whether the phone is silent, and can let the family hear it. */
+export function HearIt() {
+  const { t } = useLanguage()
+  const { toast } = useToast()
+  return (
+    <button
+      type="button"
+      className="btn btn--secondary btn--full mt-3"
+      onClick={() => {
+        ringOnce(t('ring.hearTitle'), t('ring.hearBody')).catch((err: unknown) => {
+          console.error('[ringing] could not ring', err)
+          toast(t('ring.hearFailed'), 'error')
+        })
+      }}
+    >
+      {t('ring.hear')}
+    </button>
+  )
+}
+
+function Done({ isQuiet }: { isQuiet: boolean }) {
+  const { t } = useLanguage()
+  const line = useRef<HTMLParagraphElement>(null)
+  // The button they pressed is gone.
+  useEffect(() => {
+    line.current?.focus({ preventScroll: true })
+  }, [])
+  return (
+    <section className="rounded-3xl bg-brand-100 p-4 text-surface-900">
+      <p
+        ref={line}
+        tabIndex={-1}
+        role="status"
+        className="m-0 flex items-start gap-2.5 text-base leading-snug outline-none"
+      >
+        <BellRing size={24} aria-hidden="true" className="shrink-0 text-brand-600" />
+        <span>
+          <strong>{t('ring.done')}</strong> {t('ring.keepOn')}
+        </span>
+      </p>
+      {isQuiet ? null : <HearIt />}
+    </section>
   )
 }
 
 const TITLE = { report: 'ring.forReport', warnings: 'ring.forWarnings' } as const
 
-/** A warning or an answer that nobody hears comes too late. Gone once the phone rings. */
-export function RingOffer({ about }: { about: keyof typeof TITLE }) {
-  const { t } = useLanguage()
-  const ringing = useRinging()
-  const [state, setState] = useState<'idle' | 'asking' | 'failed' | 'done'>('idle')
-  const ask = async () => {
-    setState('asking')
-    setState((await turnOnRinging()) ? 'done' : 'failed')
-  }
+interface Offer {
+  about: keyof typeof TITLE
+  /** Something here matters more, like 911. Then it only offers. */
+  isQuiet?: boolean
+}
 
-  if (state === 'done') {
-    return (
-      <p
-        role="status"
-        className="m-0 flex items-center gap-2 text-base font-bold leading-snug text-surface-900"
-      >
-        <BellRing size={22} aria-hidden="true" className="shrink-0 text-brand-600" />
-        {t('ring.done')}
-      </p>
-    )
-  }
-  if (ringing !== 'off') {
-    // An iPhone keeps what was sent from Safari apart, so right after a report it would only confuse.
-    const isWorthSaying =
-      ringing === 'blocked' || (ringing === 'homeScreen' && about === 'warnings')
-    return isWorthSaying ? (
-      <section className="rounded-3xl bg-surface-100 p-4">
-        <CannotRing why={ringing} />
-      </section>
-    ) : null
-  }
+function Ask({ about, isQuiet = false, turning }: Offer & { turning: TurningOn }) {
+  const { t } = useLanguage()
+  const { ringing, isBusy, whyNot, busyWords, turnOn } = turning
+  const words = whyNot ? 'common.tryAgain' : 'ring.yes'
   return (
-    <section className="rounded-3xl bg-brand-100 p-4 text-surface-900 [&_p]:m-0">
+    <section className="rounded-3xl bg-brand-100 p-4 text-surface-900">
       <h2 className="m-0 flex items-start gap-2.5 font-display text-xl font-extrabold leading-tight">
         <BellRing size={24} aria-hidden="true" className="shrink-0 text-brand-600" />
         {t(TITLE[about])}
       </h2>
-      <p className="mt-2 text-base leading-snug">{t('ring.body')}</p>
-      {state === 'failed' ? (
-        <p role="alert" className="mt-2 text-base font-bold text-danger-600">
-          {t('ring.failed')}
+      <p className="m-0 mt-2 text-base leading-snug">{t('ring.body')}</p>
+      {whyNot ? (
+        <p role="alert" className="m-0 mt-2 text-base font-bold leading-snug text-danger-600">
+          {t(whyNot)}
         </p>
+      ) : null}
+      {ringing === 'ask' && !whyNot ? (
+        <p className="m-0 mt-2 text-base font-bold leading-snug">{t('ring.willAsk')}</p>
       ) : null}
       <button
         type="button"
-        onClick={() => void ask()}
-        disabled={state === 'asking'}
-        className="btn btn--secondary btn--full mt-3"
+        onClick={() => void turnOn()}
+        disabled={isBusy}
+        className={`btn btn--full mt-3 ${isQuiet ? 'btn--secondary' : 'btn--primary'}`}
       >
-        {t(
-          state === 'asking' ? 'ring.asking' : state === 'failed' ? 'common.tryAgain' : 'ring.yes',
-        )}
+        {t(isBusy ? busyWords : words)}
       </button>
+    </section>
+  )
+}
+
+/** A warning or an answer that nobody hears comes too late. Gone once the phone rings. */
+export function RingOffer({ about, isQuiet = false }: Offer) {
+  const turning = useTurnOnRinging()
+  const { ringing, isDone } = turning
+  if (isDone) return <Done isQuiet={isQuiet} />
+  if (ringing === 'ask' || ringing === 'off') {
+    return <Ask about={about} isQuiet={isQuiet} turning={turning} />
+  }
+  // Right after a report the steps would only stand in the way.
+  if (ringing === 'on' || ringing === 'never' || about === 'report' || isQuiet) return null
+  return (
+    <section className="rounded-3xl bg-surface-100 p-4">
+      <CannotRing why={ringing} />
     </section>
   )
 }

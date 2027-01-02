@@ -29,6 +29,7 @@ vi.mock('../services/firebase.js', () => ({
 
 import { keepRinging, turnOffRinging } from '../lib/ringing.js'
 import { RingOffer } from './RingOffer.js'
+import { RingSwitch } from './RingSwitch.js'
 
 const phone = { permission: 'default', requestPermission: vi.fn<() => Promise<string>>() }
 const press = (name: string) => {
@@ -42,6 +43,7 @@ beforeEach(() => {
   fake.getToken.mockResolvedValue('phone-1')
   fake.deleteToken.mockResolvedValue(true)
   fake.sent.mockResolvedValue({ data: {} })
+  vi.spyOn(console, 'error').mockImplementation(() => undefined)
   phone.permission = 'default'
   phone.requestPermission.mockImplementation(() => {
     phone.permission = 'granted'
@@ -74,6 +76,65 @@ it('makes the phone of somebody without an account ring, and then asks no more',
   expect(container).toBeEmptyDOMElement()
 })
 
+it('says what the phone will ask, and never blames the signal for a missing yes', async () => {
+  let answer: (said: string) => void = () => undefined
+  phone.requestPermission.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        answer = resolve
+      }),
+  )
+  render(<RingOffer about="warnings" />)
+  expect(screen.getByText('Your phone will ask you. Tap Allow.')).toBeVisible()
+  press('Yes, let it ring')
+  expect(screen.getByRole('button', { name: 'Tap Allow' })).toBeDisabled()
+  answer('default')
+  expect(await screen.findByRole('alert')).toHaveTextContent('Your phone still needs your yes.')
+  press('Try again')
+  expect(await screen.findByText('This phone will ring.')).toBeVisible()
+})
+
+it('lets them hear it, but not while a life is in danger', async () => {
+  const showNotification = vi.fn().mockResolvedValue(undefined)
+  Object.defineProperty(navigator, 'serviceWorker', {
+    value: { ready: Promise.resolve({ showNotification }) },
+    configurable: true,
+  })
+  const view = await turnOn()
+  press('Hear it now')
+  await waitFor(() => {
+    expect(showNotification).toHaveBeenCalledWith('This is how I call you', expect.anything())
+  })
+  view.unmount()
+  localStorage.clear()
+  render(<RingOffer about="report" isQuiet />)
+  press('Yes, let it ring')
+  expect(await screen.findByText('This phone will ring.')).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Hear it now' })).toBeNull()
+})
+
+it('can be switched in Settings, where the switch waits and the old error goes away', async () => {
+  fake.sent.mockRejectedValueOnce(new Error('offline'))
+  render(<RingSwitch />)
+  const toggle = screen.getByRole('switch', { name: 'Let this phone ring' })
+  fireEvent.click(toggle)
+  expect(toggle).toBeDisabled()
+  expect(await screen.findByRole('alert')).toHaveTextContent('This phone will not ring yet')
+  fireEvent.click(toggle)
+  expect(screen.queryByRole('alert')).toBeNull()
+  await waitFor(() => {
+    expect(toggle).toBeChecked()
+  })
+  fake.sent.mockRejectedValueOnce(new Error('offline'))
+  fireEvent.click(toggle)
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not turn it off.')
+  expect(toggle).toBeChecked()
+  fireEvent.click(toggle)
+  await waitFor(() => {
+    expect(toggle).not.toBeChecked()
+  })
+})
+
 it('never says that it will ring when the server did not hear it', async () => {
   fake.sent.mockRejectedValueOnce(new Error('offline'))
   render(<RingOffer about="report" />)
@@ -86,7 +147,8 @@ it('never says that it will ring when the server did not hear it', async () => {
 it('shows how to undo it when the phone blocks it', () => {
   phone.permission = 'denied'
   render(<RingOffer about="warnings" />)
-  expect(screen.getByText('Your phone is blocking them.')).toBeVisible()
+  expect(screen.getByText('This phone will not ring for danger')).toBeVisible()
+  expect(screen.getByText('The phone is set to block this app.')).toBeVisible()
   expect(screen.queryByRole('button', { name: 'Yes, let it ring' })).toBeNull()
 })
 

@@ -13,8 +13,8 @@ import { SceneHeader } from '../components/SceneHeader.js'
 import { Toggle } from '../components/Toggle.js'
 import { DeleteAccountFlow } from '../components/DeleteAccountFlow.js'
 import { useToast } from '../hooks/useToast.js'
-import { CannotRing } from '../components/RingOffer.js'
-import { turnOffRinging, turnOnRinging, useRinging } from '../lib/ringing.js'
+import { RingSwitch } from '../components/RingSwitch.js'
+import { useRinging } from '../lib/ringing.js'
 import { useLanguage } from '../hooks/useLanguage.js'
 import { LanguagePicker } from '../components/LanguagePicker.js'
 import { auth, hasFirebaseConfig } from '../services/firebase.js'
@@ -146,19 +146,6 @@ export function SettingsPage() {
 
   const isRegistered = user !== null && !user.isAnonymous
 
-  const setRinging = async (next: boolean) => {
-    const isDone = next
-      ? await turnOnRinging()
-      : await turnOffRinging().then(
-          () => true,
-          (err: unknown) => {
-            console.error('[settings] the phone still rings', err)
-            return false
-          },
-        )
-    if (!isDone) toast(t(next ? 'ring.failed' : 'settings.pushStillOn'), 'error')
-  }
-
   return (
     <main id="main-content" lang={language} className="min-h-[100dvh] bg-white">
       <div className="mx-auto max-w-lg pb-12">
@@ -181,19 +168,9 @@ export function SettingsPage() {
 
           {ringing === 'never' ? null : (
             <Section title={t('settings.notifications')}>
-              {ringing === 'blocked' || ringing === 'homeScreen' ? (
-                <div className="py-3">
-                  <CannotRing why={ringing} />
-                </div>
-              ) : (
-                <SwitchRow
-                  label={t('settings.push')}
-                  isOn={ringing === 'on'}
-                  onChange={(next) => {
-                    void setRinging(next)
-                  }}
-                />
-              )}
+              <div className="py-3">
+                <RingSwitch />
+              </div>
             </Section>
           )}
 

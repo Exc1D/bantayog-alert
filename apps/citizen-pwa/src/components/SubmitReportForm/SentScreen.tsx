@@ -8,6 +8,7 @@ import type { SubmissionState } from '../../hooks/useSubmissionMachine.js'
 import { useToast } from '../../hooks/useToast.js'
 import { shareText } from '../../lib/share-text.js'
 import { useHaptics } from '../../lib/haptics.js'
+import { useRinging } from '../../lib/ringing.js'
 import type { Draft } from '../../services/draft-store.js'
 import { buildSmsReportBody } from '../../services/sms-report-body.js'
 import type { MessageKey } from '../../utils/translations.js'
@@ -150,16 +151,19 @@ function Arrived({
   contact: { hotline: string; label: string }
 }) {
   const { t } = useLanguage()
+  // The page of the report stays one tap away. A phone that does not ring misses the answer.
+  const ringing = useRinging()
+  const isMain = !isUrgent && ringing !== 'ask' && ringing !== 'off'
   return (
     <>
       {isUrgent ? <CallNow {...contact} /> : null}
       <Link
         to={`/track/${encodeURIComponent(publicRef)}`}
-        className={`btn btn--full no-underline ${isUrgent ? 'btn--secondary' : 'btn--primary'}`}
+        className={`btn btn--full no-underline ${isMain ? 'btn--primary' : 'btn--secondary'}`}
       >
         {t('sent.track')}
       </Link>
-      <RingOffer about="report" />
+      <RingOffer about="report" isQuiet={isUrgent} />
       <Codes publicRef={publicRef} secret={secret} />
       <WhatHappensNext />
       {isUrgent ? null : <CallOffice {...contact} />}
@@ -343,7 +347,7 @@ function WhatHappensNext() {
             >
               {index + 1}
             </span>
-            <span>
+            <span className="min-w-0 break-words">
               <span className="block text-base font-bold leading-tight">{t(title)}</span>
               <span className="block text-[0.9375rem] leading-snug text-surface-700">
                 {t(body)}

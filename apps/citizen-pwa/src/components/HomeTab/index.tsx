@@ -9,6 +9,7 @@ import { useShareLiveReports } from '../../hooks/useLiveReports.js'
 import { usePublicIncidents } from '../../hooks/usePublicIncidents.js'
 import { relativeTimeKey } from '../../lib/time-ago.js'
 import { ClosedRoads, useIsRoadShut } from '../ClosedRoads.js'
+import { RingOffer } from '../RingOffer.js'
 import { PlacesToGo } from '../TownHelp.js'
 import { MUNI_LABELS_SORTED, MUNICIPALITY_LABELS } from '../SubmitReportForm/location-constants.js'
 import { earnedGifts } from './daily-questions.js'
@@ -116,6 +117,8 @@ function EverydayCards({
 }) {
   return (
     <>
+      {/* On a calm day there is time to say yes to it. */}
+      {isPlayful ? <RingOffer about="warnings" isQuiet /> : null}
       {isPlayful ? <DailyQuestionCard daily={daily} /> : null}
       <GoBagCard bag={bag} isEmergency={!isPlayful} />
     </>

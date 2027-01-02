@@ -307,9 +307,23 @@ function useMarkRead(report: MyReport, { talk }: LiveStory) {
   }, [report, isMissing])
 }
 
-/** What to do in danger, unless it is over. */
+const isLifeInDanger = ({ severity, status }: MyReport) =>
+  severity === 'high' && !ADVICE_ENDS.has(status)
+
+/** What to do in danger, unless it is over. With a life in danger it comes before all else. */
 function Help({ report }: { report: MyReport }) {
-  return ADVICE_ENDS.has(report.status) ? null : <CallForHelp />
+  if (ADVICE_ENDS.has(report.status)) return null
+  return (
+    <>
+      <CallForHelp />
+      {isLifeInDanger(report) ? <WhileYouWait reportType={report.reportType} /> : null}
+    </>
+  )
+}
+
+function CalmAdvice({ report }: { report: MyReport }) {
+  if (ADVICE_ENDS.has(report.status) || isLifeInDanger(report)) return null
+  return <WhileYouWait reportType={report.reportType} />
 }
 
 /**
@@ -336,9 +350,12 @@ function TalkAndProgress({
     <>
       {isAsked ? talk : null}
       <Help report={report} />
-      {isFinished(report) || !canTalk(report) ? null : <RingOffer about="report" />}
+      {isFinished(report) || !canTalk(report) ? null : (
+        <RingOffer about="report" isQuiet={isLifeInDanger(report)} />
+      )}
       <Progress stages={stages} since={report.lastStatusAt ?? report.submittedAt} />
       {isAsked ? null : talk}
+      <CalmAdvice report={report} />
     </>
   )
 }
@@ -357,7 +374,6 @@ function Followed({ report }: { report: MyReport }) {
     void navigate('/profile', { replace: true })
   })
 
-  const isOver = ADVICE_ENDS.has(report.status)
   const timeline = buildTrackingTimeline(report, story.history)
   const isSolved = solvedAnswer(story.talk, report)?.isSolved
   const header = headerFor(report, timeline, isSolved)
@@ -395,7 +411,6 @@ function Followed({ report }: { report: MyReport }) {
         </SceneHeader>
         <div className="grid grid-cols-1 gap-7 px-4 pt-5">
           <TalkAndProgress report={report} story={story} stages={timeline.stages} />
-          {isOver ? null : <WhileYouWait reportType={report.reportType} />}
           <DatedUpdates events={timeline.events} />
           {canWithdraw(report) ? (
             <button

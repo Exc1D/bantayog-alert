@@ -10,10 +10,11 @@ import { readFromPhone, saveToPhone } from './phone-store.js'
 
 /**
  * Whether this phone rings for warnings, and for news about reports sent from it.
+ * `ask`: the phone itself asks the person first, and only once. `off`: it has their yes.
  * `homeScreen`: an iPhone can, but only once the app is on its Home Screen.
  * `never`: this browser cannot.
  */
-type Ringing = 'on' | 'off' | 'blocked' | 'homeScreen' | 'never'
+type Ringing = 'on' | 'ask' | 'off' | 'blocked' | 'homeScreen' | 'never'
 
 const KEY = 'bantayog_ring'
 
@@ -39,7 +40,8 @@ function ringing(): Ringing {
   if (!('Notification' in window)) return isApple() ? 'homeScreen' : 'never'
   if (!('serviceWorker' in navigator)) return 'never'
   if (Notification.permission === 'denied') return 'blocked'
-  return Notification.permission === 'granted' && known() ? 'on' : 'off'
+  if (Notification.permission === 'default') return 'ask'
+  return known() ? 'on' : 'off'
 }
 
 const listeners = new Set<() => void>()
@@ -96,18 +98,24 @@ async function tellServer(): Promise<void> {
   tellAll()
 }
 
-/** True only when the phone will really ring. */
-export async function turnOnRinging(): Promise<boolean> {
+/** `on` only when the phone will really ring. */
+export async function turnOnRinging(): Promise<'on' | 'notAllowed' | 'failed'> {
   try {
     const permission = await Notification.requestPermission()
     tellAll()
-    if (permission !== 'granted') return false
+    if (permission !== 'granted') return 'notAllowed'
     await tellServer()
-    return true
+    return 'on'
   } catch (err: unknown) {
     console.error('[ringing] not turned on', err)
-    return false
+    return 'failed'
   }
+}
+
+/** So that they know the sound, and find out now if the phone is silent. Needs no internet. */
+export async function ringOnce(title: string, body: string): Promise<void> {
+  const sound = { body, icon: '/icons/icon-192.png', tag: 'hear-it', renotify: true }
+  await (await worker()).showNotification(title, sound)
 }
 
 /** The server first. Else the switch says "off" and the phone still rings. */
