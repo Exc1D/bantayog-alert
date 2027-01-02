@@ -6,6 +6,8 @@ import { adminTestDb } from '../../../__tests__/helpers/admin-test-db.js'
 const sendFcmToCitizen = vi.hoisted(() => vi.fn())
 vi.mock('../../ops/fcm-send.js', () => ({ sendFcmToCitizen }))
 
+import { answered } from '../asked-all.js'
+import { theySaidCore } from '../they-said.js'
 import { writeToWaitingCore } from '../write-to-waiting.js'
 
 const db = adminTestDb('write-to-waiting-test')
@@ -159,4 +161,60 @@ it('never tells somebody to stay inside with a fire, a flood or an attacker', as
 
 it('is refused for another town', async () => {
   await expect(write({ words: 'Wait.' }, { townId: 'labo' })).rejects.toThrow(/municipality/)
+})
+
+it('keeps what they say on the phone, and a later tap counts again', async () => {
+  await Promise.all([
+    report('fire'),
+    report('joined', { status: 'merged_as_duplicate', mergedInto: 'fire' }),
+  ])
+  const call = (
+    reportId: string,
+    said: 'yes' | 'no' | 'no_pick_up' | 'undo',
+    at: number,
+    actor = daet,
+  ) =>
+    theySaidCore(db, {
+      ...{ reportId, said, actor, now: Timestamp.fromMillis(at) },
+      idempotencyKey: crypto.randomUUID(),
+    })
+  const asked = async () =>
+    (await db.collection('reports').doc('fire').get()).data()?.askedAll as Record<string, object>
+  // The office calls first. Nobody has to write to everybody before.
+  await call('fire', 'no', START)
+  expect(await asked()).toMatchObject({
+    fire: { is: 'no', byPhone: true, before: { is: 'not_asked' } },
+    joined: { is: 'not_asked' },
+  })
+  await call('fire', 'no_pick_up', START)
+  expect((await asked()).fire).toEqual({
+    ...{ question: '', is: 'not_asked', at: START, noPickUpAt: START },
+  })
+  await call('fire', 'yes', START)
+  await call('fire', 'no_pick_up', START)
+  expect((await asked()).fire).toMatchObject({ is: 'yes', noPickUpAt: START })
+  await call('fire', 'undo', START)
+  await write({ ready: 'needed' })
+  await call('joined', 'no_pick_up', START + 1000)
+  expect((await asked()).joined).toMatchObject({ is: 'waiting', noPickUpAt: START + 1000 })
+  await call('joined', 'no', START + 2000)
+  const { question } = (await asked()).joined as { question: string }
+  expect((await asked()).joined).toEqual({
+    ...{ question, is: 'no', at: START + 2000, byPhone: true },
+    before: { question, is: 'waiting', at: START, noPickUpAt: START + 1000 },
+  })
+  expect((await asked()).fire).toMatchObject({ is: 'waiting' })
+  const tap = { id: 't', from: 'citizen', words: 'Yes', kind: 'words', at: START + 3000 } as const
+  const tapped = answered(
+    { askedAll: await asked() },
+    {
+      ...{ reportId: 'joined', talk: talkOf((await known('joined')).talk) },
+      message: { ...tap, answers: question },
+    },
+  )
+  expect(tapped).toEqual({ 'askedAll.joined': { question, is: 'yes', at: START + 3000 } })
+  const events = await db.collection('report_events').where('reportId', '==', 'fire').get()
+  expect(new Set(events.docs.map((one) => one.get('eventType') as string))).toEqual(
+    new Set(['did_not_pick_up', 'said_no_help', 'said_needs_help', 'said_by_mistake']),
+  )
 })

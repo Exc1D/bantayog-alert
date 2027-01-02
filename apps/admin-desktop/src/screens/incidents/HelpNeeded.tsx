@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { MessageCircle } from 'lucide-react'
+import { MessageCircle, Phone } from 'lucide-react'
+import { useLive } from '../../data/LiveData'
 import { useNow } from '../../data/useNow'
 import { helpLine, helpNeeded, showingOf, type HelpNeeded } from '../../lib/help-needed'
 import { stageOf, type Incident, type Team } from '../../lib/incidents'
@@ -24,12 +25,15 @@ export function HelpNeededLine({ incident }: { incident: Incident }) {
 export function HelpNeededBox({
   incident,
   teams,
+  onCall,
   onClose,
 }: {
   incident: Incident
   teams: Team[]
+  onCall: () => void
   onClose: () => void
 }) {
+  const { scope } = useLive()
   const says = helpNeeded(incident)
   if (!says) return null
   const stage = stageOf(incident, teams)
@@ -41,6 +45,11 @@ export function HelpNeededBox({
       <div className="min-w-0 flex-1 basis-60">
         <HelpNeededLine incident={incident} />
       </div>
+      {scope.level !== 'agency' && (
+        <Button onClick={onCall}>
+          <Phone size={18} aria-hidden="true" /> Call and write it down
+        </Button>
+      )}
       {says === 'over' && (stage === 'check' || stage === 'send') && (
         <Button onClick={onClose}>
           {stage === 'check' ? 'It was real. Close it' : 'Close it'}
@@ -48,6 +57,22 @@ export function HelpNeededBox({
       )}
     </div>
   )
+}
+
+/** A call comes first. Nobody has to write to everybody before what was said can be kept. */
+export function WriteDownCall({
+  incident,
+  teams,
+  onCall,
+}: {
+  incident: Incident
+  teams: Team[]
+  onCall: () => void
+}) {
+  const stage = stageOf(incident, teams)
+  const isWaiting = stage === 'check' || stage === 'send'
+  if (!isWaiting || incident.isFromTeam || helpNeeded(incident)) return null
+  return <Button onClick={onCall}>Write down what they said</Button>
 }
 
 const WORDS: [HelpNeeded, string][] = [

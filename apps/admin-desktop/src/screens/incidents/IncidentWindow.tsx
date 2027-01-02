@@ -8,6 +8,7 @@ import {
   ReopenDialog,
 } from './dialogs'
 import { CorrectDialog } from './CorrectDialog'
+import { PhoneAnswers } from './PhoneAnswers'
 import { SetPlaceDialog } from './PlaceDoubt'
 
 const WINDOWS = {
@@ -19,6 +20,7 @@ const WINDOWS = {
   place: SetPlaceDialog,
   facts: CorrectDialog,
   offMap: OffMapDialog,
+  calls: PhoneAnswers,
 }
 
 export type Question = keyof typeof WINDOWS

@@ -444,7 +444,7 @@ describe('undoing a mistake', () => {
       mediaRefs: ['a', 'b'],
       firstReportedAt: START - 900_000,
       // One person does not speak for the other, who was never asked.
-      askedAll: { r1: { is: 'waiting' }, r2: no },
+      askedAll: { r1: { is: 'not_asked' }, r2: no },
     })
     const separate = (actor: typeof ana) =>
       separateReportCore(db, { reportId: 'r2', actor, ...key() })
@@ -457,7 +457,7 @@ describe('undoing a mistake', () => {
     expect(await read('reports/r1')).toMatchObject({
       mediaRefs: ['a'],
       firstReportedAt: START - 60_000,
-      askedAll: { r1: { is: 'waiting' } },
+      askedAll: { r1: { is: 'not_asked' } },
     })
     await expect(separate(ana)).rejects.toMatchObject({ code: 'FAILED_PRECONDITION' })
   })

@@ -73,6 +73,8 @@ export interface Incident extends What {
   }
   /** What they answered to "Do you still need help there?", and who did not. */
   askedAll?: AskedAll
+  /** Who is in danger as this one person told it, without the reports joined into it. */
+  ownLife?: LifeSafety
 }
 
 /** What their phone said to one try to see its picture. */
@@ -278,6 +280,7 @@ export function toIncident(
   // The first call counts, also when it was joined into this report later.
   const reportedAt = toMillis(doc.firstReportedAt ?? doc.submittedAt ?? doc.createdAt)
   const askedAll = toAskedAll(doc.askedAll)
+  const ownLife = lifeSafetyFromOps({ triage: ops?.triage })
   return {
     id,
     type: text(doc.reportType) || 'other',
@@ -297,6 +300,7 @@ export function toIncident(
     ...(doc.reporterRole === 'responder' && { isFromTeam: true as const }),
     ...toCitizen(doc.citizen),
     ...(askedAll && { askedAll }),
+    ...(ownLife && { ownLife }),
   }
 }
 

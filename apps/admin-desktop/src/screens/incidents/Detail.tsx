@@ -44,7 +44,7 @@ import { GoingLine } from './GoingLine'
 import IncidentMap from './IncidentMap'
 import { IncidentWindow, type Ask, type Question } from './IncidentWindow'
 import { History } from './History'
-import { HelpNeededBox } from './HelpNeeded'
+import { HelpNeededBox, WriteDownCall } from './HelpNeeded'
 import { Joined } from './Joined'
 import { NextStep } from './NextStep'
 import { PlaceDoubt } from './PlaceDoubt'
@@ -376,7 +376,12 @@ export function Detail({ id }: { id: string }) {
         </p>
       )}
       <RiskBanner life={incident.lifeSafety} />
-      <HelpNeededBox incident={incident} teams={teams} onClose={ask('close')} />
+      <HelpNeededBox
+        incident={incident}
+        teams={teams}
+        onCall={ask('calls')}
+        onClose={ask('close')}
+      />
       <PlaceDoubt incident={incident} onSet={ask('place')} />
       <SameIncidentHint incident={incident} onJoin={ask('join')} />
       <div className="space-y-3">
@@ -385,6 +390,7 @@ export function Detail({ id }: { id: string }) {
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <Reporter incidentId={id} />
+          <WriteDownCall incident={incident} teams={teams} onCall={ask('calls')} />
           {!DONE_STATUSES.includes(incident.status) && <AskNearby incident={incident} />}
           {scope.level === 'province' && (
             <CallTown townId={incident.townId} label={incident.town} />
