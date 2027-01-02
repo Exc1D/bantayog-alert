@@ -1,4 +1,4 @@
-import { FieldValue, type Firestore } from 'firebase-admin/firestore'
+import type { Firestore } from 'firebase-admin/firestore'
 import { z } from 'zod'
 import { BantayogError, BantayogErrorCode, msisdnPhSchema } from '@bantayog/shared-validators'
 import { isActiveTeamStatus } from '../dispatches/dispatch-scope.js'
@@ -17,17 +17,19 @@ const schema = z
 
 interface Numbers {
   contactPhone?: string | null
-  /** The one before it, so that it can be put back. Erased together with it. */
-  phoneBefore?: string
+  /** The ones before it, newest first, to put one back. Erased together with it. */
+  phonesBefore?: string[] | null
 }
 
+const MOST_KEPT = 3
+
 /** One slip must not lose the only way to reach somebody on a roof. */
-function changed({ contactPhone, phoneBefore }: Numbers, phone: string | null) {
-  const before = contactPhone ?? phoneBefore
-  return {
-    contactPhone: phone,
-    phoneBefore: before && before !== phone ? before : FieldValue.delete(),
-  }
+function changed({ contactPhone, phonesBefore }: Numbers, phone: string | null) {
+  const all = [contactPhone, ...(phonesBefore ?? [])].filter((one) => one && one !== phone)
+  const before = [...new Set(all)]
+  // The oldest is the one they gave us themselves.
+  const kept = before.filter((_, i) => i < MOST_KEPT - 1 || i === before.length - 1)
+  return { contactPhone: phone, phonesBefore: kept }
 }
 
 /**

@@ -53,10 +53,10 @@ it('shows the right number as soon as a colleague has corrected it', () => {
 
 it('knows the number before, so that it can be put back', () => {
   const { result } = renderHook(() => useReporterContact('r1'))
-  says({ contactPhone: null, phoneBefore: '+639171234567' })
-  expect(result.current).toMatchObject({ value: null, before: '+639171234567' })
-  says({ contactPhone: null, phoneBefore: null })
-  expect(result.current.before).toBeUndefined()
+  says({ contactPhone: null, phonesBefore: ['+639171234567'] })
+  expect(result.current).toMatchObject({ value: null, before: ['+639171234567'] })
+  says({ contactPhone: null, phonesBefore: null })
+  expect(result.current.before).toEqual([])
 })
 
 it('says when this account may not read it', () => {

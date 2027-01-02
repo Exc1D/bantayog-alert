@@ -17,7 +17,13 @@ const AT_MOST = 10
 
 const isOpen = ({ status }: Incident) => !DONE_STATUSES.includes(status)
 
-async function read(phone: string, townId: string | undefined): Promise<Incident[]> {
+interface ReportsOf {
+  reports: Incident[]
+  /** There can be older ones that are not in the list. */
+  hasMore: boolean
+}
+
+async function read(phone: string, townId: string | undefined): Promise<ReportsOf> {
   const found = await getDocsFromServer(
     query(
       collection(db, 'report_private'),
@@ -37,9 +43,10 @@ async function read(phone: string, townId: string | undefined): Promise<Incident
   }
   const shown = await Promise.all(found.docs.map(({ id }) => shownFor(id)))
   const all = new Map(shown.flatMap((one) => (one ? [[one.id, one] as const] : [])))
-  return [...all.values()].sort(
+  const reports = [...all.values()].sort(
     (a, b) => Number(isOpen(b)) - Number(isOpen(a)) || b.reportedAt - a.reportedAt,
   )
+  return { reports, hasMore: found.size === AT_MOST }
 }
 
 /**
@@ -55,5 +62,5 @@ export function useReportsOf(phone: string | null) {
   )
   /** A town sees only its own reports, so "nobody" is true only there. */
   const where = townId ? ` in ${townName(townId)}` : ''
-  return { isAsked, reports: value, failing, where }
+  return { ...{ isAsked, failing, where }, reports: value?.reports, hasMore: value?.hasMore }
 }

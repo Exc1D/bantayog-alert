@@ -8,12 +8,12 @@ const data = vi.hoisted<{
   live: unknown
   lists: Record<string, [string, object][]>
   citizen: object
-  caller: { value: string | null; before?: string }
+  caller: { value: string | null; before: string[] }
   isOffline: boolean
   /** By the number in `where`. */
   reportsOf: Record<string, Record<string, object>>
 }>(() => ({
-  caller: { value: null },
+  caller: { value: null, before: [] },
   isOffline: false,
   reportsOf: {},
   live: {},
@@ -110,7 +110,7 @@ beforeEach(() => {
   data.lists = {}
   data.reportsOf = {}
   data.isOffline = false
-  data.caller = { value: '+639171234567' }
+  data.caller = { value: '+639171234567', before: [] }
   sessionStorage.clear()
   data.citizen = { displayName: 'Rosa Diaz' }
 })
@@ -765,10 +765,11 @@ describe('somebody who calls about what they reported', () => {
 
   it('has a number that was taken out by mistake put back', async () => {
     data.live = live(TOWN, { incidents: [incident()] })
-    data.caller = { value: null, before: NUMBER }
+    data.caller = { value: null, before: ['+639987654321', NUMBER] }
     const { user } = open('/incidents/i1')
-    expect(await screen.findByText(/A wrong number was taken out: 0917 123 4567/)).toBeVisible()
-    await user.click(await button('Put it back'))
+    // The newest one can be the wrong one, so the one before it is there too.
+    expect(await button('Put 0998 765 4321 back, just taken out')).toBeVisible()
+    await user.click(await button('Put 0917 123 4567 back'))
     await waitFor(() => {
       expect(sent('setCallerNumber')).toEqual([expect.objectContaining({ phone: NUMBER })])
     })

@@ -8,9 +8,9 @@ const data = vi.hoisted<{
   live: unknown
   actions: Record<string, unknown>
   joined: unknown[]
-  caller: { value?: string | null; refused?: boolean }
+  caller: { value?: string | null; before: string[]; refused?: boolean }
   photos: { value?: unknown[]; refused?: boolean }
-}>(() => ({ live: {}, actions: {}, joined: [], caller: {}, photos: {} }))
+}>(() => ({ live: {}, actions: {}, joined: [], caller: { before: [] }, photos: {} }))
 
 vi.mock('../app/firebase', () => ({ db: {}, rtdb: {}, auth: {}, functions: {} }))
 vi.mock('../data/LiveData', () => ({
@@ -101,7 +101,7 @@ vi.mock('../screens/incidents/PlaceMap', () => ({
 
 beforeEach(() => {
   vi.clearAllMocks()
-  data.caller = { value: '+639175550199' }
+  data.caller = { value: '+639175550199', before: [] }
   data.photos = { value: [] }
   // The sound itself is tested in useAlarm.test.ts.
   vi.stubGlobal(
