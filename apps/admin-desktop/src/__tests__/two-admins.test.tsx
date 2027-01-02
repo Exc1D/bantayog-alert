@@ -243,6 +243,44 @@ it('never lets an answer to one SOS close the next one', async () => {
   expect(screen.getByText('Responder ana pressed SOS again. Call them now.')).toBeVisible()
 })
 
+it('keeps one bar when many press SOS: whoever nobody has seen comes first', async () => {
+  const user = userEvent.setup()
+  const sosOf = (responderUid: string, sosAt: number, change = {}) =>
+    team({ dispatchId: `d-${responderUid}`, responderUid, sosAt, ...change })
+  known = { sos: [sosOf('ana', 1, { sosSeen: true }), sosOf('ben', 9), sosOf('cel', 5)] }
+  const { rerender } = render(page(<SosBar />))
+  expect(screen.getAllByRole('alert')).toHaveLength(1)
+  expect(screen.getByRole('alert')).toHaveTextContent('SOS: Responder cel is in danger')
+  vi.mocked(office.seeSos).mockClear()
+  await user.click(screen.getByRole('button', { name: '2 more in danger' }))
+  const rows = within(screen.getByRole('dialog', { name: '3 responders are in danger' }))
+  const listed = () =>
+    rows.getAllByRole('listitem').map((row) => /Responder (\w{3})/.exec(row.textContent)?.[1])
+  expect(listed()).toEqual(['cel', 'ben', 'ana'])
+  expect(rows.getAllByText('Nobody has seen it yet.')).toHaveLength(2)
+  // Another office answers one, and one more presses. No name moves under the finger.
+  known = {
+    sos: [
+      ...[sosOf('dan', 2), sosOf('ana', 1, { sosSeen: true })],
+      ...[sosOf('ben', 9), sosOf('cel', 5, { sosSeen: true })],
+    ],
+  }
+  rerender(page(<SosBar />))
+  expect(listed()).toHaveLength(4)
+  expect(listed().slice(0, 3)).toEqual(['cel', 'ben', 'ana'])
+  expect(rows.getAllByText('An office has seen it.')).toHaveLength(2)
+  // Somebody who is safe keeps the place, so the next name does not move up.
+  known = { sos: [sosOf('dan', 2), sosOf('ana', 1, { sosSeen: true }), sosOf('ben', 9)] }
+  rerender(page(<SosBar />))
+  expect(listed()).toHaveLength(4)
+  expect(rows.getAllByRole('listitem')[0]).toHaveTextContent('The SOS is answered.')
+  // Their phone says "the office has seen it". A name in a list is not that yet.
+  expect(office.seeSos).not.toHaveBeenCalled()
+  await user.click(rows.getByRole('button', { name: 'Call and answer Responder ben' }))
+  expect(office.seeSos).toHaveBeenCalledWith([expect.objectContaining({ responderUid: 'ben' })])
+  expect(screen.getByRole('dialog', { name: 'Is Responder ben safe?' })).toBeVisible()
+})
+
 it('never turns “Pause the account” into its opposite', async () => {
   const user = userEvent.setup()
   const { rerender } = render(page(<RespondersScreen />))

@@ -6,6 +6,8 @@ import {
   WHOLE_PROVINCE,
   type StopReason,
   type Verdict,
+  flagCountsOf,
+  type FlagCounts,
 } from '@bantayog/shared-validators'
 import { db } from '../app/firebase'
 import { toMillis } from '../lib/incidents'
@@ -24,6 +26,8 @@ export interface Post {
   postedAt: number
   /** How many citizens flagged it, ever. */
   flags: number
+  /** What they say is wrong with it. */
+  flaggedAs: FlagCounts
   /** Nobody here has looked at the flags yet. */
   isFlagged: boolean
   shown: boolean
@@ -58,6 +62,7 @@ function toPost(id: string, data: Record<string, unknown>): Post {
     }),
     postedAt: toMillis(data.createdAt),
     flags: typeof data.reportedCount === 'number' ? data.reportedCount : 0,
+    flaggedAs: flagCountsOf(data.flags),
     isFlagged: data.isFlagged === true,
     shown: data.visibility === 'public',
     isPinned: data.isPinned === true,

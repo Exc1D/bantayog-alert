@@ -144,11 +144,19 @@ export function VerdictDialog({ post, onClose }: { post: Post; onClose: () => vo
   )
 }
 
+/** The most harmful first. It is also the one to start with when two were given as often. */
 const WHY: { value: StopReason; label: string }[] = [
-  { value: 'untrue', label: 'What they post is not true' },
+  { value: 'private', label: 'They show somebody’s name, number or home' },
   { value: 'hurtful', label: 'They insult or threaten people' },
+  { value: 'untrue', label: 'What they post is not true' },
   { value: 'unrelated', label: 'It is not about safety here, like selling things' },
 ]
+
+/** What most citizens said. The office can still choose another. */
+const mostFlagged = ({ flaggedAs }: Post): StopReason | undefined =>
+  WHY.map(({ value }) => value)
+    .filter((why) => flaggedAs[why] !== undefined)
+    .sort((a, b) => (flaggedAs[b] ?? 0) - (flaggedAs[a] ?? 0))[0]
 
 const HOW_LONG = [
   { value: '1', label: 'For a day' },
@@ -168,7 +176,7 @@ export function StopDialog({
   onClose: () => void
 }) {
   const { scope } = useLive()
-  const [why, setWhy] = useState<StopReason>()
+  const [why, setWhy] = useState(() => mostFlagged(post))
   const [howLong, setHowLong] = useState('1')
   const [hides, setHides] = useState(true)
   const { act, busy } = useWindow(onClose, null)

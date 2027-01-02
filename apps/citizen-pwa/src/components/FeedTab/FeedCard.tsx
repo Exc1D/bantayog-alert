@@ -9,9 +9,11 @@ import { ACTION_CLASS } from './action-class.js'
 import { CONDITIONS } from './conditions.js'
 import { isUntrue, ownWords, type PostGroup } from './group-posts.js'
 import { TrueStrip } from './Official.js'
+import { FlagLine } from './FlagLine.js'
 import { ShareButton } from './ShareButton.js'
 import { Untrue } from './Untrue.js'
 import type { Agreement } from './useAgree.js'
+import type { Flagging } from './useFlag.js'
 
 /** During an official alert one person's "no problem" must not look like an all-clear. */
 const ONE_VIEW = { labelKey: 'feed.card.oneView', icon: UserRound, color: '#5B6770' } as const
@@ -19,14 +21,19 @@ const ONE_VIEW = { labelKey: 'feed.card.oneView', icon: UserRound, color: '#5B67
 /** Short words fill the card in big letters, on the colour of what they are about. */
 const SHORT_BODY = 110
 
+/** Low on the screen it would open behind the tabs at the bottom. */
+const intoView = (menu: HTMLButtonElement | null) => {
+  menu?.scrollIntoView({ block: 'nearest' })
+}
+
 /** Flagging sits behind the three dots, where people already look for it. */
 function PostMenu({
   title,
-  isReporting,
+  flagging,
   onReport,
 }: {
   title: string
-  isReporting: boolean
+  flagging: Flagging
   onReport: () => void
 }) {
   const { t } = useLanguage()
@@ -46,17 +53,20 @@ function PostMenu({
       </button>
       {isOpen ? (
         <button
+          ref={intoView}
           type="button"
           onClick={() => {
             setIsOpen(false)
             onReport()
           }}
-          disabled={isReporting}
-          aria-label={t('feed.card.reportAria', { title })}
-          className="absolute right-0 top-11 z-float flex min-h-12 items-center gap-2 whitespace-nowrap rounded-2xl border-2 border-solid border-surface-200 bg-white px-4 text-base font-bold text-surface-900 shadow-lg"
+          disabled={flagging === 'sending' || flagging === 'done'}
+          aria-label={t(flagging === 'done' ? 'feed.flag.already' : 'feed.card.reportAria', {
+            title,
+          })}
+          className="absolute right-0 top-11 z-float scroll-mb-4 flex min-h-12 w-max max-w-[calc(100vw-32px)] items-center gap-2 rounded-2xl border-2 border-solid border-surface-200 bg-white px-4 text-base font-bold text-surface-900 shadow-lg"
         >
           <Flag size={18} aria-hidden="true" />
-          {t('feed.card.report')}
+          {t(flagging === 'done' ? 'feed.flag.already' : 'feed.card.report')}
         </button>
       ) : null}
     </div>
@@ -226,6 +236,9 @@ function Words({ shown, update }: { shown: Presentation; update: SituationUpdate
   return <BigWords shown={shown} words={words} />
 }
 
+const Verified = ({ update: { verdict } }: { update: SituationUpdate }) =>
+  verdict?.isTrue ? <TrueStrip verdict={verdict} /> : null
+
 /** How many report the same thing. Not "say this": the words above are one person's. */
 function Voices({
   group: { lead, voices, barangays, latestAt },
@@ -334,6 +347,15 @@ function CardHead({
   )
 }
 
+function useHeading(update: SituationUpdate, isEmergency: boolean) {
+  const { t } = useLanguage()
+  const condition = presentationOf(update.condition, isEmergency)
+  const shown: Presentation = { ...condition, label: t(condition.labelKey) }
+  const place = [update.barangayLabel, update.municipalityLabel].filter(Boolean).join(', ')
+  const heading = t('feed.card.heading', { condition: shown.label, location: place })
+  return { shown, place, heading }
+}
+
 /** One neighbor's post, laid out the way people know from other apps. */
 export function FeedCard({
   group,
@@ -344,7 +366,8 @@ export function FeedCard({
   onAgree,
   onUndo,
   onReport,
-  isReporting,
+  flagging,
+  onFlagAgain,
   position,
   setSize,
 }: {
@@ -359,17 +382,14 @@ export function FeedCard({
   onAgree: () => void
   onUndo: () => void
   onReport: () => void
-  isReporting: boolean
+  flagging: Flagging
+  onFlagAgain: () => void
   position: number
   setSize: number
 }) {
-  const { t } = useLanguage()
   const update = group.lead
   const isQuiet = update.condition === 'safe'
-  const condition = presentationOf(update.condition, isEmergency)
-  const shown: Presentation = { ...condition, label: t(condition.labelKey) }
-  const place = [update.barangayLabel, update.municipalityLabel].filter(Boolean).join(', ')
-  const heading = t('feed.card.heading', { condition: shown.label, location: place })
+  const { shown, place, heading } = useHeading(update, isEmergency)
   const shareWords = useShareWords(update, { condition: shown.label, place })
 
   return (
@@ -385,9 +405,10 @@ export function FeedCard({
         heading={heading}
         place={isOneTown && update.barangayLabel ? update.barangayLabel : place}
       >
-        <PostMenu title={heading} isReporting={isReporting} onReport={onReport} />
+        <PostMenu title={heading} flagging={flagging} onReport={onReport} />
       </CardHead>
-      {update.verdict?.isTrue ? <TrueStrip verdict={update.verdict} /> : null}
+      <FlagLine flagging={flagging} onTryAgain={onFlagAgain} />
+      <Verified update={update} />
       <Words shown={shown} update={update} />
       <Voices group={group} shown={shown} />
       {agreement === 'undoable' ? <UndoBar condition={shown.label} onUndo={onUndo} /> : null}

@@ -124,11 +124,11 @@ describe('situation updates service', () => {
 
   it('writes moderation reports under the update', async () => {
     vi.spyOn(Date, 'now').mockReturnValue(5678)
-    await reportSituationUpdate('sit-1', 'Needs review')
+    await reportSituationUpdate('sit-1', 'untrue')
 
     expect(mockAddDoc).toHaveBeenCalledWith('situation_updates/sit-1/reports', {
       reporterUid: 'citizen-1',
-      reason: 'Needs review',
+      reason: 'untrue',
       createdAt: 5678,
     })
   })

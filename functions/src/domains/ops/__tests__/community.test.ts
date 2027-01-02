@@ -30,7 +30,20 @@ const stop = (how: Stop, actor: typeof daet | typeof province = daet, where?: st
   stopPostingCore(db, { ...by(actor), postId: 'p1', stop: how, ...(where && { where }) })
 const stopped = (townId: string, now = NOW) => findPostingStop(db, { uid: 'ana', townId, now })
 
+const flagDoc = (id: string) =>
+  db.collection('situation_updates').doc('p1').collection('reports').doc(id)
+let flagsSoFar = 0
+const flagOf = (reporterUid: string, reason: string) => {
+  flagsSoFar += 1
+  return { reporterUid, reason, createdAt: NOW + flagsSoFar }
+}
+const flag = async (who: string, reason: string) => {
+  await flagDoc(crypto.randomUUID()).set(flagOf(who, reason))
+  await situationFlagCounterCore(db, 'p1', who)
+}
+
 beforeEach(async () => {
+  await db.recursiveDelete(db.doc('situation_updates/p1'))
   await Promise.all(['daet', 'province'].map((where) => stopRef(db, where, 'ana').delete()))
   await db.doc('situation_updates/p1').set({
     ...{ authorUid: 'ana', municipalityId: 'daet', municipalityLabel: 'Daet' },
@@ -82,16 +95,42 @@ describe('a post of a neighbor', () => {
   })
 
   it('waits for somebody when people flag it, until it is kept or hidden', async () => {
-    await situationFlagCounterCore(db, 'p1')
+    await flag('ben', 'private')
     expect(await post()).toMatchObject({ isFlagged: true, reportedCount: 1 })
     await judge({ kind: 'keep' })
     expect(await post()).toMatchObject({ isFlagged: false, reportedCount: 1 })
-    await situationFlagCounterCore(db, 'p1')
+    await flag('cel', 'private')
+    expect(await post()).toMatchObject({ isFlagged: true, flags: { private: 2 } })
     await setCitizenContentVisibilityCore(db, {
       ...{ surface: 'feed', contentId: 'p1', visibility: 'internal', reason: 'other' },
       ...{ actor: daet, now: NOW },
     })
     expect(await post()).toMatchObject({ isFlagged: false, visibility: 'internal' })
+  })
+
+  it('counts people, so one angry neighbor never looks like a crowd', async () => {
+    await flag('ben', 'private')
+    await flag('ben', 'untrue')
+    await flag('cel', 'Needs review')
+    expect(await post()).toMatchObject({ reportedCount: 2, flags: { untrue: 1 } })
+    expect((await post()).flags).toEqual({ untrue: 1 })
+    await judge({ kind: 'keep' })
+    // What the office let stay does not come back because the same person asks again.
+    await flag('ben', 'hurtful')
+    expect(await post()).toMatchObject({ isFlagged: false, reportedCount: 2 })
+  })
+
+  it('is flagged when both taps of one person arrive before the first is counted', async () => {
+    await Promise.all(['a', 'b'].map((id) => flagDoc(id).set(flagOf('ben', 'untrue'))))
+    await situationFlagCounterCore(db, 'p1', 'ben')
+    await situationFlagCounterCore(db, 'p1', 'ben')
+    expect(await post()).toMatchObject({ isFlagged: true, reportedCount: 1 })
+  })
+
+  it('does nothing about a post that is gone', async () => {
+    await db.doc('situation_updates/p1').delete()
+    await flag('ben', 'untrue')
+    expect(await post()).toEqual({})
   })
 })
 

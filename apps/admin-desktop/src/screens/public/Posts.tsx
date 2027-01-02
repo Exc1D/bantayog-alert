@@ -137,7 +137,7 @@ function PostRow({ post, canChange, isStopped, onAsk }: RowProps & { canChange: 
               <Pin size={14} aria-hidden="true" /> At the top
             </Tag>
           )}
-          {post.isFlagged && <Tag tone="warn">{count(post.flags, 'citizen')} flagged this</Tag>}
+          {post.isFlagged && <Tag tone="warn">{flagLine(post)}</Tag>}
           {isStopped && <Tag>This person may not post now</Tag>}
         </>
       }
@@ -155,10 +155,29 @@ function PostRow({ post, canChange, isStopped, onAsk }: RowProps & { canChange: 
   )
 }
 
+/** The most harmful first: somebody's number is public until the office has looked. */
 const WHY: Record<StopReason, string> = {
-  untrue: 'not true',
+  private: 'shows a name, number or home',
   hurtful: 'insults or threats',
+  untrue: 'not true',
   unrelated: 'not about safety',
+}
+const WORST_FIRST = Object.keys(WHY) as StopReason[]
+
+function byHarm(a: Post, b: Post): number {
+  const worst = WORST_FIRST.find((why) => a.flaggedAs[why] ?? b.flaggedAs[why])
+  const byWorst = worst ? (b.flaggedAs[worst] ?? 0) - (a.flaggedAs[worst] ?? 0) : 0
+  return byWorst || b.flags - a.flags || b.postedAt - a.postedAt
+}
+
+/** "3 citizens flagged this: not true (2), insults or threats". */
+function flagLine({ flags, flaggedAs }: Post): string {
+  const why = WORST_FIRST.flatMap((reason) => {
+    const many = flaggedAs[reason]
+    if (!many) return []
+    return many > 1 ? `${WHY[reason]} (${String(many)})` : WHY[reason]
+  })
+  return [`${count(flags, 'citizen')} flagged this`, why.join(', ')].filter(Boolean).join(': ')
 }
 
 function StoppedRow({ one }: { one: Stopped }) {
@@ -236,7 +255,7 @@ export function Posts() {
       onAsk={setAsking}
     />
   )
-  const flagged = shown.filter((post) => post.isFlagged)
+  const flagged = shown.filter((post) => post.isFlagged).sort(byHarm)
   const others = shown.filter((post) => !post.isFlagged)
   const mayAllow = stillStopped.filter(canChange)
   return (
