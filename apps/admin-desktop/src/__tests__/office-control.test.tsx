@@ -48,7 +48,9 @@ vi.mock('../data/useIncident', () => ({
   useWhereabouts: () => new Map(),
   useJoined: () => [],
 }))
-vi.mock('../hooks/useReporterContact', () => ({ useReporterContact: () => ({ value: null }) }))
+vi.mock('../hooks/useReporterContact', () => ({
+  useReporterContact: () => ({ value: '+639171234567' }),
+}))
 vi.mock('../screens/incidents/IncidentMap', () => ({ default: () => null }))
 vi.mock('../screens/incidents/PlaceMap', () => ({
   default: ({ onMove }: { onMove: (place: { lat: number; lng: number }) => void }) => (
@@ -437,14 +439,14 @@ describe('the citizen who reported', () => {
     data.live = live(TOWN, { incidents: [incident()] })
     knows({})
     const { user } = open('/incidents/i1')
-    await user.click(await button('Write to the citizen'))
+    await user.click(await button('Call does not get through? Write'))
     await user.click(await button('Is anybody hurt?'))
     await waitFor(() => {
       expect(sent('writeToCitizen')).toEqual([
         expect.objectContaining({ reportId: 'i1', say: { ready: 'hurt' } }),
       ])
     })
-    await button('Write to the citizen')
+    await button('Call does not get through? Write')
   })
 
   it('stands at the top until somebody has read what they wrote', async () => {
@@ -458,6 +460,9 @@ describe('the citizen who reported', () => {
     const list = within(screen.getByRole('region', { name: /Act now/ }))
     expect(list.getByText(/The citizen wrote to you/)).toBeVisible()
     expect(list.getByText('“The water is rising”')).toBeVisible()
+    // Calling comes first. Writing is for when they do not pick up.
+    const [first] = [...box.getAllByRole('link'), ...box.getAllByRole('button')]
+    expect(first).toHaveAttribute('href', 'tel:+639171234567')
     await user.click(box.getByRole('button', { name: 'We read it' }))
     await waitFor(() => {
       expect(sent('writeToCitizen')).toEqual([
@@ -475,7 +480,7 @@ describe('the citizen who reported', () => {
     const box = within(await screen.findByRole('region', { name: 'Messages with the citizen' }))
     expect(box.getByText(/Daet MDRRMO wrote/)).toBeVisible()
     expect(box.getByText(/Their phone did not ring/)).toBeVisible()
-    await user.click(box.getByRole('button', { name: 'Write to the citizen' }))
+    await user.click(box.getByRole('button', { name: 'Write to them' }))
     await user.click(box.getByRole('button', { name: 'Is anybody hurt?' }))
     expect(await screen.findByText(/Written down, but their phone did not ring/)).toBeVisible()
   })
@@ -484,7 +489,7 @@ describe('the citizen who reported', () => {
     data.live = live(TOWN, { incidents: [incident()] })
     knows({})
     const first = open('/incidents/i1')
-    await first.user.click(await button('Write to the citizen'))
+    await first.user.click(await button('Call does not get through? Write'))
     await first.user.type(await screen.findByLabelText(/Or write it yourself/), 'Stay there')
     cleanup()
 
@@ -496,7 +501,7 @@ describe('the citizen who reported', () => {
       expect(sent('writeToCitizen')).toHaveLength(1)
     })
     await user.click(await button('Send to the citizen'))
-    await button('Write to the citizen')
+    await button('Call does not get through? Write')
     const keys = sent('writeToCitizen').map(
       (one) => (one as { idempotencyKey: string }).idempotencyKey,
     )

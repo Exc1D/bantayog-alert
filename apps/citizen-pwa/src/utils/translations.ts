@@ -336,7 +336,7 @@ const EN = {
   'track.head.withdrawn': 'Your report was withdrawn',
   'track.head.merged': 'This report was merged with another report',
   'track.next.checkAgain': 'Keep this page available and check again for a confirmed update.',
-  'track.next.watchVerify': 'Come back here to see each update.',
+  'track.next.watchVerify': 'Keep your phone close: they may call you.',
   'track.next.watchResponder': 'Come back here to see each update.',
   'track.next.watchNext': 'Come back here to see each update.',
   'track.next.callIfChanges':
@@ -1205,7 +1205,7 @@ const FIL: Record<MessageKey, string> = {
   'track.head.merged': 'Isinama ang ulat na ito sa ibang ulat',
   'track.next.checkAgain':
     'Panatilihing bukas ang pahinang ito at tingnan ulit para sa kumpirmadong update.',
-  'track.next.watchVerify': 'Bumalik dito para makita ang bawat update.',
+  'track.next.watchVerify': 'Ilapit ang telepono mo: maaari ka nilang tawagan.',
   'track.next.watchResponder': 'Bumalik dito para makita ang bawat update.',
   'track.next.watchNext': 'Bumalik dito para makita ang bawat update.',
   'track.next.callIfChanges':

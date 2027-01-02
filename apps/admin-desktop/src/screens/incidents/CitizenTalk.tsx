@@ -23,6 +23,7 @@ import type { IdempotencyKey, Say } from '../../services/callables'
 import { ago } from '../../lib/words'
 import { useAction, useNotices } from '../../ui/Notices'
 import { Button, TextArea, TickRow } from '../../ui/ui'
+import { Reporter } from './Reporter'
 
 interface Done {
   onDone: () => void
@@ -200,7 +201,7 @@ function whatIsNew({ citizen }: Incident, isNew: boolean): string | null {
 }
 
 const writeLabel = (isNews: boolean, asksAgain: boolean) =>
-  asksAgain ? 'Write why it stays closed' : isNews ? 'Write back' : 'Write to the citizen'
+  asksAgain ? 'Write why it stays closed' : isNews ? 'No answer? Write back' : 'Write to them'
 
 const saysNotSolved = ({ citizen, status }: Incident) =>
   citizen?.isNotSolved === true && CAN_OPEN_AGAIN.includes(status)
@@ -211,7 +212,8 @@ function Answers({ incident, talk, news, onCorrect, onWrite }: Facing & { onWrit
   return (
     <div className="flex flex-wrap gap-2">
       {asksAgain && <OpenAgain incident={incident} talk={talk} />}
-      <Button look={news && !asksAgain ? 'act' : 'plain'} onClick={onWrite}>
+      {isNew && <Reporter incidentId={incident.id} isNext={!asksAgain} />}
+      <Button onClick={onWrite}>
         <MessageSquareText size={18} aria-hidden="true" />
         {writeLabel(news !== null, asksAgain)}
       </Button>
@@ -227,7 +229,7 @@ function Answers({ incident, talk, news, onCorrect, onWrite }: Facing & { onWrit
 
 /** All that was written, and what can be done about it. */
 function Conversation(facing: Facing) {
-  const { incident, talk } = facing
+  const { incident, talk, news } = facing
   const { messages } = talk
   const { unsent } = useUnsent(incident.id)
   // It goes on where somebody was called away.
@@ -235,8 +237,25 @@ function Conversation(facing: Facing) {
   const write = (on: boolean) => () => {
     setWriting(on)
   }
+  // Calling is faster, so nothing here may look like the first thing to do.
+  if (messages.length === 0 && !news && !writing) {
+    return (
+      <Button onClick={write(true)}>
+        <MessageSquareText size={18} aria-hidden="true" /> Call does not get through? Write
+      </Button>
+    )
+  }
+  const Icon = news ? MessageSquareWarning : MessageSquareText
+  const look = news ? 'border-2 border-warn bg-warn/10' : 'border border-line bg-raised'
   return (
-    <>
+    <section
+      aria-label="Messages with the citizen"
+      className={`w-full space-y-3 rounded-xl px-4 py-3 ${look}`}
+    >
+      <h2 className="flex items-center gap-2 text-[17px] font-bold">
+        <Icon size={20} className="shrink-0" aria-hidden="true" />
+        {news ?? 'Messages with the citizen'}
+      </h2>
       {messages.length > 0 && (
         <ol aria-live="polite" className="max-h-80 space-y-2 overflow-y-auto">
           {messages.map((message) => (
@@ -249,7 +268,7 @@ function Conversation(facing: Facing) {
       ) : (
         <Answers {...facing} onWrite={write(true)} />
       )}
-    </>
+    </section>
   )
 }
 
@@ -265,18 +284,5 @@ export function CitizenTalk({ incident, onCorrect }: Pick<Facing, 'incident' | '
       </p>
     )
   }
-  const Icon = news ? MessageSquareWarning : MessageSquareText
-  const look = news ? 'border-2 border-warn bg-warn/10' : 'border border-line bg-raised'
-  return (
-    <section
-      aria-label="Messages with the citizen"
-      className={`w-full space-y-3 rounded-xl px-4 py-3 ${look}`}
-    >
-      <h2 className="flex items-center gap-2 text-[17px] font-bold">
-        <Icon size={20} className="shrink-0" aria-hidden="true" />
-        {news ?? 'Messages with the citizen'}
-      </h2>
-      <Conversation incident={incident} talk={talk} news={news} onCorrect={onCorrect} />
-    </section>
-  )
+  return <Conversation incident={incident} talk={talk} news={news} onCorrect={onCorrect} />
 }
