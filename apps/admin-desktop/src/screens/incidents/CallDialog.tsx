@@ -14,6 +14,7 @@ import { Button, Dialog, DialogButtons, Field, Select, TextArea, TickRow } from 
 import { toMobile } from '../people/person'
 import { countOf, HOW_MANY_MISSING, InDanger, isCount, type PeopleThere } from './InDanger'
 import { PickPlace } from './PickPlace'
+import { ReportedBefore } from './ReportedBefore'
 
 const CHOOSE = { value: '', label: 'Choose…' }
 
@@ -281,6 +282,8 @@ function useCallForm(scope: Scope) {
       keep(next)
     },
     isWritten: !isSame(call, empty),
+    /** More than the number, which the other incident has as well. */
+    isMoreWritten: !isSame({ ...call, mobile: '' }, empty),
     /** From before the page was thrown away. */
     isOld: draft !== null,
     forget: () => {
@@ -311,7 +314,7 @@ export function CallDialog({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate()
   const [busy, run] = useAction()
   const notices = useNotices()
-  const { call, set, isWritten, isOld, forget } = useCallForm(scope)
+  const { call, set, isWritten, isMoreWritten, isOld, forget } = useCallForm(scope)
   const [isLeaving, setLeaving] = useState(false)
   useAskBeforeLeaving(isWritten)
   const isSaved = useRef(false)
@@ -322,6 +325,16 @@ export function CallDialog({ onClose }: { onClose: () => void }) {
   const leave = () => {
     if (isWritten) setLeaving(true)
     else onClose()
+  }
+
+  /** They called before. What was written here besides the number is not lost without a word. */
+  const openOther = (id: string) => {
+    if (!isMoreWritten) {
+      isSaved.current = true
+      forget()
+      onClose()
+    }
+    void navigate(`/incidents/${id}`)
   }
 
   const save = async () => {
@@ -370,6 +383,7 @@ export function CallDialog({ onClose }: { onClose: () => void }) {
             set({ mobile: e.target.value })
           }}
         />
+        <ReportedBefore mobile={call.mobile} onOpen={openOther} />
         <Where call={call} set={set} />
         <What call={call} set={set} />
       </div>

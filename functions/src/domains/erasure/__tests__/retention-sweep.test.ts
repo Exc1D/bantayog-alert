@@ -129,6 +129,7 @@ describe('retentionSweepCore', () => {
         const privSnap = await db.collection('report_private').doc('r-old').get()
         expect(privSnap.data().citizenName).toBeNull()
         expect(privSnap.data().contactPhone).toBeNull()
+        expect(privSnap.data().phoneBefore).toBeNull()
         expect(privSnap.data().exactLocation).toBeNull()
 
         const reportSnap = await db.collection('reports').doc('r-old').get()

@@ -14,12 +14,14 @@ import {
 } from 'lucide-react'
 import { useLive } from '../data/LiveData'
 import { useLook, useNames } from '../data/useLook'
+import { useReportsOf } from '../data/useReportsOf'
 import { useNow } from '../data/useNow'
 import { useFocusTrap } from '../hooks/useFocusTrap'
 import { matches } from '../lib/find'
 import {
   agencyCode,
   byDanger,
+  DONE_STATUSES,
   hasCamera,
   type HelpRequest,
   type Team,
@@ -27,13 +29,22 @@ import {
 } from '../lib/incidents'
 import { TOWNS, townName } from '../lib/scope'
 import { GROUPS } from '../lib/troubles'
-import { DANGER, ago, phoneNumber, placeLine, typeName } from '../lib/words'
+import { DANGER, ago, doneStatus, phoneNumber, placeLine, typeName } from '../lib/words'
 import { TypeIcon } from '../ui/ui'
 import { NAV, useOffice } from './office'
+import { toMobile } from './people/person'
 
 interface Found {
   key: string
-  kind: 'Go to' | 'Incidents' | 'Responders' | 'Agencies' | 'Towns' | 'Cameras' | 'Photos'
+  kind:
+    | 'Go to'
+    | 'This number'
+    | 'Incidents'
+    | 'Responders'
+    | 'Agencies'
+    | 'Towns'
+    | 'Cameras'
+    | 'Photos'
   title: string
   detail: string
   /** Everything it can be found by. */
@@ -100,6 +111,41 @@ function useEyes(): Found[] {
       },
     ]
   }, [teams, responders, names, navigate, now])
+}
+
+/** Long enough that it is no house number or year. */
+const PART_OF_NUMBER = /^\s*\+?(?:\d[\s()-]*){5,}$/
+
+/** "I have reported already." A whole number finds what it reported, also what is finished. */
+function useCaller(typed: string): { calls: Found[]; says: string | null } {
+  const navigate = useNavigate()
+  const now = useNow(60_000)
+  const { scope } = useLive()
+  const phone = toMobile(typed)
+  const { isAsked, reports, failing, where } = useReportsOf(phone)
+  if (!isAsked) {
+    const isPart = scope.level !== 'agency' && phone === null && PART_OF_NUMBER.test(typed)
+    return { calls: [], says: isPart ? 'Write all 11 digits of the number.' : null }
+  }
+  if (!reports) {
+    const says = failing
+      ? 'We could not check this number. Trying again…'
+      : 'Looking who reported with this number…'
+    return { calls: [], says }
+  }
+  const calls = reports.map((incident): Found => {
+    const isDone = DONE_STATUSES.includes(incident.status)
+    return {
+      ...{ key: incident.id, kind: 'This number', words: '' },
+      title: `${typeName(incident.type)}, ${placeLine(incident)}`,
+      detail: `${isDone ? doneStatus(incident.status) : 'Open'} · reported ${ago(incident.reportedAt, now)}`,
+      icon: { type: incident.type, severity: incident.severity },
+      open: () => void navigate(`/incidents/${incident.id}`),
+    }
+  })
+  if (calls.length > 0) return { calls, says: null }
+  const elsewhere = where && ' It can be in another town: ask the province.'
+  return { calls, says: `Nobody${where} reported with this number.${elsewhere}` }
 }
 
 interface Case {
@@ -311,11 +357,11 @@ export default function SearchBox({
   const box = useFocusTrap(onClose)
   const id = useId()
   // Before anything is typed, the pages are the most useful thing to offer.
-  const found = (
-    typed.trim()
-      ? everything.filter(({ words }) => matches(words, typed.trim()))
-      : everything.filter(({ kind }) => kind === 'Go to')
-  ).slice(0, SHOWN)
+  const { calls, says } = useCaller(typed)
+  const others = typed.trim()
+    ? everything.filter(({ words }) => matches(words, typed.trim()))
+    : everything.filter(({ kind }) => kind === 'Go to')
+  const found = [...calls, ...others].slice(0, SHOWN)
 
   const choose = (item: Found | undefined) => {
     if (!item) return
@@ -357,7 +403,7 @@ export default function SearchBox({
             aria-controls={`${id}-list`}
             aria-activedescendant={found[at] ? `${id}-${String(at)}` : undefined}
             aria-label="Find an incident, a person, a town or a page"
-            placeholder="Fire in Daet, a name, a page…"
+            placeholder="Fire in Daet, a name, a phone number…"
             value={typed}
             onChange={(e) => {
               setTyped(e.target.value)
@@ -370,7 +416,8 @@ export default function SearchBox({
         <ul id={`${id}-list`} role="listbox" aria-label="Found" className="overflow-y-auto p-2">
           {found.length === 0 && (
             <li className="px-3 py-6 text-center text-soft">
-              Nothing found. Finished incidents are under Incidents, “Show finished incidents”.
+              {says ??
+                'Nothing found. Finished incidents are under Incidents, “Show finished incidents”.'}
             </li>
           )}
           {found.map((item, i) => (

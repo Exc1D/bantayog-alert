@@ -217,6 +217,10 @@ export const correctIncident = (
   facts: Omit<Parameters<typeof callables.correctIncident>[0], 'reportId' | 'idempotencyKey'>,
 ) => once((key) => callables.correctIncident({ reportId, ...facts, ...key }))
 
+/** Null takes a wrong number out. */
+export const setCallerNumber = (reportId: string, phone: string | null) =>
+  once((key) => callables.setCallerNumber({ reportId, phone, ...key }))
+
 export type TeamStep = Parameters<typeof callables.updateTeam>[0]['to']
 
 /** What a team said on the radio: how it ended, what they need, or why they cannot. */

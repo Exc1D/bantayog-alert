@@ -21,6 +21,8 @@ export function writeReportEvent(
       | 'landmark_set'
       | 'place_put_back'
       | 'facts_corrected'
+      | 'number_set'
+      | 'number_taken_out'
       | 'near_asked'
       | 'near_answered'
       | 'citizen_called'
