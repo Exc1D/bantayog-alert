@@ -52,12 +52,16 @@ export function warningDetails(data: Record<string, unknown>): WarningDetails {
   }
 }
 
-const DAY = { weekday: 'short', month: 'short', day: 'numeric' } as const
 const HOUR = { hour: 'numeric', minute: '2-digit' } as const
-const format = (at: number, parts: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat('en-PH', { ...parts, timeZone: 'Asia/Manila' }).format(at)
 
 function whenLine({ startsAt, endsAt }: WarningDetails, isEnglish: boolean): string | undefined {
+  // "Lun" is not how anybody writes Lunes.
+  const DAY = { weekday: isEnglish ? 'short' : 'long', month: 'short', day: 'numeric' } as const
+  const format = (at: number, parts: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat(isEnglish ? 'en-PH' : 'fil-PH', {
+      ...parts,
+      timeZone: 'Asia/Manila',
+    }).format(at)
   const full = (at: number) => format(at, { ...DAY, ...HOUR })
   const [from, until] = isEnglish ? ['From', 'until'] : ['Mula', 'hanggang']
   if (startsAt === undefined) {
@@ -71,10 +75,11 @@ function whenLine({ startsAt, endsAt }: WarningDetails, isEnglish: boolean): str
 
 /** More than these do not fit in a title. Then it says how many, and a line names them. */
 const MOST_NAMED = 3
+const small = (words: string) => words.charAt(0).toLowerCase() + words.slice(1)
 
 /**
- * "Flood warning: only Lag-on, Bagasbas". In the title, because a small line under
- * "Leave now" is read after people have left.
+ * "Flood warning: only Lag-on, Bagasbas". In the title, and before any order, because a
+ * small line under "Leave now" is read after people have left.
  */
 export function warningHeadline(
   name: string,
@@ -85,7 +90,15 @@ export function warningHeadline(
   const names = barangays.join(', ')
   const number = `${String(barangays.length)} barangay`
   const isMany = barangays.length > MOST_NAMED
-  if (language === 'en') return `${name}: only ${isMany ? `${number}s` : names}`
+  const [what, order] = name.split('. ')
+  if (language === 'en') {
+    const only = isMany ? `${number}s` : names
+    return order ? `${what ?? ''}. Only ${only}: ${small(order)}` : `${name}: only ${only}`
+  }
+  // "Umalis na: sa Gaboc" also reads as "go to Gaboc".
+  if (order) {
+    return `${what ?? ''}. Para lang sa ${isMany ? number : `mga taga-${names}`}: ${small(order)}`
+  }
   return `${name}: ${isMany ? number : `sa ${names}`} lang`
 }
 
@@ -99,9 +112,8 @@ export function warningLines(
 ): { where?: string; when?: string; who?: string } {
   const isEnglish = language === 'en'
   const { barangays, road, sectors } = details
-  const only =
-    barangays.length > MOST_NAMED &&
-    `${isEnglish ? 'Only in' : 'Sa'} ${barangays.join(', ')}${isEnglish ? '' : ' lang'}`
+  // The title says "only" already.
+  const only = barangays.length > MOST_NAMED && barangays.join(', ')
   const where = [road, only].filter(Boolean).join('. ')
   const when = whenLine(details, isEnglish)
   const names = sectors.flatMap((id) => SECTORS[id]?.[language] ?? [])

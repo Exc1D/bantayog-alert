@@ -7,7 +7,7 @@ import { usePageTitle } from '../../hooks/usePageTitle.js'
 import { useIsOffline } from '../../hooks/useIsOffline.js'
 import { useLanguage } from '../../hooks/useLanguage.js'
 import { useHaptics } from '../../lib/haptics.js'
-import { sentWhen } from '../../lib/sent-when.js'
+import { changedWhen, sentWhen } from '../../lib/sent-when.js'
 import { getSeverityPresentation } from '../../utils/status-registry.js'
 import type { MessageKey } from '../../utils/translations.js'
 import { MUNICIPALITY_LABELS } from '../SubmitReportForm/location-constants.js'
@@ -22,6 +22,7 @@ import { GO_BAG_ITEMS, GO_BAG_SECTION_ID, type GoBag } from './go-bag.js'
 import type { TownStatus, WayOut } from './town-status.js'
 import { AlertFactLines } from '../AlertFactLines.js'
 import { AlertTitle } from '../AlertTitle.js'
+import { IfYouAreNot, IfYouAreThere } from '../OnlyThere.js'
 import { EmergencyCalls } from '../EmergencyCalls.js'
 import { GoThere } from '../TownHelp.js'
 import { isCalmStatus, moodFor, statusMessage } from './town-message.js'
@@ -77,11 +78,13 @@ export function Eyebrow({ status, now }: { status: TownStatus; now: number }) {
   }
   if (status.kind !== 'alert') return null
   const severity = getSeverityPresentation(status.alert.severity)
+  const changed = changedWhen(status.alert, t, now)
   return (
     <p className="m-0 flex items-start gap-1.5 text-sm font-bold leading-snug text-danger-600 short:text-[0.8125rem]">
       <severity.icon size={17} className="mt-px shrink-0 short:hidden" />
       <span>
-        {t('home.now.officialAlert')}, {sentWhen(status.alert, t, now)}
+        {t('home.now.officialAlert')}
+        {changed ? `. ${changed}` : `, ${sentWhen(status.alert, t, now)}`}
         {isOffline ? `. ${t('home.now.mayHaveChanged')}` : ''}
       </span>
     </p>
@@ -147,6 +150,9 @@ function WayOutActions({ out }: { out: WayOut }) {
   const townId = useHomeTown()
   return (
     <>
+      <p className="m-0 mt-3 text-base font-bold leading-snug text-surface-900 empty:hidden">
+        <IfYouAreThere alert={out.alert} />
+      </p>
       {out.to === 'open_place' ? (
         <GoThere townId={townId} />
       ) : (
@@ -154,6 +160,7 @@ function WayOutActions({ out }: { out: WayOut }) {
           {t('help.askHighGround')}
         </p>
       )}
+      <IfYouAreNot alert={out.alert} />
       <EmergencyCalls />
       <Link
         to="/alerts"
@@ -239,7 +246,7 @@ function StatusBubble({
       ) : (
         <StatusAction status={status} place={place} hasBag={hasBag} />
       )}
-      {status.kind === 'alert' ? <OtherAlerts alerts={status.others} place={place} /> : null}
+      {status.kind === 'alert' ? <OtherAlerts alerts={status.others} /> : null}
       {'alertElsewhere' in status && status.alertElsewhere ? (
         <div className="mt-3 overflow-hidden rounded-2xl">
           <AlertElsewhere alert={status.alertElsewhere} />

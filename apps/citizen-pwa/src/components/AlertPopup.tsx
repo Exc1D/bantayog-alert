@@ -6,6 +6,7 @@ import { useHomeTown } from '../hooks/useHomeTown.js'
 import { useLanguage } from '../hooks/useLanguage.js'
 import { AlertFactLines } from './AlertFactLines.js'
 import { AlertTitle } from './AlertTitle.js'
+import { ChangedLine } from './ChangedLine.js'
 import { townsOf } from './HomeTab/town-status.js'
 import { SignalNote } from './SignalGuide.js'
 
@@ -23,6 +24,10 @@ export function AlertPopup({
   const townId = useHomeTown()
   const ref = useRef<HTMLDivElement>(null)
   useFocusTrap(ref, true)
+  useEffect(() => {
+    // With large letters the focused button pulls the warning itself out of sight.
+    if (ref.current) ref.current.scrollTop = 0
+  }, [])
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose()
@@ -43,7 +48,10 @@ export function AlertPopup({
         lang={language}
         className="absolute left-1/2 top-1/2 max-h-[85dvh] w-[min(92vw,24rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-[26px] bg-white p-5 text-center text-surface-900"
       >
-        <Bantay mood="alarm" className="mx-auto block h-32 w-auto" />
+        <Bantay mood="alarm" className="mx-auto block h-32 w-auto large:hidden" />
+        <p className="m-0 mt-2 empty:hidden">
+          <ChangedLine alert={alert} />
+        </p>
         <h2
           id="foreground-alert-title"
           className="m-0 mt-2 text-balance font-display text-[1.6875rem] font-extrabold leading-tight"

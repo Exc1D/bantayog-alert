@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { AlertDoc } from '@bantayog/shared-types'
 import type { PublicIncident } from '../MapTab/types.js'
-import { earlierAlert, getTownStatus, type TownStatusInput } from './town-status.js'
+import {
+  interruptingAlert,
+  earlierAlert,
+  getTownStatus,
+  type TownStatusInput,
+} from './town-status.js'
 
 const NOW = 1_800_000_000_000
 const HOUR = 3_600_000
@@ -114,5 +119,27 @@ describe('earlierAlert', () => {
     expect(earlierAlert([old], 'daet', NOW)).toBe(old)
     expect(earlierAlert([alert()], 'daet', NOW)).toBeNull()
     expect(earlierAlert([alert({ publishedAt: NOW - 8 * 24 * HOUR })], 'daet', NOW)).toBeNull()
+  })
+})
+
+describe('interruptingAlert', () => {
+  const daet = { municipalityIds: ['daet'] }
+  const order = alert({ id: 'go', kind: 'evacuation_order', severity: 'critical', ...daet })
+  const ask = (alerts: AlertDoc[], read: string[] = []) =>
+    interruptingAlert({ alerts, now: NOW, townId: 'daet' }, ({ id }) => !read.includes(id))?.id
+
+  it('shows an order to leave before anything newer, then the next emergency', () => {
+    const newer = { publishedAt: order.publishedAt + 60_000, ...daet }
+    const flood = alert({ id: 'flood', kind: 'flood', severity: 'high', ...newer })
+    const noClasses = alert({ id: 'classes', severity: 'info', ...newer })
+    const all = [noClasses, flood, order]
+    expect(ask(all)).toBe('go')
+    expect(ask(all, ['go'])).toBe('flood')
+    expect(ask(all, ['go', 'flood'])).toBeUndefined()
+  })
+
+  it('leaves another town, and what is over, to the bell', () => {
+    expect(ask([{ ...order, municipalityIds: ['basud'] }])).toBeUndefined()
+    expect(ask([{ ...order, overNote: '' }])).toBeUndefined()
   })
 })
