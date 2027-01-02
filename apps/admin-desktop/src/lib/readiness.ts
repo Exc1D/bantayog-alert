@@ -35,11 +35,14 @@ export function gapsOf(
     offices,
     responders,
     townsSeen,
+    phones,
   }: {
     offices: OfficeAccount[]
     responders: Responder[]
     /** When somebody of each town last had this app open. Undefined while it is not known. */
     townsSeen: Record<string, number> | undefined
+    /** How many phones ring for a warning there. Undefined while it is not known. */
+    phones?: number | undefined
   },
 ): Gap[] {
   const accounts = offices.filter(
@@ -55,6 +58,10 @@ export function gapsOf(
     {
       text: town.shelters.length > 0 ? undefined : 'No evacuation center',
       to: '/public?show=shelters',
+    },
+    {
+      text: phones === 0 ? 'No phone from that town rings for a warning yet' : undefined,
+      to: '/public',
     },
   ]
   return gaps.flatMap(({ text, to }) => (text ? [{ text, to }] : []))

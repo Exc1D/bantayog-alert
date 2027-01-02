@@ -10,6 +10,7 @@ const messaging = vi.hoisted(() => ({
 vi.mock('firebase-admin/messaging', () => ({ getMessaging: () => messaging }))
 vi.mock('../../../admin-init.js', () => ({ adminDb: {} }))
 
+import { phonesReadyCore } from '../phones-ready.js'
 import { phonesOf } from '../phones.js'
 import { keepTryingFor, ring } from '../ring.js'
 import { subscribeToAlertsCore } from '../subscribe-to-alerts.js'
@@ -91,6 +92,19 @@ describe('a phone that rings', () => {
     expect(await ring(db, { townIds: [], words, data })).toEqual({ rang: true, phones: 3 })
     messaging.send.mockRejectedValueOnce(new Error('offline'))
     expect(await ring(db, { townIds: ['daet'], words, data })).toMatchObject({ rang: false })
+  })
+
+  it('is counted for the office before a storm, each office for its own towns', async () => {
+    await on('ana', 'a')
+    await on('ben', 'b', true, { language: 'en' })
+    await on('cat', 'c', true, { townId: undefined })
+    const ask = (claims: object) => phonesReadyCore(db, { actor: { uid: 'x', claims } })
+    expect(await ask({ role: 'municipal_admin', municipalityId: 'daet' })).toEqual({
+      ...{ towns: { daet: 2 }, anywhere: 1 },
+    })
+    const all = await ask({ role: 'provincial_superadmin' })
+    expect(Object.keys(all.towns)).toHaveLength(12)
+    expect(all.towns).toMatchObject({ daet: 2, labo: 0 })
   })
 
   it('still rings for what a guest sent before they signed in', async () => {

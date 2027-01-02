@@ -22,6 +22,7 @@ import { useOffice } from './office'
 import { ChangeWarning } from './public/ChangeWarning'
 import { Item, ShowHide } from './public/Item'
 import { Numbers } from './public/Numbers'
+import { PhonesInTown } from './public/PhonesThatRing'
 import { Posts } from './public/Posts'
 import { useSendAndRing } from './public/useSendAndRing'
 import { Roads } from './public/Roads'
@@ -164,6 +165,7 @@ function Warnings({ items, ready }: { items: Warning[]; ready: boolean }) {
       >
         <Megaphone size={18} aria-hidden="true" /> Warn the public
       </Button>
+      <PhonesInTown />
       {ready && sorted.length === 0 && <Nothing title="No warnings sent." />}
       <ul className="space-y-3">
         {sorted.map((warning) => (

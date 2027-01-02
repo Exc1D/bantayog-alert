@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { Check, ClipboardList } from 'lucide-react'
 import { useLive } from '../data/LiveData'
 import { useOffices } from '../data/useOffices'
+import { usePhonesReady } from '../data/usePhonesThatRing'
 import { useTownInfo } from '../data/useTownInfo'
 import type { OfficeAccount } from '../lib/offices'
 import { gapsOf } from '../lib/readiness'
@@ -32,27 +33,41 @@ export function Readiness() {
 function AllTowns() {
   const { stale } = useLive()
   const offices = useOffices()
+  const { value: phones, failing } = usePhonesReady()
   const isLost = stale || offices.failed
   if (isLost || !offices.ready) {
     return <Getting>{isLost ? 'We cannot see this right now.' : 'Looking at every town…'}</Getting>
   }
   return (
     <ul className="mt-3 divide-y divide-line">
+      {failing && (
+        <li className="py-2 font-semibold text-warn">
+          We do not know right now in which towns phones can ring.
+        </li>
+      )}
       {TOWNS.map(({ id }) => (
-        <TownGaps key={id} townId={id} offices={offices.items} />
+        <TownGaps key={id} townId={id} offices={offices.items} phones={phones?.towns[id]} />
       ))}
     </ul>
   )
 }
 
-function TownGaps({ townId, offices }: { townId: string; offices: OfficeAccount[] }) {
+function TownGaps({
+  townId,
+  offices,
+  phones,
+}: {
+  townId: string
+  offices: OfficeAccount[]
+  phones: number | undefined
+}) {
   const { responders, townsSeen } = useLive()
   const info = useTownInfo(townId)
   return (
     <li className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-2">
       <h3 className="basis-44 font-bold">{townName(townId)}</h3>
       {info ? (
-        <Gaps gaps={gapsOf(townId, info, { offices, responders, townsSeen })} />
+        <Gaps gaps={gapsOf(townId, info, { offices, responders, townsSeen, phones })} />
       ) : (
         <Getting>Looking…</Getting>
       )}

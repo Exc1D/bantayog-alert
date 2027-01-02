@@ -21,6 +21,10 @@ vi.mock('../data/LiveData', () => ({
 vi.mock('../data/useLiveQuery', () => ({
   useLiveQuery: () => ({ items: [], ready: true, failed: false }),
 }))
+vi.mock('../data/usePhonesThatRing', () => ({
+  usePhonesReady: () => ({ value: { towns: { daet: 134, basud: 0 }, anywhere: 2 } }),
+  usePhonesThatRing: () => 136,
+}))
 vi.mock('../data/useClosedRoads', () => ({ useClosedRoads: () => [] }))
 vi.mock('../data/useTownInfo', () => ({
   useTownInfo: () => ({ office: '', hotline: '0917 555 0101', shelters: [], numbers: [] }),
@@ -1184,5 +1188,7 @@ describe('provincial admin', () => {
       '/responders?town=basud',
     )
     expect(gaps.queryByText(/hotline/)).toBeNull()
+    expect(gaps.getByText('No phone from that town rings for a warning yet')).toBeVisible()
+    expect(screen.getAllByText(/No phone from that town rings/)).toHaveLength(1)
   })
 })

@@ -60,6 +60,10 @@ vi.mock('../data/LiveData', () => ({
   within: () => [],
   DISPATCH_FIELDS: {},
 }))
+vi.mock('../data/usePhonesThatRing', () => ({
+  usePhonesReady: () => ({ value: { towns: { daet: 134, basud: 0 }, anywhere: 2 } }),
+  usePhonesThatRing: () => 136,
+}))
 vi.mock('../data/useClosedRoads', () => ({ useClosedRoads: () => [] }))
 vi.mock('../data/useLiveQuery', () => ({
   useLiveQuery: (key: string, _: unknown, to: (id: string, doc: object) => unknown) => ({
