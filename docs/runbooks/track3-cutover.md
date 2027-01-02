@@ -46,8 +46,8 @@ terraform apply -var-file=envs/prod/terraform.tfvars   # explicit user approval 
 
 ```
 terraform output
-gcloud alpha monitoring policies test \
-  --notification-channels=<backend_channel_id>
+gcloud logging write bantayog-alert-test '{"event":"SYNTHETIC_ALERT_TEST"}' \
+  --payload-type=json --project=bantayog-alert
 ```
 
 Confirm on-call email receives the test notification.
