@@ -1,6 +1,6 @@
 import type { Firestore } from 'firebase-admin/firestore'
 import { z } from 'zod'
-import { BantayogError, BantayogErrorCode, logDimension } from '@bantayog/shared-validators'
+import { BantayogError, BantayogErrorCode, logDimension, SKILLS } from '@bantayog/shared-validators'
 import { ADMIN_ROLES, managesResponder } from '../dispatches/dispatch-scope.js'
 import { adminCallable, onceForAdmin, type AdminDeps } from '../shared/admin-callable.js'
 import { refuseOtherTowns } from './manage-account.js'
@@ -13,7 +13,7 @@ const schema = z
     ...personFields,
     municipalityId: z.string().min(1).max(128).optional(),
     agencyId: z.string().min(1).max(128),
-    specializations: z.array(z.string().min(1)).optional(),
+    specializations: z.array(z.enum(SKILLS)).optional(),
     idempotencyKey: z.uuid(),
   })
   .strict()

@@ -14,7 +14,7 @@ import { useMe } from '../data/useMe'
 import { usePastJobs } from '../hooks/usePastJobs'
 import { ring } from '../lib/alarm'
 import { t } from '../lib/language'
-import { placeName, stageName, typeName } from '../lib/words'
+import { placeName, skillName, stageName, typeName } from '../lib/words'
 import { Garage } from '../station/Garage'
 import { Frame } from './Frame'
 import styles from './Page.module.css'
@@ -30,7 +30,9 @@ export function MePage({ uid }: { uid: string }) {
       <h1>{me?.name ?? t('Me')}</h1>
       {me && (
         <p className={styles.text}>
-          {[me.agency.toUpperCase(), me.station, ...me.skills].filter(Boolean).join(' · ')}
+          {[me.agency.toUpperCase(), me.station, ...me.skills.map(skillName)]
+            .filter(Boolean)
+            .join(' · ')}
         </p>
       )}
       <TestSound />

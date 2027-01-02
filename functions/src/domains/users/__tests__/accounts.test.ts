@@ -187,6 +187,18 @@ describe('changing somebody', () => {
     expect(signedOut).toEqual([])
   })
 
+  test('says what they can do, and nothing else changes', async () => {
+    const { uid } = await addAna()
+    await change(uid, { specializations: ['medical', 'water'] })
+    expect(await read(`responders/${uid}`)).toMatchObject({
+      ...{ specializations: ['medical', 'water'], email: 'ana@example.com' },
+    })
+    expect(await read(`users/${uid}`)).not.toHaveProperty('specializations')
+    await change(uid, { specializations: [] })
+    expect(await read(`responders/${uid}`)).toMatchObject({ specializations: [] })
+    expect(signedOut).toEqual([])
+  })
+
   test('a new email has to be proven again, and ends the old sign-in', async () => {
     const { uid } = await addAna()
     await change(uid, { email: 'Ana.New@example.com' })

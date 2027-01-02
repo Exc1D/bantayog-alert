@@ -16,6 +16,7 @@ import {
 import { isFresh } from '../lib/asks'
 import { TOWNS, townName, type Scope } from '../lib/scope'
 import { matches } from '../lib/find'
+import { SKILL } from '../lib/skills'
 import { teamNow, teamSentence } from '../lib/words'
 import { Button, Field, Page, Select, Tag } from '../ui/ui'
 import { Nothing } from './Nothing'
@@ -102,7 +103,9 @@ function Who({ responder, place }: { responder: Responder; place: Place }) {
     <div className="min-w-0 flex-1 basis-56">
       <p className="font-bold">{responder.name}</p>
       <p className="text-[14px] text-soft">
-        {[code, town, ...responder.skills].filter(Boolean).join(' · ')}
+        {[code, town, ...responder.skills.map((skill) => SKILL[skill].short)]
+          .filter(Boolean)
+          .join(' · ')}
       </p>
       {responder.isNew && (place === 'off' || place === 'ready') && (
         <p className="mt-0.5 text-[14px] text-warn">
@@ -170,7 +173,7 @@ function AddResponder({ onClose }: { onClose: () => void }) {
     <AddDialog
       title="Add a responder"
       button="Add responder"
-      start={{ agencyId, townId }}
+      start={{ agencyId, townId, skills: [] }}
       ask={asks(scope)}
       missing={isLost ? 'Your account has no town. Ask the province to add them.' : undefined}
       add={({ agencyId: agency = '', municipalityId = '', ...person }) =>
@@ -256,7 +259,7 @@ export default function RespondersScreen() {
     .filter((responder) => !town || responder.townId === town)
     .filter((responder) =>
       matches(
-        `${responder.name} ${agencyCode(agencies.get(responder.agencyId), responder.agencyId)} ${townName(responder.townId)}`,
+        `${responder.name} ${agencyCode(agencies.get(responder.agencyId), responder.agencyId)} ${townName(responder.townId)} ${responder.skills.map((skill) => SKILL[skill].short).join(' ')}`,
         find.trim(),
       ),
     )
@@ -267,7 +270,7 @@ export default function RespondersScreen() {
       <Answers out={out} />
       <div className="mb-5 grid gap-3 sm:grid-cols-2">
         <Field
-          label="Find by name or agency"
+          label="Find by name, agency or skill"
           type="search"
           value={find}
           onChange={(e) => {

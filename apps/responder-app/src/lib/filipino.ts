@@ -519,6 +519,10 @@ export const FILIPINO = {
   'Good that you said so. They can ask someone else now.':
     'Mabuti at sinabi mo. Makakahanap na sila ng iba.',
   'Take a breath': 'Huminga muna',
+  Medic: 'Medic',
+  'Water rescue': 'Pagsagip sa tubig',
+  'Cutting and ropes': 'Pagputol at lubid',
+  'Clears roads': 'Paglilinis ng kalsada',
   'After a hard job': 'Pagkatapos ng mabigat na trabaho',
   'The phone says who is coming. Watch the top of the page.':
     'Sasabihin ng phone kung sino ang parating. Tingnan sa itaas ng pahina.',

@@ -13,6 +13,7 @@ import {
   type Place,
 } from '../../lib/incidents'
 import { townName, type Scope } from '../../lib/scope'
+import { SKILL } from '../../lib/skills'
 import { distance, teamStatus } from '../../lib/words'
 import { Button, Tag, Tick } from '../../ui/ui'
 import { usePaused } from '../../ui/usePaused'
@@ -117,6 +118,7 @@ function ChoiceRow({
   const missing = located ? 'distance not known' : 'Getting the distance…'
   const where = [
     code,
+    ...responder.skills.map((skill) => SKILL[skill].short),
     km === undefined && !local && `from ${townName(responder.townId)}`,
     km === undefined ? !allFar && missing : `${distance(km)} away`,
   ]

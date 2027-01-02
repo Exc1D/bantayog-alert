@@ -21,7 +21,8 @@ export function EditDialog({
   const notices = useNotices()
   const changed = changes(before, form)
   const isSame = Object.keys(changed).length === 0
-  const missing = whatIsMissing(form, ask) ?? (isSame ? 'Nothing is changed yet.' : undefined)
+  const missing =
+    whatIsMissing(form, ask, before) ?? (isSame ? 'Nothing is changed yet.' : undefined)
   const save = async () => {
     const name = form.name.trim()
     if (!(await run(() => updateAccount(uid, changed), `${name} was changed.`))) return

@@ -229,6 +229,21 @@ describe('who should go', () => {
     expect(safeToSuggest(rank([person('home')], { teams: [no] }))).toBeUndefined()
   })
 
+  it('puts whoever knows how before a colleague who is a little nearer', () => {
+    const near = person('near')
+    const swimmer = person('swimmer', { skills: ['water'] })
+    const places = new Map([
+      ['near', here],
+      ['swimmer', { lat: here.lat + 0.03, lng: here.lng }],
+    ])
+    const first = (type: string) =>
+      rank([near, swimmer], { places, incident: incident({ type, place: here }) })[0]?.responder.uid
+    expect(first('flood')).toBe('swimmer')
+    expect(first('fire')).toBe('near')
+    places.set('swimmer', { lat: here.lat + 0.2, lng: here.lng })
+    expect(first('flood')).toBe('near')
+  })
+
   it('puts whoever brings what a team asked for first, and ticks nobody else', () => {
     const rescue = person('rescue', { agencyId: 'mdrrmo-daet', canReceiveAlerts: false })
     const places = new Map([['fire', here]])
@@ -242,6 +257,8 @@ describe('who should go', () => {
     expect(safeToSuggest(three)).toBe('nurse')
     expect(safeToSuggest(rank([person('fire')], { places, need: 'Firefighters' }))).toBe('fire')
     expect(safeToSuggest(rank([rescue], { places, need: 'Rescue boat or tools' }))).toBeUndefined()
+    const boat = { ...rescue, skills: ['water' as const] }
+    expect(safeToSuggest(rank([boat], { places, need: 'Rescue boat or tools' }))).toBe('rescue')
     expect(safeToSuggest(rank([person('fire')], { places, need: 'A crane' }))).toBeUndefined()
     expect(safeToSuggest(rank([person('fire')], { places, need: 'More people' }))).toBe('fire')
   })

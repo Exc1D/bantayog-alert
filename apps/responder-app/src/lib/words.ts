@@ -6,6 +6,7 @@ import {
   VULNERABLE_GROUP_LABELS,
   type DispatchLifeSafety,
   type Pin,
+  type Skill,
   type TeamNews,
 } from '@bantayog/shared-validators'
 import type { Words } from './filipino'
@@ -91,6 +92,14 @@ const STAGE_NAMES: Record<Stage, Words> = {
   too_late: 'The time to answer ran out',
 }
 export const stageName = (stage: Stage) => t(STAGE_NAMES[stage])
+
+const SKILL_NAMES = {
+  medical: 'Medic',
+  water: 'Water rescue',
+  tools: 'Cutting and ropes',
+  roads: 'Clears roads',
+} as const
+export const skillName = (skill: Skill) => t(SKILL_NAMES[skill])
 
 /** The ready questions are in both languages. What an office wrote itself stays as it is. */
 export function askText(words: string): string {

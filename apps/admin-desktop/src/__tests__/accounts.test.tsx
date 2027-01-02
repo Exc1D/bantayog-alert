@@ -131,6 +131,23 @@ describe('the people of an office', () => {
     expect(sent('resetUserTotp')).toMatchObject({ uid: 'ana' })
   })
 
+  it('says what somebody can do, also for an old account without an email', async () => {
+    data.live = live(AGENCY, { responders: [person('ana', { skills: ['medical'] })] })
+    const { user } = open('/responders')
+    expect(await screen.findByText(/Medic/)).toBeVisible()
+    await user.click(await button(/Account of Responder ana/))
+    await user.click(await button('Change details'))
+    expect(screen.getByRole('checkbox', { name: /^Medic/ })).toBeChecked()
+    await user.click(screen.getByRole('checkbox', { name: /^Water rescue/ }))
+    await user.click(await button('Save'))
+    await waitFor(() => {
+      expect(sent('updateAccount')).toEqual({
+        ...{ uid: 'ana', specializations: ['medical', 'water'] },
+        idempotencyKey: expect.any(String) as string,
+      })
+    })
+  })
+
   it('asks for an email when an old account has none', async () => {
     data.live = live(TOWN, { responders: [person('ana')] })
     const { user } = open('/responders')

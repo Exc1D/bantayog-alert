@@ -1,4 +1,4 @@
-import { MsisdnInvalidError, normalizeMsisdn } from '@bantayog/shared-validators'
+import { MsisdnInvalidError, normalizeMsisdn, type Skill } from '@bantayog/shared-validators'
 
 /** What an office fills in about somebody, as typed. */
 export interface PersonForm {
@@ -7,6 +7,8 @@ export interface PersonForm {
   mobile: string
   agencyId: string
   townId: string
+  /** Only for a responder. */
+  skills?: Skill[]
 }
 
 export type Needs = Record<'agency' | 'town', boolean>
@@ -22,10 +24,20 @@ export function toMobile(typed: string): string | null {
 
 const isEmail = (typed: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(typed.trim())
 
-export function whatIsMissing(form: PersonForm, needs: Needs): string | undefined {
+/** `before`: what was never filled in does not stand in the way of another change. */
+export function whatIsMissing(
+  form: PersonForm,
+  needs: Needs,
+  before?: PersonForm,
+): string | undefined {
+  const isLeftEmpty = (field: 'email' | 'mobile') =>
+    before?.[field] === '' && form[field].trim() === ''
   if (form.name.trim() === '') return 'Write their full name.'
-  if (!isEmail(form.email)) return 'Write their email. They sign in with it.'
-  if (toMobile(form.mobile) === null) return 'Write an 11-digit mobile number, like 0917 123 4567.'
+  if (!isLeftEmpty('email') && !isEmail(form.email)) {
+    return 'Write their email. They sign in with it.'
+  }
+  if (!isLeftEmpty('mobile') && toMobile(form.mobile) === null)
+    return 'Write an 11-digit mobile number, like 0917 123 4567.'
   if (needs.agency && form.agencyId === '') return 'Choose their agency.'
   return needs.town && form.townId === '' ? 'Choose the town they work in.' : undefined
 }
@@ -37,15 +49,16 @@ export const details = (form: PersonForm) => ({
   phone: toMobile(form.mobile) ?? '',
   ...(form.agencyId && { agencyId: form.agencyId }),
   ...(form.townId && { municipalityId: form.townId }),
+  ...(form.skills && { specializations: form.skills }),
 })
 
 type Details = Partial<ReturnType<typeof details>>
 
 /** Only what is different now, so nobody is signed out for nothing. */
 export function changes(before: PersonForm, after: PersonForm): Details {
-  const was: Record<string, string> = details(before)
+  const was: Record<string, unknown> = details(before)
   return Object.fromEntries(
-    Object.entries(details(after)).filter(([key, value]) => was[key] !== value),
+    Object.entries(details(after)).filter(([key, value]) => String(was[key]) !== String(value)),
   )
 }
 

@@ -1,7 +1,7 @@
 import type { UpdateRequest, UserRecord } from 'firebase-admin/auth'
 import type { Firestore } from 'firebase-admin/firestore'
 import { z } from 'zod'
-import { BantayogError, BantayogErrorCode } from '@bantayog/shared-validators'
+import { BantayogError, BantayogErrorCode, SKILLS } from '@bantayog/shared-validators'
 import { adminAuth } from '../../admin-init.js'
 import { ADMIN_ROLES, managesResponder, type AdminClaims } from '../dispatches/dispatch-scope.js'
 import { adminCallable, onceForAdmin, type AdminDeps } from '../shared/admin-callable.js'
@@ -24,6 +24,8 @@ const schema = z
     phone: personFields.phone.optional(),
     agencyId: z.string().min(1).max(128).optional(),
     municipalityId: z.string().min(1).max(128).optional(),
+    /** Only a responder has any. */
+    specializations: z.array(z.enum(SKILLS)).optional(),
     idempotencyKey: z.uuid(),
   })
   .strict()
@@ -69,7 +71,11 @@ interface Change {
   at: number
 }
 
-function saveAccount(db: Firestore, { uid, actor }: Deps, change: Change): Promise<void> {
+function saveAccount(
+  db: Firestore,
+  { uid, actor, specializations }: Deps,
+  change: Change,
+): Promise<void> {
   const { account, post, at } = change
   const fields = { ...change.fields, ...post }
   // eslint-disable-next-line @typescript-eslint/require-await
@@ -78,7 +84,8 @@ function saveAccount(db: Firestore, { uid, actor }: Deps, change: Change): Promi
     tx.set(db.collection('users').doc(uid), user, { merge: true })
     // Not `updatedAt`: the office takes that for the last time this person was heard from.
     if (account.role === 'responder') {
-      tx.update(db.collection('responders').doc(uid), { ...fields, changedAt: at })
+      const more = given({ specializations })
+      tx.update(db.collection('responders').doc(uid), { ...fields, ...more, changedAt: at })
     }
     if (hasAny(post)) {
       tx.update(db.collection('active_accounts').doc(uid), { ...scopeOf(post), updatedAt: at })
