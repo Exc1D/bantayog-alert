@@ -130,7 +130,7 @@ describe('writing down a call', () => {
     await user.type(dialog.getByLabelText('What did they say?'), 'Water is at the roof')
     expect(dialog.getByText(/Say where/)).toBeVisible()
     await user.type(dialog.getByLabelText('What is near them?'), 'Shell station')
-    await user.type(dialog.getByLabelText('Their mobile number'), '0917 123 4567')
+    await user.type(dialog.getByLabelText('Their number'), '0917 123 4567')
     await user.click(dialog.getByRole('button', { name: 'Save and open it' }))
 
     await waitFor(() => {
@@ -743,7 +743,7 @@ describe('somebody who calls about what they reported', () => {
       ),
     ).toBeVisible()
     await user.type(screen.getByRole('combobox'), '{Backspace}')
-    expect(await screen.findByText('Write all 11 digits of the number.')).toBeVisible()
+    expect(await screen.findByText('Write the whole number.')).toBeVisible()
   })
 
   it('is not looked for by an agency, which may not know whose number it is', async () => {
@@ -761,7 +761,7 @@ describe('somebody who calls about what they reported', () => {
     data.reportsOf = { [NUMBER]: { r9: report() } }
     const { user, router } = open('/incidents')
     await user.click(await button('Write down a call'))
-    await user.type(screen.getByLabelText('Their mobile number'), '09171234567')
+    await user.type(screen.getByLabelText('Their number'), '09171234567')
     expect(await screen.findByText(/This number has reported before/)).toBeVisible()
     await user.click(await button('Open it'))
     await waitFor(() => {
@@ -776,7 +776,7 @@ describe('somebody who calls about what they reported', () => {
     const { user, router } = open('/incidents')
     await user.click(await button('Write down a call'))
     await user.type(screen.getByLabelText('What did they say?'), 'The roof is gone')
-    await user.type(screen.getByLabelText('Their mobile number'), '09171234567')
+    await user.type(screen.getByLabelText('Their number'), '09171234567')
     await user.click(await button('Open it'))
     expect(await screen.findByText('Throw this call away?')).toBeVisible()
     expect(router.state.location.pathname).toBe('/incidents')
@@ -788,7 +788,7 @@ describe('somebody who calls about what they reported', () => {
     data.isOffline = true
     const { user } = open('/incidents')
     await user.click(await button('Write down a call'))
-    await user.type(screen.getByLabelText('Their mobile number'), '09171234567')
+    await user.type(screen.getByLabelText('Their number'), '09171234567')
     expect(await screen.findByText(/We could not check if this number/)).toBeVisible()
   })
 
@@ -797,7 +797,7 @@ describe('somebody who calls about what they reported', () => {
     data.reportsOf = { [NUMBER]: { r1: report(), r2: report(), r3: report(), r4: report() } }
     const { user } = open('/incidents')
     await user.click(await button('Write down a call'))
-    await user.type(screen.getByLabelText('Their mobile number'), '09171234567')
+    await user.type(screen.getByLabelText('Their number'), '09171234567')
     expect(await screen.findAllByRole('button', { name: 'Open it' })).toHaveLength(3)
     await user.click(await button('And 1 more. Show all'))
     expect(screen.getAllByRole('button', { name: 'Open it' })).toHaveLength(4)
@@ -815,13 +815,24 @@ describe('somebody who calls about what they reported', () => {
     })
   })
 
+  it('can be the landline of a house, said without the area code', async () => {
+    data.live = live(TOWN, { incidents: [incident()] })
+    const { user } = open('/incidents/i1')
+    await user.click(await button('Wrong number?'))
+    await user.type(screen.getByLabelText('Their number'), '721-1216')
+    await user.click(await button('Save'))
+    await waitFor(() => {
+      expect(sent('setCallerNumber')).toEqual([expect.objectContaining({ phone: '+63547211216' })])
+    })
+  })
+
   it('gets the right number when one digit was wrong', async () => {
     data.live = live(TOWN, { incidents: [incident()] })
     const { user } = open('/incidents/i1')
     await user.click(await button('Wrong number?'))
-    await user.type(screen.getByLabelText('Their mobile number'), '0917 123 4567')
+    await user.type(screen.getByLabelText('Their number'), '0917 123 4567')
     expect(screen.getByText('That is the number we have.')).toBeVisible()
-    await user.type(screen.getByLabelText('Their mobile number'), '{Backspace}8')
+    await user.type(screen.getByLabelText('Their number'), '{Backspace}8')
     await user.click(await button('Save'))
     await waitFor(() => {
       expect(sent('setCallerNumber')).toEqual([

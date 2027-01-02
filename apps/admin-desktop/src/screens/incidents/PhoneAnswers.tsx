@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Phone } from 'lucide-react'
+import { phoneText } from '@bantayog/shared-validators'
 import { theySaid } from '../../data/actions'
 import { useTalk } from '../../data/useTalk'
 import { useJoined } from '../../data/useIncident'
@@ -7,7 +8,7 @@ import { useNow } from '../../data/useNow'
 import { useReporterContact } from '../../hooks/useReporterContact'
 import { isSilent, type AskedPerson } from '../../lib/asked-all'
 import type { Incident } from '../../lib/incidents'
-import { ago, peopleAtRisk, phoneNumber } from '../../lib/words'
+import { ago, peopleAtRisk } from '../../lib/words'
 import type { SaidByPhone } from '../../services/callables'
 import { useAction } from '../../ui/Notices'
 import { Button, Dialog, DialogButtons, Getting } from '../../ui/ui'
@@ -44,7 +45,7 @@ function TheirNumber({ reportId, hasApp }: { reportId: string; hasApp: boolean }
       href={`tel:${phone}`}
       className="tnum inline-flex min-h-11 items-center gap-2 rounded-lg border border-line bg-raised px-4 font-semibold hover:bg-[#263043]"
     >
-      <Phone size={18} aria-hidden="true" /> Call {phoneNumber(phone)}
+      <Phone size={18} aria-hidden="true" /> Call {phoneText(phone)}
     </a>
   )
 }

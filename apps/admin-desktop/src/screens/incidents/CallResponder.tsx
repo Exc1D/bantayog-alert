@@ -1,11 +1,11 @@
 import { doc, getDoc } from 'firebase/firestore'
 import { Phone } from 'lucide-react'
+import { phoneText } from '@bantayog/shared-validators'
 import { db } from '../../app/firebase'
 import { useLive } from '../../data/LiveData'
 import { useRead, type Read } from '../../data/useRead'
 import type { Team } from '../../lib/incidents'
 import type { Trouble } from '../../lib/troubles'
-import { phoneNumber } from '../../lib/words'
 import { Getting } from '../../ui/ui'
 
 type Person = NonNullable<Team['person']>
@@ -46,7 +46,7 @@ export function CallResponder({
       <Phone size={big ? 20 : 16} className="shrink-0" aria-hidden="true" />
       <span>
         <span className={named ? '' : 'sr-only'}>Call {responder.name}</span>{' '}
-        <span className="whitespace-nowrap">{phoneNumber(phone)}</span>
+        <span className="whitespace-nowrap">{phoneText(phone)}</span>
       </span>
     </a>
   )

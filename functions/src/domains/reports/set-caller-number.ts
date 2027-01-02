@@ -1,6 +1,6 @@
 import type { Firestore } from 'firebase-admin/firestore'
 import { z } from 'zod'
-import { BantayogError, BantayogErrorCode, msisdnPhSchema } from '@bantayog/shared-validators'
+import { BantayogError, BantayogErrorCode, phoneToCallSchema } from '@bantayog/shared-validators'
 import { isActiveTeamStatus } from '../dispatches/dispatch-scope.js'
 import { adminCallable, onceForAdmin, type AdminDeps } from '../shared/admin-callable.js'
 import { writeReportEvent } from './report-event.js'
@@ -10,7 +10,7 @@ const schema = z
   .object({
     reportId: z.string().min(1).max(128),
     /** Null takes a wrong number out, so that nobody calls a stranger again. */
-    phone: msisdnPhSchema.nullable(),
+    phone: phoneToCallSchema.nullable(),
     idempotencyKey: z.uuid(),
   })
   .strict()

@@ -1,24 +1,24 @@
 import { useState } from 'react'
+import { toPhone } from '@bantayog/shared-validators'
 import { useReportsOf } from '../../data/useReportsOf'
 import { useNow } from '../../data/useNow'
 import { DONE_STATUSES } from '../../lib/incidents'
 import { ago, doneStatus, placeLine, typeName } from '../../lib/words'
 import { Button, TypeIcon } from '../../ui/ui'
-import { toMobile } from '../people/person'
 
 const SHOWN = 3
 
 /** One incident for one trouble: whoever calls twice must not become two roofs to go to. */
 export function ReportedBefore({
-  mobile,
+  phone,
   onOpen,
 }: {
-  mobile: string
+  phone: string
   onOpen: (incidentId: string) => void
 }) {
   const now = useNow(60_000)
   const [isLong, setIsLong] = useState(false)
-  const { isAsked, reports, hasMore, failing, where } = useReportsOf(toMobile(mobile))
+  const { isAsked, reports, hasMore, failing, where } = useReportsOf(toPhone(phone))
   if (!isAsked) return null
   if (!reports) {
     return failing ? (

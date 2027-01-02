@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { Phone } from 'lucide-react'
+import { phoneText } from '@bantayog/shared-validators'
 import { useReporterContact } from '../../hooks/useReporterContact'
 import { setCallerNumber } from '../../data/actions'
-import { phoneNumber } from '../../lib/words'
 import { useAction } from '../../ui/Notices'
 import { Button, Getting } from '../../ui/ui'
 import { NumberDialog } from './NumberDialog'
@@ -28,7 +28,7 @@ export function Reporter({
           href={`tel:${phone}`}
           className={`tnum inline-flex min-h-11 items-center gap-2 rounded-lg px-4 font-semibold ${isNext ? 'bg-act text-white' : 'border border-line bg-raised hover:bg-[#263043]'}`}
         >
-          <Phone size={18} aria-hidden="true" /> Call the citizen: {phoneNumber(phone)}
+          <Phone size={18} aria-hidden="true" /> Call the citizen: {phoneText(phone)}
         </a>
       ) : before.length > 0 ? (
         <div className="tnum flex flex-wrap items-center gap-x-3 gap-y-2 text-soft">
@@ -41,7 +41,7 @@ export function Reporter({
                 void run(() => setCallerNumber(incidentId, number), 'The number is back.')
               }}
             >
-              Put {phoneNumber(number)} back
+              Put {phoneText(number)} back
               {before.length > 1 && i === 0 && ', just taken out'}
             </Button>
           ))}

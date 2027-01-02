@@ -10,7 +10,6 @@ import {
   headline,
   helpTitle,
   peopleAtRisk,
-  phoneNumber,
   placeLine,
   whereLine,
   doneStatus,
@@ -37,11 +36,6 @@ describe('words on screen', () => {
     )
     expect(peopleAtRisk({ trapped: false, injured: true })).toBe('People hurt')
     expect(peopleAtRisk({ trapped: false, injured: false })).toBeNull()
-  })
-
-  it('writes phone numbers the way people read them out', () => {
-    expect(phoneNumber('+639171234567')).toBe('0917 123 4567')
-    expect(phoneNumber('(054) 721-1216')).toBe('(054) 721-1216')
   })
 
   it('writes times and distances', () => {
