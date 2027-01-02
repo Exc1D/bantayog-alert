@@ -35,7 +35,7 @@ const EN = {
   'settings.signOut': 'Sign out',
   'settings.deleteSession': 'Delete my data',
   'settings.deleteSessionConfirm':
-    'This deletes your number, your photos and what you posted. If you sent a report, the office looks at it first. Waiting for help? Then do not do this now. Continue?',
+    'This deletes your number, your photos and what you posted. If you sent a report or posted something, the office looks at it first. Waiting for help? Then do not do this now. Continue?',
   'settings.deleteSessionDone': 'Your data is deleted.',
   'settings.deleteSessionRegistered': 'Cannot delete registered accounts here.',
   'settings.deleteSessionFailed': 'Your data was not deleted. Please try again.',
@@ -915,7 +915,7 @@ const FIL: Record<MessageKey, string> = {
   'settings.signOut': 'Mag-sign out',
   'settings.deleteSession': 'Burahin ang data ko',
   'settings.deleteSessionConfirm':
-    'Buburahin nito ang iyong number, mga larawan at mga post. Kung nagpadala ka ng ulat, titingnan muna ito ng opisina. Naghihintay ka ba ng tulong? Huwag muna itong gawin. Ituloy?',
+    'Buburahin nito ang iyong number, mga larawan at mga post. Kung nagpadala ka ng ulat o nag-post, titingnan muna ito ng opisina. Naghihintay ka ba ng tulong? Huwag muna itong gawin. Ituloy?',
   'settings.deleteSessionDone': 'Nabura na ang iyong data.',
   'settings.deleteSessionRegistered': 'Hindi maaaring burahin dito ang rehistradong account.',
   'settings.deleteSessionFailed': 'Hindi nabura ang iyong data. Pakisubukang muli.',

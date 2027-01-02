@@ -34,6 +34,7 @@ it('deletes somebody who never sent anything at once', async () => {
 it.each([
   ['a report', 'report_private/r1', { reporterUid: 'guest', contactPhone: '+639171234567' }],
   ['a report that just came in', 'report_inbox/i1', { reporterUid: 'guest' }],
+  ['words that an office stopped', 'moderation_incidents/m1', { uid: 'guest', lastWords: 'x' }],
   ['a post', 'situation_updates/p1', { authorUid: 'guest', body: 'My street' }],
 ])('asks the office to delete somebody who left %s', async (_, path, doc) => {
   await db.doc(path).set(doc)
@@ -44,6 +45,13 @@ it.each([
   expect(await requests()).toEqual([
     expect.objectContaining({ citizenUid: 'guest', status: 'pending_review' }),
   ])
+})
+
+it('gives the same answer when it is asked again after a lost answer', async () => {
+  await db.doc('report_private/r1').set({ reporterUid: 'guest' })
+  await deleteOwnAnonymousAccountCore(db, signIn(), 'guest')
+  expect(await deleteOwnAnonymousAccountCore(db, signIn(), 'guest')).toEqual({ deleted: false })
+  expect(await requests()).toHaveLength(1)
 })
 
 it('leaves an account with a name to the other way', async () => {

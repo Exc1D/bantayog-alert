@@ -5,7 +5,12 @@ import { forgetAllReports } from './localForageReports.js'
 
 /** The phone must not know more about them than the office does. An unsent report stays. */
 async function forgetAndSignOut(): Promise<void> {
-  await forgetAllReports()
+  try {
+    await forgetAllReports()
+  } catch (err: unknown) {
+    // The server has already said yes. Staying signed in would only hide that.
+    console.error('[erasure] could not clear the reports on this phone', err)
+  }
   forgetDraft()
   await signOut(auth())
 }

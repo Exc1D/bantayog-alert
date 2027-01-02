@@ -15,6 +15,8 @@ async function hasLeftSomething(db: Firestore, uid: string): Promise<boolean> {
     db.collection('report_private').where('reporterUid', '==', uid).limit(1).get(),
     db.collection('report_inbox').where('reporterUid', '==', uid).limit(1).get(),
     db.collection('situation_updates').where('authorUid', '==', uid).limit(1).get(),
+    // A stop of their posting keeps their last words.
+    db.collection('moderation_incidents').where('uid', '==', uid).limit(1).get(),
   ])
   return found.some(({ empty }) => !empty)
 }
@@ -47,7 +49,12 @@ export async function deleteOwnAnonymousAccountCore(
   }
 
   if (await hasLeftSomething(db, uid)) {
-    await requestDataErasureCore(db, auth, { uid })
+    try {
+      await requestDataErasureCore(db, auth, { uid })
+    } catch (err: unknown) {
+      // Asked again because the first answer got lost: the office has it already.
+      if (!(err instanceof HttpsError && err.code === 'already-exists')) throw err
+    }
     return { deleted: false }
   }
 

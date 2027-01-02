@@ -113,5 +113,8 @@ export async function deleteReport(publicRef: string): Promise<void> {
 }
 
 export async function forgetAllReports(): Promise<void> {
-  for (const { publicRef } of await loadReports()) await deleteReport(publicRef)
+  for (const { publicRef } of await loadReports()) forgetStory(publicRef)
+  // Also what could not be read: it has their place and their code.
+  await enqueueWrite(() => localforage.removeItem(KEY))
+  window.dispatchEvent(new Event('bantayog:report-saved'))
 }
