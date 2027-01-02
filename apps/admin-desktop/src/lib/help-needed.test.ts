@@ -56,6 +56,9 @@ it('believes a call, also where people were hurt, because somebody could ask abo
   const over = incident({ a: { ...said('no'), byPhone: true } })
   expect(helpNeeded({ ...over, lifeSafety })).toBe('over')
   expect(helpNeeded({ ...over, partial: true })).toBe('unclear')
+  // Only the neighbor was called, and not the one with the bleeding brother.
+  const one = incident({ a: { ...said('no'), byPhone: true }, b: said('no') })
+  expect(helpNeeded({ ...one, lifeSafety })).toBe('unclear')
   expect(line({ a: { ...said('no'), byPhone: true } }, lifeSafety)).toBe(
     'They say no help is needed, 5 min ago',
   )
@@ -69,5 +72,19 @@ it('says that nobody picked up, unless somebody was not called yet or has answer
     /Nobody picked up, 1 min ago\. But people were trapped, so call them again$/,
   )
   expect(line({ a: tried, b: said('called') })).not.toContain('picked up')
-  expect(line({ a: { ...tried, is: 'no' } })).not.toContain('picked up')
+  // They tapped "no" in the app, and now nobody answers the phone.
+  expect(line({ a: { ...tried, is: 'no' } })).toBe(
+    'They say no help is needed, 5 min ago. Nobody picked up, 1 min ago',
+  )
+})
+
+it('says who was not asked, and shows nothing while nobody was', () => {
+  const quiet = { question: '', is: 'not_asked', at: NOW }
+  expect(helpNeeded(incident({ a: quiet }))).toBeUndefined()
+  expect(helpNeeded(incident({ a: { ...quiet, noPickUpAt: NOW - MIN } }))).toBe('unclear')
+  expect(line({ a: { ...quiet, noPickUpAt: NOW - MIN } })).toBe('Nobody picked up, 1 min ago')
+  expect(line({ a: { ...said('no'), byPhone: true }, b: quiet })).toBe(
+    '1 of 2 says no help is needed, 1 was not asked yet, 5 min ago',
+  )
+  expect(helpNeeded(incident({ a: { ...said('no'), byPhone: true }, b: quiet }))).toBe('unclear')
 })

@@ -96,6 +96,7 @@ const LINES: Record<string, Words> = {
   said_no_help: ({ who }) => `${who} called the citizen. They need no help`,
   said_not_known: ({ who }) => `${who} called the citizen. They do not know if help is needed`,
   did_not_pick_up: ({ who }) => `${who} called the citizen. Nobody picked up`,
+  said_by_mistake: ({ who }) => `${who} took back what was written down from a call`,
   citizen_wrote: () => 'The citizen wrote',
   sos: ({ team }) => `${team} pressed SOS`,
   sos_seen: ({ who, team }) => `${who} opened the SOS of ${team}`,

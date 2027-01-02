@@ -586,7 +586,7 @@ describe('everybody who waits', () => {
 
   const said = (is: AskedPerson['is']) => ({
     askedAll: {
-      ...{ yes: 0, no: 0, unknown: 0, wrote: 0, waiting: 0, called: 0, [is]: 1 },
+      ...{ yes: 0, no: 0, unknown: 0, wrote: 0, waiting: 0, called: 0, not_asked: 0, [is]: 1 },
       askedAt: Date.now() - 5 * 60_000,
       ...(is !== 'waiting' && { answeredAt: Date.now() - 5 * 60_000 }),
       ...{ isNoByPhone: false, people: [{ id: 'i1', is, at: Date.now() - 5 * 60_000 }] },
@@ -632,9 +632,30 @@ describe('everybody who waits', () => {
     expect(dialog.getByText('Ask first about the people who were hurt.')).toBeVisible()
     await user.click(dialog.getByRole('button', { name: 'Nobody picked up' }))
     expect(sent('theySaid')).toMatchObject([{ reportId: 'i1', said: 'no_pick_up' }])
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog')).toBeNull()
+    // It stays open, so that a slip can be put right.
+    expect(dialog.getByRole('button', { name: 'Done' })).toBeVisible()
+  })
+
+  it('writes down a call before anybody was written to', async () => {
+    data.live = live(TOWN, { incidents: [incident({ status: 'verified' })] })
+    call.mockResolvedValue({ reportId: 'i1' })
+    const { user } = open('/incidents/i1')
+    await user.click(await button('Write down what they said'))
+    await user.click(await button('They need no help'))
+    expect(sent('theySaid')).toMatchObject([{ reportId: 'i1', said: 'no' }])
+  })
+
+  it('takes back what was written down by mistake', async () => {
+    const { askedAll } = said('no')
+    const people = askedAll.people.map((one) => ({ ...one, byPhone: true as const }))
+    data.live = live(TOWN, {
+      incidents: [incident({ status: 'verified', askedAll: { ...askedAll, people } })],
     })
+    call.mockResolvedValue({ reportId: 'i1' })
+    const { user } = open('/incidents/i1')
+    await user.click(await button('Call and write it down'))
+    await user.click(await button('Undo'))
+    expect(sent('theySaid').at(-1)).toMatchObject({ reportId: 'i1', said: 'undo' })
   })
 
   it('has no quick way to close an incident where people were hurt', async () => {

@@ -53,7 +53,7 @@ interface AccountInput {
 // wrapper by design; see docs/runbooks/pilot-demo.md#backend-only-operations.
 /** A ready question, or words of our own. */
 /** What they told the office in a call, or that nobody picked up. */
-export type SaidByPhone = 'yes' | 'no' | 'unknown' | 'no_pick_up'
+export type SaidByPhone = 'yes' | 'no' | 'unknown' | 'no_pick_up' | 'undo'
 
 /** To everybody who waits: nobody has to answer it. */
 export type SayToAll = { ready: WordsToAll } | { words: string }

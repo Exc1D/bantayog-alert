@@ -7,19 +7,22 @@ import { isCounted, isTapped, saidDanger, type TalkMessage } from '@bantayog/sha
  * under water, and nobody may think that all is well because nobody complained.
  */
 export interface Asked {
-  /** The question. An answer to an older one says nothing about now. */
+  /** The question. An answer to an older one says nothing about now. Empty: only asked in a call. */
   question: string
   /** When they were asked, or when they answered. */
   at: number
   /**
    * `called`: they reported by phone call, so only a call can ask them.
    * `wrote`: they wrote something of their own, and somebody has to read it.
+   * `not_asked`: somebody else at this incident was asked, and they were not.
    */
-  is: 'waiting' | 'called' | 'yes' | 'no' | 'unknown' | 'wrote'
+  is: 'waiting' | 'called' | 'yes' | 'no' | 'unknown' | 'wrote' | 'not_asked'
   /** They told it to the office in a call, so somebody could ask about the hurt as well. */
   byPhone?: true
   /** The office called, and nobody picked up. */
   noPickUpAt?: number
+  /** What we knew before the call, to put a wrong button right. */
+  before?: Omit<Asked, 'before'>
 }
 type AskedAll = Record<string, Asked>
 
@@ -57,29 +60,52 @@ export function answered(
   return say('wrote')
 }
 
-/** What they said when the office called. Nobody picked up: what we knew is still all we know. */
-export const calledAgain = (
+const notAsked = (at: number): Asked => ({ question: '', at, is: 'not_asked' })
+
+/** `undo`: the office pressed the wrong button. */
+export type SaidByPhone = 'yes' | 'no' | 'unknown' | 'no_pick_up' | 'undo'
+
+function afterCall(known: Asked, said: SaidByPhone, at: number): Asked {
+  const { noPickUpAt: _, ...untried } = known
+  const before = known.before ?? untried
+  if (said === 'undo') return before
+  // Nobody was spoken to, so an "all is well" from the phone was a slip, or is too old to
+  // trust. Only "they need help" stays: nobody may be forgotten because they do not pick up.
+  if (said === 'no_pick_up') {
+    return { ...(known.byPhone && known.is !== 'yes' ? before : known), noPickUpAt: at }
+  }
+  const { before: __, ...was } = known
+  return {
+    ...{ question: known.question, at, is: said, byPhone: true },
+    before: known.before ?? was,
+  }
+}
+
+/** What they said when the office called, and everybody there who was never asked. */
+export function calledAgain(
   reportId: string,
-  known: Asked,
-  { said, at }: { said: 'yes' | 'no' | 'unknown' | 'no_pick_up'; at: number },
-): DocumentData => ({
-  [fieldOf(reportId)]: (said === 'no_pick_up'
-    ? { ...known, noPickUpAt: at }
-    : { question: known.question, at, is: said, byPhone: true }) satisfies Asked,
-})
+  askedAll: AskedAll,
+  { said, at, others }: { said: SaidByPhone; at: number; others: string[] },
+): DocumentData {
+  const missing = others.filter((id) => id !== reportId && !askedAll[id])
+  return {
+    ...Object.fromEntries(missing.map((id) => [fieldOf(id), notAsked(at)])),
+    [fieldOf(reportId)]: afterCall(askedAll[reportId] ?? notAsked(at), said, at),
+  }
+}
 
 interface Report {
   id: string
   data: DocumentData
 }
 
-/** One incident. Whoever was not asked did not answer, so nobody speaks for them. */
+/** One incident. Nobody speaks for whoever was not asked. */
 export function askedTogether(reports: Report[]): { askedAll?: AskedAll } {
   const askedAll = Object.assign({}, ...reports.map(({ data }) => askedOn(data))) as AskedAll
   const [first] = Object.values(askedAll)
   if (!first) return {}
   for (const { id, data } of reports) {
-    if (data.reporterRole === 'citizen') askedAll[id] ??= { ...first, is: 'waiting' }
+    if (data.reporterRole === 'citizen') askedAll[id] ??= notAsked(first.at)
   }
   return { askedAll }
 }

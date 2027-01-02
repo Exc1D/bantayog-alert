@@ -30,6 +30,7 @@ export function writeReportEvent(
       | 'said_no_help'
       | 'said_not_known'
       | 'did_not_pick_up'
+      | 'said_by_mistake'
     reportId: string
     actor: string
     at: number

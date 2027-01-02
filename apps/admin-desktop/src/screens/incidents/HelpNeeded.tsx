@@ -5,7 +5,6 @@ import { useNow } from '../../data/useNow'
 import { helpLine, helpNeeded, showingOf, type HelpNeeded } from '../../lib/help-needed'
 import { stageOf, type Incident, type Team } from '../../lib/incidents'
 import { Button } from '../../ui/ui'
-import { PhoneAnswers } from './PhoneAnswers'
 
 /** One line on the card: what the people there answered, or that they did not. */
 export function HelpNeededLine({ incident }: { incident: Incident }) {
@@ -26,14 +25,15 @@ export function HelpNeededLine({ incident }: { incident: Incident }) {
 export function HelpNeededBox({
   incident,
   teams,
+  onCall,
   onClose,
 }: {
   incident: Incident
   teams: Team[]
+  onCall: () => void
   onClose: () => void
 }) {
   const { scope } = useLive()
-  const [isCalling, setIsCalling] = useState(false)
   const says = helpNeeded(incident)
   if (!says) return null
   const stage = stageOf(incident, teams)
@@ -46,11 +46,7 @@ export function HelpNeededBox({
         <HelpNeededLine incident={incident} />
       </div>
       {scope.level !== 'agency' && (
-        <Button
-          onClick={() => {
-            setIsCalling(true)
-          }}
-        >
+        <Button onClick={onCall}>
           <Phone size={18} aria-hidden="true" /> Call and write it down
         </Button>
       )}
@@ -59,16 +55,24 @@ export function HelpNeededBox({
           {stage === 'check' ? 'It was real. Close it' : 'Close it'}
         </Button>
       )}
-      {isCalling && (
-        <PhoneAnswers
-          incident={incident}
-          onClose={() => {
-            setIsCalling(false)
-          }}
-        />
-      )}
     </div>
   )
+}
+
+/** A call comes first. Nobody has to write to everybody before what was said can be kept. */
+export function WriteDownCall({
+  incident,
+  teams,
+  onCall,
+}: {
+  incident: Incident
+  teams: Team[]
+  onCall: () => void
+}) {
+  const stage = stageOf(incident, teams)
+  const isWaiting = stage === 'check' || stage === 'send'
+  if (!isWaiting || incident.isFromTeam || helpNeeded(incident)) return null
+  return <Button onClick={onCall}>Write down what they said</Button>
 }
 
 const WORDS: [HelpNeeded, string][] = [
