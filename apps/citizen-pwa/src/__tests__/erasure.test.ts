@@ -11,7 +11,8 @@ vi.mock('../services/firebase.js', () => ({
 }))
 vi.mock('firebase/auth', () => ({ signOut: mockSignOut }))
 
-import { requestDataErasureAndSignOut } from '../services/erasure.js'
+import { deleteGuestAndSignOut, requestDataErasureAndSignOut } from '../services/erasure.js'
+import { loadReports, saveReport } from '../services/localForageReports.js'
 
 beforeEach(() => {
   mockCallable.mockClear()
@@ -39,5 +40,24 @@ describe('requestDataErasureAndSignOut', () => {
     // so the user is signed out and the UI transitions to goodbye
     await requestDataErasureAndSignOut()
     expect(mockSignOut).toHaveBeenCalled()
+  })
+})
+
+describe('deleteGuestAndSignOut', () => {
+  it('forgets the sent reports on the phone, and says if the office looks first', async () => {
+    await saveReport({
+      ...{ publicRef: 'abcd1234', secret: 's', reportType: 'flood', severity: 'high' },
+      ...{ lat: 14.1, lng: 122.9, submittedAt: 1 },
+    })
+    mockCallable.mockResolvedValueOnce({ data: { deleted: false } })
+    expect(await deleteGuestAndSignOut()).toBe(false)
+    expect(await loadReports()).toEqual([])
+    expect(mockSignOut).toHaveBeenCalled()
+  })
+
+  it('keeps everything when the server did not hear it', async () => {
+    mockCallable.mockRejectedValueOnce(new Error('offline'))
+    await expect(deleteGuestAndSignOut()).rejects.toThrow('offline')
+    expect(mockSignOut).not.toHaveBeenCalled()
   })
 })

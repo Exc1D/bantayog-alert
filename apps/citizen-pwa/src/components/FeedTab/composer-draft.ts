@@ -49,3 +49,11 @@ export function saveDraft(draft: ComposerDraft): void {
     console.warn('Failed to save situation update draft', err)
   }
 }
+
+export function forgetDraft(): void {
+  try {
+    localStorage.removeItem(DRAFT_KEY)
+  } catch (err: unknown) {
+    console.warn('Failed to forget situation update draft', err)
+  }
+}

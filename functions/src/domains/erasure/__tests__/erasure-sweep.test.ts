@@ -291,6 +291,37 @@ describe('erasureSweepCore', () => {
     })
   })
 
+  itif(available)('deletes what they posted, and their profile', async () => {
+    await env!.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore() as any
+      const { getAuth } = await import('firebase-admin/auth')
+      const { getStorage } = await import('firebase-admin/storage')
+      await seedApprovedRequest(db, 'req-posts', 'uid-gone')
+      await db.doc('situation_updates/mine').set({ authorUid: 'uid-gone', body: 'My street' })
+      await db.doc('situation_updates/mine/reports/f1').set({ reporterUid: 'uid-other' })
+      await db.doc('situation_updates/theirs').set({ authorUid: 'uid-other', body: 'Dry here' })
+      const stop = { kind: 'posting_stop', uid: 'uid-gone', lastWords: 'My street' }
+      await db.doc('moderation_incidents/posting_stop:daet:uid-gone').set(stop)
+      await db.doc('moderation_incidents/log').set({ uid: 'uid-gone', action: 'stopped' })
+      await db.doc('users/uid-gone').set({ fcmToken: 'phone' })
+      // A guest's sign-in is cleaned up after a month, and the office can take longer.
+      mockDeleteUser.mockRejectedValue(
+        Object.assign(new Error('no user'), { code: 'auth/user-not-found' }),
+      )
+
+      const result = await erasureSweepCore({ db, auth: getAuth(), storage: getStorage() })
+      expect(result).toMatchObject({ processed: 1, deadLettered: 0 })
+      const isThere = async (path: string) => (await db.doc(path).get()).exists
+      expect(await isThere('situation_updates/mine')).toBe(false)
+      expect(await isThere('situation_updates/mine/reports/f1')).toBe(false)
+      expect(await isThere('moderation_incidents/posting_stop:daet:uid-gone')).toBe(false)
+      expect(await isThere('users/uid-gone')).toBe(false)
+      expect(await isThere('situation_updates/theirs')).toBe(true)
+      // What an office did stays written down. It holds none of their words.
+      expect(await isThere('moderation_incidents/log')).toBe(true)
+    })
+  })
+
   itif(available)("leaves other people's reports alone", async () => {
     await env!.withSecurityRulesDisabled(async (ctx) => {
       const db = ctx.firestore() as any

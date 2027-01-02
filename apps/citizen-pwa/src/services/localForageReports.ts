@@ -111,3 +111,7 @@ export async function deleteReport(publicRef: string): Promise<void> {
   forgetStory(publicRef)
   window.dispatchEvent(new Event('bantayog:report-saved'))
 }
+
+export async function forgetAllReports(): Promise<void> {
+  for (const { publicRef } of await loadReports()) await deleteReport(publicRef)
+}

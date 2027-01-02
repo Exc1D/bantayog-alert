@@ -35,10 +35,10 @@ const EN = {
   'settings.signOut': 'Sign out',
   'settings.deleteSession': 'Delete my data',
   'settings.deleteSessionConfirm':
-    'This will delete your anonymous session data and sign you out. Continue?',
-  'settings.deleteSessionDone': 'Session data deleted.',
+    'This deletes your number, your photos and what you posted. If you sent a report, the office looks at it first. Waiting for help? Then do not do this now. Continue?',
+  'settings.deleteSessionDone': 'Your data is deleted.',
   'settings.deleteSessionRegistered': 'Cannot delete registered accounts here.',
-  'settings.deleteSessionFailed': 'Failed to delete session data. Please try again.',
+  'settings.deleteSessionFailed': 'Your data was not deleted. Please try again.',
   'settings.phone': 'This phone',
   'settings.offlineNote': 'No internet? Reports you write are saved on this phone.',
 
@@ -46,6 +46,7 @@ const EN = {
   'account.deleteTitle': 'Delete your account?',
   'account.deleteIntro': 'This will permanently:',
   'account.deleteRemovesContact': 'Remove your name, contact info, and account',
+  'account.deletePosts': 'Delete what you posted in the feed',
   'account.deleteAnonymizes': 'Anonymize your reports (they remain as public record)',
   'account.deleteSignsOut': 'Sign you out immediately',
   'account.deleteFinal':
@@ -914,10 +915,10 @@ const FIL: Record<MessageKey, string> = {
   'settings.signOut': 'Mag-sign out',
   'settings.deleteSession': 'Burahin ang data ko',
   'settings.deleteSessionConfirm':
-    'Buburahin nito ang data ng iyong anonymous na session at isa-sign out ka. Ituloy?',
-  'settings.deleteSessionDone': 'Nabura na ang data ng session.',
+    'Buburahin nito ang iyong number, mga larawan at mga post. Kung nagpadala ka ng ulat, titingnan muna ito ng opisina. Naghihintay ka ba ng tulong? Huwag muna itong gawin. Ituloy?',
+  'settings.deleteSessionDone': 'Nabura na ang iyong data.',
   'settings.deleteSessionRegistered': 'Hindi maaaring burahin dito ang rehistradong account.',
-  'settings.deleteSessionFailed': 'Hindi nabura ang data ng session. Pakisubukang muli.',
+  'settings.deleteSessionFailed': 'Hindi nabura ang iyong data. Pakisubukang muli.',
   'settings.phone': 'Phone na ito',
   'settings.offlineNote': 'Walang internet? Naka-save sa phone na ito ang mga ulat na isinulat mo.',
 
@@ -925,6 +926,7 @@ const FIL: Record<MessageKey, string> = {
   'account.deleteTitle': 'Burahin ang iyong account?',
   'account.deleteIntro': 'Permanente nitong:',
   'account.deleteRemovesContact': 'Aalisin ang iyong pangalan, contact info, at account',
+  'account.deletePosts': 'Buburahin ang mga post mo sa feed',
   'account.deleteAnonymizes':
     'Aalisin ang pangalan mo sa iyong mga ulat (mananatili ang mga ito bilang pampublikong rekord)',
   'account.deleteSignsOut': 'Agad kang isa-sign out',
