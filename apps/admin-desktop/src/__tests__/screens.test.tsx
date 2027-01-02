@@ -52,6 +52,8 @@ vi.mock('../data/actions', () => {
     separateReport: ok(),
     setPlace: vi.fn(() => Promise.resolve({ eventId: 'e1' })),
     putPlaceBack: ok(),
+    leaveShiftNote: vi.fn(() => Promise.resolve({ notes: [] })),
+    gotShiftNote: vi.fn(() => Promise.resolve({ notes: [] })),
     wasSent: vi.fn(() => Promise.resolve(null)),
     loadHistory: vi.fn(() =>
       Promise.resolve([{ at: Date.now(), what: 'verified', who: 'Ana Reyes' }]),
@@ -118,6 +120,65 @@ it('says that this account may not open the photos, instead of waiting for them'
   open('/incidents/i1')
   expect(await screen.findByText(/cannot open the photos/)).toBeVisible()
   expect(screen.queryByText(/Getting the photos/)).toBeNull()
+})
+
+describe('a note from the last shift', () => {
+  const note = (change: object = {}) => ({
+    ...{ id: 'n1', at: Date.now() - 30 * MIN, byUid: 'ana', by: 'Ana Reyes' },
+    ...{ words: 'The rescue boat is broken until noon.', readBy: [], ...change },
+  })
+
+  it.each([
+    ['town', TOWN, '/incidents'],
+    ['agency', AGENCY, '/incidents'],
+    ['province', PROVINCE, '/towns'],
+  ])('is on the first page of the %s until this person has read it', async (_, scope, path) => {
+    const setNotes = vi.fn()
+    const answer = [note({ readBy: [{ uid: scope.uid, name: 'Me', at: Date.now() }] })]
+    data.actions.gotShiftNote = vi.fn().mockResolvedValue({ notes: answer })
+    data.live = live(scope, { notes: [note()], setNotes })
+    const { user } = open(path)
+    const notes = within(await screen.findByRole('region', { name: 'From the last shift' }))
+    expect(notes.getByText(/Ana Reyes left a note/)).toBeVisible()
+    expect(notes.getByText('The rescue boat is broken until noon.')).toBeVisible()
+    await user.click(notes.getByRole('button', { name: 'Got it' }))
+    expect(data.actions.gotShiftNote).toHaveBeenCalledWith('n1')
+    await waitFor(() => {
+      expect(setNotes).toHaveBeenCalledWith(answer)
+    })
+    cleanup()
+
+    const read = [{ uid: scope.uid, name: 'Me', at: Date.now() }]
+    data.live = live(scope, { notes: [note({ readBy: read })] })
+    open(path)
+    await screen.findByRole('navigation', { name: 'Main' }).catch(() => undefined)
+    expect(screen.queryByRole('region', { name: 'From the last shift' })).toBeNull()
+  })
+
+  it('takes one small box, however many there are', async () => {
+    const second = note({ id: 'n2', words: 'Use the coast guard boat.', at: 5 })
+    data.live = live(TOWN, { notes: [note(), second] })
+    const { user } = open('/incidents')
+    expect(await screen.findByText('The rescue boat is broken until noon.')).toBeVisible()
+    expect(screen.queryByText('Use the coast guard boat.')).toBeNull()
+    await user.click(await button('Read all 2'))
+    expect(await screen.findByText('Use the coast guard boat.')).toBeVisible()
+  })
+
+  it('is written in a moment, and the writer sees who has read it', async () => {
+    const readBy = [{ uid: 'ben', name: 'Ben Cruz', at: Date.now() }]
+    data.live = live(TOWN, { notes: [note({ byUid: TOWN.uid, readBy })] })
+    const { user } = open('/incidents')
+    expect(await screen.findByText(/You left a note/)).toBeVisible()
+    expect(screen.getByText(/Read by Ben Cruz/)).toBeVisible()
+    await user.click(await button('Note for the next shift'))
+    await user.type(screen.getByRole('textbox'), 'Call the school at 6.')
+    await user.click(await button('Leave the note'))
+    expect(data.actions.leaveShiftNote).toHaveBeenCalledWith('Call the school at 6.')
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+  })
 })
 
 describe('when the server is not heard', () => {

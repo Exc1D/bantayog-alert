@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react'
 import { collection, limit, orderBy, query, where, type QueryConstraint } from 'firebase/firestore'
+import type { ShiftNote } from '@bantayog/shared-validators'
 import { db } from '../app/firebase'
 import {
   DONE_STATUSES,
@@ -43,6 +44,9 @@ interface Live {
   townsSeen: Record<string, number> | undefined
   /** The same for each agency. Only those who ask them for help are told. */
   agenciesSeen: Record<string, number> | undefined
+  /** What the last shifts of this office left for the next one, newest first. */
+  notes: ShiftNote[]
+  setNotes: (notes: ShiftNote[]) => void
   ready: boolean
   /** True when something on screen may be out of date. */
   stale: boolean
@@ -254,7 +258,7 @@ export function LiveData({ scope, children }: { scope: Scope; children: ReactNod
   })
   const line = useMemo(() => ({ heardAt, down }), [heardAt, down])
   const stale = down || lists.some((list) => list.failed)
-  const seen = useOfficeSeen(down)
+  const { seen, notes, setNotes } = useOfficeSeen(down)
   useCheckAtDeadline(
     [...teams.items.map(answerBy), ...requests.items.map(expiresAt)],
     heardAt,
@@ -289,6 +293,8 @@ export function LiveData({ scope, children }: { scope: Scope; children: ReactNod
       requests: asked,
       townsSeen: seen?.towns,
       agenciesSeen: scope.level === 'agency' ? undefined : seen?.agencies,
+      notes,
+      setNotes,
       ready,
       stale,
       line,
@@ -305,6 +311,8 @@ export function LiveData({ scope, children }: { scope: Scope; children: ReactNod
       agencies,
       asked,
       seen,
+      notes,
+      setNotes,
       ready,
       stale,
       line,

@@ -194,3 +194,4 @@ export {
   type RollCallKind,
   type RollCallWho,
 } from './roll-call.js'
+export { MAX_SHIFT_NOTE, type ShiftNote } from './shift-note.js'

@@ -1,7 +1,9 @@
 import type { Firestore } from 'firebase-admin/firestore'
 import { z } from 'zod'
+import type { ShiftNote } from '@bantayog/shared-validators'
 import { ADMIN_ROLES } from '../dispatches/dispatch-scope.js'
 import { adminCallable, type AdminDeps } from '../shared/admin-callable.js'
+import { shiftNotesFor } from './shift-notes.js'
 
 const schema = z.object({}).strict()
 
@@ -12,8 +14,24 @@ type Seen = Record<string, number>
  * office leaves the time it was last seen. The province gets every town's, so a quiet town can
  * be told from an empty desk. Towns and the province get every agency's: they ask them for
  * help, and have to know when nobody there will read it.
+ * Everybody gets what the last shift of their own office left for them.
  */
 export async function officeSeenCore(
+  db: Firestore,
+  deps: AdminDeps<unknown>,
+): Promise<{ towns: Seen; agencies: Seen; notes?: ShiftNote[] }> {
+  const [seen, notes] = await Promise.all([
+    seenBy(db, deps),
+    // Who is at their desk matters more. The app keeps the notes it has.
+    shiftNotesFor(db, deps.actor.claims, deps.now.toMillis()).catch((err: unknown) => {
+      console.error('[officeSeen] the notes could not be read', err)
+      return undefined
+    }),
+  ])
+  return { ...seen, ...(notes && { notes }) }
+}
+
+async function seenBy(
   db: Firestore,
   { actor, now }: AdminDeps<unknown>,
 ): Promise<{ towns: Seen; agencies: Seen }> {

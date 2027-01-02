@@ -424,3 +424,10 @@ export const changeTownHelp = (
       ...(seen && { id: seen.id, seenAt: seen.updatedAt }),
     } as TownHelp),
   )
+
+/** Both answer with the notes as they are now. */
+export const leaveShiftNote = (words: string) =>
+  once((key) => callables.shiftNote({ kind: 'leave', words, ...key }))
+
+export const gotShiftNote = (noteId: string) =>
+  once((key) => callables.shiftNote({ kind: 'got_it', noteId, ...key }))

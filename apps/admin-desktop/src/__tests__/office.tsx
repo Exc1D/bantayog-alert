@@ -105,6 +105,8 @@ export function live(
       | 'agenciesSeen'
       | 'agencies'
       | 'ready'
+      | 'notes'
+      | 'setNotes'
       | 'line'
     >
   >,
@@ -116,6 +118,8 @@ export function live(
     scope,
     incidents: [],
     writtenAfter: [],
+    notes: [],
+    setNotes: () => undefined,
     stale: false,
     ready: true,
     line: { heardAt: Date.now(), down: false },

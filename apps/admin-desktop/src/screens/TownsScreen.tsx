@@ -11,6 +11,7 @@ import { PlaceNotSure } from './incidents/PlaceNotSure'
 import { Page } from '../ui/ui'
 import { CallTown } from './CallTown'
 import { Readiness } from './Readiness'
+import { LeaveNote, NotesForMe } from './incidents/ShiftNotes'
 
 type Desk = { here: boolean; text: string } | null
 
@@ -210,12 +211,14 @@ export default function TownsScreen() {
   const deciding = towns.reduce((sum, town) => sum + town.deciding, 0)
   return (
     <Page {...title(towns.filter(isBehind), alone, deciding, stale)}>
+      <NotesForMe />
       <ul className="space-y-3">
         {rows.map((town) => (
           <TownRow key={town.id} town={town} desk={deskOf(town.id)} />
         ))}
       </ul>
       <Readiness />
+      <LeaveNote />
     </Page>
   )
 }

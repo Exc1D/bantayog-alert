@@ -691,7 +691,7 @@ describe('when an office was last seen', () => {
     const forAgency = await officeSeenCore(db, {
       ...{ actor: fire, now: Timestamp.fromMillis(START) },
     })
-    expect(forAgency).toEqual({ towns: {}, agencies: {} })
+    expect(forAgency).toEqual({ towns: {}, agencies: {}, notes: [] })
     const id = fire.claims.agencyId
     for (const actor of [ana, province]) {
       expect((await officeSeenCore(db, { actor, now: key().now })).agencies).toEqual({

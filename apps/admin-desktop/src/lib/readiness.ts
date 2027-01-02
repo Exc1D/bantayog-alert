@@ -31,14 +31,25 @@ function responderGap(here: Responder[]): string | undefined {
 export function gapsOf(
   townId: string,
   town: Known,
-  { offices, responders }: { offices: OfficeAccount[]; responders: Responder[] },
+  {
+    offices,
+    responders,
+    townsSeen,
+  }: {
+    offices: OfficeAccount[]
+    responders: Responder[]
+    /** When somebody of each town last had this app open. Undefined while it is not known. */
+    townsSeen: Record<string, number> | undefined
+  },
 ): Gap[] {
   const accounts = offices.filter(
     (one) => one.active && one.role === 'municipal_admin' && one.townId === townId,
   )
   const people = responders.filter((one) => one.active && one.townId === townId)
+  const isNew = accounts.length > 0 && townsSeen !== undefined && !(townId in townsSeen)
   const gaps = [
     { text: accountGap(accounts.length), to: '/offices' },
+    { text: isNew ? 'Nobody there has opened this app yet' : undefined, to: '/offices' },
     { text: town.hotline ? undefined : 'No hotline for citizens', to: '/public?show=hotline' },
     { text: responderGap(people), to: `/responders?town=${townId}` },
     {
