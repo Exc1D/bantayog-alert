@@ -318,6 +318,7 @@ function ReadDialog({
   const sendAndRing = useSendAndRing()
   const send = () => {
     void sendAndRing(
+      'Warning sent.',
       (action) => run(action, 'Warning sent.'),
       () => callables.declareAlert(buildDeclareAlertPayload(values)),
     ).then((ok) => {

@@ -33,7 +33,7 @@ function detectLanguage(): Language {
   return 'en'
 }
 
-function getLanguage(): Language {
+export function getLanguage(): Language {
   current ??= readSavedLanguage() ?? detectLanguage()
   return current
 }
@@ -64,7 +64,7 @@ window.addEventListener('storage', (event) => {
   for (const notify of listeners) notify()
 })
 
-function subscribe(onChange: () => void): () => void {
+export function subscribeToLanguage(onChange: () => void): () => void {
   listeners.add(onChange)
   return () => {
     listeners.delete(onChange)
@@ -79,6 +79,6 @@ function t(key: MessageKey, vars?: Readonly<Record<string, string | number>>): s
 }
 
 export function useLanguage() {
-  const language = useSyncExternalStore(subscribe, getLanguage, getLanguage)
+  const language = useSyncExternalStore(subscribeToLanguage, getLanguage, getLanguage)
   return { language, setLanguage, t }
 }

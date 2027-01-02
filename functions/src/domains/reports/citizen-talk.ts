@@ -170,16 +170,21 @@ export function noteSilence(db: Firestore, reportId: string, messageId: string):
   })
 }
 
-/** We do not know the language of their phone, so a ready question is in both. */
+// DRAFT: the Filipino words have not yet been reviewed by a native speaker.
+const NEWS = { en: 'News about your report', fil: 'Balita sa report mo' }
+const QUESTION = { en: 'A question about your report', fil: 'May tanong kami sa report mo' }
+
 export async function ring(
   reportId: string,
   { ready, words, kind }: TalkMessage,
 ): Promise<boolean> {
+  const title = kind === 'tell' ? NEWS : QUESTION
   const { warnings } = await sendFcmToCitizen({
     reportId,
-    title:
-      kind === 'tell' ? 'News about your report' : 'A question about your report (May tanong kami)',
-    body: ready ? `${words} ${READY_TALK[ready].fil}` : words,
+    words: {
+      en: { title: title.en, body: words },
+      fil: { title: title.fil, body: ready ? READY_TALK[ready].fil : words },
+    },
     data: { kind: 'talk', reportId, url: `/track/${reportId}` },
   })
   return warnings.length === 0

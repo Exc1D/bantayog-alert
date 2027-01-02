@@ -28,6 +28,8 @@ vi.mock('../services/firebase.js', () => ({
     fake.sent(name, data) as Promise<unknown>,
 }))
 
+import { setHomeTown } from '../hooks/useHomeTown.js'
+import { setLanguage } from '../hooks/useLanguage.js'
 import { keepRinging, turnOffRinging } from '../lib/ringing.js'
 import { RingAtHome } from './HomeTab/RingAtHome.js'
 import { RingOffer } from './RingOffer.js'
@@ -41,6 +43,8 @@ const press = (name: string) => {
 beforeEach(() => {
   localStorage.clear()
   vi.clearAllMocks()
+  setHomeTown(undefined)
+  setLanguage('en')
   fake.uid = 'guest'
   fake.getToken.mockResolvedValue('phone-1')
   fake.deleteToken.mockResolvedValue(true)
@@ -72,7 +76,7 @@ const turnOn = async () => {
 
 it('makes the phone of somebody without an account ring, and then asks no more', async () => {
   const view = await turnOn()
-  expect(fake.sent).toHaveBeenCalledWith('subscribeToAlerts', { token: 'phone-1' })
+  expect(fake.sent).toHaveBeenCalledWith('subscribeToAlerts', { token: 'phone-1', language: 'en' })
   view.unmount()
   const { container } = render(<RingOffer about="warnings" />)
   expect(container).toBeEmptyDOMElement()
@@ -208,7 +212,7 @@ it('tells an iPhone to put the app on the Home Screen, but not right after a rep
 it('keeps ringing when the address of the phone or the person changes', async () => {
   await turnOn()
   fake.sent.mockClear()
-  keepRinging()
+  const stop = keepRinging()
   fake.signedIn?.()
   await waitFor(() => {
     expect(fake.getToken).toHaveBeenCalledTimes(2)
@@ -217,13 +221,50 @@ it('keeps ringing when the address of the phone or the person changes', async ()
   fake.getToken.mockResolvedValue('phone-2')
   fake.signedIn?.()
   await waitFor(() => {
-    expect(fake.sent).toHaveBeenCalledWith('subscribeToAlerts', { token: 'phone-2' })
+    expect(fake.sent).toHaveBeenCalledWith('subscribeToAlerts', {
+      token: 'phone-2',
+      language: 'en',
+    })
   })
   fake.uid = 'ana'
   fake.signedIn?.()
   await waitFor(() => {
     expect(fake.sent).toHaveBeenCalledTimes(2)
   })
+  stop()
+})
+
+it('rings for the town they live in now, in the language they read now', async () => {
+  const stop = keepRinging()
+  setHomeTown('daet')
+  expect(fake.sent).not.toHaveBeenCalled()
+  const view = await turnOn()
+  expect(fake.sent).toHaveBeenLastCalledWith('subscribeToAlerts', {
+    ...{ token: 'phone-1', townId: 'daet', language: 'en' },
+  })
+  view.unmount()
+  // The first one is lost on the way.
+  fake.sent.mockRejectedValueOnce(new Error('offline'))
+  setHomeTown('labo')
+  await waitFor(() => {
+    expect(fake.sent).toHaveBeenCalledTimes(2)
+  })
+  setLanguage('fil')
+  await waitFor(() => {
+    expect(fake.sent).toHaveBeenLastCalledWith('subscribeToAlerts', {
+      ...{ token: 'phone-1', townId: 'labo', language: 'fil' },
+    })
+  })
+  stop()
+})
+
+it('says for which town it rings', () => {
+  const view = render(<RingOffer about="warnings" />)
+  expect(screen.getByText(/warnings in Camarines Norte/)).toBeVisible()
+  view.unmount()
+  setHomeTown('daet')
+  render(<RingOffer about="warnings" />)
+  expect(screen.getByText(/warnings in Daet/)).toBeVisible()
 })
 
 it('stays on when the server could not be told to stop', async () => {

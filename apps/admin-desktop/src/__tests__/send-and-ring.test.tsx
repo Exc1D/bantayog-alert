@@ -5,25 +5,33 @@ import { expect, it } from 'vitest'
 import { useSendAndRing } from '../screens/public/useSendAndRing'
 import { NoticeBar, NoticesProvider, useAction } from '../ui/Notices'
 
-function Sender({ rang }: { rang: boolean }) {
+interface Answer {
+  rang: boolean
+  phones?: number
+}
+
+function Sender({ answer }: { answer: Answer }) {
   const [, run] = useAction()
   const sendAndRing = useSendAndRing()
   const send = () =>
     sendAndRing(
+      'Warning sent.',
       (action) => run(action, 'Warning sent.'),
-      () => Promise.resolve({ rang }),
+      () => Promise.resolve(answer),
     )
   return <button onClick={() => void send()}>Send</button>
 }
 
-it.each([
-  [true, 'Warning sent.'],
-  [false, /^It is in the app, but the phones did not ring/],
-])('says whether the phones rang: %s', async (rang, words) => {
+it.each<[Answer, string | RegExp]>([
+  [{ rang: true }, 'Warning sent.'],
+  [{ rang: true, phones: 312 }, 'Warning sent. 312 phones ring for it.'],
+  [{ rang: true, phones: 0 }, /nobody there lets their phone ring yet. Call the barangays/],
+  [{ rang: false, phones: 312 }, /^It is in the app, but the phones did not ring/],
+])('says whether the phones rang: %j', async (answer, words) => {
   render(
     <MemoryRouter>
       <NoticesProvider>
-        <Sender {...{ rang }} />
+        <Sender answer={answer} />
         <NoticeBar />
       </NoticesProvider>
     </MemoryRouter>,

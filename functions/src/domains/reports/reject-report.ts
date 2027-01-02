@@ -41,6 +41,15 @@ async function writeCitizenFcmTracking(
   })
 }
 
+// DRAFT: the Filipino words have not yet been reviewed by a native speaker.
+const NOT_ACCEPTED = {
+  en: { title: 'Update on your report', body: 'It was not accepted. Open the app to see why.' },
+  fil: {
+    title: 'Balita sa report mo',
+    body: 'Hindi ito natanggap. Buksan ang app para makita kung bakit.',
+  },
+}
+
 const InputSchema = z
   .object({
     reportId: z.string().min(1).max(128),
@@ -147,8 +156,7 @@ export async function rejectReportCore(db: Firestore, deps: RejectReportCoreDeps
 
       const fcm = await sendFcmToCitizen({
         reportId: transition.reportId,
-        title: 'Update on your report',
-        body: 'Your report was not accepted. Open the app for details.',
+        words: NOT_ACCEPTED,
         data: {
           reportId: transition.reportId,
         },

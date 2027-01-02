@@ -40,7 +40,8 @@ describe('ending a warning', () => {
       visibility: 'public',
     })
     expect(warning?.effectiveUntil).toBeLessThanOrEqual(Date.now())
-    expect(send).toHaveBeenCalledTimes(1)
+    // Once in each language.
+    expect(send).toHaveBeenCalledTimes(2)
     expect(send).toHaveBeenCalledWith(
       expect.objectContaining({
         notification: { title: 'It is over. Flood warning: Daet', body: 'You can go home.' },

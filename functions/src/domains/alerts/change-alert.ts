@@ -17,7 +17,8 @@ import { shouldEnforceAppCheck } from '../shared/app-check-config.js'
 import { getAdminCallableCorsOrigins } from '../shared/callable-config.js'
 import { enforceRateLimit } from '../shared/enforce-rate-limit.js'
 import { bantayogErrorToHttps, requireAuth, requireMfaAuth } from '../shared/https-error.js'
-import { isOnlyFor, ring, townsOf, warningBody, warningTitle } from './callables.js'
+import { ring, type Rung } from './ring.js'
+import { isOnlyFor, townsOf, warningBody, warningTitle } from './callables.js'
 
 const schema = z
   .object({
@@ -107,6 +108,9 @@ function writeDown(tx: Transaction, db: Firestore, data: DocumentData, deps: Dep
   })
 }
 
+// DRAFT: the Filipino word has not yet been reviewed by a native speaker.
+const CHANGED = { en: 'Changed.', fil: 'May binago.' }
+
 /**
  * The river rises, or the order lasts longer. Ending the warning and sending a
  * new one would first tell every phone that it is over, while it is not.
@@ -114,7 +118,7 @@ function writeDown(tx: Transaction, db: Firestore, data: DocumentData, deps: Dep
 export async function changeAlertCore(
   db: Firestore,
   deps: Deps,
-): Promise<{ alertId: string; rang?: boolean }> {
+): Promise<{ alertId: string } & Partial<Rung>> {
   const { alertId, message, barangays, startsAt, endsAt, tellAgain, now } = deps
   const at = now.toMillis()
   const ref = db.collection('alerts').doc(alertId)
@@ -146,10 +150,17 @@ export async function changeAlertCore(
       affectedSectors: before.affectedSectors as unknown,
       ...{ effectiveFrom: startsAt, effectiveUntil: endsAt },
     }
-    const title = `Changed. ${warningTitle(hazardType, townsOf(before), data)}`
-    const body = warningBody(data, message)
-    const rang = await ring({ title, body }, { alertId, hazardType }, endsAt)
-    return { alertId, rang }
+    const townIds = townsOf(before)
+    const rung = await ring(db, {
+      townIds,
+      words: (language) => ({
+        title: `${CHANGED[language]} ${warningTitle(hazardType, townIds, data, language)}`,
+        body: warningBody(data, message, language),
+      }),
+      data: { alertId, hazardType },
+      until: endsAt,
+    })
+    return { alertId, ...rung }
   })
 }
 

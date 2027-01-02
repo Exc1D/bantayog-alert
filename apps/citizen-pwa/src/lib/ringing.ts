@@ -6,6 +6,8 @@ import {
   hasFirebaseConfig,
   httpsCallable,
 } from '../services/firebase.js'
+import { getHomeTown, subscribeToHomeTown } from '../hooks/useHomeTown.js'
+import { getLanguage, subscribeToLanguage } from '../hooks/useLanguage.js'
 import { readFromPhone, saveToPhone } from './phone-store.js'
 
 /**
@@ -18,16 +20,18 @@ type Ringing = 'on' | 'ask' | 'off' | 'blocked' | 'homeScreen' | 'never'
 
 const KEY = 'bantayog_ring'
 
-/** What the server knows: the address of this phone, and who it rings for. */
+/** What the server knows: the address of this phone, who it rings for, and for which town. */
 interface Known {
   token: string
   uid: string
+  /** Town and language, as they were sent. */
+  rings?: string
 }
 
 function known(): Known | null {
   const saved = readFromPhone(KEY) as Partial<Known> | null
   return typeof saved?.token === 'string' && typeof saved.uid === 'string'
-    ? { token: saved.token, uid: saved.uid }
+    ? { ...saved, token: saved.token, uid: saved.uid }
     : null
 }
 
@@ -92,9 +96,12 @@ async function tellServer(): Promise<void> {
   const token = await addressOfPhone()
   if (!token) throw new Error('This phone has no address')
   const before = known()
-  if (before?.token === token && before.uid === uid) return
-  await httpsCallable(fns(), 'subscribeToAlerts')({ token })
-  saveToPhone(KEY, { token, uid } satisfies Known)
+  const townId = getHomeTown()
+  const which = { ...(townId && { townId }), language: getLanguage() }
+  const rings = JSON.stringify(which)
+  if (before?.token === token && before.uid === uid && before.rings === rings) return
+  await httpsCallable(fns(), 'subscribeToAlerts')({ token, ...which })
+  saveToPhone(KEY, { token, uid, rings } satisfies Known)
   tellAll()
 }
 
@@ -142,16 +149,33 @@ export function forgetRinging(): void {
   tellAll()
 }
 
+let telling = Promise.resolve()
+
+/** One after the other, so the last choice is the one that the server keeps. */
+function tellAgain(): void {
+  if (ringing() !== 'on') return
+  telling = telling.then(tellServer).catch((err: unknown) => {
+    console.warn('[ringing] could not check if this phone still rings', err)
+  })
+}
+
 /**
- * The address of a phone changes by itself, and somebody else may sign in. Without this it
- * would go silent one day, and nobody would notice. Only for a phone that should ring.
+ * The address of a phone changes by itself, somebody else may sign in, and people move or
+ * read another language. Without this it would go silent one day, or ring for the wrong town.
  */
 export function keepRinging(): () => void {
-  if (!hasFirebaseConfig() || ringing() !== 'on') return () => undefined
-  return auth().onAuthStateChanged(() => {
-    if (ringing() !== 'on') return
-    tellServer().catch((err: unknown) => {
-      console.warn('[ringing] could not check if this phone still rings', err)
+  if (!hasFirebaseConfig()) return () => undefined
+  const stops = [
+    auth().onAuthStateChanged(tellAgain),
+    subscribeToHomeTown(tellAgain),
+    subscribeToLanguage(tellAgain),
+  ]
+  // What was chosen without internet is told now.
+  window.addEventListener('online', tellAgain)
+  return () => {
+    window.removeEventListener('online', tellAgain)
+    stops.forEach((stop) => {
+      stop()
     })
-  })
+  }
 }

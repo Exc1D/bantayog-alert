@@ -340,11 +340,12 @@ export const callables = {
   >('updateTeam'),
   changeAlert: callable<
     WarningChange & { idempotencyKey: IdempotencyKey },
-    { alertId: string; rang?: boolean }
+    { alertId: string; rang?: boolean; phones?: number }
   >('changeAlert'),
-  endAlert: callable<{ alertId: string; message?: string }, { alertId: string; rang?: boolean }>(
-    'endAlert',
-  ),
+  endAlert: callable<
+    { alertId: string; message?: string },
+    { alertId: string; rang?: boolean; phones?: number }
+  >('endAlert'),
   approveErasureRequest: callable<{ erasureRequestId: string; approved: boolean }, null>(
     'approveErasureRequest',
   ),
@@ -376,7 +377,7 @@ export const callables = {
       affectedBarangayIds?: string[]
       roadName?: string
     },
-    { alertId: string; rang?: boolean }
+    { alertId: string; rang?: boolean; phones?: number }
   >('declareAlert'),
   updateMunicipalityContact: callable<
     UpdateMunicipalityContactInput,

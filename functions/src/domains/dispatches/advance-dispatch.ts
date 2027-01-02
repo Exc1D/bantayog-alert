@@ -31,12 +31,20 @@ const IN_ORDER = ['accepted', 'acknowledged', 'en_route', 'on_scene', 'resolved'
 const isAlreadyThere = (from: string, to: string) =>
   IN_ORDER.includes(from) && IN_ORDER.indexOf(from) >= IN_ORDER.indexOf(to)
 
-function buildResolvedCitizenBody(resolutionSummary: string | undefined): string {
-  const trimmed = resolutionSummary?.trim()
-  if (!trimmed) return 'Your report has been marked resolved.'
-
-  const excerpt = trimmed.length > 120 ? `${trimmed.slice(0, 117)}...` : trimmed
-  return `Resolution: ${excerpt}`
+// DRAFT: the Filipino words have not yet been reviewed by a native speaker.
+function resolvedWords(summary = '') {
+  const done = summary.trim()
+  const excerpt = done.length > 120 ? `${done.slice(0, 117)}...` : done
+  return {
+    en: {
+      title: 'Your report was resolved',
+      body: excerpt ? `What was done: ${excerpt}` : 'Open the app to see it.',
+    },
+    fil: {
+      title: 'Naresolba na ang report mo',
+      body: excerpt ? `Ang ginawa: ${excerpt}` : 'Buksan ang app para makita.',
+    },
+  }
 }
 
 async function writeCitizenFcmTracking(
@@ -202,8 +210,7 @@ export const advanceDispatchCore = async (
 
       const fcm = await sendFcmToCitizen({
         reportId: transition.reportId,
-        title: 'Your report was resolved',
-        body: buildResolvedCitizenBody(resolutionSummary),
+        words: resolvedWords(resolutionSummary),
         data: {
           reportId: transition.reportId,
         },

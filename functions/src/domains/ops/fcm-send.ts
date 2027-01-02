@@ -10,6 +10,7 @@ import { FieldValue } from 'firebase-admin/firestore'
 import { logDimension } from '@bantayog/shared-validators'
 import { adminDb } from '../../admin-init.js'
 import { phonesOf, removePhones } from '../alerts/phones.js'
+import type { Language } from '../alerts/topics.js'
 
 const log = logDimension('fcmSend')
 
@@ -166,8 +167,8 @@ export async function sendFcmToResponder(payload: FcmSendPayload): Promise<FcmSe
 
 export interface FcmCitizenSendPayload {
   reportId: string
-  title: string
-  body: string
+  /** Each phone rings in the language that its owner reads the app in. */
+  words: Record<Language, { title: string; body: string }>
   data?: Record<string, string>
 }
 
@@ -177,11 +178,10 @@ const NEWS_FOR_CITIZEN = {
   // eslint-disable-next-line @typescript-eslint/no-deprecated -- we store FCM registration tokens, not FIDs
 } satisfies Partial<MulticastMessage>
 
-async function phonesOfReporter(reportId: string): Promise<{ uid: string; tokens: string[] }> {
+async function phonesOfReporter(reportId: string): ReturnType<typeof phonesOf> {
   const known = await adminDb.collection('report_private').doc(reportId).get()
   const uid: unknown = known.data()?.reporterUid
-  if (typeof uid !== 'string' || uid === '') return { uid: '', tokens: [] }
-  return { uid, tokens: await phonesOf(adminDb, uid) }
+  return typeof uid === 'string' && uid !== '' ? phonesOf(adminDb, uid) : []
 }
 
 /**
@@ -192,22 +192,24 @@ async function phonesOfReporter(reportId: string): Promise<{ uid: string; tokens
  * - Never throws; a push failure must never fail the calling command.
  */
 export async function sendFcmToCitizen(payload: FcmCitizenSendPayload): Promise<FcmSendResult> {
-  const { reportId, title, body, data } = payload
+  const { reportId, words, data } = payload
   try {
-    const { uid, tokens } = await phonesOfReporter(reportId)
+    const phones = await phonesOfReporter(reportId)
+    const languageOf = new Map(phones.map(({ token, language }) => [token, language]))
+    const tokens = [...languageOf.keys()]
     if (tokens.length === 0) return { warnings: ['fcm_no_token'] }
     const { reached, invalidTokens } = await ringAll(tokens, (to) =>
-      // eslint-disable-next-line @typescript-eslint/no-deprecated
-      getMessaging().sendEachForMulticast({
-        ...NEWS_FOR_CITIZEN,
-        // eslint-disable-next-line @typescript-eslint/no-deprecated -- we store FCM registration tokens, not FIDs
-        tokens: to,
-        notification: { title, body },
-        ...(data && { data }),
-      }),
+      getMessaging().sendEach(
+        to.map((token) => ({
+          ...NEWS_FOR_CITIZEN,
+          token,
+          notification: words[languageOf.get(token) ?? 'en'],
+          ...(data && { data }),
+        })),
+      ),
     )
     if (invalidTokens.length > 0) {
-      await removePhones(adminDb, uid, invalidTokens).catch((err: unknown) => {
+      await removePhones(adminDb, invalidTokens).catch((err: unknown) => {
         console.error('FCM citizen cleanup failed:', err)
       })
     }

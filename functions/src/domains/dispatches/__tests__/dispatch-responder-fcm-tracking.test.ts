@@ -125,8 +125,10 @@ describe('dispatchResponder FCM tracking', () => {
     )
     expect(mockSendFcmToCitizen).toHaveBeenCalledWith({
       reportId: 'report-1',
-      title: 'Help is on the way',
-      body: 'A response team from bfp has been assigned to your report.',
+      words: {
+        en: expect.objectContaining({ title: 'Help is on the way' }),
+        fil: expect.objectContaining({ title: 'May tulong na paparating' }),
+      },
       data: expect.objectContaining({ reportId: 'report-1' }),
     })
 

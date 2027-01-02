@@ -1,6 +1,5 @@
 import { HttpsError, onCall } from 'firebase-functions/v2/https'
 import { getFirestore, type DocumentData, type Firestore } from 'firebase-admin/firestore'
-import { getMessaging } from 'firebase-admin/messaging'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import {
@@ -11,6 +10,8 @@ import {
   warningLines,
   warningName,
 } from '@bantayog/shared-validators'
+import { ring, type Rung } from './ring.js'
+import type { Language } from './topics.js'
 import { requireAuth, requireMfaAuth } from '../shared/https-error.js'
 import { requireActiveAccount } from '../shared/active-account.js'
 import { PDRRMO, PROVINCIAL_SUPERADMIN } from '../../constants/roles.js'
@@ -48,59 +49,37 @@ export function warningTitle(
   hazardType: string,
   townIds: string[],
   data: Record<string, unknown>,
+  language: Language,
 ): string {
   const towns = CAMARINES_NORTE_MUNICIPALITIES.filter(({ id }) => townIds.includes(id))
   const isEverywhere = towns.length === CAMARINES_NORTE_MUNICIPALITIES.length
   const town = isEverywhere ? 'Camarines Norte' : towns.map(({ label }) => label).join(', ')
   const details = warningDetails(data)
   const where = [...(details.road ? [details.road] : []), town || townIds.join(', ')].join(', ')
-  const headline = warningHeadline(warningName(hazardType, 'en'), details, 'en')
+  const headline = warningHeadline(warningName(hazardType, language), details, language)
   // "Lag-on, Daet" reads like both.
   return details.barangays.length > 0 ? `${headline} (${where})` : `${headline}: ${where}`
 }
 
 /** The title only counts many barangays. Then the names come before anything else. */
-export function warningBody(data: Record<string, unknown>, message: string): string {
+export function warningBody(
+  data: Record<string, unknown>,
+  message: string,
+  language: Language,
+): string {
   // The title names the road already.
   const details = warningDetails({ ...data, roadName: undefined })
-  const { where, when, who } = warningLines(details, 'en')
+  const { where, when, who } = warningLines(details, language)
   return [where && `${where}.`, message, when && `${when}.`, who && `${who}.`]
     .filter(Boolean)
     .join(' ')
-}
-
-const DAY_S = 24 * 60 * 60
-/**
- * How long a phone without signal still gets it. An old warning that rings after it is over
- * frightens people, and one that is given up too early warns nobody.
- */
-export const keepTryingFor = (until: unknown, now: number): number =>
-  typeof until === 'number' && Number.isFinite(until)
-    ? Math.min(Math.max(Math.round((until - now) / 1000), 60), DAY_S)
-    : DAY_S / 2
-
-/** False: the warning is in the app, but no phone rang. The office has to know that. */
-export async function ring(
-  notification: { title: string; body: string },
-  data: Record<string, string>,
-  until?: unknown,
-): Promise<boolean> {
-  if (process.env.FUNCTIONS_EMULATOR === 'true') return true
-  try {
-    const headers = { Urgency: 'high', TTL: String(keepTryingFor(until, Date.now())) }
-    await getMessaging().send({ topic: 'alerts', notification, data, webpush: { headers } })
-    return true
-  } catch (err: unknown) {
-    console.error('FCM push failed:', err)
-    return false
-  }
 }
 
 export async function declareAlertCore(
   db: Firestore,
   input: unknown,
   actor: { uid: string; claims?: Record<string, unknown> },
-): Promise<{ alertId: string; rang: boolean }> {
+): Promise<{ alertId: string } & Rung> {
   const validated = declareAlertInputSchema.parse(input)
   const affectedMunicipalityIds = [...new Set(validated.affectedMunicipalityIds)]
   if (actor.claims?.role === 'municipal_admin') {
@@ -142,12 +121,16 @@ export async function declareAlertCore(
 
   await db.collection('alerts').doc(alertId).set(alertDoc)
 
-  const about = warningTitle(validated.hazardType, affectedMunicipalityIds, validated)
-  const rang = await ring(
-    { title: about, body: warningBody(validated, validated.message) },
-    { alertId, hazardType: validated.hazardType },
-    validated.effectiveUntil,
-  )
+  const { hazardType, message } = validated
+  const rung = await ring(db, {
+    townIds: affectedMunicipalityIds,
+    words: (language) => ({
+      title: warningTitle(hazardType, affectedMunicipalityIds, validated, language),
+      body: warningBody(validated, message, language),
+    }),
+    data: { alertId, hazardType },
+    until: validated.effectiveUntil,
+  })
 
   void streamAuditEvent({
     eventType: 'alert_declared',
@@ -157,7 +140,7 @@ export async function declareAlertCore(
     occurredAt: now,
   })
 
-  return { alertId, rang }
+  return { alertId, ...rung }
 }
 
 export const declareAlert = onCall(
@@ -202,6 +185,10 @@ export function isOnlyFor(data: DocumentData, townId: unknown): boolean {
   return towns.length > 0 && towns.every((id) => id === townId)
 }
 
+// DRAFT: the Filipino words have not yet been reviewed by a native speaker.
+const IT_IS_OVER = { en: 'It is over.', fil: 'Tapos na.' }
+const HAS_ENDED = { en: 'The warning has ended.', fil: 'Tapos na ang babala.' }
+
 /**
  * The danger has passed. The warning stays readable and says that it ended, and
  * the phones that rang for it ring once more: nobody stays away from home because
@@ -211,7 +198,7 @@ export async function endAlertCore(
   db: Firestore,
   input: unknown,
   actor: { uid: string; claims: Record<string, unknown> },
-): Promise<{ alertId: string; rang?: boolean }> {
+): Promise<{ alertId: string } & Partial<Rung>> {
   const { alertId, message } = endAlertInputSchema.parse(input)
   const now = Date.now()
   const warning = await db.runTransaction(async (tx) => {
@@ -234,15 +221,20 @@ export async function endAlertCore(
   })
   if (!warning) return { alertId }
 
-  const title = warningTitle(String(warning.hazardType), townsOf(warning), warning)
+  const hazardType = String(warning.hazardType)
+  const townIds = townsOf(warning)
   // It was hidden: nobody can still be waiting for its end.
-  let rang = true
-  if (warning.visibility === 'public') {
-    rang = await ring(
-      { title: `It is over. ${title}`, body: message ?? 'The warning has ended.' },
-      { alertId, hazardType: String(warning.hazardType) },
-    )
-  }
+  const rung =
+    warning.visibility === 'public'
+      ? await ring(db, {
+          townIds,
+          words: (language) => ({
+            title: `${IT_IS_OVER[language]} ${warningTitle(hazardType, townIds, warning, language)}`,
+            body: message ?? HAS_ENDED[language],
+          }),
+          data: { alertId, hazardType },
+        })
+      : { rang: true }
   void streamAuditEvent({
     eventType: 'alert_ended',
     actorUid: actor.uid,
@@ -250,7 +242,7 @@ export async function endAlertCore(
     metadata: { hazardType: warning.hazardType },
     occurredAt: now,
   })
-  return { alertId, rang }
+  return { alertId, ...rung }
 }
 
 export const endAlert = onCall(

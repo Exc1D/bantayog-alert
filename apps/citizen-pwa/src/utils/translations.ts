@@ -23,7 +23,7 @@ const EN = {
   'ring.forReport': 'Let this phone ring when the office answers',
   'ring.forWarnings': 'Let this phone ring when there is danger',
   'ring.body':
-    'It rings for warnings in Camarines Norte and for news about your reports, also when this app is closed.',
+    'It rings for warnings in {place} and for news about your reports, also when this app is closed.',
   'ring.willAsk': 'Your phone will ask you. Tap Allow.',
   'ring.tapAllow': 'Tap Allow in the question from your phone.',
   'ring.notAllowed': 'Your phone still needs your yes. Try again, then tap Allow.',
@@ -438,7 +438,8 @@ const EN = {
   'alerts.isForYou': '{place}, this is for you: leave now.',
   'alerts.youAreElsewhere': 'You are in {place}: get ready, and listen to your barangay.',
   'settings.where': 'Where you are',
-  'settings.whereWhy': 'So that a warning can say when it is for you. It stays on this phone.',
+  'settings.whereWhy':
+    'So that a warning can say when it is for you, and rings only for your town. Your barangay stays on this phone.',
   'home.town.label': 'Your town',
   'home.town.choose': 'Choose your town',
   'home.now.chooseTitle': "Hi, I'm Bantay! Which town should I watch for you?",
@@ -956,7 +957,7 @@ const FIL: Record<MessageKey, string> = {
   'ring.forReport': 'Patunugin ang phone na ito kapag sumagot ang opisina',
   'ring.forWarnings': 'Patunugin ang phone na ito kapag may panganib',
   'ring.body':
-    'Tutunog ito para sa mga babala sa Camarines Norte at sa balita tungkol sa report mo, kahit sarado ang app.',
+    'Tutunog ito para sa mga babala sa {place} at sa balita tungkol sa report mo, kahit sarado ang app.',
   'ring.willAsk': 'Magtatanong ang phone mo. Piliin ang Allow.',
   'ring.tapAllow': 'Piliin ang Allow sa tanong ng phone mo.',
   'ring.notAllowed': 'Kailangan pa ng phone mo ang oo mo. Subukan ulit, tapos piliin ang Allow.',
@@ -1385,7 +1386,8 @@ const FIL: Record<MessageKey, string> = {
   'alerts.isForYou': 'Taga-{place}, para sa iyo ito: umalis na.',
   'alerts.youAreElsewhere': 'Nasa {place} ka: maghanda, at makinig sa barangay.',
   'settings.where': 'Kung nasaan ka',
-  'settings.whereWhy': 'Para masabi ng babala kung para sa iyo ito. Nasa phone mo lang ito.',
+  'settings.whereWhy':
+    'Para masabi ng babala kung para sa iyo ito, at tumunog lang para sa bayan mo. Nasa phone mo lang ang barangay mo.',
   'home.town.label': 'Ang iyong bayan',
   'home.town.choose': 'Piliin ang iyong bayan',
   'home.now.chooseTitle': 'Ako si Bantay! Aling bayan ang babantayan ko para sa iyo?',
