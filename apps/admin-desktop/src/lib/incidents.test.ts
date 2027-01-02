@@ -244,6 +244,24 @@ describe('who should go', () => {
     expect(first('flood')).toBe('near')
   })
 
+  it('looks at what somebody can do before the name of their agency', () => {
+    const places = new Map([
+      ['own', here],
+      ['cutter', { lat: here.lat + 0.02, lng: here.lng }],
+    ])
+    const ranked = rank(
+      [
+        person('own', { agencyId: 'mdrrmo-daet' }),
+        person('cutter', { agencyId: 'bfp', skills: ['tools'] }),
+      ],
+      { places, incident: incident({ type: 'accident', place: here }) },
+    )
+    expect(ranked.map(({ responder, fits }) => [responder.uid, fits])).toEqual([
+      ['cutter', true],
+      ['own', true],
+    ])
+  })
+
   it('puts whoever brings what a team asked for first, and ticks nobody else', () => {
     const rescue = person('rescue', { agencyId: 'mdrrmo-daet', canReceiveAlerts: false })
     const places = new Map([['fire', here]])

@@ -735,10 +735,14 @@ const OUT_OF_REACH = 25
 /** How much farther away somebody may be who knows how to do this. */
 const SKILLED_KM = 5
 
-/** In kilometers, as if they were that much farther away. Negative is nearer. */
-function awayScore({ km, local, responder }: Choice, type: string): number {
-  const isSkilled = responder.skills.some((one) => SKILLED_FOR[type]?.includes(one))
-  return (km ?? (local ? LOCAL_KM : AWAY_KM)) - (isSkilled ? SKILLED_KM : 0)
+const isSkilledFor = (type: string, { skills }: Responder): boolean =>
+  skills.some((one) => SKILLED_FOR[type]?.includes(one))
+
+/** Who knows how to do it counts like the right agency, whatever it says on their shirt. */
+function agencyScore({ code, responder }: Choice, type: string, order: string[]): number {
+  if (isSkilledFor(type, responder)) return -SKILLED_KM
+  const rank = order.indexOf(code)
+  return rank === -1 ? 40 : rank * 8
 }
 
 function choiceScore(
@@ -747,12 +751,11 @@ function choiceScore(
   now: number,
   isSure: boolean,
 ): number {
-  const rank = order.indexOf(choice.code)
   // Without a sure pin nobody has a distance, which says nothing about their phone.
   const outOfReach = isSure && choice.km === undefined && !choice.responder.canReceiveAlerts
   return (
-    (rank === -1 ? 40 : rank * 8) +
-    awayScore(choice, type) +
+    agencyScore(choice, type, order) +
+    (choice.km ?? (choice.local ? LOCAL_KM : AWAY_KM)) +
     (choice.responder.canReceiveAlerts ? 0 : 25) +
     (outOfReach ? OUT_OF_REACH : 0) +
     (now - choice.responder.lastSeenAt > RECENT ? 4 : 0)
@@ -803,7 +806,7 @@ export function rankChoices(input: {
       return {
         responder,
         code,
-        fits: order.includes(code),
+        fits: order.includes(code) || isSkilledFor(incident.type, responder),
         ...(!surelyBrings(need, code, responder.skills) && { offNeed: true as const }),
         local: responder.townId === incident.townId,
         nearest: false,
